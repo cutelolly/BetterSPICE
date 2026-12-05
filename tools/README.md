@@ -23,6 +23,7 @@ This folder holds the scripts around the code: test runners, QA scripts that dri
 | `report-receiver/` | Receiver that collects bug reports from the report Worker and saves them to folders. |
 | `robustness/` | Comparison of BetterSPICE, ngspice and LTspice on the same circuits. |
 | `test/` | The tier runner and the test tools: edge and fuzz suites, identity check, performance tests. |
+| `translate/` | Resumable machine-translation manifest, cache, document protection and gated external translation CLI. |
 | `ui-audit/` | Audits of the running UI: clipped text, hotkey map, frame rate, screenshots. |
 | `validate-examples/` | Build, validation and measurement tools for the example circuits. |
 | `voice/` | The writing-rule lint and the scripts that find and check user-facing text. |
