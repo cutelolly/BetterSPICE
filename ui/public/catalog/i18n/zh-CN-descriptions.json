@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": null,
+  "targetLang": "zh-CN",
+  "sourceManifestHash": null,
+  "descriptionField": "translations",
+  "note": "Task8 format example only. Empty until translations are explicitly generated; keys are stable model IDs and source catalog description/desc fields remain immutable.",
+  "translations": {},
+  "entries": []
+}

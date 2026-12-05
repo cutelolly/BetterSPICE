@@ -24,6 +24,7 @@ The docked tools and dialogs of the app, one subfolder each. `shell/App.tsx` mou
 | `measure/` | Named measurements of the Analysis view. |
 | `measurements/` | Live V, I, P table of the parts. |
 | `model/` | The Assign model dialog and model comparison. |
+| `model-assistant/` | Local bilingual similar-model search, controlled parameter changes and optional remote suggestions saved as a new user part. |
 | `modules/` | Module (sheet box) dialog and pin window. |
 | `report/` | File > Generate report. |
 | `scope/` | The bottom dock: live scope, FFT, probe suggestions, pop-out windows. |

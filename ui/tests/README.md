@@ -10,6 +10,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `aliases.test.mjs` | Old catalog ids resolve to their keeper through alias chains, retired entries are reported, and cycles leave the id unchanged. |
 | `analysis-panes.test.mjs` | The panes of the transient plot: currents on the right axis, automatic plan, placing a trace by its unit. |
 | `analysis-view.test.mjs` | Analysis view options: hidden and removed traces, chosen colours and the pane layouts. |
+| `about-legal.test.mjs` | Desktop and Web About attribution, licence terms, offline notice entries and explicit dependency-license gaps. |
 | `app-exit.test.mjs` | File > Quit and Help > Open log folder exist, and Quit words the unsaved-work question like the window's close prompt. |
 | `auto-step.test.mjs` | The Auto maximum step of a transient: rounding and the text it shows. |
 | `autosave-dup-tab.test.mjs` | A duplicated browser tab gets its own tab id, so two tabs never overwrite one autosave copy. |
@@ -91,6 +92,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `hn1-wire-net.test.mjs` | Random hand-drawn wires: the editor's nets equal an independent union-find over the segments. |
 | `hx1-hunt.test.mjs` | Regression tests for the schematic editor, label and panel bugs found in one hunt, one test per bug. |
 | `hx1-quit.test.mjs` | Quit and closing the window with unsaved work: the unsaved tabs reach the close prompt and Save saves them. |
+| `i18n-core.test.mjs` | English and Chinese key parity, placeholders, plural branches, interpolation, missing-key fallback and stored-language recovery. |
 | `i4-vcvs-default.test.mjs` | A controlled source added or placed without a variant is the plain one-control source with the usual four pins. |
 | `import-exts-hx3.test.mjs` | The file types File > Import offers, a dropped file and the importer accept are the same list, including `.eprj2`. |
 | `inspector-nudge.test.mjs` | Keyboard nudging in the Inspector (step sizes with Shift and Ctrl), field headings and the reset rule. |
@@ -136,6 +138,9 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `mcu-export.test.mjs` | Export of an MCU program as an Arduino sketch or an STM32 HAL file. |
 | `md1-network.test.mjs` | The JS fallback runs a multi-node vendor equivalent exactly as the same parts drawn flat. |
 | `measure.test.mjs` | Named measurements on synthetic waveforms with the same expected numbers as the Rust tests. |
+| `model-assistant.test.mjs` | Bilingual similar-model ranking, explicit categories, parameter parsing and validation, safe derivative documents and unique MPN handling. |
+| `model-assistant-integration.test.mjs` | Derived op-amp and regulator documents pass the real `bspartToDraft` path with vendor references removed. |
+| `model-assistant-llm.test.mjs` | Optional AI URL and payload limits, schema validation, prompt-injection containment, cancellation, secret handling and display-error translation. |
 | `modules.test.mjs` | Modules (subcircuit sheets with named, directed pins): creating with chosen pins, pin ops and label ties. |
 | `mos-presets.test.mjs` | The Set from rating presets of a generic N-channel MOSFET and the hint that names them. |
 | `mosfet-caps.test.mjs` | A generic MOSFET or IGBT is placed with the capacitances of a real part of its class, and older parts keep theirs. |
@@ -200,6 +205,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `temp-sweep.test.mjs` | Temperature step and corners of the parameter step: lists, ranges, limits and one circuit copy per temperature. |
 | `themes.test.mjs` | The Graphite, Slate and Gray themes meet WCAG AA, and the New look's colours follow the light canvas. |
 | `time-left.test.mjs` | The progress line's numbers: percent held under 100 while working, and time left with the wrap-up. |
+| `translation-pipeline.test.mjs` | Translation IDs, real catalog counts, cache resume and tamper checks, protected documents, cost gates and scoped export. |
 | `timebase-roll.test.mjs` | The timebase slider rolls past its ends into the next or previous unit. |
 | `tip-fit.test.mjs` | The waveform hover card in a short plot: below or above the pointer, fewer rows, one line when very short. |
 | `toast-plain.test.mjs` | The same toast is shown once, the internal author tag is hidden, and raw parser text becomes words. |

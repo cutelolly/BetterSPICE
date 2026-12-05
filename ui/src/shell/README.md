@@ -18,6 +18,7 @@ The window around the editor. `App.tsx` assembles it: menu bar (`MenuBar.tsx`), 
 | `HeldKeysNotice.tsx` | Notice that another program holds keys the app uses. |
 | `HelpDialogs.tsx` | The Keyboard shortcuts and About dialogs. |
 | `KeyBindings.tsx` | Help > Keyboard shortcuts: every command with its key, search, edit and reset. |
+| `LegalNotices.tsx` | Offline About licence summary and local reader for packaged legal texts and dependency notices. |
 | `LiveKickNotice.tsx` | The start-up kick offer over the schematic for circuits that could oscillate. |
 | `LiveQualityBanner.tsx` | Banner shown when the live view does not run exactly at the set timebase. |
 | `MenuBar.tsx` | The menu bar and its fly-out submenus (`MENUS`, `MenuItems`). |

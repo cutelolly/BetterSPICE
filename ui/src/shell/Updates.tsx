@@ -8,6 +8,7 @@ import { useEffect } from 'preact/hooks';
 import { dialog, openDialog, closeDialog, showToast } from '@/state/ui';
 import { isDesktop, tauriInvoke as invoke } from '@/agent/desktop';
 import { isBrowserMode } from '@/shell/browserMode';
+import { t as tr } from '@/i18n';
 
 export interface UpdateInfo { version: string; date: string; commit: string; notes: string; prerelease: boolean; package: { asset: string; kind: string; size: number } | null }
 interface Status { version: string; platform: string; how: string; root: string; access: boolean; repo: string; recovered?: { rolled_back?: string | null; finished?: { version: string; from: string; changed: number } | null; not_put_back?: { version: string; from: string; files: string[] } | null; start_again?: boolean } | null; previous?: string | null }
@@ -140,17 +141,17 @@ export function UpdateDialog() {
   const busy = st.s === 'work' || st.s === 'checking';
   const close = () => { closeDialog(); if (st.s !== 'work') step.value = { s: 'idle' }; };
   let body: preact.ComponentChildren = null, foot: preact.ComponentChildren = null;
-  const closeBtn = (pri = false) => <button class={'btn2' + (pri ? ' pri' : '')} onClick={close}>Close</button>;
-  const patchBtn = <button class="btn2" onClick={() => { void installPatchFile(); }}>Install patch file…</button>;
+  const closeBtn = (pri = false) => <button class={'btn2' + (pri ? ' pri' : '')} onClick={close}>{tr('updates.close')}</button>;
+  const patchBtn = <button class="btn2" onClick={() => { void installPatchFile(); }}>{tr('updates.installPatch')}</button>;
   // the way back, offered while nothing is being installed
   const prev = cur?.previous ?? null;
   const backLine = (st.s === 'none' || st.s === 'error' || st.s === 'found') && cur
     ? <p class="muted update-back">{prev ? `You had ${prev} before the last update.` : 'Earlier versions stay on the releases page.'} <button class="btn2 sm" data-testid="update-back" onClick={() => { step.value = { s: 'back', version: prev }; }}>{prev ? `Go back to ${prev}…` : 'Go back to an earlier version…'}</button></p>
     : null;
   if (st.s === 'checking' || st.s === 'idle') {
-    body = <p>Asking the releases server…</p>; foot = closeBtn();
+    body = <p>{tr('updates.checking')}</p>; foot = closeBtn();
   } else if (st.s === 'none') {
-    body = <p>You have the newest version ({cur?.version ?? st.latest}).</p>; foot = <>{patchBtn}{closeBtn(true)}</>;
+    body = <p>{tr('updates.newest', { version: cur?.version ?? st.latest })}</p>; foot = <>{patchBtn}{closeBtn(true)}</>;
   } else if (st.s === 'error') {
     body = <p class="update-err" role="alert">{sentence(st.error)}</p>; foot = <>{patchBtn}{closeBtn(true)}</>;
   } else if (st.s === 'found' && u) {
@@ -170,11 +171,11 @@ export function UpdateDialog() {
     const known = st.total > 0;
     const pct = known ? Math.min(99, Math.floor(100 * st.done / st.total)) : null;
     body = <>
-      <p>{st.stage === 'download' ? 'Downloading' : known ? 'Installing' : 'Checking the signature and the files'}{known ? ` ${mb(st.done)} of ${mb(st.total)} · ${pct} %` : '…'}</p>
+      <p>{st.stage === 'download' ? tr('updates.downloading') : known ? tr('updates.installing') : tr('updates.checkingFiles')}{known ? ` ${mb(st.done)} of ${mb(st.total)} · ${pct} %` : '…'}</p>
       <div class={'update-bar' + (known ? '' : ' indet')} role="progressbar" aria-busy={!known} aria-valuenow={pct ?? undefined} aria-valuemin={0} aria-valuemax={100}><i style={{ width: known ? `${pct}%` : '30%' }} /></div>
-      <p class="muted">You can keep working: nothing changes in the open app until it starts again.</p>
+      <p class="muted">{tr('updates.keepWorking')}</p>
     </>;
-    foot = st.stage === 'download' ? <button class="btn2" onClick={() => { void invoke('update_cancel'); }}>Cancel</button> : null;
+    foot = st.stage === 'download' ? <button class="btn2" onClick={() => { void invoke('update_cancel'); }}>{tr('updates.cancel')}</button> : null;
   } else if (st.s === 'patch') {
     const i = st.info;
     body = <>
@@ -183,7 +184,7 @@ export function UpdateDialog() {
       {i.refusal ? <p class="update-err" role="alert">{sentence(i.refusal)} Nothing will be changed.</p>
         : <p class="muted">{i.same ? 'This copy already has this version: only files that differ are replaced.' : 'Your circuits, settings and the model library stay. If anything goes wrong, every file is put back.'}</p>}
     </>;
-    foot = <>{closeBtn()}{!i.refusal && <button class="btn2 pri" data-testid="patch-go" onClick={() => { void run('patch_apply', { path: st.path }); }}>Install patch</button>}</>;
+    foot = <>{closeBtn()}{!i.refusal && <button class="btn2 pri" data-testid="patch-go" onClick={() => { void run('patch_apply', { path: st.path }); }}>{tr('updates.install')}</button>}</>;
   } else if (st.s === 'back') {
     const g = goBackSteps(st.version, cur?.version ?? 'this version', cur?.platform ?? '');
     body = <>
@@ -191,22 +192,22 @@ export function UpdateDialog() {
       <ol class="update-steps">{g.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
       <p class="muted">{g.after}</p>
     </>;
-    foot = <>{closeBtn()}<button class="btn2 pri" data-testid="update-back-open" onClick={() => { void invoke<string>('open_release_page', { version: st.version }).then(u => showToast(`Opened ${u} in your web browser.`, 6000)).catch(e => showToast(`The release page did not open (${e}).`, 8000, { kind: 'error' })); }}>{st.version ? `Open the ${st.version} release page` : 'Open the releases page'}</button></>;
+    foot = <>{closeBtn()}<button class="btn2 pri" data-testid="update-back-open" onClick={() => { void invoke<string>('open_release_page', { version: st.version }).then(u => showToast(tr('updates.openedRelease', { url: u }), 6000)).catch(e => showToast(tr('updates.releaseDidNotOpen', { error: String(e) }), 8000, { kind: 'error' })); }}>{st.version ? `Open the ${st.version} release page` : 'Open the releases page'}</button></>;
   } else if (st.s === 'restart') {
-    body = <p role="status">{st.message}. {st.canRestart ? 'Start BetterSPICE again to use it. If you have unsaved work, it asks first.' : ''}</p>;
-    foot = st.canRestart ? <>{closeBtn()}<button class="btn2 pri" data-testid="update-restart" onClick={() => { void invoke('update_restart'); }}>Restart now</button></> : closeBtn(true);
+    body = <p role="status">{st.message}. {st.canRestart ? tr('updates.startAgain') : ''}</p>;
+    foot = st.canRestart ? <>{closeBtn()}<button class="btn2 pri" data-testid="update-restart" onClick={() => { void invoke('update_restart'); }}>{tr('updates.restart')}</button></> : closeBtn(true);
   } else { foot = closeBtn(true); }
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) close(); }}>
-      <div class="dlg update" role="dialog" aria-label="BetterSPICE updates">
-        <div class="dlg-h"><h2>Updates</h2>{!busy && <span class="x">Esc to close</span>}</div>
+      <div class="dlg update" role="dialog" aria-label={tr('updates.aria')}>
+        <div class="dlg-h"><h2>{tr('updates.title')}</h2>{!busy && <span class="x">Esc to close</span>}</div>
         <div class="about-b">
           {body}
           {warning.value && <p class="muted">{sentence(warning.value)}</p>}
           {backLine}
         </div>
         <div class="dlg-f">
-          <label class="update-auto"><input type="checkbox" checked={autoCheck.value} onChange={e => setAutoCheck((e.currentTarget as HTMLInputElement).checked)} /> Check for updates automatically</label>
+          <label class="update-auto"><input type="checkbox" checked={autoCheck.value} onChange={e => setAutoCheck((e.currentTarget as HTMLInputElement).checked)} /> {tr('updates.autoCheck')}</label>
           <span class="grow" />{foot}
         </div>
       </div>

@@ -1,6 +1,7 @@
 // Shell commands: every action gets a menu entry, a hotkey and a palette entry.
 import { checkForUpdates, installPatchFile, autoCheck, setAutoCheck } from './Updates';
 import { openWebsite } from './website';
+import { openNoticesCommand } from './LegalNotices';
 import { isDesktop } from '@/agent/desktop';
 import { isBrowserMode } from '@/shell/browserMode';
 import { IS_WEB_APP } from '@/web/mode';
@@ -161,6 +162,15 @@ async function openInBrowser() {
   }
 }
 
+/**
+ * 注册 File/Edit/View/Place/Tools/Help 等核心命令、菜单和快捷键。
+ * 用途：本任务仅把 help.notices 从 Web 专属改为全平台注册，并复用 openNoticesCommand。
+ * 背景：桌面端此前没有 notices 菜单项；现在桌面打开 About 内的离线索引，Web 仍打开完整 notices 页。
+ * 参数：无；函数直接写入全局命令注册表。
+ * 返回值：void。
+ * 异常：命令执行期的异常由各命令自身处理；注册重复 ID 时沿用现有 commands 模块的校验行为。
+ * 示例：应用启动时调用 registerCoreCommands()，之后 Help 菜单显示 Licences and notices。
+ */
 export function registerCoreCommands() {
   const cmds: Command[] = [
     // File
@@ -351,6 +361,7 @@ export function registerCoreCommands() {
     { id: 'tools.symbolEditor', label: 'Symbol editor…', hotkey: 'Ctrl+Alt+B', menuPath: 'Tools/Symbol editor', group: 0, run: () => { openSymbolEditorFor(); } },
     { id: 'tools.myParts', label: 'My parts (library)', hotkey: 'Ctrl+Alt+M', menuPath: 'Tools/My parts', group: 0, run: showMyParts },
     { id: 'tools.search', label: 'Search models and parts', hotkey: '/', menuPath: 'Tools/Search', group: 0, run: () => { showPane('lib'); requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#lib-search')?.focus()); } },
+    { id: 'tools.modelAssistant', label: 'Find similar models / derive a copy…', menuPath: 'Tools/Model assistant', group: 0, run: () => { void import('@/panels/model-assistant/ModelAssistant').then(m => m.openModelAssistant()); } },
     // PARKED: the demo edits the open circuit (RL, C1) and was never confirmed for the release. Off unless switched on (shell/parked.ts).
     ...(parkedOn('aiDemo') ? [{ id: 'tools.aiDemo', label: 'Simulate an AI agent session (demo)', hotkey: 'Ctrl+Alt+I', menuPath: 'Tools/AI demo', group: 1, run: aiDemo }] : []),
     { id: 'tools.clearActivity', label: 'Clear activity log', hotkey: 'Ctrl+Alt+L', menuPath: 'Tools/Clear activity', group: 1, run: () => {
@@ -382,8 +393,8 @@ export function registerCoreCommands() {
     // Help
     { id: 'help.shortcuts', label: 'Keyboard shortcuts', hotkey: '?', menuPath: 'Help/Shortcuts', group: 0, run: () => openDialog('shortcuts') },
     { id: 'help.website', label: 'BetterSPICE website (bspicesim.com)', menuPath: 'Help/BetterSPICE website', group: 2, run: () => { void openWebsite(); } },
-    // the hosted web app lists what it ships from others (fonts, ngspice-derived code, the open model sources): /notices.html
-    ...(IS_WEB_APP ? [{ id: 'help.notices', label: 'Licences and notices', menuPath: 'Help/Licences and notices', group: 2, run: () => { window.open('/notices.html', '_blank', 'noopener'); } }] : []),
+    // Web opens the complete hosted notices page; desktop opens the same local legal resources in About.
+    { id: 'help.notices', label: 'Licences and notices', menuPath: 'Help/Licences and notices', group: 2, run: openNoticesCommand },
     // the hosted web app: let Claude (the apps or Claude Code) work in this tab (ui/src/web/claude, web/claude.js)
     ...(IS_WEB_APP ? [{ id: 'help.claude', label: 'Connect Claude…', menuPath: 'Help/Connect Claude', group: 1, run: () => openDialog('claude') }] : []),
     { id: 'help.updates', label: 'Check for updates…', menuPath: 'Help/Check for updates', group: 1, enabled: inWindow, disabledHint: UPDATE_HINT, run: () => checkForUpdates() },

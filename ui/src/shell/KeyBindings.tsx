@@ -12,6 +12,7 @@ import {
 import { MENUS } from './MenuBar';
 import { EDITOR_KEYS } from '@/editor/keys';
 import { checkKey, heldKeys, isHeld, HELD_TEXT } from './heldKeys';
+import { t as tr } from '@/i18n';
 
 /** A command whose key the app keeps (Esc and the like): shown, not editable */
 const fixedReason = (c: Command): string | null => {
@@ -84,12 +85,12 @@ export function Shortcuts() {
       <div key={c.id} class={'keys-r' + (isEd ? ' editing' : '')}>
         <span class="keys-l" title={c.id}>{c.label}</span>
         <span class="keys-k">
-          {isEd ? <span class="keys-wait" role="status">Press the new keys · Esc cancels · Backspace clears</span>
-            : keys.length ? keys.map(k => <kbd key={k} class={isHeld(k) ? 'held' : undefined} title={isHeld(k) ? HELD_TEXT : undefined}>{k}</kbd>) : <span class="keys-none">no key</span>}
+          {isEd ? <span class="keys-wait" role="status">{tr('shortcuts.pressKeys')}</span>
+            : keys.length ? keys.map(k => <kbd key={k} class={isHeld(k) ? 'held' : undefined} title={isHeld(k) ? HELD_TEXT : undefined}>{k}</kbd>) : <span class="keys-none">{tr('shortcuts.noKey')}</span>}
           {!isEd && !fx && <button class="btn2 sm" aria-label={`Edit the key of ${c.label}`} onClick={() => edit(c.id)}>Edit</button>}
           {isEd && <button class="btn2 sm" onClick={() => edit(c.id)}>Cancel</button>}
-          {!isEd && differs && <button class="btn2 sm" aria-label={`Reset the key of ${c.label} to ${c.defaultHotkey || 'no key'}`} title={`Back to ${c.defaultHotkey || 'no key'}`} onClick={() => resetBinding(c.id)}>Reset</button>}
-          {fx && <span class="keys-fix" title={fx}>fixed</span>}
+          {!isEd && differs && <button class="btn2 sm" aria-label={`Reset the key of ${c.label} to ${c.defaultHotkey || 'no key'}`} title={`Back to ${c.defaultHotkey || 'no key'}`} onClick={() => resetBinding(c.id)}>{tr('shortcuts.reset')}</button>}
+          {fx && <span class="keys-fix" title={fx}>{tr('shortcuts.fixed')}</span>}
         </span>
         {note?.id === c.id && <div class="keys-msg warn" role="alert">{note.text}</div>}
         {!isEd && note?.id !== c.id && keys.filter(k => isHeld(k)).map(k => <div key={'held' + k} class="keys-msg warn keys-held">{k}: {HELD_TEXT}</div>)}
@@ -105,14 +106,14 @@ export function Shortcuts() {
 
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
-      <div class="dlg keys" role="dialog" aria-label="Keyboard shortcuts">
-        <div class="dlg-h"><h2>Keyboard shortcuts</h2>
-          <label class="srch keys-q"><input placeholder="Filter: zoom, scope, ctrl+shift…" aria-label="Filter shortcuts" value={q} onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} /></label>
+      <div class="dlg keys" role="dialog" aria-label={tr('shortcuts.title')}>
+        <div class="dlg-h"><h2>{tr('shortcuts.title')}</h2>
+          <label class="srch keys-q"><input placeholder={tr('shortcuts.filter')} aria-label={tr('shortcuts.filterLabel')} value={q} onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} /></label>
           {confirmAll
-            ? <span class="keys-confirm" role="alert">{changed === 1 ? 'Put the changed key back to its default?' : `Put all ${changed} changed keys back to their defaults?`}
-                <button class="btn2 sm pri" onClick={() => { resetAllBindings(); setConfirmAll(false); setPending(null); setNote(null); }}>Reset all keys</button>
+            ? <span class="keys-confirm" role="alert">{changed === 1 ? tr('shortcuts.confirmOne') : tr('shortcuts.confirmAll', { count: String(changed) })}
+                <button class="btn2 sm pri" onClick={() => { resetAllBindings(); setConfirmAll(false); setPending(null); setNote(null); }}>{tr('shortcuts.resetAllKeys')}</button>
                 <button class="btn2 sm" onClick={() => setConfirmAll(false)}>Cancel</button></span>
-            : <button class="btn2 sm" disabled={!changed} title={changed ? `${changed} changed` : 'Every key is at its default'} onClick={() => setConfirmAll(true)}>Reset all to defaults</button>}
+            : <button class="btn2 sm" disabled={!changed} title={changed ? tr('shortcuts.changed', { count: String(changed) }) : tr('shortcuts.everyDefault')} onClick={() => setConfirmAll(true)}>{tr('shortcuts.resetAll')}</button>}
           <span class="x">Edit changes a key · Esc closes{hotkeyOf('palette') ? ` · ${hotkeyOf('palette').replace(/\+/g, ' ')} searches every command` : ''}</span></div>
         <div class="keys-b">
           {groups.map(g => (
@@ -121,17 +122,17 @@ export function Shortcuts() {
               {g.list.map(row)}
             </div>
           ))}
-          {!groups.length && !canvas.length && !fixed.length && <div class="empty">No shortcut matches “{q}”.</div>}
+          {!groups.length && !canvas.length && !fixed.length && <div class="empty">{tr('shortcuts.noMatch', { q })}</div>}
           {canvas.length > 0 && <div class="keys-g">
-            <h4>Canvas</h4>
+            <h4>{tr('shortcuts.canvas')}</h4>
             {canvas.map(k => {
               const live = k.cmds ? k.cmds.map(hotkeyOf).filter(Boolean).join(' / ') : '';
               return <div key={k.keys + k.action} class="keys-r"><span class="keys-l">{k.action}{k.when ? ` (${WHEN[k.when] ?? `while ${k.when}`})` : ''}</span><span class="keys-k"><kbd>{live || k.keys}</kbd></span></div>;
             })}
           </div>}
           {fixed.length > 0 && <div class="keys-g">
-            <h4>Fixed keys</h4>
-            {fixed.map(k => <div key={k.keys} class="keys-r"><span class="keys-l">{k.action}</span><span class="keys-k"><kbd>{k.keys}</kbd><span class="keys-fix" title={k.why}>fixed</span></span></div>)}
+            <h4>{tr('shortcuts.fixedKeys')}</h4>
+            {fixed.map(k => <div key={k.keys} class="keys-r"><span class="keys-l">{k.action}</span><span class="keys-k"><kbd>{k.keys}</kbd><span class="keys-fix" title={k.why}>{tr('shortcuts.fixed')}</span></span></div>)}
           </div>}
         </div>
       </div>

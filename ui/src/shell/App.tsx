@@ -56,6 +56,7 @@ const CalcWindow = lazyComponent(() => import('@/calc/CalcWindow').then(m => m.C
 const ClaudeConnect = lazyComponent(() => import('@/web/claude/ClaudeConnect').then(m => m.ClaudeConnect));
 const CalcPicker = lazyComponent(() => import('@/calc/Picker').then(m => m.Picker));
 const ShareDialog = lazyComponent(() => import('@/panels/share/ShareDialog').then(m => m.ShareDialog));
+const ModelAssistant = lazyComponent(() => import('@/panels/model-assistant/ModelAssistant').then(m => m.ModelAssistant));
 import { loadExamples } from '@/panels/examples/data';
 import { installTestHooks, loadStressDoc } from './testHooks';
 import { registerTaxonomyHotkeys } from '@/panels/library/taxkeys';
@@ -182,6 +183,7 @@ export function App() {
       {dialog.value === 'calc' && <Modal key="calc"><CalcWindow /></Modal>}
       {dialog.value === 'calcpick' && <Modal key="calcpick"><CalcPicker /></Modal>}
       {dialog.value === 'claude' && <Modal key="claude"><ClaudeConnect /></Modal>}
+      {dialog.value === 'assistant' && <Modal key="assistant"><ModelAssistant /></Modal>}
       {/* the start after a run that ended without closing: over every other dialog */}
       {crashAsk.value && <Modal key="crash"><CrashPrompt /></Modal>}
       <ReportProgress />

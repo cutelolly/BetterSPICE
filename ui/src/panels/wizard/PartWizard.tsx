@@ -35,6 +35,7 @@ import { symbolDocSvg, symbolSvg } from '@/editor/symbols/index';
 import { registeredSymbols, type SymbolDoc } from '@/editor/symbols/usersym';
 import { kicadSymbols } from '@/symbol-editor/model';
 import { placeLibraryItem } from '@/panels/library/MyParts';
+import { t as tr } from '@/i18n';
 
 // A template is told apart by its kind: several share a name ("ldo", "mcu", "charger", "logic"). Drafts saved before this stored the name.
 const isChosen = (t: Template, chosen: string | null) => chosen === t.kind;
@@ -452,21 +453,21 @@ function StepIdentity({ t }: { t: Template }) {
   const set = (k: keyof typeof id) => (v: string) => patch({ identity: { ...wiz.value.identity, [k]: v } });
   const mine = userParts.value.find(u => u.source === 'user' && u.kind === 'part' && u.name.trim().toLowerCase() === id.mpn.trim().toLowerCase() && u.id !== wiz.value.editing?.id);
   return <>
-    <div class="fgrp"><h4>Identity</h4>
-      <TextField label="Part number (MPN)" req value={id.mpn} onInput={set('mpn')} ph="AP2112K-3.3TRG1" err={id.mpn.trim() ? undefined : 'Required: the part is saved and placed under this number.'}
+    <div class="fgrp"><h4>{tr('wizard.identity')}</h4>
+      <TextField label={tr('wizard.required')} req value={id.mpn} onInput={set('mpn')} ph="AP2112K-3.3TRG1" err={id.mpn.trim() ? undefined : 'Required: the part is saved and placed under this number.'}
         hint={mine ? `My parts already has ${mine.name} (${mine.file}). Saving asks before replacing it.` : 'Full orderable part number from the ordering information table, including the voltage option and package suffix.'} />
-      <TextField label="Manufacturer" value={id.manufacturer} onInput={set('manufacturer')} ph="Diodes Incorporated" hint="Company name as printed on the datasheet cover." />
-      <TextField label="Family" value={id.family} onInput={set('family')} ph="AP2112" hint="Series name shared by all voltage and package options." />
-      <TextField label="Description" value={id.description} onInput={set('description')} ph="600 mA CMOS LDO, 3.3 V, SOT-23-5" hint="One line: what it is, the key ratings and the package. Library search finds it." />
-      <TextField label="Datasheet URL" value={id.datasheetUrl} onInput={set('datasheetUrl')} ph="https://…" hint="Link to the manufacturer PDF. It is stored in provenance so anyone can check the numbers."
+      <TextField label={tr('wizard.manufacturer')} value={id.manufacturer} onInput={set('manufacturer')} ph="Diodes Incorporated" hint="Company name as printed on the datasheet cover." />
+      <TextField label={tr('wizard.family')} value={id.family} onInput={set('family')} ph="AP2112" hint="Series name shared by all voltage and package options." />
+      <TextField label={tr('wizard.description')} value={id.description} onInput={set('description')} ph="600 mA CMOS LDO, 3.3 V, SOT-23-5" hint="One line: what it is, the key ratings and the package. Library search finds it." />
+      <TextField label={tr('wizard.datasheetUrl')} value={id.datasheetUrl} onInput={set('datasheetUrl')} ph="https://…" hint="Link to the manufacturer PDF. It is stored in provenance so anyone can check the numbers."
         err={id.datasheetUrl.trim() && !/^(https?:\/\/|file:)/i.test(id.datasheetUrl.trim()) ? 'Start the link with https://' : undefined} />
       <label class="idrow">
-        <span class="nm">Datasheet file</span>
+        <span class="nm">{tr('wizard.datasheetFile')}</span>
         {D.isDesktop()
           // desktop: the path, so the PDF can be found again; the webview's file input only knows the name
-          ? <span class="wiz-pick"><input class="input" value={id.datasheetFile} placeholder="AP2112.pdf" aria-label="Datasheet file" onInput={e => set('datasheetFile')((e.currentTarget as HTMLInputElement).value)} /><button class="btn2 sm" onClick={async e => { e.preventDefault(); const p = await D.pickFile('Datasheet', [{ name: 'PDF', extensions: ['pdf'] }]); if (p) set('datasheetFile')(p); }}>Browse…</button></span>
+          ? <span class="wiz-pick"><input class="input" value={id.datasheetFile} placeholder="AP2112.pdf" aria-label={tr('wizard.datasheetFile')} onInput={e => set('datasheetFile')((e.currentTarget as HTMLInputElement).value)} /><button class="btn2 sm" onClick={async e => { e.preventDefault(); const p = await D.pickFile('Datasheet', [{ name: 'PDF', extensions: ['pdf'] }]); if (p) set('datasheetFile')(p); }}>{tr('wizard.browse')}</button></span>
           : <input class="input" type="file" accept=".pdf" aria-label="Attach datasheet PDF" onChange={e => { const f = (e.currentTarget as HTMLInputElement).files?.[0]; if (f) set('datasheetFile')(f.name); }} />}
-        <span class="hint"><span>{id.datasheetFile ? `Attached: ${id.datasheetFile}` : 'Optional. The file name is recorded. Keep the PDF next to the .bspart.'}</span></span>
+        <span class="hint"><span>{id.datasheetFile ? `Attached: ${id.datasheetFile}` : tr('wizard.optionalFile')}</span></span>
       </label>
     </div>
     <TypeOptions t={t} />
@@ -536,17 +537,17 @@ function StepPins({ t, r }: { t: Template; r: Resolved }) {
     patch({ pkg: { ...wiz.value.pkg, name: p.name, mounting: p.mounting, pins: cur.length < p.pins ? resizePins(cur, p.pins) : cur } });
   };
   return <>
-    <div class="fgrp"><h4>Package</h4>
-      <label class="idrow"><span class="nm">Common package</span>
-        <select class="input" value={pre?.name ?? ''} aria-label="Common package" onChange={e => { const p = PACKAGES.find(x => x.name === (e.currentTarget as HTMLSelectElement).value); if (p) applyPreset(p); }}>
+    <div class="fgrp"><h4>{tr('wizard.package')}</h4>
+      <label class="idrow"><span class="nm">{tr('wizard.commonPackage')}</span>
+        <select class="input" value={pre?.name ?? ''} aria-label={tr('wizard.commonPackage')} onChange={e => { const p = PACKAGES.find(x => x.name === (e.currentTarget as HTMLSelectElement).value); if (p) applyPreset(p); }}>
           <option value="">{offered.length ? 'Pick one to fill name, mounting and pin count…' : 'No common packages for this part: type the name below'}</option>
           {groups.map(g => <optgroup key={g} label={g}>{offered.filter(p => p.group === g).map(p => <option key={p.name} value={p.name}>{p.name} · {p.pins} pins</option>)}</optgroup>)}
           {offList && pre && <option value={pre.name}>{pre.name} · not usual for this part</option>}
         </select>
         <span class="hint"><span>{offList && pre ? `${pre.name} is not a usual package for this kind of part. Pick another, or keep it if the datasheet really says so.` : pre ? `${pre.name}: ${pre.pins} pins, ${pre.mounting === 'smd' ? 'surface mount' : 'through hole'}${pre.note ? `, ${pre.note}` : ''}.` : 'Or type any package name below.'}</span></span></label>
-      <label class="idrow"><span class="nm">Package name</span><input class="input" value={pk.name} placeholder="SOT-23-5" aria-label="Package name" onInput={e => patch({ pkg: { ...pk, name: (e.currentTarget as HTMLInputElement).value } })} /><span class="hint"><span>Package outline name from the ordering information or the mechanical drawing.</span></span></label>
-      <label class="idrow"><span class="nm">Mounting</span>
-        <select class="input" value={pk.mounting} aria-label="Mounting" onChange={e => patch({ pkg: { ...pk, mounting: (e.currentTarget as HTMLSelectElement).value as Mounting } })}><option value="smd">Surface mount</option><option value="tht">Through hole</option><option value="chassis">Chassis (screw, panel)</option><option value="module">Module / board</option></select>
+      <label class="idrow"><span class="nm">{tr('wizard.packageName')}</span><input class="input" value={pk.name} placeholder="SOT-23-5" aria-label={tr('wizard.packageName')} onInput={e => patch({ pkg: { ...pk, name: (e.currentTarget as HTMLInputElement).value } })} /><span class="hint"><span>Package outline name from the ordering information or the mechanical drawing.</span></span></label>
+      <label class="idrow"><span class="nm">{tr('wizard.mounting')}</span>
+        <select class="input" value={pk.mounting} aria-label={tr('wizard.mounting')} onChange={e => patch({ pkg: { ...pk, mounting: (e.currentTarget as HTMLSelectElement).value as Mounting } })}><option value="smd">{tr('wizard.surfaceMount')}</option><option value="tht">{tr('wizard.throughHole')}</option><option value="chassis">{tr('wizard.chassis')}</option><option value="module">{tr('wizard.module')}</option></select>
         <span class="hint"><span>How the package attaches to the board.</span></span></label>
       {pre && pk.pins.length > pre.pins && <p class="fmsg err">{pre.name} has {pre.pins} pins but the table has {pk.pins.length}. <button class="btn2 sm" onClick={() => setPins(pk.pins.slice(0, pre.pins))}>Remove the last {pk.pins.length - pre.pins}</button></p>}
     </div>
@@ -555,7 +556,7 @@ function StepPins({ t, r }: { t: Template; r: Resolved }) {
         {dev.length ? dev.map(d => { const m = pk.pins.filter(p => normPin(p.function) === d).map(p => p.number || '?'); return <span key={d} class={'chip' + (m.length ? '' : ' miss')}><b>{d}</b> → {m.length ? m.join(', ') : 'no pin'}</span>; })
           : <span class="muted">{r.error ? `Model pins unknown: ${r.error}` : 'This model has no pins to map.'}</span>}
       </div>
-      <div class="prow hd"><span>Pin number</span><span>Name on datasheet</span><span>Function (device pin)</span><span /></div>
+      <div class="prow hd"><span>{tr('wizard.pinNumber')}</span><span>{tr('wizard.pinName')}</span><span>{tr('wizard.pinFunction')}</span><span /></div>
       {pk.pins.map((p, i) => {
         const n = p.number.trim();
         const err = !n ? 'no number' : nums.indexOf(n) !== i ? `pin ${n} is used twice` : '';
@@ -566,7 +567,7 @@ function StepPins({ t, r }: { t: Template; r: Resolved }) {
               <input class={'input' + (err ? ' bad' : '')} value={p.number} aria-label={`Pin ${i + 1} number`} aria-invalid={err ? 'true' : undefined} onInput={e => setPins(pk.pins.map((x, j) => j === i ? { ...x, number: (e.currentTarget as HTMLInputElement).value } : x))} />
               <input class="input" value={p.name} aria-label={`Pin ${i + 1} name`} onInput={e => setPins(pk.pins.map((x, j) => j === i ? { ...x, name: (e.currentTarget as HTMLInputElement).value } : x))} />
               <select class={'input' + (!p.function ? ' warnb' : '')} value={funcs.includes(fl) ? fl : p.function} aria-label={`Pin ${i + 1} function`} onChange={e => setPins(pk.pins.map((x, j) => j === i ? { ...x, function: (e.currentTarget as HTMLSelectElement).value } : x))}>
-                <option value="">Unassigned</option>
+                <option value="">{tr('wizard.unassigned')}</option>
                 {funcs.map(f => <option key={f} value={f}>{f === 'nc' && !dev.includes('nc') ? 'nc (not connected)' : f === 'other' ? 'other (not in the model)' : f}</option>)}
                 {p.function && !funcs.includes(fl) && <option value={p.function}>{p.function} (not a model pin)</option>}
               </select>
@@ -577,11 +578,11 @@ function StepPins({ t, r }: { t: Template; r: Resolved }) {
         );
       })}
       <div class="pinbar">
-        <button class="btn2 sm" onClick={() => setPins([...pk.pins, { number: nextNumber(pk.pins), name: '', function: '' }])}>+ Add pin</button>
-        <label class="cnt"><span>Pin count</span><input class="fin sm" value={count} placeholder={String(pk.pins.length)} aria-label="Pin count" onInput={e => setCount((e.currentTarget as HTMLInputElement).value)} /></label>
-        <button class="btn2 sm" disabled={!/^\d+$/.test(count.trim()) || Number(count) > 1024} onClick={() => { setPins(resizePins(pk.pins, Number(count))); setCount(''); }}>Set</button>
-        <button class="btn2 sm" disabled={!dev.length} title="Give unassigned pins a function from their datasheet names (VIN -> in, GND -> gnd, NC -> nc)" onClick={() => setPins(autoAssign(pk.pins, dev))}>Auto-assign functions</button>
-        <button class={'btn2 sm' + (armReset ? ' danger' : '')} disabled={!dev.length} onClick={() => { if (!armReset) { setArmReset(true); setTimeout(() => setArmReset(false), 4000); return; } setArmReset(false); setPins(defaultPins(wiz.value, t)); }}>{armReset ? 'Press again to reset' : 'One pin per device pin'}</button>
+        <button class="btn2 sm" onClick={() => setPins([...pk.pins, { number: nextNumber(pk.pins), name: '', function: '' }])}>{tr('wizard.addPin')}</button>
+        <label class="cnt"><span>{tr('wizard.pinCount')}</span><input class="fin sm" value={count} placeholder={String(pk.pins.length)} aria-label={tr('wizard.pinCount')} onInput={e => setCount((e.currentTarget as HTMLInputElement).value)} /></label>
+        <button class="btn2 sm" disabled={!/^\d+$/.test(count.trim()) || Number(count) > 1024} onClick={() => { setPins(resizePins(pk.pins, Number(count))); setCount(''); }}>{tr('wizard.set')}</button>
+        <button class="btn2 sm" disabled={!dev.length} title="Give unassigned pins a function from their datasheet names (VIN -> in, GND -> gnd, NC -> nc)" onClick={() => setPins(autoAssign(pk.pins, dev))}>{tr('wizard.autoAssign')}</button>
+        <button class={'btn2 sm' + (armReset ? ' danger' : '')} disabled={!dev.length} onClick={() => { if (!armReset) { setArmReset(true); setTimeout(() => setArmReset(false), 4000); return; } setArmReset(false); setPins(defaultPins(wiz.value, t)); }}>{armReset ? tr('wizard.pressAgainReset') : tr('wizard.onePinPerDevice')}</button>
       </div>
       <p class="wiz-p">Several package pins may share a function (four source pins of an SO-8 MOSFET): they are tied together in the model. Power pins are pins like any other (v+, vcc, gnd). One part is one unit: for a dual op-amp or a quad gate, map one unit and mark the other unit's pins nc.</p>
     </div>
@@ -595,9 +596,9 @@ function VerifyCard({ t }: { t: Template }) {
   const [res, setRes] = useState<VerifyResult | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <div class="fgrp"><h4>Verify</h4>
+    <div class="fgrp"><h4>{tr('wizard.verify')}</h4>
       <p class="wiz-p">Runs the part as it will be placed in a small test circuit for its type (forward current for a diode, R<sub>DS(on)</sub> at V<sub>GS</sub> for a MOSFET, h<sub>FE</sub> for a transistor, a follower for an op-amp, a loaded regulator, ...) and compares the result with your datasheet values.</p>
-      <button class="btn2 pri" disabled={busy} onClick={async () => { setBusy(true); try { setRes(await verifyPart(buildBspart(wiz.value, t))); } finally { setBusy(false); } }}>{busy ? 'Running…' : 'Run the test circuit'}</button>
+      <button class="btn2 pri" disabled={busy} onClick={async () => { setBusy(true); try { setRes(await verifyPart(buildBspart(wiz.value, t))); } finally { setBusy(false); } }}>{busy ? tr('wizard.running') : tr('wizard.runTest')}</button>
       {res && <div class={'verify' + (res.ok ? ' ok' : ' warn')} aria-live="polite">
         <b>{res.title}</b>
         {res.error && <p class="fmsg err">{res.error}</p>}
@@ -615,14 +616,14 @@ function StepModel({ t, r }: { t: Template; r: Resolved }) {
   const fitted = useMemo(() => resolve({ ...st, live: {} }, t), [st, t]);
   const pinNums = st.pkg.pins.map(p => p.number.trim()).filter(Boolean);
   return <>
-    <div class="fgrp"><h4>Live model</h4>
+    <div class="fgrp"><h4>{tr('wizard.liveModel')}</h4>
       <p class="wiz-p">The live view and Simulate use the <b>{deviceLabel(r.type ?? t.device)}</b> model{r.variant ? <> (variant <b>{r.variant}</b>)</> : null}, fitted from your datasheet fields. {r.error ? <span class="badtxt">{r.error}</span> : null}</p>
     </div>
-    {!isGeneric(t) && <ParamTable r={r} fitted={fitted} title="Model parameters" intro="What the simulation uses, from your datasheet fields (or the model default). Type a value to override one, for example to match a curve. It is saved in model.live.p. The inspector shows the same parameters." />}
+    {!isGeneric(t) && <ParamTable r={r} fitted={fitted} title={tr('wizard.modelParameters')} intro="What the simulation uses, from your datasheet fields (or the model default). Type a value to override one, for example to match a curve. It is saved in model.live.p. The inspector shows the same parameters." />}
     <VerifyCard t={t} />
-    <div class="fgrp"><h4>Vendor SPICE model (optional, used by Simulate)</h4>
+    <div class="fgrp"><h4>{tr('wizard.vendorModel')}</h4>
       {IS_WEB_APP && <p class="wiz-p muted" data-web-spice-note>In the web app the file is read here only for its subcircuit names and nodes. Its text is not stored, and Simulate does not run it in the browser: the live view and Simulate use the model fitted from your datasheet fields above. The part keeps the file name, so the desktop app can run the vendor model.</p>}
-      <label class="idrow"><span class="nm">Model file</span>
+      <label class="idrow"><span class="nm">{tr('wizard.modelFile')}</span>
         <span class="wiz-pick"><input class="input" value={sp.file} placeholder="vendor/AP2112.lib" aria-label="SPICE model file" onInput={e => set({ file: (e.currentTarget as HTMLInputElement).value })} />
           <button class="btn2 sm" onClick={async e => {
             e.preventDefault();
@@ -715,7 +716,7 @@ function StepSave({ json, name, errors, checks }: { json: string; name: string; 
     if (r) setSaved(r.file);
   };
   return (
-    <div class="fgrp"><h4>Save</h4>
+    <div class="fgrp"><h4>{tr('wizard.save')}</h4>
       {st.editing && <p class="wiz-p">Editing <b>{st.editing.mpn}</b> from My parts ({st.editing.file}). {st.editing.mpn !== mpn && mpn ? <>Saving renames it to <b>{mpn}</b>.</> : 'Saving replaces it.'}</p>}
       <p class="wiz-p">The part is written as <b>{name}</b> (BetterSPICE part standard 1.0). <b>Save to My parts</b> puts it in the library at once, where search finds it with its symbol. The file can go in <b>parts/library/</b> or next to your circuit.</p>
       {errors > 0 ? <p class="wiz-p badtxt">{errors} check{errors > 1 ? 's' : ''} still fail{errors > 1 ? '' : 's'} (see Checks, and click one to go to its step). My parts takes only a part that passes, but a draft file can still be downloaded.</p>
@@ -797,6 +798,7 @@ export function PartWizard() {
   const errSteps = stepErrors(checks);
   const name = fileName(st);
   const fields = t?.fields ?? [];
+  const stepLabels: Record<string, string> = { 'Part type': tr('wizard.partType'), Identity: tr('wizard.identity'), Electrical: tr('wizard.electrical'), 'Pins and package': tr('wizard.pinsPackage'), Thermal: tr('wizard.thermal'), Curves: tr('wizard.curves'), 'Model and verify': tr('wizard.modelVerify'), Save: tr('wizard.save') };
   const filled = fields.filter(f => isFilled(f, st)).length;
   const stepDone = (i: number) => i < st.step && !errSteps.has(i);
   const go = (i: number) => patch({ step: Math.max(0, Math.min(STEPS.length - 1, i)), focus: null });
@@ -808,22 +810,22 @@ export function PartWizard() {
 
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
-      <div class="dlg wiz" role="dialog" aria-label="Part wizard">
+      <div class="dlg wiz" role="dialog" aria-label={tr('wizard.title')}>
         <div class="dlg-h">
-          <h2>{st.editing ? `Edit part · ${st.editing.mpn}` : st.orig ? 'Edit part (copy)' : 'New part'}</h2>
-          <span class="pill">Type <b>{t ? (isGeneric(t) && st.device ? `Any device · ${deviceLabel(st.device)}` : t.label) : 'not chosen'}</b></span>
-          <span class="pill">Writes <b>{name}</b></span>
+          <h2>{st.editing ? tr('wizard.editPart', { mpn: st.editing.mpn }) : st.orig ? tr('wizard.editCopy') : tr('wizard.newPart')}</h2>
+          <span class="pill">{tr('wizard.type')} <b>{t ? (isGeneric(t) && st.device ? `Any device · ${deviceLabel(st.device)}` : t.label) : tr('wizard.notChosen')}</b></span>
+          <span class="pill">{tr('wizard.writes')} <b>{name}</b></span>
           <span class="wiz-undo">
             <button class="btn2 sm" disabled={!history.value.undo} title="Undo the last change (Ctrl+Z when no text box is focused)" onClick={() => undo()}>Undo</button>
             <button class="btn2 sm" disabled={!history.value.redo} title="Redo (Ctrl+Shift+Z)" onClick={() => redo()}>Redo</button>
           </span>
-          <span class="x">Esc to close · progress is saved</span>
+          <span class="x">{tr('wizard.progressSaved')}</span>
         </div>
         <div class="steps" role="tablist">
           {STEPS.map((s, i) => (
             <button key={s} role="tab" aria-selected={i === st.step} class={'step' + (i === st.step ? ' on' : stepDone(i) ? ' done' : '') + (errSteps.has(i) && i < st.step ? ' err' : '')} disabled={i > 0 && !t} onClick={() => go(i)}
               title={errSteps.has(i) ? 'This step has a problem (see Checks)' : undefined}>
-              <i>{errSteps.has(i) && i < st.step ? '!' : stepDone(i) && i !== st.step ? '✓' : i + 1}</i>{s}
+              <i>{errSteps.has(i) && i < st.step ? '!' : stepDone(i) && i !== st.step ? '✓' : i + 1}</i>{stepLabels[s] ?? s}
             </button>
           ))}
         </div>

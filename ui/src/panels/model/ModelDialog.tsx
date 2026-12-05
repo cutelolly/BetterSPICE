@@ -28,6 +28,7 @@ import { ParamInput, ScrubLabel } from '@/panels/inspector/ParamInput';
 import { liveStart, livePush, liveEnd } from '@/panels/inspector/ParamSlider';
 import { QUICK, kindOf, quickKindOf, quickModel, fieldsFromBspart, fitLocal, bspartElectrical, bspartKind, type QuickKind } from './quick';
 import { hotkeyParen } from '@/shell/commands';
+import { t as tr } from '@/i18n';
 /** a sentence that starts with a fragment ("in the browser Simulate ...") */
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -290,24 +291,24 @@ function LibraryTab({ part }: { part: Part }) {
   return (
     <div class={'md-lib' + (comparing ? ' cmp-on' : '')}>
       <div class="md-list">
-        <label class="srch"><Icon name="search" size={18} /><input placeholder={`Search ${all.length.toLocaleString('en-US')} compatible model${all.length === 1 ? '' : 's'}`} value={q} aria-label="Search compatible models" onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} /></label>
+        <label class="srch"><Icon name="search" size={18} /><input placeholder={tr('model.searchCompatible', { count: all.length })} value={q} aria-label={tr('model.searchCompatibleLabel')} onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} /></label>
         <div class="chips">
-          <button class={'chip' + (!mfr ? ' on' : '')} onClick={() => setMfr(null)}>Any maker</button>
+          <button class={'chip' + (!mfr ? ' on' : '')} onClick={() => setMfr(null)}>{tr('model.anyMaker')}</button>
           {mfrs.map(x => <button key={x} class={'chip' + (mfr === x ? ' on' : '')} onClick={() => setMfr(mfr === x ? null : x)}>{x}</button>)}
         </div>
         <div class="chips">
-          <button class={'chip' + (!dia ? ' on' : '')} onClick={() => setDia(null)}>Any format</button>
+          <button class={'chip' + (!dia ? ' on' : '')} onClick={() => setDia(null)}>{tr('model.anyFormat')}</button>
           {dias.map(x => <button key={x} class={'chip' + (dia === x ? ' on' : '')} onClick={() => setDia(dia === x ? null : x)}>{x}</button>)}
         </div>
         {list.length === 0 ? <div class="empty">No compatible model{q ? ` matches “${q}”` : ' in the catalog yet'}. Use the Quick model tab to build one from datasheet values.</div> :
           <VirtualList items={list} resetOn={`${part.id}|${q}|${mfr}|${dia}`} rowHeight={44} label="Compatible models" class="md-v" render={m => (
             <div class={'mrow-c' + (cmpAt(m) >= 0 ? ' ticked' : '')}>
-            <label class="cmp-tick" title={cmpAt(m) < 0 && cmp.length >= MAX_COMPARE ? `Compare up to ${MAX_COMPARE} models` : `Compare ${m.mpn} with other models`}>
-              <input type="checkbox" checked={cmpAt(m) >= 0} disabled={cmpAt(m) < 0 && cmp.length >= MAX_COMPARE} aria-label={`Compare ${m.mpn}`} onChange={() => toggleCmp(m)} />
+            <label class="cmp-tick" title={cmpAt(m) < 0 && cmp.length >= MAX_COMPARE ? tr('model.compareLimit', { count: MAX_COMPARE }) : tr('model.compareMpn', { mpn: m.mpn })}>
+              <input type="checkbox" checked={cmpAt(m) >= 0} disabled={cmpAt(m) < 0 && cmp.length >= MAX_COMPARE} aria-label={tr('model.compare', { mpn: m.mpn })} onChange={() => toggleCmp(m)} />
               {cmpAt(m) >= 0 && <i style={{ background: COMPARE_COLORS[cmpAt(m)] }} />}
             </label>
             <button class={'mrow' + (pick === m ? ' on' : '')} onClick={() => setSel(m)} onDblClick={() => { assign(part, m); closeDialog(); }}>
-              <b>{m.mpn}{m.mpn === cur ? ' · current' : ''}{mismatchOfModel(m) && <span class="dsm" data-ds-mark title={mismatchSentence(mismatchOfModel(m)!)}>{MARK_TEXT}</span>}{checkOfModel(m) && <CheckMark c={checkOfModel(m)!} />}</b><span class="d">{replacedText(m) ?? m.issue ?? <>{m.desc}{m.mfr ? ' · ' + m.mfr : ''}{m.origin ? ' · ' + m.origin : ''}</>}</span>{m.pspice && !m.issue ? <em class={'tag psp' + (pspiceAvailable() === true ? '' : ' off')} title={statusText(m)}>{pspiceBadge()}</em> : <em class="tag">{m.dialect}</em>}<i class={'st ' + (m.issue ? 'bad' : m.status)} title={statusText(m)} />
+              <b>{m.mpn}{m.mpn === cur ? ` · ${tr('model.current')}` : ''}{mismatchOfModel(m) && <span class="dsm" data-ds-mark title={mismatchSentence(mismatchOfModel(m)!)}>{MARK_TEXT}</span>}{checkOfModel(m) && <CheckMark c={checkOfModel(m)!} />}</b><span class="d">{replacedText(m) ?? m.issue ?? <>{m.desc}{m.mfr ? ' · ' + m.mfr : ''}{m.origin ? ' · ' + m.origin : ''}</>}</span>{m.pspice && !m.issue ? <em class={'tag psp' + (pspiceAvailable() === true ? '' : ' off')} title={statusText(m)}>{pspiceBadge()}</em> : <em class="tag">{m.dialect}</em>}<i class={'st ' + (m.issue ? 'bad' : m.status)} title={statusText(m)} />
             </button>
             </div>
           )} />}
@@ -317,12 +318,12 @@ function LibraryTab({ part }: { part: Part }) {
           <h3>{pick.mpn}</h3>
           <p class="muted">{pick.desc}</p>
           <CheckPanel c={checkOfModel(pick)} quiet />
-          {pick.dialect !== 'BSPART' && <><h4 class="kf-h">Key figures</h4><ModelKeyFigures m={pick} /></>}
+          {pick.dialect !== 'BSPART' && <><h4 class="kf-h">{tr('model.keyFigures')}</h4><ModelKeyFigures m={pick} /></>}
           <table class="meas spec"><tbody>{specRows(pick).map(([k, v]) => <tr key={k}><td class="m-id">{k}</td><td class="fig">{v}</td></tr>)}</tbody></table>
           {mismatchOfModel(pick) && <DatasheetNote rec={mismatchOfModel(pick)!} />}
           <p class="muted cmp-hint">{cmp.length === 1 ? `${cmp[0].mpn} is ticked. Tick one or two more models to compare their curves and key figures.` : 'Tick two or three models in the list to compare their curves and key figures.'}</p>
-          <button class="btn2 pri" onClick={() => { assign(part, pick); closeDialog(); }}>Assign {pick.mpn}</button>
-        </> : <div class="empty">Pick a model to see its key specs.</div>}
+          <button class="btn2 pri" onClick={() => { assign(part, pick); closeDialog(); }}>{tr('model.assignMpn', { mpn: pick.mpn })}</button>
+        </> : <div class="empty">{tr('model.pickModel')}</div>}
       </div>
     </div>
   );
@@ -354,7 +355,7 @@ function QuickTab({ part, kind }: { part: Part; kind: QuickKind }) {
     // a quick MOSFET model is level 1: a VDMOS part's preset values go with it (catalog mosFitDefaults)
     if (Number(part.p?.vdmos ?? 0) !== 0) for (const [k, v] of Object.entries(mosFitDefaults(part.type, part.variant, now.params))) if (part.p?.[k] !== undefined && !(k in now.params)) meta.push({ op: 'set', id: part.id, key: k, value: v });
     applyOps([...Object.entries(now.params).map(([key, value]) => ({ op: 'set' as const, id: part.id, key, value })), ...meta], 'user', `Quick model for ${part.id} from datasheet values`);
-    showToast(`Quick model applied to ${part.id}${cur ? `: ${cur} (fitted)` : ''}`);
+    showToast(tr('model.appliedToast', { id: part.id }) + (cur ? `: ${cur} (fitted)` : ''));
   };
   const saveBspart = async () => {
     const fit = await fitNow();
@@ -366,15 +367,15 @@ function QuickTab({ part, kind }: { part: Part; kind: QuickKind }) {
     const name = mpn.toLowerCase().replace(/[^a-z0-9.+-]+/g, '-') + '.bspart';
     const text = JSON.stringify(j, null, 2) + '\n';
     try {
-      if (D.isDesktop()) { const pth = await D.saveFile(text, null, name, [{ name: 'BetterSPICE part', extensions: ['bspart'] }]); if (pth) showToast(`Saved ${name}`); }
-      else { downloadText(name, text); showToast(`Saved ${name}`); }
+      if (D.isDesktop()) { const pth = await D.saveFile(text, null, name, [{ name: 'BetterSPICE part', extensions: ['bspart'] }]); if (pth) showToast(tr('model.savedToast', { name })); }
+      else { downloadText(name, text); showToast(tr('model.savedToast', { name })); }
       logActivity('user', `Saved quick model ${name}`, [part.id]);
-    } catch (e) { showToast(`Could not save: ${e instanceof Error ? e.message : String(e)}`); }
+    } catch (e) { showToast(tr('model.couldNotSave', { reason: e instanceof Error ? e.message : String(e) })); }
   };
   return (
     <div class="md-quick">
       <div class="md-qf">
-        <p class="muted">Type the basics from the datasheet. The model is fitted as you type, and nothing changes on the part until you press Apply.</p>
+        <p class="muted">{tr('model.quickIntro')}</p>
         {fields.map(f => (
           <label key={f.key} class="qrow">
             <span class="nm">{f.label}<small>{f.help}</small></span>
@@ -383,15 +384,15 @@ function QuickTab({ part, kind }: { part: Part; kind: QuickKind }) {
         ))}
       </div>
       <div class="md-prev">
-        <h3>Fitted parameters</h3>
+        <h3>{tr('model.fittedParameters')}</h3>
         {!fit?.error && <p class="muted">{fit?.source === 'wasm' ? 'Fitted by the same routine the command line and the AI tools use.' : part.type === 'relay' ? 'Fitted with the same rules as the command line, for a relay\'s coil and contacts.' : 'Approximate fit made in this window (the engine package is not loaded).'}</p>}
         {fit?.error && <p class="badtxt">{fit.error}</p>}
         {fit?.notes?.map((n, i) => <p key={i} class="muted">{n}</p>)}
         <table class="meas spec"><tbody>{fit && !fit.error && Object.entries(fit.params).map(([k, v]) => <tr key={k}><td class="m-id">{k}</td><td class="fig">{typeof v !== 'number' ? String(v) : Math.abs(v) < 1e-3 && v !== 0 ? v.toExponential(3) : eng(v, '', 4)}</td></tr>)}</tbody></table>
         <div class="save-row">
           {/* a refused fit has no values of these fields: Apply wrote the fallback's instead, next to the error */}
-          <button class="btn2 pri" disabled={!fit || !!fit.error} onClick={apply}>Apply to {part.id}</button>
-          <button class="btn2" disabled={!fit || !!fit.error} onClick={saveBspart}>Save as .bspart</button>
+          <button class="btn2 pri" disabled={!fit || !!fit.error} onClick={apply}>{tr('model.applyTo', { id: part.id })}</button>
+          <button class="btn2" disabled={!fit || !!fit.error} onClick={saveBspart}>{tr('model.saveBspart')}</button>
         </div>
       </div>
     </div>
@@ -430,6 +431,7 @@ function groupOf(d: ParamDef, main: Set<string>, documented: Set<string>): strin
 function AdvancedTab({ part }: { part: Part }) {
   const [q, setQ] = useState('');
   const [changedOnly, setChangedOnly] = useState(false);
+  const groupLabels: Record<string, string> = { Main: tr('model.main'), Model: tr('model.modelGroup'), 'Vendor model file': tr('model.vendorFile'), Other: tr('model.other') };
   const typed = tlineDefs(part) ?? paramDefs(part) ?? [];
   const documented = new Set(typed.map(d => d.key));
   const main = new Set(basicDefs(part.type, part.variant, typed).map(d => d.key));
@@ -441,22 +443,22 @@ function AdvancedTab({ part }: { part: Part }) {
   const resetKey = (d: ParamDef) => setParam(part.id, d.key, documented.has(d.key) ? undefined : dfltOf(d));
   const changed = (d: ParamDef) => { const raw = part.p?.[d.key]; const df = dfltOf(d); return raw !== undefined && !(unsetText(d) !== undefined && isUnsetRaw(raw)) && String(raw) !== String(df) && !(typeof df === 'number' && parseEng(String(raw)) === df); };
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = defs.filter(d => (!changedOnly || changed(d)) && terms.every(t => `${d.label} ${d.key} ${d.unit ?? ''} ${groupOf(d, main, documented)}`.toLowerCase().includes(t)));
+  const shown = defs.filter(d => (!changedOnly || changed(d)) && terms.every(term => `${d.label} ${d.key} ${d.unit ?? ''} ${groupOf(d, main, documented)} ${groupLabels[groupOf(d, main, documented)] ?? ''}`.toLowerCase().includes(term)));
   const groups = GROUP_ORDER.concat([...new Set(shown.map(d => groupOf(d, main, documented)))].filter(g => !GROUP_ORDER.includes(g)))
     .map(g => [g, shown.filter(d => groupOf(d, main, documented) === g)] as const).filter(([, ds]) => ds.length);
   const nChanged = defs.filter(changed).length;
   return (
     <div class="md-adv">
       <div class="md-adv-bar">
-        <label class="srch"><Icon name="search" size={18} /><input placeholder={`Search ${defs.length} parameter${defs.length === 1 ? '' : 's'} by name, key or unit`} value={q} aria-label="Search parameters" onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} onKeyDown={e => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); } }} /></label>
-        <button class={'chip' + (changedOnly ? ' on' : '')} aria-pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>Changed from default · {nChanged}</button>
+        <label class="srch"><Icon name="search" size={18} /><input placeholder={tr('model.searchParameters', { count: String(defs.length) })} value={q} aria-label={tr('model.searchParametersLabel')} onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} onKeyDown={e => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ(''); } }} /></label>
+        <button class={'chip' + (changedOnly ? ' on' : '')} aria-pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>{tr('model.changedOnly', { count: nChanged })}</button>
       </div>
-      <p class="md-adv-hint">Edits apply to {part.id} at once and can be undone (Ctrl+Z). Type 4k7, 10u or 1meg. Up / Down step a value, and dragging a name sideways scrubs it.</p>
-      <div class="arow hd"><span>Parameter</span><span>Value</span><span>Unit · range · default</span><span /></div>
-      {groups.length === 0 && <div class="empty">No parameter matches “{q}”.</div>}
+      <p class="md-adv-hint">{tr('model.advancedHint', { id: part.id })}</p>
+      <div class="arow hd"><span>{tr('model.parameter')}</span><span>{tr('model.value')}</span><span>{tr('model.unitRangeDefault')}</span><span /></div>
+      {groups.length === 0 && <div class="empty">{tr('model.noParameterMatch', { q })}</div>}
       {groups.map(([g, ds]) => (
         <section key={g} class="agrp">
-          <h4 class="agrp-h">{g}<span>{ds.length}</span></h4>
+          <h4 class="agrp-h">{groupLabels[g] ?? g}<span>{ds.length}</span></h4>
           {ds.some(d => d.key === 'cgs') && <GateCapsHint part={part} />}
           {ds.map(d => {
             // a key that can be unset (∞, auto, from the operating point) and is not set: an empty field with that text
@@ -490,7 +492,7 @@ function AdvancedTab({ part }: { part: Part }) {
                     <ParamInput id={id} label={d.label} def={d} class="input" value={raw === '' ? '' : isFinite(v) ? String(v) : '∞'} onChange={x => setParam(part.id, d.key, x)} onUnset={ut !== undefined ? () => setParam(part.id, d.key, undefined) : undefined} check={x => paramRefusal(part, d.key, x)} />
                   )}
                 </div>
-                <span class="rng">{[unit && `in ${unit}`, range, `default ${dtext}`].filter(Boolean).join(' · ')}</span>
+                <span class="rng">{[unit && tr('model.inUnit', { unit }), range, tr('model.default', { value: dtext })].filter(Boolean).join(' · ')}</span>
                 <span class="ares">{changed(d) && <button class="linkbtn" title={`Back to ${dtext}`} aria-label={`Reset ${d.label} to ${dtext}`} onClick={() => resetKey(d)}>Reset</button>}</span>
               </div>
             );
@@ -568,16 +570,16 @@ export function ModelDialog() {
   useEffect(() => { if (!part) closeDialog(); }, [part]);
   if (!part) return null;
   const kind = quickKindOf(part);
-  const tabs: [ModelTab, string][] = [['library', 'Library'], ...(kind ? [['quick', 'Quick model'] as [ModelTab, string]] : []), ['advanced', 'All parameters'], ...(hasVendorModel(part) ? [['text', 'Model text'] as [ModelTab, string]] : [])];
+  const tabs: [ModelTab, string][] = [['library', tr('model.library')], ...(kind ? [['quick', tr('model.quick')] as [ModelTab, string]] : []), ['advanced', tr('model.advanced')], ...(hasVendorModel(part) ? [['text', tr('model.text')] as [ModelTab, string]] : [])];
   const curTab = tab === 'quick' && !kind ? 'library' : tab;
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
-      <div class="dlg mdl" role="dialog" aria-label="Assign model">
+      <div class="dlg mdl" role="dialog" aria-label={tr('model.assign')}>
         <div class="dlg-h">
-          <h2>Assign model</h2>
-          <span class="pill">Part <b>{part.id}</b></span>
+          <h2>{tr('model.assign')}</h2>
+          <span class="pill">{tr('model.part')} <b>{part.id}</b></span>
           <span class="pill">{TYPE_NAME[part.type] ?? CATALOG[part.type]?.name ?? part.type}{part.variant ? ` · ${part.variant}` : ''}</span>
-          {typeof part.p?.model === 'string' && <span class="pill">Model <b>{part.p.model}</b></span>}
+          {typeof part.p?.model === 'string' && <span class="pill">{tr('model.model')} <b>{part.p.model}</b></span>}
           <span class="x">Esc to close</span>
         </div>
         <div class="tabs" role="tablist">
