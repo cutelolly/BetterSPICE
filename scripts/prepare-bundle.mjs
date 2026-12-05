@@ -12,6 +12,11 @@ import { spawnSync } from 'node:child_process';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const fail = m => { console.error(`[prepare-bundle] ${m}`); process.exit(1); };
 
+// 安装包必须携带与 About/Web 相同的本地法律文本。这里按当前宿主目标重新生成 Rust 依赖汇总，
+// 同时校验固定文本和模型许可台账；只做只读校验时可单独运行 third-party-notices.mjs --check。
+const notices = spawnSync(process.execPath, [join(root, 'tools', 'model-index', 'third-party-notices.mjs')], { cwd: root, stdio: 'inherit' });
+if (notices.status !== 0) fail('local licence notices could not be generated or validated; see the message above and review the listed gaps.');
+
 const dll = join(root, 'vendor', 'ngspice', 'bin', process.platform === 'win32' ? 'ngspice.dll' : process.platform === 'darwin' ? 'libngspice.dylib' : 'libngspice.so');
 if (!existsSync(dll)) fail(`ngspice is missing (${dll}). Run scripts/fetch-ngspice.ps1 first; the installer bundles that folder.`);
 

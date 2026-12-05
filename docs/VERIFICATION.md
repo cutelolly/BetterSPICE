@@ -67,6 +67,35 @@ tolerance, PASS / PASS* / FAIL / SKIP) and exits 1 when anything fails. `--html`
 dashed, error trace below) and `verification/status.json`, the per-device status that `bspice report`
 shows. `--json <file>` writes every number.
 
+### Date and scope of the committed per-device status (important)
+
+The entries in [`verification/status.json`](../verification/status.json) are **not one fresh whole-suite run**. Of the
+59 records, **57** are dated **2026-10-18 12:15 UTC** and **2** (`isrc` and `vsrc`) are dated **2026-11-28 04:30 UTC**;
+`vref` belongs to the older group. They therefore do not constitute a synchronized 29 November whole-suite status.
+`bspice verify-status` reads `verification/status.json` when an ancestor of the current directory or executable contains
+it, otherwise the copy built into the binary; it prints the stored records and does not rerun ngspice or turn a
+historical partial result into a current whole-suite pass. A read-only check on 5 December 2026 ran the existing
+`src-tauri/binaries/bspice-x86_64-pc-windows-msvc.exe verify-status`: exit 0, 59 records, and the `vref` fields above
+unchanged. Six other approximate records differed only in the last binary digit of `approx_pct` between that build's
+serialization and the checked-in JSON; no pass/fail, date, fixture count or `vref` result was changed by this check.
+
+In particular, `vref` remains an **approximate-class partial measurement**: 2 circuits/fixtures, 2 analyses, **1 pass**,
+with `approx_note` “1 / 2 fixtures measured”. The failing/unmeasured record has deliberately not been deleted or
+rewritten. A future real `bspice verify verification/circuits --html verification/report.html` run may refresh only the
+devices it measured because `merge_status_json` preserves other entries; always inspect each row's `date` and
+`approx_note` rather than treating the file as a single synchronized 59-device report. The 455-circuit / 858-analysis
+whole-suite totals in this document are a separate, explicitly dated 1.0.0 result.
+
+Three model-library counts must likewise not be conflated: **160,784** is the current `ui/public/catalog` total
+(2026-11-07 snapshot), while **160,807** is the UI's combined count after adding **23** supported built-in `.bspart`
+entries. The current shard entries contain **66 `st=b`**, **2,938 `st=p`**, **188 non-empty `issue`
+fields** and **17 `replacedBy`** references. The older `categories.json.status_counts` separately reports 527 under
+its `issue` audit bucket and 3,084 `p`, so it is retained as a historical derived summary, not overwritten here.
+**10,952** is the historical 2026-10-24 retirement count in `library/broken/README.md`, and **3,094** is the current
+`retired.json` record count. The historical broken total is not the number of current `b`/`issue` records, the number
+of failing verification fixtures, or the number of Web-excluded models. Run
+`node tools/model-index/catalog-stats.mjs` for the reproducible JSON breakdown.
+
 Regenerate the suite after editing `verification/tools/gen_suite.py`:
 `python verification/tools/gen_suite.py`.
 

@@ -1,0 +1,642 @@
+{
+  "schema": 1,
+  "catalog": {
+    "total": 160784,
+    "uniqueIds": 160784,
+    "duplicateIds": 0,
+    "descriptionNonEmpty": 109562,
+    "encryptedFlag": 2935,
+    "encryptedOrPspiceStatus": 2938,
+    "issueField": 188,
+    "replacedBy": 17,
+    "statusCounts": {
+      "w": 143765,
+      "p": 2938,
+      "b": 66,
+      "c": 14015
+    },
+    "categoriesGenerated": "2026-11-07T03:09:51Z",
+    "categoriesTotal": 160784,
+    "categoriesStatusCounts": {
+      "w": 143771,
+      "c": 14009,
+      "e": 0,
+      "b": 66,
+      "p": 3084,
+      "none": 0,
+      "issue": 527,
+      "replaced": 17
+    },
+    "categoriesStatusNote": "categories.json status_counts was produced by the older audit and differs slightly from the current shard entries (w/c/p); the recomputed statusCounts above are authoritative for the files read here.",
+    "retiredRecords": 3094,
+    "retiredGenerated": "2026-11-07T06:09:50Z",
+    "shards": 19
+  },
+  "builtinParts": {
+    "files": [
+      "1n4007.bspart",
+      "1n4148.bspart",
+      "1n5819.bspart",
+      "2n3904.bspart",
+      "2n3906.bspart",
+      "ao3401.bspart",
+      "ap2112k-3.3.bspart",
+      "bc547b.bspart",
+      "bel-5hf-1-r.bspart",
+      "bourns-mf-r050.bspart",
+      "bss138.bspart",
+      "bzx84c5v1.bspart",
+      "eeu-fr1e101.bspart",
+      "ir2110.bspart",
+      "irlz44n.bspart",
+      "l6562.bspart",
+      "led-red-5mm.bspart",
+      "littelfuse-0217001.bspart",
+      "littelfuse-0218001.bspart",
+      "lm358.bspart",
+      "lm393.bspart",
+      "lm5116.bspart",
+      "lm7805.bspart",
+      "lt3757.bspart",
+      "mp1584-module.bspart",
+      "ne555.bspart",
+      "rc0603fr-0710kl.bspart",
+      "schurter-sa-5x20-ff-2a.bspart",
+      "sg3525.bspart",
+      "smbj5.0a.bspart",
+      "srr1260-100m.bspart",
+      "stm32g431-ctrl.bspart",
+      "tl072.bspart",
+      "tl431.bspart",
+      "tl494.bspart",
+      "tps40200.bspart",
+      "uc3843.bspart",
+      "ucc27211.bspart"
+    ],
+    "uiLoaded": 23,
+    "invalid": 0,
+    "skippedKinds": {
+      "protection.fuse": 4,
+      "protection.pptc": 1,
+      "driver.gate": 2,
+      "controller.pwm": 7,
+      "digital.mcu": 1
+    },
+    "note": "UI total is catalog total plus supported built-in BSPART entries; unsupported modules are not counted as catalog models.",
+    "catalogPlusUiLoaded": 160807
+  },
+  "sources": {
+    "ledgerSources": 102,
+    "ledgerGenerated": "2026-11-19",
+    "sourceCounts": {
+      "unknown": 71,
+      "not-allowed": 22,
+      "allowed": 9
+    },
+    "modelsByStatus": {
+      "unknown": 63354,
+      "not-allowed": 96832,
+      "allowed": 598
+    },
+    "missingLedgerSources": [],
+    "unknownStatusSources": [
+      "apex-analog",
+      "cordell-audio",
+      "diotec",
+      "funet-spice",
+      "gh-AcheronProject-acheron_ltspice",
+      "gh-Arcticfusion-LTSpice-Resources",
+      "gh-ArduinoMinas-ltspice-models",
+      "gh-Assamber-LTSpiceLib",
+      "gh-Blade87-LTspice",
+      "gh-Cyrillinux-CD4017",
+      "gh-GarrettArm-ltspice_models",
+      "gh-HenniePeters-LTSpice",
+      "gh-MH-Bio-NTE2312",
+      "gh-MIPIthon-LTSpice_Simulation_Blocks",
+      "gh-MohammedSciUp-PESDHC3D3V3U-model",
+      "gh-NinjaNymo-NinjaSpice",
+      "gh-Onemanue-LTspice_Library",
+      "gh-Paggzor-LTSpiceXVII",
+      "gh-PavlosTzitzos-ltspice-circuits",
+      "gh-PepperoniPingu-Ngspice-Op-Amp-Test",
+      "gh-RuiNelson-SpiceModelCollection",
+      "gh-SJTU-spice_model_collections",
+      "gh-SanathJ5-Basic-BJT-MOS-Models-LTspice",
+      "gh-Scydact-ltspice-model-index",
+      "gh-TarkAudio-ltspiceModels",
+      "gh-Torr250-LTspice",
+      "gh-UpcakeMoms-TPS2490_ltspice",
+      "gh-VicKoz-LTspice_Library",
+      "gh-aempirei-LTSpice-IV-Models",
+      "gh-asmr-systems-asmr-spice",
+      "gh-caiogsm-LTspice-Library",
+      "gh-deb-sandeep-LTSpiceKB",
+      "gh-dopro17-ltspice_models",
+      "gh-ejtagle-LTSpice-Models",
+      "gh-evenator-LTSpice-Libraries",
+      "gh-fakuivan-ltspice-models",
+      "gh-fdmysterious-spice-library",
+      "gh-gnucap-gnucap-models",
+      "gh-jfargentino-ltspice_lib",
+      "gh-jintonic-spice",
+      "gh-justinjradi-ltspice-models",
+      "gh-lucajungnickel-LM13700-spice-model",
+      "gh-lucasmoraeseng-CanisTech_LTSpice",
+      "gh-mmessmore-LTSpice",
+      "gh-nunobrum-spicelib",
+      "gh-one-is-all-nvt4858hk-spice",
+      "gh-ra3xdh-qucs_s",
+      "gh-sergioibarra98-LibSpice",
+      "gh-smalcolmbrown-SuusiTubes",
+      "gh-sunnyiisc-Spice-Model-Collections",
+      "gh-thecowgoesmoo-SPICEyPedals",
+      "gh-vinsmith1-LTSpice",
+      "gh-wrochira-analog-computing-elements",
+      "gl-FedericoBeck-kicad-spice-model",
+      "gl-fcassabois-my-ltspice-library",
+      "gl-forregister84-ltspice",
+      "gl-i9e1-ngspice_models",
+      "gl-josemarques-kcsl",
+      "gl-preusmerlo-modelos_ltspice",
+      "gl-thierry.scalais-ce_lib",
+      "gl-varun19299-LTSpice-Models",
+      "kraus-spice-model-cd",
+      "ltspice",
+      "ltspice-yahoo-group",
+      "murata",
+      "murata-lib",
+      "panjit",
+      "rawfix/audit",
+      "rawfix/cat",
+      "smc-diodes",
+      "torex"
+    ]
+  },
+  "web": {
+    "total": 160784,
+    "kept": 583,
+    "excluded": 160201,
+    "keptByKind": {
+      "comparator": 2,
+      "led": 9,
+      "logic": 267,
+      "npn": 1,
+      "opamp": 27,
+      "other": 266,
+      "reference": 1,
+      "regulator": 5,
+      "timer": 2,
+      "zener": 3
+    },
+    "dropped": {
+      "notAllowed": 160201,
+      "encrypted": 0
+    },
+    "droppedBySource": {
+      "gh-HenniePeters-LTSpice": {
+        "status": "unknown",
+        "models": 17
+      },
+      "ltspice-yahoo-group": {
+        "status": "unknown",
+        "models": 8550
+      },
+      "microcap-12": {
+        "status": "not-allowed",
+        "models": 33565
+      },
+      "kicad": {
+        "status": "not-allowed",
+        "models": 20719
+      },
+      "gh-VicKoz-LTspice_Library": {
+        "status": "unknown",
+        "models": 460
+      },
+      "ti-pspice": {
+        "status": "not-allowed",
+        "models": 3974
+      },
+      "community-reg": {
+        "status": "not-allowed",
+        "models": 585
+      },
+      "bordodynov": {
+        "status": "not-allowed",
+        "models": 1745
+      },
+      "kraus-spice-model-cd": {
+        "status": "unknown",
+        "models": 4606
+      },
+      "gh-sergioibarra98-LibSpice": {
+        "status": "unknown",
+        "models": 6
+      },
+      "gh-GLuisF-LTspice": {
+        "status": "not-allowed",
+        "models": 508
+      },
+      "ltspice": {
+        "status": "unknown",
+        "models": 6359
+      },
+      "rawfix/cat": {
+        "status": "unknown",
+        "models": 800
+      },
+      "gh-ra3xdh-qucs_s": {
+        "status": "unknown",
+        "models": 277
+      },
+      "wurth-ltspice": {
+        "status": "not-allowed",
+        "models": 8935
+      },
+      "gh-mmessmore-LTSpice": {
+        "status": "unknown",
+        "models": 137
+      },
+      "smc-diodes": {
+        "status": "unknown",
+        "models": 1310
+      },
+      "panjit": {
+        "status": "unknown",
+        "models": 1555
+      },
+      "central-semi": {
+        "status": "not-allowed",
+        "models": 1071
+      },
+      "vishay": {
+        "status": "not-allowed",
+        "models": 3248
+      },
+      "gh-KSKelvin-Qspice": {
+        "status": "not-allowed",
+        "models": 567
+      },
+      "rawfix/audit": {
+        "status": "unknown",
+        "models": 435
+      },
+      "diotec": {
+        "status": "unknown",
+        "models": 798
+      },
+      "gh-FOSSEE-eSim": {
+        "status": "allowed",
+        "models": 10
+      },
+      "ti-regulators": {
+        "status": "not-allowed",
+        "models": 554
+      },
+      "gh-GarrettArm-ltspice_models": {
+        "status": "unknown",
+        "models": 27
+      },
+      "funet-spice": {
+        "status": "unknown",
+        "models": 288
+      },
+      "gl-i9e1-ngspice_models": {
+        "status": "unknown",
+        "models": 2
+      },
+      "kyocera-avx": {
+        "status": "not-allowed",
+        "models": 445
+      },
+      "gh-peteut-spice-models": {
+        "status": "not-allowed",
+        "models": 398
+      },
+      "gh-mainster-LTspiceWorkspace": {
+        "status": "not-allowed",
+        "models": 172
+      },
+      "gh-thecowgoesmoo-SPICEyPedals": {
+        "status": "unknown",
+        "models": 6
+      },
+      "gl-josemarques-kcsl": {
+        "status": "unknown",
+        "models": 9
+      },
+      "wolfspeed": {
+        "status": "not-allowed",
+        "models": 246
+      },
+      "cordell-audio": {
+        "status": "unknown",
+        "models": 7
+      },
+      "gl-forregister84-ltspice": {
+        "status": "unknown",
+        "models": 114
+      },
+      "gh-jlsalvat-LTSpice": {
+        "status": "not-allowed",
+        "models": 42
+      },
+      "wurth-pspice": {
+        "status": "not-allowed",
+        "models": 11406
+      },
+      "gl-fcassabois-my-ltspice-library": {
+        "status": "unknown",
+        "models": 22
+      },
+      "gh-Torr250-LTspice": {
+        "status": "unknown",
+        "models": 4
+      },
+      "gh-Onemanue-LTspice_Library": {
+        "status": "unknown",
+        "models": 2
+      },
+      "gl-preusmerlo-modelos_ltspice": {
+        "status": "unknown",
+        "models": 6
+      },
+      "gh-PavlosTzitzos-ltspice-circuits": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-ejtagle-LTSpice-Models": {
+        "status": "unknown",
+        "models": 26
+      },
+      "infineon": {
+        "status": "not-allowed",
+        "models": 5878
+      },
+      "gh-RuiNelson-SpiceModelCollection": {
+        "status": "unknown",
+        "models": 4
+      },
+      "gh-metacollin-LTspiceInfineonNMOSLibrary": {
+        "status": "not-allowed",
+        "models": 2588
+      },
+      "apex-analog": {
+        "status": "unknown",
+        "models": 133
+      },
+      "gh-Assamber-LTSpiceLib": {
+        "status": "unknown",
+        "models": 8
+      },
+      "gh-Arcticfusion-LTSpice-Resources": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-NinjaNymo-NinjaSpice": {
+        "status": "unknown",
+        "models": 2
+      },
+      "renesas": {
+        "status": "not-allowed",
+        "models": 6
+      },
+      "gh-Paggzor-LTSpiceXVII": {
+        "status": "unknown",
+        "models": 5
+      },
+      "gh-deb-sandeep-LTSpiceKB": {
+        "status": "unknown",
+        "models": 37
+      },
+      "gh-lucasmoraeseng-CanisTech_LTSpice": {
+        "status": "unknown",
+        "models": 5
+      },
+      "gh-MH-Bio-NTE2312": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-nunobrum-spicelib": {
+        "status": "unknown",
+        "models": 4
+      },
+      "gh-jintonic-spice": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-fakuivan-ltspice-models": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-asmr-systems-asmr-spice": {
+        "status": "unknown",
+        "models": 3
+      },
+      "gl-varun19299-LTSpice-Models": {
+        "status": "unknown",
+        "models": 66
+      },
+      "gh-AcheronProject-acheron_ltspice": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-ArduinoMinas-ltspice-models": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-evenator-LTSpice-Libraries": {
+        "status": "unknown",
+        "models": 25
+      },
+      "onsemi-reg": {
+        "status": "not-allowed",
+        "models": 157
+      },
+      "murata-lib": {
+        "status": "unknown",
+        "models": 2031
+      },
+      "gh-smalcolmbrown-SuusiTubes": {
+        "status": "unknown",
+        "models": 215
+      },
+      "that-corp": {
+        "status": "not-allowed",
+        "models": 23
+      },
+      "gh-jfargentino-ltspice_lib": {
+        "status": "unknown",
+        "models": 3
+      },
+      "gh-caiogsm-LTspice-Library": {
+        "status": "unknown",
+        "models": 2
+      },
+      "gh-vinsmith1-LTSpice": {
+        "status": "unknown",
+        "models": 2
+      },
+      "murata": {
+        "status": "unknown",
+        "models": 34745
+      },
+      "gl-thierry.scalais-ce_lib": {
+        "status": "unknown",
+        "models": 4
+      },
+      "gh-eduardobehr-ngspice-lib": {
+        "status": "allowed",
+        "models": 5
+      },
+      "gh-PepperoniPingu-Ngspice-Op-Amp-Test": {
+        "status": "unknown",
+        "models": 2
+      },
+      "gh-lucajungnickel-LM13700-spice-model": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-one-is-all-nvt4858hk-spice": {
+        "status": "unknown",
+        "models": 42
+      },
+      "gh-UpcakeMoms-TPS2490_ltspice": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-TarkAudio-ltspiceModels": {
+        "status": "unknown",
+        "models": 2
+      },
+      "torex": {
+        "status": "unknown",
+        "models": 180
+      },
+      "gh-sunnyiisc-Spice-Model-Collections": {
+        "status": "unknown",
+        "models": 1
+      },
+      "gh-MohammedSciUp-PESDHC3D3V3U-model": {
+        "status": "unknown",
+        "models": 1
+      }
+    },
+    "allowedSources": [
+      {
+        "source": "gh-FOSSEE-eSim",
+        "models": 566
+      },
+      {
+        "source": "gh-gsuberland-spice_models",
+        "models": 9
+      },
+      {
+        "source": "gh-eduardobehr-ngspice-lib",
+        "models": 7
+      },
+      {
+        "source": "gh-jacksonriding-LTSpice-MCP1825_ADJ-Model",
+        "models": 1
+      }
+    ],
+    "unknownSources": [],
+    "outDir": null,
+    "allowedByPath": 583,
+    "allowedPathDropped": [
+      {
+        "id": "ce9b37da27967d88",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Diode/1N5819/1N5189.lib"
+      },
+      {
+        "id": "1511a5e1cad2cb2f",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Diode/S1B/DI_S1B.lib"
+      },
+      {
+        "id": "926d83e0139c2b0c",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Diode/RF Diode/DRN142S.lib"
+      },
+      {
+        "id": "c52ebb1cc45e5309",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Diode/1N914/IN914.lib"
+      },
+      {
+        "id": "a475282ea1259afc",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Diode/OA90/OA90.lib"
+      },
+      {
+        "id": "51c61804fe0becdc",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/JFET/2N3819/2N3819.lib"
+      },
+      {
+        "id": "acc5ffc55adf702e",
+        "source": "gh-eduardobehr-ngspice-lib",
+        "file": "gh-eduardobehr-ngspice-lib/measurement/wattmeters/IDX_E120_L2.lib"
+      },
+      {
+        "id": "366663632a5d790e",
+        "source": "gh-eduardobehr-ngspice-lib",
+        "file": "gh-eduardobehr-ngspice-lib/measurement/wattmeters/IDX_E120_L2.lib"
+      },
+      {
+        "id": "ec4664b2d1d692e3",
+        "source": "gh-eduardobehr-ngspice-lib",
+        "file": "gh-eduardobehr-ngspice-lib/measurement/wattmeters/IDX_E120_L2.lib"
+      },
+      {
+        "id": "061548185924fbd8",
+        "source": "gh-eduardobehr-ngspice-lib",
+        "file": "gh-eduardobehr-ngspice-lib/measurement/wattmeters/IDX_E120_L2.lib"
+      },
+      {
+        "id": "b39db4d7943d6700",
+        "source": "gh-eduardobehr-ngspice-lib",
+        "file": "gh-eduardobehr-ngspice-lib/measurement/wattmeters/IDX_E120_L2.lib"
+      },
+      {
+        "id": "3e4c0b0cedfb0269",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Transistor/2088U3/2s2088u3.lib"
+      },
+      {
+        "id": "57e35dfd18ed2c35",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Diode/1N5771/1N5771.lib"
+      },
+      {
+        "id": "46bcd5ccd3a92ff5",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Diode/DRB168MM200.lib"
+      },
+      {
+        "id": "60e7951210cca39d",
+        "source": "gh-FOSSEE-eSim",
+        "file": "gh-FOSSEE-eSim/library/deviceModelLibrary/Diode/1N750/1N750.lib"
+      }
+    ],
+    "encryptedAfterPath": 0,
+    "exclusionBreakdown": {
+      "sourceNotAllowedOrUnknown": 160186,
+      "allowedButPathExcluded": 15,
+      "allowedAndPathAllowedButEncrypted": 0
+    }
+  },
+  "retiredHistory": {
+    "historicalBrokenRetired": 10952,
+    "generated": "2026-10-24T15:59:28Z by `tools/model-index/retire.py` (last step of `tools/model-index/rebuild.py`).",
+    "note": "Historical library/broken README snapshot only; not the current catalog total, st=b count, issue count, or retired.json count."
+  },
+  "consistency": {
+    "catalogMatchesCategoriesTotal": true,
+    "webTotalMatchesCatalog": true,
+    "dropPartitionMatchesExcluded": true,
+    "allowedPathPartition": true
+  }
+}

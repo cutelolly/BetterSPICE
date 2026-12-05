@@ -28,6 +28,9 @@ These scripts build and maintain the model catalog that the library panel reads 
 | `audit_other_fixes.json` | Corrected models of the `other` kind, copied into `audit/other.json` as the `fix` list. |
 | `audit_residual.py` | Finds duplicates left after all kinds were applied, because entries moved between kinds, and writes `audit/zz-residual.json`. |
 | `bake.py` | Bakes validation status, check issues and replacements into the catalog shards so the library shows them without loading the status files. |
+| `catalog-stats.mjs` | Node-only reproducible statistics for the current catalog, description coverage, source statuses and the real `buildWebCatalog` keep/drop result. Run `node tools/model-index/catalog-stats.mjs`. `--write` refreshes `library/licenses/catalog-stats.json` and `--check` verifies it. It never changes a licence status or prefix. |
+| `third-party-notices.mjs` | Builds/checks the local legal texts and locked Cargo dependency notices used by About and the installer. Run with `--target x86_64-pc-windows-msvc` (or the relevant target). `--check` is read-only. Missing crate licence texts are listed as gaps, not silently treated as audited. |
+| `verified-io.mjs` | Shared retry, read-back and atomic-write helpers used when generating legal resources. It verifies written bytes and reports persistent filesystem failures instead of continuing with a partial file. |
 | `check-report.json` | The stored result of `bspice models check`: counts per source bucket of complete, incomplete, encrypted and suspect entries. |
 | `coverage.py` | Reports which commonly used parts have at least one model, from `jellybeans.json`, and writes `docs/MODEL_COVERAGE.md`. |
 | `datasheet-figures.json` | The datasheet column of the Key figures section: figures per part with how each row was obtained. |

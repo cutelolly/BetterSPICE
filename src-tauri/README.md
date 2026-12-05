@@ -28,4 +28,5 @@ The Tauri 2 shell of BetterSPICE. The Rust crate `betterspice` (library `betters
 | `capabilities/` | Tauri permission files: `default.json` gives the main window the core, event, window and dialog permissions. |
 | `icons/` | App icons in the sizes and formats the bundles need, and the file type icons in `filetypes/`. |
 | `installer/` | Files that go into the Linux package, in `linux/`. |
+| `resources/` | Bundled offline legal notices and the packaged model-licence ledger under `notices/`. |
 | `src/` | The Rust source of the shell and its commands. |

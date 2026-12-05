@@ -11,7 +11,8 @@
     "resources": {
       "../examples/": "examples/",
       "../parts/library/": "parts/library/",
-      "../vendor/ngspice/bin/": "vendor/ngspice/bin/"
+      "../vendor/ngspice/bin/": "vendor/ngspice/bin/",
+      "resources/notices/": "notices/"
     }
   }
 }
