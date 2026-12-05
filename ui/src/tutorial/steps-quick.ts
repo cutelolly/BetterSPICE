@@ -107,7 +107,7 @@ export const QUICK: Step[] = [
   {
     id: 'q-help', title: 'Come back any time',
     body: 'Both tours live under <b>Help</b>. <b>Quick intro</b> is this two-minute one. <b>Full tour</b> goes through every part of the app and remembers the chapter you reached. The command palette finds them too: {key:palette}, then type <b>tour</b>.',
-    targets: [{ sel: '.drop[aria-label="Help"]', pad: 4 }, { sel: '.mbtn[data-menu="Help"]', pad: 2 }], side: 'b', anchor: { sel: '.mbtn[data-menu="Help"]' },
+    targets: [{ sel: '.drop[data-tour-menu="Help"], .drop[aria-label="Help"]', pad: 4 }, { sel: '.mbtn[data-menu="Help"]', pad: 2 }], side: 'b', anchor: { sel: '.mbtn[data-menu="Help"]' },
     allow: { menu: 'Help' },
     enter: () => { openMenu.value = 'Help'; },
     leave: () => { if (openMenu.peek() === 'Help') openMenu.value = null; },

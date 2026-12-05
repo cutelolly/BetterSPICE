@@ -1,8 +1,9 @@
 // UI state owned by the ui-shell agent: view mode, dialogs, menus, panels, activity log, agent presence.
 import { signal, computed, effect } from '@preact/signals';
+import { translateToast, translatePhrase } from '@/i18n/phrases';
 
 export type ViewMode = 'schematic' | 'analysis' | 'split';
-export type DialogId = 'examples' | 'palette' | 'wizard' | 'simsetup' | 'about' | 'shortcuts' | 'model' | 'import' | 'export' | 'module' | 'update' | 'share' | 'report' | 'whatsnew' | 'calc' | 'calcpick' | 'claude' | 'problem' | null;
+export type DialogId = 'examples' | 'palette' | 'wizard' | 'simsetup' | 'about' | 'shortcuts' | 'model' | 'import' | 'export' | 'module' | 'update' | 'share' | 'report' | 'whatsnew' | 'calc' | 'calcpick' | 'claude' | 'problem' | 'assistant' | null;
 export type ScopeTab = 'scope' | 'bode' | 'fft';
 export type SidePanel = 'inspector' | 'diagnostics' | 'activity';
 export type Author = 'user' | `ai:${string}`;
@@ -133,14 +134,29 @@ export function logActivity(author: Author | 'notice', summary: string, partIds:
   return e;
 }
 
-/** Show a toast for `ms` (default 2.4 s; failures and warnings pass longer so they are read, not missed). `kind` colours
- *  it (failures are recognised by their wording when not given); `action` adds one button (Undo, Open Diagnostics).
- *  Click dismisses, hovering keeps it, up to 3 stack, and each is logged to Activity as a notice. */
+/**
+ * 显示一条 Toast，并同步写入活动日志。
+ *
+ * 背景/约束：消息先经过 plainToastText 清理，再在中文界面翻译高频句式；英文文本逐字保留。
+ * 长错误和模型原文不做猜测式翻译；相同消息复用计时，最多保留 3 条。副作用包括启动定时器、
+ * 修改 toasts signal 和 activity signal，不发送 IPC。
+ *
+ * @param text 原始 Toast 文本；文件路径、底层异常和模型说明允许保留原文。
+ * @param ms 显示毫秒数，默认 2400；长消息和带 action 时会自动延长，最大约 10 秒。
+ * @param opts 可选 kind（info/ok/warn/error）、action 按钮和 link 链接；默认无按钮。
+ * @returns 无返回值；调用后 Toast 进入 toasts，重复消息会刷新已有项而不是新增。
+ * @example
+ * showToast('Saved LM358.lib'); // 英文显示原文，中文显示“已保存 LM358.lib”
+ */
 export function showToast(text: string, ms = 2400, opts: { kind?: ToastKind; action?: ToastAction; link?: ToastLink } = {}) {
-  text = plainToastText(text);
+  const plain = plainToastText(text);
+  // 必须在翻译前识别英文错误词，同时识别直接传入的中文错误；否则“保存失败”会被误判为 info。
+  const detectedKind: ToastKind = /\b(failed|cannot|could not|error|refused|not found)\b/i.test(plain)
+    || /(失败|错误|无法|未找到|拒绝)/.test(plain) ? 'error' : 'info';
+  text = translateToast(plain);
   // long messages (failures with their reason) stay long enough to read: about 45 ms per character, up to 10 s
   ms = Math.max(ms, Math.min(10000, 1000 + text.length * 45), opts.action ? 6000 : 0);
-  const kind = opts.kind ?? (/\b(failed|cannot|could not|error|refused|not found)\b/i.test(text) ? 'error' : 'info');
+  const kind = opts.kind ?? detectedKind;
   // the same message again while it is still up (a failing retry, two listeners for one event) is one toast that starts its
   // time over, not a second and third one stacked on top of the first
   const same = toasts.peek().find(x => x.text === text && x.kind === kind);
@@ -150,7 +166,8 @@ export function showToast(text: string, ms = 2400, opts: { kind?: ToastKind; act
     toasts.value = [...toasts.peek().filter(x => x !== same), { ...same, at: Date.now() }];
     return;
   }
-  const t: Toast = { id: toastSeq++, text, kind, at: Date.now(), action: opts.action, link: opts.link };
+  const action = opts.action ? { ...opts.action, label: translatePhrase(opts.action.label) } : undefined;
+  const t: Toast = { id: toastSeq++, text, kind, at: Date.now(), action, link: opts.link };
   const list = [...toasts.peek(), t];
   for (const old of list.slice(0, -3)) toastTimers.get(old.id)?.stop();
   toasts.value = list.slice(-3);

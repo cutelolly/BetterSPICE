@@ -88,3 +88,11 @@ test('the quick tour has its steps and the full tour its eleven chapters', () =>
   assert.equal(QUICK.length, 8, 'steps-quick.ts says eight steps');
   assert.ok(FULL.length >= 55, `the full tour has ${FULL.length} steps`);
 });
+
+test('every step and chapter has a Chinese tour-text entry', () => {
+  const translations = read('tutorial/tour-text.ts');
+  const missing = [...QUICK, ...FULL].filter(s => !new RegExp(`^  '${s.id}': \\{`, 'm').test(translations)).map(s => s.id);
+  assert.deepEqual(missing, [], 'steps missing STEP_TEXT_ZH entries');
+  const chapterMissing = CHAPTERS.filter(c => !new RegExp(`^  ${c.id}: \\{ title:`, 'm').test(translations)).map(c => c.id);
+  assert.deepEqual(chapterMissing, [], 'chapters missing CHAPTER_TEXT_ZH entries');
+});

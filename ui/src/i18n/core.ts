@@ -38,15 +38,19 @@ export function isLanguage(value: unknown): value is Language {
 /**
  * 判断当前是否为自动化测试环境。
  *
- * 背景/约束：与 state/ui.ts 的 automated 口径保持一致；只要查询串存在 e2e 参数（包括 ?e2e=0）
- * 或 navigator.webdriver 为真，就忽略已保存语言。Node 测试没有 location/navigator 时按非浏览器处理。
+ * 背景/约束：普通 e2e 参数或 navigator.webdriver 为真时忽略已保存语言，避免并发测试污染。
+ * ?lang=first 是唯一例外，用于首次语言流程验收；该模式允许选择、读取和保存语言。
+ * Node 测试没有 location/navigator 时按非浏览器处理。
  *
- * @returns 自动化环境返回 true；普通浏览器和无 DOM 的 Node 环境返回 false。
+ * @returns 普通自动化环境返回 true；?lang=first、普通浏览器和无 DOM 的 Node 环境返回 false。
  * @example
  * // 页面地址为 http://localhost:5173/?e2e=1 时
  * isAutomatedLanguageRun(); // true
+ * // http://localhost:5173/?lang=first 时为 false，可验收首次语言选择
  */
 export function isAutomatedLanguageRun(): boolean {
+  // 专门的首次语言流程验收参数优先于 webdriver 强制英文；普通 e2e 仍保持无弹窗、英文界面。
+  if (typeof location !== 'undefined' && /[?&]lang=first\b/.test(location.search)) return false;
   if (typeof navigator !== 'undefined' && navigator.webdriver) return true;
   if (typeof location !== 'undefined' && /[?&]e2e\b/.test(location.search)) return true;
   return false;
@@ -82,12 +86,12 @@ export function readStoredLanguage(storage?: Pick<Storage, 'getItem'>): Language
 /**
  * 判断用户是否已经主动确认过界面语言。
  *
- * 背景/约束：旧版本只保存 language，没有 languageChosen，因此合法的 en/zh 也视为已选择，
- * 避免老用户升级后重复看到首次语言页。新版本在用户点击语言选项或语言向导确认按钮时写入
- * languageChosen=true；自动化环境始终视为已选择，防止语言弹窗干扰既有测试。
+ * 背景/约束：旧版本只保存 language，没有 languageChosen；只要存在合法 en/zh 就视为已有
+ * 语言偏好，避免升级用户被重复打扰。新版本在用户选择后额外写入 languageChosen=true，
+ * 且首次待选择期间不写默认 language。自动化环境始终视为已选择，防止弹窗干扰既有测试。
  *
  * @param storage 可选的 Storage 兼容对象；默认读取浏览器 localStorage，Node 测试可传入桩对象。
- * @returns 已确认语言、存在旧版合法 language 值或自动化运行时返回 true；尚未选择或存储不可读时返回 false。
+ * @returns 合法 language、languageChosen=true 或自动化运行时返回 true；无语言偏好或存储不可读时返回 false。
  * @example
  * hasChosenLanguage({ getItem: () => '{"language":"zh"}' } as Storage); // true（兼容旧版偏好）
  * hasChosenLanguage({ getItem: () => '{}' } as Storage); // false
@@ -115,19 +119,22 @@ export const locale = signal<Language>(readStoredLanguage());
 export const languageChoicePending = signal<boolean>(!hasChosenLanguage());
 
 /**
- * 切换当前语言 signal；持久化由 index.ts 的 rememberPref effect 完成。
+ * 切换当前语言，并结束“首次尚未选择”的状态。
  *
- * 背景/约束：只接受 en/zh；自动化环境中仍允许测试显式切换，但不会写入 bs.prefs。
+ * 背景/约束：只接受 en/zh；持久化由 index.ts 的专用 effect 完成。用户在首次语言页或菜单中
+ * 主动选择后，languageChoicePending 立即变为 false；非法输入不改变语言，也不视为已确认。
+ * 自动化环境中仍允许测试显式切换，但不会写入 bs.prefs。
  *
  * @param language 目标语言；运行时非法值会被拒绝。
- * @returns 设置成功返回 true；非法输入返回 false 且保持原语言不变。
+ * @returns 设置成功返回 true；非法输入返回 false 且保持原语言和待选择状态不变。
  * @example
- * setLanguage('zh'); // true
+ * setLanguage('zh'); // true，中文界面并确认语言选择
  * setLanguage('fr' as Language); // false
  */
 export function setLanguage(language: Language): boolean {
   if (!isLanguage(language)) return false;
   locale.value = language;
+  languageChoicePending.value = false;
   return true;
 }
 

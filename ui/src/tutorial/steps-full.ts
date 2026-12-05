@@ -17,7 +17,7 @@ import { ensureLoop, ensureLabels, ensureProbes, openPane, partOf, freshLoop, cl
 
 const canvas = { sel: 'main.canvas', pad: 0, live: true } as const;
 /** a menu opened for reading; `items` names the entries the step is about (the rest of a big menu stays dimmed, so the card can sit over it) */
-const menuStep = (menu: string, pre?: () => void, items?: string[]) => ({ allow: { menu }, enter: () => { pre?.(); openMenu.value = menu; }, leave: () => { if (openMenu.peek() === menu) openMenu.value = null; }, targets: [...(items ? [{ sel: `.mbtn[data-menu="${menu}"]`, pad: 2 }, ...items.map(t => ({ sel: `.drop[aria-label="${menu}"] button`, text: t, pad: 2 }))] : [{ sel: `.drop[aria-label="${menu}"]`, pad: 4 }, { sel: `.mbtn[data-menu="${menu}"]`, pad: 2 }])], anchor: { sel: `.mbtn[data-menu="${menu}"]` }, side: 'b' as const });
+const menuStep = (menu: string, pre?: () => void, items?: string[]) => ({ allow: { menu }, enter: () => { pre?.(); openMenu.value = menu; }, leave: () => { if (openMenu.peek() === menu) openMenu.value = null; }, targets: [...(items ? [{ sel: `.mbtn[data-menu="${menu}"]`, pad: 2 }, ...items.map(t => ({ sel: `.drop[data-tour-menu="${menu}"], .drop[aria-label="${menu}"]`, text: t, pad: 2 }))] : [{ sel: `.drop[data-tour-menu="${menu}"], .drop[aria-label="${menu}"]`, pad: 4 }, { sel: `.mbtn[data-menu="${menu}"]`, pad: 2 }])], anchor: { sel: `.mbtn[data-menu="${menu}"]` }, side: 'b' as const });
 const closeDialog = (id: string) => () => { if (dialog.peek() === id) dialog.value = null; };
 const hasPart = (type: string) => C.doc.value.parts.some(p => p.type === type);
 const spot = (grid: [number, number, number, number], label: string): Cue => ({ type: 'spot', grid, label });
@@ -356,8 +356,8 @@ const ch8: Step[] = [
   { id: 'u-monitor', title: 'Monitor the inputs and outputs',
     body: 'The <b>Monitor</b> tab inside the Modules window lists every module on the sheet with its input and output voltages, live, and the gain from a chosen input to a chosen output in V/V and dB.',
     targets: [{ sel: 'section.scope [role="tab"]', text: 'Monitor', pad: 4 }, { sel: 'section.scope', pad: 0 }], anchor: { sel: 'section.scope [role="tab"]', text: 'Monitor' }, side: 't',
-    enter: async () => { ensureModule(); if (C.sheetPath.peek().length) C.closeSheet(); /* the Monitor lists the modules of the sheet you are on: step out of the open one */ openPane('dock'); dockExtra.value = 'modules'; await new Promise(r => setTimeout(r, 350)); [...document.querySelectorAll<HTMLElement>('section.scope [role="tab"]')].find(b => b.textContent === 'Monitor')?.click(); },
-    leave: () => { [...document.querySelectorAll<HTMLElement>('section.scope [role="tab"]')].find(b => b.textContent === 'Pins')?.click(); } },
+    enter: async () => { ensureModule(); if (C.sheetPath.peek().length) C.closeSheet(); /* the Monitor lists the modules of the sheet you are on: step out of the open one */ openPane('dock'); dockExtra.value = 'modules'; await new Promise(r => setTimeout(r, 350)); [...document.querySelectorAll<HTMLElement>('section.scope [role="tab"]')].find(b => /^(Monitor|监视器)$/.test(b.textContent?.trim() ?? ''))?.click(); },
+    leave: () => { [...document.querySelectorAll<HTMLElement>('section.scope [role="tab"]')].find(b => /^(Pins|引脚)$/.test(b.textContent?.trim() ?? ''))?.click(); } },
   { id: 'u-up', title: 'Go back up',
     body: 'The module is part of the circuit, so editing inside it edits the circuit. When you are done, go back to the top level.',
     targets: [canvas], anchor: { sel: 'main.canvas' }, side: 'r', allow: { keys: true },

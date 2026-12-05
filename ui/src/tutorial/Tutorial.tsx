@@ -7,19 +7,94 @@ import * as C from '@/state/circuit';
 import { dialog, openMenu } from '@/state/ui';
 import { totalModels } from '@/panels/library/catalog';
 import { examples } from '@/panels/examples/data';
-import { hotkeyOf } from '@/shell/commands';
+import { allCommands, hotkeyOf } from '@/shell/commands';
+import { LANGUAGES, locale, setLanguage, t } from '@/i18n';
+import { commandLabel } from '@/i18n/commands';
 import type { Cue, Sel, Step } from './types';
 import { place, type Place, type R } from './layout';
-import { askLeave, back, chaptersOf, chooser, ctx, curStep, dismissWelcome, exit, hintText, last, next, nudge, openChapters, pos, saved, startFull, startQuick, stepsOf, tryState, totalSteps } from './store';
+import { askLeave, back, chaptersOf, chooser, ctx, curStep, dismissWelcome, exit, finishLanguageChoice, hintText, languageReopen, last, next, nudge, openChapters, pos, saved, startFull, startQuick, stepsOf, tryState, totalSteps } from './store';
 import { enterPractice, practiceTab } from './practice';
+import { localizedChapterText, localizedCueText, localizedStepHint, localizedStepPoints, localizedStepText } from './tour-text';
 import { Wordmark } from '@/shell/icons';
 import { UpdateNote } from '@/shell/UpdateNote';
 
 const nf = new Intl.NumberFormat('en-US');
 /** {models} and {examples} come from the app, so a count is never typed into a step */
 /** {key:command.id} is that command's key as the user has it now (Keyboard shortcuts), drawn as keycaps */
-const keycaps = (id: string) => { const k = hotkeyOf(id); return k ? k.split('+').map(p => `<kbd>${p}</kbd>`).join(' ') : 'its menu entry'; };
-const fill = (t: string) => t.replace(/\{models\}/g, nf.format(totalModels.value)).replace(/\{examples\}/g, nf.format(examples.value.length)).replace(/\{key:([\w.]+)\}/g, (_, id: string) => keycaps(id));
+/**
+ * 将命令 id 转换为当前绑定的快捷键键帽 HTML。
+ *
+ * 背景/约束：快捷键来自命令注册表和用户自定义绑定；没有绑定时显示“对应菜单项”，
+ * 不伪造按键。返回值随后通过 dangerouslySetInnerHTML 插入受控的教程模板。
+ *
+ * @param id 已注册的命令 id，例如 place.res。
+ * @returns 由 <kbd> 标签组成的 HTML 字符串；无绑定时返回当前语言的菜单项提示。
+ * @example
+ * keycaps('place.res'); // '<kbd>R</kbd>'
+ */
+const keycaps = (id: string) => { const k = hotkeyOf(id); return k ? k.split('+').map(p => `<kbd>${p}</kbd>`).join(' ') : t('tour.menuEntry'); };
+
+/**
+ * 填充教程正文中的模型数、示例数和快捷键占位符。
+ *
+ * 背景/约束：只替换 {models}、{examples} 和 {key:命令 id}，其余 HTML 与电路标识保持原样；
+ * 数字读取当前目录的响应式值。不翻译或净化正文，因为模板来自项目内置可信源码。
+ *
+ * @param text 含受控占位符的教程 HTML 字符串。
+ * @returns 可直接插入教程正文的 HTML 字符串。
+ * @example
+ * fill('按 {key:tool.wire} 接线'); // '按 <kbd>W</kbd> 接线'（以实际绑定为准）
+ */
+const fill = (text: string) => text.replace(/\{models\}/g, nf.format(totalModels.value)).replace(/\{examples\}/g, nf.format(examples.value.length)).replace(/\{key:([\w.]+)\}/g, (_, id: string) => keycaps(id));
+
+/**
+ * 给出教程文本选择器可接受的原文和中文命令标签。
+ *
+ * 背景/约束：步骤数据中的 text 是英文菜单/按钮文字，而中文界面由 commandLabel 翻译。
+ * 这里遍历完整命令注册表，将包含目标英文片段的命令 label 对应到当前语言，即使菜单尚未
+ * 渲染也能匹配；不改变 Sel.text 本身。非菜单文本（例如 Monitor）使用固定双语候选，
+ * 尚未国际化的器件分类保留英文原文。
+ *
+ * @param text Sel.text 中的精确英文文本片段。
+ * @returns 去重后的候选文本数组；English 或找不到命令时至少包含原文。
+ * @example
+ * targetTexts('Model text'); // ['Model text', '模型文本']（若对应命令存在）
+ */
+function targetTexts(text: string): string[] {
+  const out = [text];
+  if (locale.value === 'zh') {
+    for (const registered of allCommands()) {
+      if (registered.label.includes(text)) {
+        const translated = commandLabel(registered);
+        if (translated && !out.includes(translated)) out.push(translated);
+      }
+    }
+    const fixed: Record<string, string> = {
+      'Model text': t('model.text'), 'Quick model': t('model.quick'),
+      'Monitor': '监视器', 'Pins': '引脚',
+      'Help': t('menu.Help'), 'Place': t('menu.Place'),
+    };
+    if (fixed[text] && !out.includes(fixed[text])) out.push(fixed[text]);
+  }
+  return out;
+}
+
+/**
+ * 判断元素文本是否匹配目标选择器的任一语言候选。
+ *
+ * 背景/约束：使用 includes 与原实现保持一致；只处理可见元素，不修改 DOM。
+ *
+ * @param element 待检查的 HTML 元素。
+ * @param text 原始英文目标文本；undefined 表示不按文本过滤。
+ * @returns 未提供 text，或元素文本包含任一候选时返回 true。
+ * @example
+ * matchesTargetText(button, 'Help'); // 中文菜单按钮“帮助”也可匹配
+ */
+function matchesTargetText(element: HTMLElement, text?: string): boolean {
+  if (!text) return true;
+  const content = element.textContent || '';
+  return targetTexts(text).some(candidate => content.includes(candidate));
+}
 
 const IC = {
   check: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>,
@@ -36,7 +111,7 @@ const visible = (r: DOMRect) => r.width > 0 && r.height > 0;
 /** The rectangle of a target now: the union of its matches, padded, kept inside the window. null: not on screen. */
 function resolve(t: Sel, forceLive = false): TRect | null {
   let els = [...document.querySelectorAll<HTMLElement>(t.sel)].filter(e => !e.closest('#tut-host'));
-  if (t.text) els = els.filter(e => (e.textContent || '').includes(t.text!));
+  if (t.text) els = els.filter(e => matchesTargetText(e, t.text));
   if (t.first) els = els.slice(0, 1);
   if (t.up) els = els.map(e => { let x: HTMLElement = e; for (let i = 0; i < t.up!; i++) x = x.parentElement ?? x; return x; });
   // an element scrolled out of the window (a library category below the fold) is not a target until it is scrolled back
@@ -102,11 +177,31 @@ function setInert(live: HTMLElement[], inerted: Set<HTMLElement>) {
 }
 
 /* ------------------------------------------------------------------ the card of a step */
+/**
+ * 渲染当前教程步骤、目标聚光灯、操作检查和退出确认。
+ *
+ * 背景/约束：组件读取 pos、curStep、tryState、hintText 与 locale；通过 requestAnimationFrame
+ * 计算目标位置，不直接修改用户电路。步骤的 enter/check/doIt 仍由原步骤数据负责。
+ * 语言切换只改变显示文本和目标匹配，不重置教程进度。
+ *
+ * @returns 当前步骤卡片及遮罩、聚光灯、画布标注的 Preact 元素；无输入参数。
+ * @throws 步骤数据异常导致 curStep 为空时保留原有非空断言行为；正常 goto 流程不会进入该状态。
+ * @example
+ * <Tour />; // pos 非空时由 TutorialRoot 挂载
+ */
 function Tour() {
+  locale.value; // 语言切换时重新计算当前步骤的可见文案。
   const p = pos.value!;
   const s = curStep()!;
   const steps = stepsOf(p);
   const ch = p.kind === 'full' ? chaptersOf()[p.ch] : null;
+  const title = localizedStepText(s.id, 'title', s.title);
+  const body = localizedStepText(s.id, 'body', s.body);
+  const points = localizedStepPoints(s);
+  const wait = s.tryIt ? localizedStepText(s.id, 'wait', s.tryIt.wait) : '';
+  const doneText = s.tryIt ? localizedStepText(s.id, 'done', s.tryIt.done) : '';
+  const nextText = s.next ? localizedStepText(s.id, 'next', s.next) : undefined;
+  const stepEyebrow = p.kind === 'quick' ? t('tour.quickEyebrow') : t('tour.chapterEyebrow', { number: p.ch + 1, title: ch ? localizedChapterText(ch, 'short') : '' });
   const [frame, setFrame] = useState<Frame | null>(null);
   const [shake, setShake] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -114,6 +209,7 @@ function Tour() {
   const done = !!s.tryIt && tryState.value === 'done';
   const asking = askLeave.value;
   const hint = hintText.value;
+  const shownHint = localizedStepHint(s.id, hint);
   const dirKey = `${p.kind}${p.ch}.${p.i}|${tryState.value}|${hint ?? ''}|${asking}`;
 
   // frame loop: where the targets are now, and where the card goes
@@ -143,7 +239,7 @@ function Tour() {
       const now = performance.now();
       if (now - lastInert > 200) {
         lastInert = now;
-        const live = (s.targets ?? []).filter(t => t.live).flatMap(t => [...document.querySelectorAll<HTMLElement>(t.sel)].filter(e => !t.text || (e.textContent || '').includes(t.text)).map(e => { let x = e; for (let i = 0; i < (t.up ?? 0); i++) x = x.parentElement ?? x; return x; }));
+        const live = (s.targets ?? []).filter(t => t.live).flatMap(t => [...document.querySelectorAll<HTMLElement>(t.sel)].filter(e => matchesTargetText(e, t.text)).map(e => { let x = e; for (let i = 0; i < (t.up ?? 0); i++) x = x.parentElement ?? x; return x; }));
         for (const l of s.allow?.live ?? []) live.push(...document.querySelectorAll<HTMLElement>(l));
         setInert(live, inerted);
       }
@@ -219,8 +315,10 @@ function Tour() {
 
   // the steps finished: the ones before this one, and this one once its try-it is done (a read step counts when the next is reached, so the last never shows 100 % before the tour ends)
   const pct = Math.floor(100 * (p.i + (s.tryIt && done ? 1 : 0)) / steps.length);
-  const eyebrow = p.kind === 'quick' ? 'Quick intro' : `Chapter ${p.ch + 1} · ${ch!.short}`;
-  const count = p.kind === 'quick' ? `Step ${p.i + 1} of ${steps.length}` : `Full tour · Step ${p.i + 1} of ${steps.length}`;
+  const eyebrow = stepEyebrow;
+  const count = p.kind === 'quick'
+    ? t('tour.stepOf', { current: p.i + 1, total: steps.length })
+    : t('tour.fullStepOf', { current: p.i + 1, total: steps.length });
   const fr = frame, pl = fr?.pl;
   const block = (e: Event) => { e.preventDefault(); e.stopPropagation(); if (e.type === 'pointerdown' || e.type === 'mousedown') nudge.value = nudge.peek() + 1; };
   const D = fr ? (() => {
@@ -243,29 +341,29 @@ function Tour() {
         {asking ? (
           <>
             <div class="tut-h"><span class="eyebrow">{eyebrow}</span></div>
-            <h2 class="tut-t" id="tut-title">Leave the tour?</h2>
-            <p class="tut-ask" id="tut-body">{p.kind === 'full' ? 'Your place is saved: Help > Full tour carries on from here. ' : ''}Your own circuits and settings are put back exactly as they were, and the practice circuit closes.</p>
-            <div class="tut-f"><div class="tut-row"><button class="btn2 sm" onClick={() => exit()}>Leave the tour</button><span class="grow" /><button class="btn2 pri sm" data-keep onClick={() => { askLeave.value = false; }}>Keep going</button></div></div>
+            <h2 class="tut-t" id="tut-title">{t('tour.leaveTitle')}</h2>
+            <p class="tut-ask" id="tut-body">{p.kind === 'full' ? t('tour.leaveFull') : ''}{t('tour.leaveConfirm')}</p>
+            <div class="tut-f"><div class="tut-row"><button class="btn2 sm" onClick={() => exit()}>{t('tour.leave')}</button><span class="grow" /><button class="btn2 pri sm" data-keep onClick={() => { askLeave.value = false; }}>{t('tour.keepGoing')}</button></div></div>
           </>
         ) : (
           <>
-            <div class="tut-h"><span class="eyebrow">{eyebrow}</span>{s.tryIt && <span class={'tut-pill' + (done ? ' ok' : '')}>{done ? 'Done' : 'Try it'}</span>}</div>
-            <h2 class="tut-t" id="tut-title">{s.title}</h2>
-            <p class="tut-b" id="tut-body" dangerouslySetInnerHTML={{ __html: fill(s.body) }} />
-            {s.points && <ul class="tut-pts">{s.points.map((t, i) => <li key={i}><span class="n">{i + 1}</span><span dangerouslySetInnerHTML={{ __html: fill(t) }} /></li>)}</ul>}
+            <div class="tut-h"><span class="eyebrow">{eyebrow}</span>{s.tryIt && <span class={'tut-pill' + (done ? ' ok' : '')}>{done ? t('tour.done') : t('tour.tryIt')}</span>}</div>
+            <h2 class="tut-t" id="tut-title">{title}</h2>
+            <p class="tut-b" id="tut-body" dangerouslySetInnerHTML={{ __html: fill(body) }} />
+            {points && <ul class="tut-pts">{points.map((point, i) => <li key={i}><span class="n">{i + 1}</span><span dangerouslySetInnerHTML={{ __html: fill(point) }} /></li>)}</ul>}
             <div aria-live="polite">
               {s.tryIt && (done
-                ? <div class="tut-st done"><span style={{ color: 'var(--ok)' }}>{IC.check}</span><div><b class="h">Done</b><span class="s" dangerouslySetInnerHTML={{ __html: fill(s.tryIt.done) }} /></div></div>
-                : <div class={'tut-st' + (hint ? ' hint' : '')}><i class="tut-dot" /><div><b class="h">{hint ? 'Not quite' : 'Waiting for you'}</b><span class="s" dangerouslySetInnerHTML={{ __html: fill(hint ?? s.tryIt.wait) }} />
-                  <div class="acts">{s.tryIt.doIt && <button class="btn2 sm" onClick={() => { try { s.tryIt!.doIt!(ctx); } catch (e) { console.error('tutorial: do it failed', e); } }}>Do it for me</button>}<button class="tut-quiet" onClick={() => void next()}>Skip step</button></div></div></div>)}
+                ? <div class="tut-st done"><span style={{ color: 'var(--ok)' }}>{IC.check}</span><div><b class="h">{t('tour.done')}</b><span class="s" dangerouslySetInnerHTML={{ __html: fill(doneText) }} /></div></div>
+                : <div class={'tut-st' + (shownHint ? ' hint' : '')}><i class="tut-dot" /><div><b class="h">{shownHint ? t('tour.notQuite') : t('tour.waiting')}</b><span class="s" dangerouslySetInnerHTML={{ __html: fill(shownHint ?? wait) }} />
+                  <div class="acts">{s.tryIt.doIt && <button class="btn2 sm" onClick={() => { try { s.tryIt!.doIt!(ctx); } catch (e) { console.error('tutorial: do it failed', e); } }}>{t('tour.doItForMe')}</button>}<button class="tut-quiet" onClick={() => void next()}>{t('tour.skipStep')}</button></div></div></div>)}
             </div>
             <div class="tut-f">
-              <div class="tut-prog" role="progressbar" aria-label="Tour progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: pct + '%' }} /></div>
+              <div class="tut-prog" role="progressbar" aria-label={t('tour.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: pct + '%' }} /></div>
               <div class="tut-row"><span class="tut-count">{count}</span></div>
               <div class="tut-row">
-                <button class="tut-quiet" onClick={() => { askLeave.value = true; }}>Skip tutorial</button><span class="grow" />
-                {p.i > 0 && <button class="btn2 sm" onClick={() => void back()}>Back</button>}
-                {!waiting && <button class="btn2 pri sm" data-next onClick={() => void next()}>{s.next ?? (last(p) && p.kind === 'full' ? 'Finish chapter' : 'Next')}</button>}
+                <button class="tut-quiet" onClick={() => { askLeave.value = true; }}>{t('tour.skipTutorial')}</button><span class="grow" />
+                {p.i > 0 && <button class="btn2 sm" onClick={() => void back()}>{t('tour.back')}</button>}
+                {!waiting && <button class="btn2 pri sm" data-next onClick={() => void next()}>{nextText ?? (last(p) && p.kind === 'full' ? t('tour.finishChapter') : t('tour.nextStep'))}</button>}
               </div>
             </div>
           </>
@@ -304,9 +402,9 @@ function Cues({ geo }: { geo: CueGeo[] }) {
           return <g key={i}><path d={`M${sx} ${sy}L${ex} ${ey}`} class="tut-flow" /><path d={`M${tx} ${ty}L${tx - Math.cos(ang) * ah + nx * 6} ${ty - Math.sin(ang) * ah + ny * 6}L${tx - Math.cos(ang) * ah - nx * 6} ${ty - Math.sin(ang) * ah - ny * 6}Z`} fill="var(--accent)" /><circle cx={x1} cy={y1} r={R} class="tut-pinring" /><circle cx={x2} cy={y2} r={R} class="tut-pinring" /></g>;
         })}
       </svg>
-      {geo.map((c, i) => c.type === 'spot' ? <div key={i} class="tut-tag" style={{ left: c.x + c.w / 2, top: c.y - 26 }}>{c.label}</div>
-        : c.type === 'pin' ? <div key={i} class="tut-tag" style={{ left: c.at[0], top: c.at[1] - 38 }}>{c.label}</div>
-        : <><div key={i + 'a'} class="tut-tag" style={{ left: c.a[0], top: c.a[1] + (c.sides[0] === 't' ? -36 : 20) }}>{c.labels[0]}</div><div key={i + 'b'} class="tut-tag" style={{ left: c.b[0], top: c.b[1] + (c.sides[1] === 't' ? -36 : 20) }}>{c.labels[1]}</div></>)}
+      {geo.map((c, i) => c.type === 'spot' ? <div key={i} class="tut-tag" style={{ left: c.x + c.w / 2, top: c.y - 26 }}>{localizedCueText(c.label)}</div>
+        : c.type === 'pin' ? <div key={i} class="tut-tag" style={{ left: c.at[0], top: c.at[1] - 38 }}>{localizedCueText(c.label)}</div>
+        : <><div key={i + 'a'} class="tut-tag" style={{ left: c.a[0], top: c.a[1] + (c.sides[0] === 't' ? -36 : 20) }}>{localizedCueText(c.labels[0])}</div><div key={i + 'b'} class="tut-tag" style={{ left: c.b[0], top: c.b[1] + (c.sides[1] === 't' ? -36 : 20) }}>{localizedCueText(c.labels[1])}</div></>)}
     </>
   );
 }
@@ -340,34 +438,101 @@ function useCard(onEsc: () => void) {
   return ref;
 }
 
-function Welcome() {
-  const ref = useCard(dismissWelcome);
+/**
+ * 首次启动或从语言菜单打开的语言选择卡片。
+ *
+ * 背景/约束：点击语言立即更新整个界面，但只有“继续”才结束导航；首次模式不允许 Esc
+ * 跳过，以确保用户明确完成选择。主动重开时 Esc 等价于取消并关闭。卡片复用 useCard
+ * 的焦点陷阱和窗口后方 inert 处理，不访问远程服务。
+ *
+ * @returns 语言选择模态卡片的 Preact 元素；无输入参数。
+ * @example
+ * <LanguageChooser />; // chooser='language' 时由 TutorialRoot 挂载
+ */
+function LanguageChooser() {
+  const reopen = languageReopen.value;
+  const ref = useCard(() => { if (reopen) finishLanguageChoice(); });
+  locale.value;
   return (
     <div class="tut-root">
       <div class="tut-dim plain" />
-      <div ref={ref} class="tut-card tut-wel tut-ctr" role="dialog" aria-modal="true" aria-labelledby="tut-wt" tabIndex={-1}>
-        <div class="tut-h"><Wordmark height={26} /><span class="eyebrow">Welcome</span></div>
-        <h1 id="tut-wt">Learn it by using it</h1>
-        <p class="lead">Two ways in. Both run on a practice circuit in its own tab, so nothing of yours is touched. You can leave at any step.</p>
-        <div class="tut-opts">
-          <div class="tut-opt rec"><div class="top">{IC.bolt}<h3>Quick intro</h3></div>
-            <div class="meta"><span class="tut-chip acc">{IC.clock}about 2 minutes</span><span class="tut-chip">{stepsOf({ kind: 'quick', ch: 0, i: 0 }).length} steps</span></div>
-            <p>Pick a part, place it, wire it, run it and read the scope. The shortest path to a circuit that works.</p>
-            <button class="btn2 pri" data-first onClick={() => void startQuick()}>Start Quick intro</button></div>
-          <div class="tut-opt"><div class="top">{IC.grid}<h3>Full tour</h3></div>
-            <div class="meta"><span class="tut-chip">{IC.clock}about {chaptersOf().reduce((a, c) => a + parseFloat(c.min), 0)} minutes</span><span class="tut-chip">{chaptersOf().length} chapters</span></div>
-            <p>Every part of the app, one chapter at a time: editing, models, simulation, analysis, modules, reports. Stop at any chapter and pick up later.</p>
-            <button class="btn2" onClick={() => openChapters()}>Start Full tour</button></div>
+      <div ref={ref} class="tut-card tut-lang-card tut-ctr" role="dialog" aria-modal="true" aria-labelledby="tut-lang-title" tabIndex={-1}>
+        <div class="tut-h"><Wordmark height={26} /><span class="eyebrow">{t('language.choose')}</span></div>
+        <h1 id="tut-lang-title">{t('language.chooseTitle')}</h1>
+        <p class="lead">{t('language.chooseLead')}</p>
+        <div class="tut-langs" role="radiogroup" aria-label={t('language.chooseTitle')}>
+          {LANGUAGES.map(language => (
+            <button key={language.id} type="button" role="radio" aria-checked={locale.value === language.id}
+              class={'tut-lang' + (locale.value === language.id ? ' on' : '')}
+              data-first={locale.value === language.id ? true : undefined}
+              onClick={() => setLanguage(language.id)}>
+              <span class="tut-lang-name">{language.label}</span>
+              <span class="tut-lang-check">{locale.value === language.id ? IC.check : null}</span>
+            </button>
+          ))}
         </div>
-        <UpdateNote />
-        <div class="tut-wf"><button class="tut-quiet" onClick={dismissWelcome}>Not now</button><span class="grow" /><span>You can start either one again any time from <b>Help</b>.</span></div>
+        <div class="tut-wf">
+          {reopen && <button class="tut-quiet" onClick={() => finishLanguageChoice()}>{t('common.cancel')}</button>}
+          <span class="grow" />
+          <button class="btn2 pri" data-first={!reopen ? true : undefined} onClick={() => finishLanguageChoice()}>{t('language.confirm')}</button>
+        </div>
       </div>
     </div>
   );
 }
 
+/**
+ * 渲染首次启动的快速入门/完整向导欢迎页。
+ *
+ * 背景/约束：显示两种教程的真实步骤数、章节数和预计时长；点击开始后由 store 打开练习电路。
+ * “暂不开始”只关闭欢迎页，不删除语言偏好或用户电路。Esc 与该按钮走同一 dismissWelcome。
+ *
+ * @returns 欢迎页模态卡片的 Preact 元素；无输入参数。
+ * @example
+ * <Welcome />; // chooser='welcome' 时显示
+ */
+function Welcome() {
+  const ref = useCard(dismissWelcome);
+  locale.value;
+  const quickSteps = stepsOf({ kind: 'quick', ch: 0, i: 0 }).length;
+  const minutes = chaptersOf().reduce((a, c) => a + parseFloat(c.min), 0);
+  return (
+    <div class="tut-root">
+      <div class="tut-dim plain" />
+      <div ref={ref} class="tut-card tut-wel tut-ctr" role="dialog" aria-modal="true" aria-labelledby="tut-wt" tabIndex={-1}>
+        <div class="tut-h"><Wordmark height={26} /><span class="eyebrow">{t('tour.welcomeEyebrow')}</span></div>
+        <h1 id="tut-wt">{t('tour.welcomeTitle')}</h1>
+        <p class="lead">{t('tour.welcomeLead')}</p>
+        <div class="tut-opts">
+          <div class="tut-opt rec"><div class="top">{IC.bolt}<h3>{t('tour.quickTitle')}</h3></div>
+            <div class="meta"><span class="tut-chip acc">{IC.clock}{t('tour.quickDuration')}</span><span class="tut-chip">{t('tour.stepCount', { count: quickSteps })}</span></div>
+            <p>{t('tour.quickDescription')}</p>
+            <button class="btn2 pri" data-first onClick={() => void startQuick()}>{t('tour.startQuick')}</button></div>
+          <div class="tut-opt"><div class="top">{IC.grid}<h3>{t('tour.fullTitle')}</h3></div>
+            <div class="meta"><span class="tut-chip">{IC.clock}{t('tour.fullDuration', { minutes })}</span><span class="tut-chip">{t('tour.chapterCount', { count: chaptersOf().length })}</span></div>
+            <p>{t('tour.fullDescription')}</p>
+            <button class="btn2" onClick={() => openChapters()}>{t('tour.startFull')}</button></div>
+        </div>
+        <UpdateNote />
+        <div class="tut-wf"><button class="tut-quiet" onClick={dismissWelcome}>{t('tour.notNow')}</button><span class="grow" /><span dangerouslySetInnerHTML={{ __html: t('tour.reopenHint', { help: `<b>${t('tour.helpMenu')}</b>` }) }} /></div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 渲染完整向导的章节列表、学习进度和继续/重新开始入口。
+ *
+ * 背景/约束：章节标题、简介、步骤数与分钟数按当前语言显示；完成状态来自 bs.tour，
+ * 不根据译文推断。选择章节后由 startFull 恢复练习电路及该章保存的位置。
+ *
+ * @returns 章节选择模态卡片的 Preact 元素；无输入参数。
+ * @example
+ * <Chapters />; // chooser='chapters' 时显示
+ */
 function Chapters() {
   const ref = useCard(() => exit());
+  locale.value;
   const sv = saved.value, done = new Set(sv.full?.done ?? []);
   const list = chaptersOf(), cur = Math.max(0, Math.min(list.length - 1, sv.full?.ch ?? 0));
   const all = totalSteps();
@@ -377,23 +542,32 @@ function Chapters() {
   const go = (i: number) => void startFull(i, resume && resume.ch === i ? resume.i : 0);
   // the chapter the big button starts: the one left half done, else the first not done, else the first again
   const target = resume ? cur : list.findIndex((_, i) => !done.has(i));
-  const bigLabel = left === 0 ? 'Start again' : `${resume ? 'Continue' : done.size ? 'Next' : 'Start'}: ${target + 1}. ${list[target].title}`;
+  const targetChapter = list[Math.max(0, target)];
+  const bigLabel = left === 0
+    ? t('tour.startAgain')
+    : t('tour.chapterStart', {
+      action: resume ? t('tour.continue') : done.size ? t('tour.next') : t('tour.start'),
+      number: target + 1,
+      title: localizedChapterText(targetChapter, 'title'),
+    });
+  const benefits = [t('tour.benefit1'), t('tour.benefit2'), t('tour.benefit3'), t('tour.benefit4')];
   return (
     <div class="tut-root">
       <div class="tut-dim plain" />
       <div ref={ref} class="tut-card tut-chap tut-ctr" role="dialog" aria-modal="true" aria-labelledby="tut-ct" tabIndex={-1}>
         <div>
-          <div class="tut-h"><span class="eyebrow">Full tour</span></div>
-          <h2 class="tut-t" id="tut-ct">Chapters</h2>
+          <div class="tut-h"><span class="eyebrow">{t('tour.chaptersEyebrow')}</span></div>
+          <h2 class="tut-t" id="tut-ct">{t('tour.chaptersTitle')}</h2>
           <ol>
             {list.map((c, i) => {
               const st = done.has(i) ? 'done' : i === cur ? 'cur' : 'todo';
+              const title = localizedChapterText(c, 'title');
               return (
                 <li key={c.id} class={st}>
-                  <button class="row" data-first={i === cur ? '' : undefined} onClick={() => go(i)} aria-label={`${i + 1}. ${c.title}, ${c.steps.length} steps${st === 'done' ? ', done' : ''}`}>
+                  <button class="row" data-first={i === cur ? '' : undefined} onClick={() => go(i)} aria-label={t('tour.chapterAria', { title: `${i + 1}. ${title}`, count: c.steps.length, done: st === 'done' ? t('tour.chapterDone') : '' })}>
                     <span class={'tut-tick ' + st}>{st === 'done' ? IC.checkSm : null}</span>
-                    <span><b>{i + 1}. {c.title}</b><small>{c.sub}</small></span>
-                    <span class="m">{c.steps.length} steps<br />{c.min}</span>
+                    <span><b>{i + 1}. {title}</b><small>{localizedChapterText(c, 'sub')}</small></span>
+                    <span class="m">{t('tour.stepCount', { count: c.steps.length })}<br />{t('tour.minutesShort', { minutes: parseFloat(c.min) })}</span>
                   </button>
                 </li>
               );
@@ -401,14 +575,14 @@ function Chapters() {
           </ol>
         </div>
         <div class="tut-side">
-          <div class="blk" style={{ paddingTop: 44 }}><h4 class="eyebrow" style={{ margin: 0 }}>What it covers</h4>
-            <p>Every area of the app, in the order you meet it: drawing, parts and models, live simulation, the scope, every analysis, sheets and modules, reports and import.</p>
-            <ul>{['Short chapters. Pick any one from the list', 'Hands-on: most steps ask you to do the thing', 'Runs on a practice circuit. Your circuits are never touched', 'Leave at any step and come back to the same place'].map(b => <li key={b}><span style={{ color: 'var(--accent)' }}>{IC.checkSm}</span><span>{b}</span></li>)}</ul></div>
-          <div class="blk"><h4 class="eyebrow" style={{ margin: 0 }}>Your progress</h4>
-            <div class="tut-stat"><div><b>{done.size} / {list.length}</b>chapters</div><div><b>{doneSteps} / {all}</b>steps</div><div><b>{left}</b>left</div></div></div>
-          <div class="tut-f"><div class="tut-prog" role="progressbar" aria-label="Full tour progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * doneSteps / all)}><i style={{ width: Math.round(100 * doneSteps / all) + '%' }} /></div>
-            <div class="tut-row"><span class="tut-count">{doneSteps} of {all} steps done</span></div>
-            <div class="tut-row"><button class="tut-quiet" onClick={() => exit()}>Close</button><span class="grow" />
+          <div class="blk" style={{ paddingTop: 44 }}><h4 class="eyebrow" style={{ margin: 0 }}>{t('tour.whatCovers')}</h4>
+            <p>{t('tour.chaptersDescription')}</p>
+            <ul>{benefits.map(b => <li key={b}><span style={{ color: 'var(--accent)' }}>{IC.checkSm}</span><span>{b}</span></li>)}</ul></div>
+          <div class="blk"><h4 class="eyebrow" style={{ margin: 0 }}>{t('tour.yourProgress')}</h4>
+            <div class="tut-stat"><div><b>{done.size} / {list.length}</b>{t('tour.chaptersDone')}</div><div><b>{doneSteps} / {all}</b>{t('tour.stepsDone')}</div><div><b>{left}</b>{t('tour.left')}</div></div></div>
+          <div class="tut-f"><div class="tut-prog" role="progressbar" aria-label={t('tour.fullProgress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * doneSteps / all)}><i style={{ width: Math.round(100 * doneSteps / all) + '%' }} /></div>
+            <div class="tut-row"><span class="tut-count">{t('tour.stepsProgress', { done: doneSteps, total: all })}</span></div>
+            <div class="tut-row"><button class="tut-quiet" onClick={() => exit()}>{t('tour.close')}</button><span class="grow" />
               <button class="btn2 pri sm" onClick={() => go(left === 0 ? 0 : target)}>{bigLabel}</button></div></div>
         </div>
       </div>
@@ -416,8 +590,20 @@ function Chapters() {
   );
 }
 
+/**
+ * 根据教程状态挂载步骤卡片、语言选择、欢迎页或章节列表。
+ *
+ * 背景/约束：pos 的优先级最高；同一时刻只显示一种覆盖层。读取 locale 使语言切换后
+ * 整个教程子树立即重绘。无覆盖层时返回 null，不占用主界面布局。
+ *
+ * @returns 当前教程覆盖层的 Preact 元素；无活动覆盖层时返回 null。
+ * @example
+ * <TutorialRoot />; // 由 mountTutorial 挂载到 #tut-host
+ */
 export function TutorialRoot() {
+  locale.value;
   if (pos.value) return <Tour />;
+  if (chooser.value === 'language') return <LanguageChooser />;
   if (chooser.value === 'welcome') return <Welcome />;
   if (chooser.value === 'chapters') return <Chapters />;
   return null;

@@ -11,11 +11,12 @@ import { commandLabel, menuSegment, menuTitle } from '@/i18n/commands';
 export const MENUS = ['File', 'Edit', 'View', 'Place', 'Simulate', 'Analysis', 'Tools', 'Examples', 'Help'] as const;
 
 /**
- * 注册 View > Language 的两个语言选项。
+ * 注册 View > Language 的两个直接语言选项。
  *
  * 背景/约束：注册 id 固定为 view.language.en/zh，英文 label 作为命令搜索和一致性基准；
  * 菜单显示由 commandLabel() 翻译。注册发生在模块初始化，重复调用只替换同一 id，不增加重复项。
- * 无快捷键、无 IPC；点击后由 setLanguage 更新 signal 并经 bs.prefs 持久化。
+ * 无快捷键、无 IPC；点击后由 setLanguage 更新 signal 并经 bs.prefs 持久化。语言选择卡入口
+ * 由教程模块注册，避免 shell 菜单反向依赖教程状态。
  *
  * @returns 无返回值；注册表中存在两个语言命令。
  * @example
@@ -128,8 +129,9 @@ export function MenuItems({ cmds, onDone }: { cmds: Command[]; onDone: () => voi
 /**
  * 渲染顶部菜单按钮及其下拉内容。
  *
- * 背景/约束：name 始终是英文菜单 id（同时用于 data-menu 和键盘切换），仅按钮文字与 aria-label
- * 使用译文；菜单过宽时在 layout effect 中修正横向溢出。commandsVersion 保证后注册命令会刷新。
+ * 背景/约束：name 始终是英文菜单 id（用于 data-menu、data-tour-menu 和键盘切换），仅按钮文字与
+ * aria-label 使用译文；data-tour-menu 提供与语言无关的下拉层定位标识，避免教程依赖英文 aria-label。
+ * 菜单过宽时在 layout effect 中修正横向溢出。commandsVersion 保证后注册命令会刷新。
  *
  * @param name 英文顶层菜单名，必须属于 MENUS 或示例扩展菜单。
  * @returns 单个菜单包装元素；openMenu 指向其他菜单时下拉关闭。
@@ -159,7 +161,7 @@ function Menu({ name }: { name: string }) {
         {menuTitle(name)}
       </button>
       {open && (
-        <div ref={dropRef} class={'drop' + (cmds.length + extras.length > 36 ? ' cols3' : cmds.length + extras.length > 18 ? ' cols2' : '')} role="menu" aria-label={menuTitle(name)}>
+        <div ref={dropRef} class={'drop' + (cmds.length + extras.length > 36 ? ' cols3' : cmds.length + extras.length > 18 ? ' cols2' : '')} role="menu" aria-label={menuTitle(name)} data-tour-menu={name}>
           <MenuItems cmds={[...cmds, ...extras]} onDone={() => { openMenu.value = null; }} />
         </div>
       )}

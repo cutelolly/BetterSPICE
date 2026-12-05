@@ -1,11 +1,14 @@
 /**
- * 应用 i18n 入口：导出纯查询 API，并把当前语言接入现有 bs.prefs 持久化。
+ * 应用 i18n 入口：导出纯查询 API，并把用户确认的语言接入现有 bs.prefs 持久化。
  *
  * 背景/约束：UI 组件从 '@/i18n' 导入 t/locale/setLanguage；非组件模块可使用 formatMessage。
- * 自动化运行时 rememberPref 不注册写入，且 core 初始化已强制 English，避免测试串扰。
+ * 首次尚无有效 language 时不能把默认 English 写盘，否则无法区分“默认值”和“用户选择”；
+ * 因此这里不再使用会立即写入默认值的 rememberPref，而是监听 languageChoicePending。
+ * 自动化运行不写存储，且 core 初始化已强制 English，避免测试串扰。
  */
-import { rememberPref } from '@/state/ui';
-import { formatMessage, isLanguage, locale } from './core';
+import { effect } from '@preact/signals';
+import { isAutomatedLanguageRun, languageChoicePending, locale } from './core';
+import { formatMessage } from './core';
 import type { MessageParams } from './en';
 
 export * from './core';
@@ -15,8 +18,36 @@ export { zh } from './zh';
 export { commandLabel, menuSegment, menuPathLabel, menuTitle, commandSearchText } from './commands';
 export { translatePhrase, translateToast } from './phrases';
 
-// 与既有视图模式、快捷键等偏好共用 bs.prefs；非法值由 isLanguage 拒绝并保留 English。
-rememberPref<'en' | 'zh'>('language', locale, isLanguage);
+/**
+ * 将用户已确认的语言及确认标记写入现有 bs.prefs。
+ *
+ * 背景/约束：effect 同时订阅 languageChoicePending 和 locale。首次待选择期间直接返回，
+ * 避免把默认 English 误存成用户选择；确认后保留其他偏好字段，只更新 language 和
+ * languageChosen。JSON 损坏、存储禁用或配额不足时静默降级为当前会话语言，不阻断启动。
+ *
+ * @returns 无返回值；待选择时不写盘，确认后尽力更新 localStorage。
+ * @example
+ * persistChosenLanguage(); // 由 effect 在语言或确认状态变化时自动调用
+ */
+function persistChosenLanguage(): void {
+  const pending = languageChoicePending.value;
+  const language = locale.value;
+  if (pending) return;
+  try {
+    const raw = localStorage.getItem('bs.prefs');
+    const all: unknown = raw ? JSON.parse(raw) : {};
+    const prefs = all && typeof all === 'object' && !Array.isArray(all) ? all as Record<string, unknown> : {};
+    prefs.language = language;
+    prefs.languageChosen = true;
+    localStorage.setItem('bs.prefs', JSON.stringify(prefs));
+  } catch {
+    // localStorage 被禁用或配额不足时仅保留当前会话语言，不阻断应用启动。
+  }
+}
+
+if (!isAutomatedLanguageRun()) {
+  effect(persistChosenLanguage);
+}
 
 /**
  * 使用当前语言 signal 翻译界面文案。

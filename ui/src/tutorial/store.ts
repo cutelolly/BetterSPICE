@@ -7,6 +7,7 @@ import { QUICK } from './steps-quick';
 import { CHAPTERS } from './steps-full';
 import { enterPractice, leavePractice, inPractice, makeCtx } from './practice';
 import { showToast } from '@/state/ui';
+import { languageChoicePending, t } from '@/i18n';
 
 export type Kind = 'quick' | 'full';
 export interface Pos { kind: Kind; ch: number; i: number }
@@ -29,8 +30,10 @@ function persist(s: Saved) {
 export function resetSaved() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } saved.value = { v: 1, seen: false }; }
 
 export const pos = signal<Pos | null>(null);
-/** the chooser on screen: the first-open welcome, or the Full tour's chapter list */
-export const chooser = signal<'welcome' | 'chapters' | null>(null);
+/** 当前覆盖层：首次/主动打开的语言选择、首次欢迎页或完整向导章节列表。 */
+export const chooser = signal<'language' | 'welcome' | 'chapters' | null>(null);
+/** 语言卡是否由 View > Language 主动打开；主动打开时关闭卡片不会进入欢迎页。 */
+export const languageReopen = signal(false);
 export const tryState = signal<'waiting' | 'done'>('waiting');
 /** a gentle correction for what the user just did instead (shown in the card) */
 export const hintText = signal<string | null>(null);
@@ -69,9 +72,19 @@ export async function goto(p: Pos) {
   await enter();
 }
 
+/**
+ * 在打开具体教程前关闭选择卡，并确保练习电路可用。
+ *
+ * 背景/约束：此函数只切换向导覆盖层并调用现有 enterPractice；不会修改用户自己的电路。
+ * 打开练习标签失败时显示本地化错误，并保留错误反馈，不进入步骤状态。
+ *
+ * @returns 练习标签已存在或成功创建时返回 true；打开失败返回 false。
+ * @example
+ * begin(); // true，随后可调用 goto({ kind: 'quick', ch: 0, i: 0 })
+ */
 function begin(): boolean {
   chooser.value = null;
-  if (!inPractice() && !enterPractice()) { showToast('The practice circuit could not be opened.', 5000, { kind: 'error' }); return false; }
+  if (!inPractice() && !enterPractice()) { showToast(t('tour.practiceOpenFailed'), 5000, { kind: 'error' }); return false; }
   return true;
 }
 
@@ -98,7 +111,7 @@ export function last(p: Pos): boolean { return p.i >= stepsOf(p).length - 1; }
 export async function next() {
   const p = pos.peek(); if (!p) return;
   if (!last(p)) { await goto({ ...p, i: p.i + 1 }); return; }
-  if (p.kind === 'quick') { persist({ ...saved.peek(), quick: true }); exit(); showToast('Quick intro done. Help > Full tour goes through every part of the app.', 5000); return; }
+  if (p.kind === 'quick') { persist({ ...saved.peek(), quick: true }); exit(); showToast(t('tour.quickCompleted'), 5000); return; }
   // a chapter done: tick it and go back to the chapter list (practice tab stays open behind it)
   const cur = saved.peek(), done = new Set(cur.full?.done ?? []); done.add(p.ch);
   const nextCh = Math.min(CHAPTERS.length - 1, p.ch + 1);
@@ -119,14 +132,79 @@ export function exit() {
   leavePractice();
 }
 
-/** First open: the welcome, once per install. Returns true when it was shown. */
+/**
+ * 首次启动时依次安排语言选择和欢迎页。
+ *
+ * 背景/约束：languageChoicePending 只在没有任何语言偏好时为 true；此时先显示语言卡，
+ * 不提前写入 bs.tour.seen。已有语言但未看过欢迎页时直接显示欢迎页；已经看过则不打扰。
+ * 若教程步骤或其他选择卡已打开，本函数不抢占界面。
+ *
+ * @returns 显示了语言卡或欢迎页时返回 true；已看过、正在教程中或已有其他覆盖层时返回 false。
+ * @example
+ * maybeWelcome(); // 首次安装先显示 chooser='language'
+ */
 export function maybeWelcome(): boolean {
-  if (saved.peek().seen || pos.peek() || chooser.peek()) return false;
+  if (pos.peek() || chooser.peek()) return false;
+  if (languageChoicePending.value) {
+    languageReopen.value = false;
+    chooser.value = 'language';
+    return true;
+  }
+  if (saved.peek().seen) return false;
   persist({ ...saved.peek(), seen: true });
   chooser.value = 'welcome';
   return true;
 }
-export function dismissWelcome() {
+
+/**
+ * 从“视图 → 语言”主动打开语言选择卡。
+ *
+ * 背景/约束：若当前正在教程或章节列表，先调用 exit() 恢复用户电路并关闭练习标签；
+ * 随后只显示语言卡，不修改 bs.tour.seen，也不自动进入教程。首次流程不使用此入口。
+ *
+ * @returns 无返回值；chooser 变为 'language'，languageReopen 为 true。
+ * @example
+ * openLanguageChooser(); // 用户确认后关闭卡片并回到原编辑界面
+ */
+export function openLanguageChooser(): void {
+  if (pos.peek() || chooser.peek()) exit();
+  languageReopen.value = true;
+  chooser.value = 'language';
+}
+
+/**
+ * 确认语言选择后的收口：首次未看过欢迎页则进入欢迎页，主动重开则关闭覆盖层。
+ *
+ * 背景/约束：语言本身已由 LanguageChooser 在用户点击时通过 setLanguage 保存；
+ * 本函数只负责导航，不重复写语言。首次安装且未看过欢迎页时，确认后进入欢迎向导；
+ * 已看过教程的老用户补选语言，以及从菜单主动重开时，确认后直接回到界面。
+ *
+ * @returns 无返回值；仅首次未读欢迎页时将 chooser 切换为 'welcome'，否则关闭覆盖层。
+ * @example
+ * finishLanguageChoice(); // 首次安装：chooser='welcome'
+ */
+export function finishLanguageChoice(): void {
+  const reopen = languageReopen.peek();
+  languageReopen.value = false;
+  if (!reopen && !saved.peek().seen) {
+    persist({ ...saved.peek(), seen: true });
+    chooser.value = 'welcome';
+    return;
+  }
   chooser.value = null;
-  showToast('You can start the tours any time from Help > Quick intro or Help > Full tour.', 5000);
+}
+
+/**
+ * 关闭首次欢迎页，并显示后续可再次打开教程的提示。
+ *
+ * 背景/约束：bs.tour.seen 已在显示欢迎页时写入，因此关闭后下次启动不会自动再弹；
+ * 提示通过现有 Toast 展示，不修改用户电路。
+ *
+ * @returns 无返回值；chooser 清空并显示本地化提示。
+ * @example
+ * dismissWelcome(); // 欢迎页关闭，Toast 告知 Help 入口
+ */
+export function dismissWelcome(): void {
+  chooser.value = null;
+  showToast(t('tour.welcomeDismissed'), 5000);
 }
