@@ -5,7 +5,7 @@ edition.workspace = true
 description = "Unpacks the model library zip in the Windows setups: Unicode names and long paths, every failure counted"
 
 [dependencies]
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 static_vcruntime = "3.0"

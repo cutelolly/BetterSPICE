@@ -954,7 +954,9 @@ mod tests {
         // one byte flipped in the middle of the compressed files: either the zip's checksum or ours must catch it
         let mut b = fs::read(&f.patch).unwrap();
         let name = format!("{FILES}betterspice.exe");
-        let at = zip::ZipArchive::new(fs::File::open(&f.patch).unwrap()).unwrap().by_name(&name).unwrap().data_start() as usize;
+        // zip 9 的 data_start() 返回 Option<u64>；测试夹具必须有已定位的数据偏移，不能把 None 静默当成 0。
+        let data_start = zip::ZipArchive::new(fs::File::open(&f.patch).unwrap()).unwrap().by_name(&name).unwrap().data_start().expect("patch member must have a data offset");
+        let at = usize::try_from(data_start).expect("patch data offset must fit usize");
         b[at] ^= 0xff;
         fs::write(&f.patch, &b).unwrap();
         assert!(apply(&f.patch, &f.install, "0.2.0", &f.public, |_, _| {}).is_err());
