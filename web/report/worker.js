@@ -253,6 +253,23 @@ async function owner(request, env) {
   return null;
 }
 
+/**
+ * 处理报告所有者的列表、详情、附件读取和删除请求。
+ *
+ * 用途：在 Bearer token、来源限流和统一所有者鉴权之后，返回报告元数据或执行指定删除。
+ * 背景/约束：D1/SQLite 的普通 reports 表保留隐式 rowid。两条报告可能在同一毫秒创建，
+ * 此时随机 id 不能表示提交先后。列表按 created、rowid 升序排列，保证“最早提交在前”
+ * 不依赖随机 ID 顺序。函数只访问报告服务自己的 D1 数据库，不读取本机文件。
+ *
+ * @param {Request} request 已通过 Worker 入口路由的 Fetch 请求，携带所有者 Authorization。
+ * @param {object} env Cloudflare 环境对象，包含 DB、OWNER_TOKEN、IP_SALT 和限流配置。
+ * @param {string} path 已由入口解析的报告 API 路径，可为集合路径或单条报告/附件路径。
+ * @returns {Promise<Response>} 报告列表、详情、附件或删除结果的 JSON/文本响应；鉴权失败返回 401/429，不存在返回 404。
+ * @throws 不向调用方外抛数据库异常时由 Worker 入口统一转为 500；鉴权内部异常按既有 fail 响应处理。
+ * @example
+ * // Worker 入口收到 GET /api/owner/reports 后调用：
+ * return await ownerApi(request, env, '/api/owner/reports');
+ */
 async function ownerApi(request, env, path) {
   const refused = await owner(request, env);
   if (refused) return refused;
@@ -263,7 +280,7 @@ async function ownerApi(request, env, path) {
       "SELECT r.id, r.created, r.description, r.version, r.build, r.os, r.contact, r.circuit_name, r.shot_type, " +
       "(SELECT length(data) FROM report_files f WHERE f.id = r.id AND f.kind = 'circuit') AS circuit_bytes, " +
       "(SELECT length(data) FROM report_files f WHERE f.id = r.id AND f.kind = 'screenshot') AS shot_bytes " +
-      'FROM reports r ORDER BY r.created, r.id LIMIT 50'
+      'FROM reports r ORDER BY r.created, r.rowid LIMIT 50'
     ).all();
     return json({ reports: rows.results.map(x => ({
       id: x.id, created: x.created, summary: summaryOf(x.description), version: x.version, build: x.build, os: x.os,
