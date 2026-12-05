@@ -330,7 +330,7 @@ fn create_text_file(path: &str, text: &str) -> Result<(), String> {
     let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            return Err(format!("USER_PART_EXISTS: {path} already exists; refusing to overwrite it."));
+            return Err(format!("USER_PART_EXISTS: {path} already exists and will not be overwritten."));
         }
         Err(e) => return Err(format!("Cannot create {path}: {e}.")),
     };
