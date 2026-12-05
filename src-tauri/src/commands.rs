@@ -41,6 +41,65 @@ pub fn plain_path(p: &std::path::Path) -> String {
 }
 
 #[cfg(test)]
+mod conditional_save_tests {
+    use super::{create_text_file, remove_file_if_text_now};
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+
+    /// 创建本次测试独占的临时目录。
+    ///
+    /// 用途：验证用户零件的 createOnly 与条件撤销，不触碰真实 `%APPDATA%` 零件库。
+    /// 参数：无。返回值：已创建的目录路径。异常：创建失败时 panic。
+    /// 示例：`let dir = scratch_dir();`
+    fn scratch_dir() -> PathBuf {
+        let n = SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("bs-conditional-save-{}-{n}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 清理本测试创建的临时目录。
+    ///
+    /// 用途：仅删除 `scratch_dir()` 返回的专属目录。
+    /// 参数：`dir` 为本次测试目录。返回值：无。异常：清理失败时 panic，避免掩盖测试卫生问题。
+    /// 示例：`cleanup(dir);`
+    fn cleanup(dir: PathBuf) {
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// 验证同名创建不覆盖，且旧撤销不会删除后续更新。
+    ///
+    /// 背景：模型助手只应新建派生副本；旧 Toast 持有的文件名可能在后续编辑后指向新版本。
+    /// 参数：无。返回值：无；所有断言失败都会 panic。
+    /// 异常：仅在系统临时目录读写 `.bspart`，不启动 Tauri、不访问网络。
+    /// 示例：`cargo test -p betterspice --lib commands::conditional_save_tests`。
+    #[test]
+    fn create_only_and_content_checked_undo_protect_newer_files() {
+        let dir = scratch_dir();
+        let path = dir.join("LM358-CUSTOM.bspart");
+        let path_text = path.to_string_lossy().to_string();
+        let original = "{\n  \"ref\": \"LM358-CUSTOM\",\n  \"v\": 1\n}\n";
+        create_text_file(&path_text, original).unwrap();
+        let conflict = create_text_file(&path_text, "overwrite").unwrap_err();
+        assert!(conflict.starts_with("USER_PART_EXISTS:"), "{conflict}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+
+        let newer = "{\n  \"ref\": \"LM358-CUSTOM\",\n  \"v\": 2\n}\n";
+        fs::write(&path, newer).unwrap();
+        assert_eq!(remove_file_if_text_now(&path_text, original).unwrap(), "changed");
+        assert_eq!(fs::read_to_string(&path).unwrap(), newer);
+
+        assert_eq!(remove_file_if_text_now(&path_text, newer).unwrap(), "removed");
+        assert!(!path.exists());
+        assert_eq!(remove_file_if_text_now(&path_text, newer).unwrap(), "missing");
+        cleanup(dir);
+    }
+}
+
+#[cfg(test)]
 mod path_tests {
     use super::plain_path;
     use std::path::Path;
@@ -254,6 +313,45 @@ pub async fn write_text<R: tauri::Runtime>(app: tauri::AppHandle<R>, path: Strin
     let p = std::path::PathBuf::from(&path);
     crate::watcher::note_own_write(&app, &p, &text);
     write_text_file(&p, &text)
+}
+
+/// 以“仅新建”方式写入用户零件或符号。
+///
+/// 用途：模型助手另存派生副本时，即使前端内存库未加载、另一标签页刚保存或检查后出现同名文件，
+/// 也不能覆盖既有用户内容。使用 `create_new(true)`，由操作系统原子拒绝已存在路径。
+///
+/// 参数：`app` 用于通知文件监视器；`path` 必须是允许的 `.bspart` / `.bssym`；`text` 为完整 UTF-8 JSON。
+/// 返回值：成功为 `Ok(())`；路径不合法、写入失败或已存在时返回中文/英文错误字符串。
+/// 异常：不 panic；已存在错误以 `USER_PART_EXISTS:` 开头，供 UI 精确识别，其他 IO 错误不带该前缀。
+/// 示例：前端调用 `invoke('create_text', { path: '%APPDATA%/.../LM358-CUSTOM.bspart', text })`。
+fn create_text_file(path: &str, text: &str) -> Result<(), String> {
+    own_file(path, &WRITABLE, "creates")?;
+    let p = std::path::PathBuf::from(path);
+    let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(format!("USER_PART_EXISTS: {path} already exists; refusing to overwrite it."));
+        }
+        Err(e) => return Err(format!("Cannot create {path}: {e}.")),
+    };
+    use std::io::Write as _;
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.flush())
+        .map_err(|e| format!("Cannot write new file {path}: {e}"))?;
+    Ok(())
+}
+
+/// Tauri 命令入口：仅新建用户零件，并通知文件监视器。
+///
+/// 用途：把同步创建逻辑集中在 [`create_text_file`]，便于不启动 Tauri 的并发/冲突测试。
+/// 参数与返回值同内部函数；`app` 只用于 watcher，不参与路径授权。
+/// 异常：见 [`create_text_file`]；通知失败由 watcher 自行处理，不改变写入结果。
+/// 示例：前端 `invoke('create_text', { path, text })`。
+#[tauri::command]
+pub async fn create_text<R: tauri::Runtime>(app: tauri::AppHandle<R>, path: String, text: String) -> Result<(), String> {
+    create_text_file(&path, &text)?;
+    crate::watcher::note_own_write(&app, std::path::Path::new(&path), &text);
+    Ok(())
 }
 
 /// Run analysis `analysis` (`op` | `tran` | `ac` | `dc`) on a worker thread.
@@ -539,6 +637,49 @@ pub async fn remove_file(path: String) -> Result<(), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("Cannot delete {path}: {e}. Close any program that has the file open and try again.")),
     }
+}
+
+/// 仅当用户零件文本仍等于本次保存版本时删除它。
+///
+/// 用途：模型助手的“撤销本次保存”。条目 ID 只含文件名，若该文件随后被 Part Wizard、另一窗口
+/// 或 AI 更新，旧 Toast 不得删除新版本。缺失文件按 `missing` 处理，内容不同按 `changed` 保留。
+///
+/// 参数：`path` 为 `.bspart` / `.bssym` 单文件；`expected_text` 是创建时的完整 UTF-8 文本。
+/// 返回值：`removed`、`missing` 或 `changed`；不是布尔值，便于 UI 区分“已更新，未删除”。
+/// 异常：路径不合法、读取失败或删除失败返回 Err；不会把权限错误误报为 missing。
+/// 示例：`invoke('remove_file_if_text', { path, expectedText: saved.savedText })`。
+fn remove_file_if_text_now(path: &str, expected_text: &str) -> Result<String, String> {
+    let p = std::path::Path::new(path);
+    if p.is_dir() {
+        return Err(format!("{path} is a folder. remove_file_if_text only deletes single files."));
+    }
+    if !p.extension().map(|e| e.eq_ignore_ascii_case("bspart") || e.eq_ignore_ascii_case("bssym")).unwrap_or(false) {
+        return Err(format!("{path} is not a .bspart / .bssym file."));
+    }
+    let current = match read_text_file(p) {
+        Ok(text) => text,
+        Err(_) if !p.exists() => return Ok("missing".to_string()),
+        Err(e) => return Err(e),
+    };
+    if current != expected_text {
+        return Ok("changed".to_string());
+    }
+    match std::fs::remove_file(p) {
+        Ok(()) => Ok("removed".to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok("missing".to_string()),
+        Err(e) => Err(format!("Cannot delete {path}: {e}. Close any program that has the file open and try again.")),
+    }
+}
+
+/// Tauri 命令入口：按保存原文条件删除用户零件。
+///
+/// 用途：让前端旧 Toast 只能撤销自己创建且此后未变化的文件。
+/// 参数：`path` 与 `expected_text` 由 invoke 自动从 camelCase 字段映射。
+/// 返回值：`removed`、`missing` 或 `changed`；异常时不删除并返回 Err。
+/// 示例：`invoke('remove_file_if_text', { path, expectedText: saved.savedText })`。
+#[tauri::command]
+pub async fn remove_file_if_text(path: String, expected_text: String) -> Result<String, String> {
+    remove_file_if_text_now(&path, &expected_text)
 }
 
 /// `verify_circuit({ json, path? })`: the circuit in bs-engine and in ngspice, compared per analysis and signal

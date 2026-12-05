@@ -202,6 +202,8 @@ pub fn run() {
             commands::save_bytes,
             commands::read_text,
             commands::write_text,
+            commands::create_text,
+            commands::remove_file_if_text,
             commands::simulate,
             commands::simulate_progress,
             commands::simulate_cancel,

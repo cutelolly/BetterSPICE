@@ -31,6 +31,37 @@ export interface UserPart {
   error?: string;
 }
 
+/** 助手新建成功后的条目；savedText 仅用于本次撤销的内容比对，不写入模型或持久化到其他位置。 */
+export interface SavedUserPart extends UserPart {
+  /** 本次 createOnly 写入的完整 UTF-8 文本，撤销时必须与存储中的当前文本完全一致。 */
+  savedText: string;
+}
+
+/** createOnly 试图新建已存在文件时抛出的稳定错误；调用方据此提示换名，而不是显示底层 IO 文本。 */
+export class UserPartExistsError extends Error {
+  /** 发生冲突的用户库文件名，不含目录。 */
+  readonly file: string;
+
+  /**
+   * 构造“文件已存在，拒绝覆盖”错误。
+   *
+   * 用途：让模型助手和 AI 写入调用方区分重名冲突与磁盘/数据库故障。
+   * 背景：普通 Part Wizard 保存仍允许更新既有 MPN，只有显式 createOnly 的派生副本使用本错误。
+   * 参数：file，仅文件名；message 由构造函数生成，不包含本机绝对路径。
+   * 返回值：Error 实例，name 固定为 UserPartExistsError。
+   * 异常：不抛异常。
+   * 示例：throw new UserPartExistsError('lm358-custom.bspart')。
+   */
+  constructor(file: string) {
+    super(`用户零件文件 ${file} 已存在；为避免覆盖，已拒绝保存。`);
+    this.name = 'UserPartExistsError';
+    this.file = file;
+  }
+}
+
+/** 条件撤销的结果：已删除、文件本就不存在，或当前内容已不是本次保存的版本。 */
+export type ConditionalRemoveResult = 'removed' | 'missing' | 'changed';
+
 /** Every user and library part / symbol, sorted by name. AG3: "My parts" family = source 'user'. */
 export const userParts = signal<UserPart[]>([]);
 /** True once the user folder and parts/library have been read. */
@@ -39,7 +70,14 @@ export const userLibReady = signal(false);
 export const userLibLocation = signal('');
 
 /* ------------------------------------------------------------ storage */
-interface Store { list(): Promise<{ file: string; text: string }[]>; write(file: string, text: string): Promise<void>; remove(file: string): Promise<void>; where: string }
+interface Store {
+  list(): Promise<{ file: string; text: string }[]>;
+  write(file: string, text: string): Promise<void>;
+  create(file: string, text: string): Promise<void>;
+  remove(file: string): Promise<void>;
+  removeIfText(file: string, expectedText: string): Promise<ConditionalRemoveResult>;
+  where: string;
+}
 
 const DB = 'betterspice-parts', OS = 'files';
 function idb(): Promise<IDBDatabase> {
@@ -61,9 +99,49 @@ const idbStore: Store = {
     const db = await idb();
     await new Promise<void>((res, rej) => { const t = db.transaction(OS, 'readwrite'); t.objectStore(OS).put({ file, text, mtime: Date.now() }); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
   },
+  async create(file, text) {
+    const db = await idb();
+    await new Promise<void>((res, rej) => {
+      const t = db.transaction(OS, 'readwrite');
+      const store = t.objectStore(OS);
+      const request = store.get(file);
+      request.onsuccess = () => {
+        if (request.result !== undefined) {
+          t.abort();
+          rej(new UserPartExistsError(file));
+          return;
+        }
+        store.add({ file, text, mtime: Date.now() });
+      };
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error ?? new Error('Cannot create the user part.'));
+      t.onabort = () => {
+        if (t.error) rej(t.error);
+        else if (!request.result) rej(new UserPartExistsError(file));
+      };
+    });
+  },
   async remove(file) {
     const db = await idb();
     await new Promise<void>((res, rej) => { const t = db.transaction(OS, 'readwrite'); t.objectStore(OS).delete(file); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+  },
+  async removeIfText(file, expectedText) {
+    const db = await idb();
+    return await new Promise<ConditionalRemoveResult>((resolve, reject) => {
+      const t = db.transaction(OS, 'readwrite');
+      const store = t.objectStore(OS);
+      const request = store.get(file);
+      let result: ConditionalRemoveResult = 'changed';
+      request.onsuccess = () => {
+        if (request.result === undefined) { result = 'missing'; return; }
+        if (request.result.text !== expectedText) { result = 'changed'; return; }
+        store.delete(file);
+        result = 'removed';
+      };
+      t.oncomplete = () => resolve(result);
+      t.onerror = () => reject(t.error ?? new Error('Cannot conditionally remove the user part.'));
+      t.onabort = () => reject(t.error ?? new Error('Conditional remove aborted.'));
+    });
   },
 };
 
@@ -82,7 +160,20 @@ async function desktopStore(): Promise<Store | null> {
         return out;
       },
       write: (file, text) => invoke('write_text', { path: dir + sep + file, text }),
+      create: async (file, text) => {
+        try { await invoke('create_text', { path: dir + sep + file, text }); }
+        catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          if (message.includes('USER_PART_EXISTS:')) throw new UserPartExistsError(file);
+          throw e;
+        }
+      },
       remove: (file) => invoke('remove_file', { path: dir + sep + file }),
+      removeIfText: async (file, expectedText) => {
+        const result = await invoke<string>('remove_file_if_text', { path: dir + sep + file, expectedText });
+        if (result === 'removed' || result === 'missing' || result === 'changed') return result;
+        throw new Error(`Unexpected conditional remove result: ${result}`);
+      },
     };
   } catch {
     return null; // desktop build without the parts-folder commands: IndexedDB in the webview
@@ -124,8 +215,21 @@ function setItems(items: UserPart[]) {
   userParts.value = items;
 }
 
-/** Read parts/library and the user folder (call once at startup; safe to call again to refresh). */
-export async function loadUserLibrary(): Promise<UserPart[]> {
+/**
+ * 读取内置零件和用户零件目录。
+ *
+ * 用途：应用启动时加载 My parts，以及助手保存前刷新可能被其他标签页更新的名称集合。
+ * 背景：默认保留启动期的容错行为，单个用户库不可用时记录错误并显示已读内容。
+ * `strict` 供保存前检查使用：用户目录列举或任一文件读取失败必须抛错，调用方不得把不完整列表当成无重名。
+ *
+ * @param options.strict 为 true 时向上抛出用户库读取异常；默认 false 仅记录控制台错误。
+ * @returns 本次成功读取并解析的零件条目，同时更新 userParts signal。
+ * @throws strict 模式下存储不可用、list 失败或读取用户文件失败时抛出原始异常。
+ * @example
+ * const fresh = await loadUserLibrary({ strict: true });
+ * // fresh 包含用户目录的完整列表，失败则不会继续执行 createOnly 保存。
+ */
+export async function loadUserLibrary(options: { strict?: boolean } = {}): Promise<UserPart[]> {
   const items: UserPart[] = [];
   for (const k of Object.keys(libFiles)) {
     try { items.push(parseItem(k.split('/').pop()!, String(await libFiles[k]()), 'library')); } catch (e) { console.error('parts/library read failed', k, e); }
@@ -134,6 +238,7 @@ export async function loadUserLibrary(): Promise<UserPart[]> {
     const s = await getStore();
     for (const f of await s.list()) items.push(parseItem(f.file, f.text, 'user'));
   } catch (e) {
+    if (options.strict) throw e;
     console.error('user parts library unavailable', e);
   }
   setItems(items);
@@ -165,15 +270,31 @@ function userFile(ident: string, ext: string, same: (p: UserPart) => boolean): s
   return mine.some(p => p.file === f) ? `${slug(ident)}-${fnv(ident.trim())}${ext}` : f;
 }
 
-/** Save a .bspart to the user folder (replaces a user part with the same MPN). Returns the item. Throws with the reason. */
-export async function saveUserPart(bspart: any): Promise<UserPart> {
+/**
+ * 保存 `.bspart` 到用户零件库。
+ *
+ * 用途：Part Wizard、AI create_part 和模型助手共用的唯一用户零件保存入口。
+ * 背景：默认沿用既有语义，允许更新同 MPN 的用户零件。`createOnly` 供“另存派生副本”使用，
+ * 存储层必须原子拒绝已存在文件，不能只依赖调用方内存中的 userParts 列表。
+ *
+ * @param bspart 待保存的完整 BSPART JSON；先经 bspartToDraft 校验。
+ * @param options.createOnly 为 true 时只允许新建，文件已存在则抛出 UserPartExistsError，绝不覆盖。
+ * @returns 已解析的用户条目及本次写入的 savedText；savedText 只供调用方随后条件撤销。
+ * @throws 文档无效、存储不可用、写入失败或 createOnly 冲突时抛错；不返回“假成功”。
+ * @example
+ * const saved = await saveUserPart(doc, { createOnly: true });
+ * // 若另一标签页已创建同名文件，则抛出 UserPartExistsError，旧文件字节不变。
+ */
+export async function saveUserPart(bspart: any, options: { createOnly?: boolean } = {}): Promise<SavedUserPart> {
   const d = bspartToDraft(bspart);
   const file = userFile(d.ref, '.bspart', p => p.kind === 'part' && key(p.name) === key(d.ref));
   const text = JSON.stringify(bspart, null, 2) + '\n';
-  await (await getStore()).write(file, text);
+  const s = await getStore();
+  if (options.createOnly) await s.create(file, text);
+  else await s.write(file, text);
   const it = parseItem(file, text, 'user');
   setItems([...userParts.peek().filter(p => p.id !== it.id), it]);
-  return it;
+  return { ...it, savedText: text };
 }
 /** Save a .bssym to the user folder. Throws with the first validation error. */
 export async function saveUserSymbol(sym: SymbolDoc): Promise<UserPart> {
@@ -186,11 +307,34 @@ export async function saveUserSymbol(sym: SymbolDoc): Promise<UserPart> {
   setItems([...userParts.peek().filter(p => p.id !== it.id), it]);
   return it;
 }
-/** Remove a user part / symbol file (library items cannot be removed). */
-export async function removeUserItem(id: string): Promise<boolean> {
+/**
+ * 删除用户零件或符号；内置 library 条目不可删除。
+ *
+ * 用途：My parts 的确认删除和 Part Wizard 改名后的旧文件清理。
+ * 背景：不传 expectedText 时沿用原删除语义；传入时执行条件删除，避免旧 Toast 删除后来更新的同名文件。
+ *
+ * @param id 形如 `user:lm358-custom.bspart` 的条目 ID。
+ * @param expectedText 可选的本次保存原文；提供时只有当前存储文本完全相同才删除。
+ * @returns 无条件删除返回 true/false；条件删除时 removed 为 true，missing/changed 为 false，
+ *   并通过第二个返回值提供具体状态（实际实现返回结果字符串，见下）。
+ * @throws 存储删除失败或比对读取失败时抛错，不把失败当成文件不存在。
+ * @example
+ * await removeUserItem(item.id); // My parts 确认删除
+ * await removeUserItem(saved.id, saved.savedText); // 仅当文件仍是本次版本时撤销
+ */
+export async function removeUserItem(id: string): Promise<boolean>;
+export async function removeUserItem(id: string, expectedText: string): Promise<ConditionalRemoveResult>;
+export async function removeUserItem(id: string, expectedText?: string): Promise<boolean | ConditionalRemoveResult> {
   const it = userParts.peek().find(p => p.id === id);
-  if (!it || it.source !== 'user') return false;
-  await (await getStore()).remove(it.file);
+  if (!it || it.source !== 'user') return expectedText === undefined ? false : 'missing';
+  const s = await getStore();
+  if (expectedText !== undefined) {
+    const result = await s.removeIfText(it.file, expectedText);
+    if (result === 'removed' || result === 'missing') setItems(userParts.peek().filter(p => p.id !== id));
+    else await loadUserLibrary();
+    return result;
+  }
+  await s.remove(it.file);
   setItems(userParts.peek().filter(p => p.id !== id));
   return true;
 }
