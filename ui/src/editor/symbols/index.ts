@@ -103,20 +103,43 @@ export function symbolBBox(def: SymDef, s: SymState): [number, number, number, n
   return [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
 }
 
-/** Draw leads + body with any pen. Leads use the pin colour styles 0..n-1. */
+/**
+ * 按器件定义绘制引脚引线和符号主体。
+ *
+ * 背景：两端器件的引脚可能被用户拉伸，引线必须从 s.pins 对应的 ±s.len/2
+ * 延伸到主体边缘；弧形电容板、变容二极管附加电容板等图形的实际连接位置
+ * 并不总等于 ±body/2，因此允许通过 def.leadEnds 单独指定主体侧终点。
+ * 本函数只向 Pen 追加路径，不修改引脚、参数、仿真状态或文档，也不直接访问文件。
+ *
+ * @param pen 画布或 SVG 画笔；颜色 0..n-1 表示各引脚的电气颜色。
+ * @param def 器件绘制定义；body 存在时按两端器件处理，否则使用 leads。
+ * @param s 当前符号状态，len 为两端引脚间距（px），pins 为本地坐标（px）。
+ * @returns 无返回值；调用完成后所有引线路径和 def.draw 的主体路径均已写入 pen。
+ * @throws 本函数不主动捕获或抛出异常；若自定义 leads/draw 读取缺失状态，
+ *         可能按对应函数的约定抛出 TypeError，正常器件由 catalog 保证状态完整。
+ * @example
+ * const pen = new SvgPen(0.7);
+ * const state = canonicalState('cap', 'polarized');
+ * drawSymbol(pen, symbolDef('cap'), state);
+ */
 export function drawSymbol(pen: Pen, def: SymDef, s: SymState) {
   if (def.body !== undefined) {
     const h = s.len / 2, b = Math.min(def.body, s.len) / 2;
-    if (h > b) {
-      pen.begin(); pen.M(-h, 0); pen.L(-b, 0); pen.stroke(0);
-      pen.begin(); pen.M(b, 0); pen.L(h, 0); pen.stroke(1);
+    const [leftEnd, rightStart] = def.leadEnds?.(s) ?? [-b, b];
+    const x0 = Math.max(-h, Math.min(h, leftEnd));
+    const x1 = Math.max(-h, Math.min(h, rightStart));
+    if (h > x0) {
+      pen.begin(); pen.M(-h, 0); pen.L(x0, 0); pen.stroke(0, def.leadWidth);
+    }
+    if (h > x1) {
+      pen.begin(); pen.M(x1, 0); pen.L(h, 0); pen.stroke(1, def.leadWidth);
     }
   } else if (def.leads) {
     for (const l of def.leads(s)) {
       if (!l.pts[0]) continue;
       pen.begin(); pen.M(l.pts[0][0], l.pts[0][1]);
       for (let k = 1; k < l.pts.length; k++) pen.L(l.pts[k][0], l.pts[k][1]);
-      pen.stroke(l.pin);
+      pen.stroke(l.pin, def.leadWidth);
     }
   }
   def.draw(pen, s);

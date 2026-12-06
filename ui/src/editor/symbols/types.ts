@@ -23,6 +23,10 @@ export interface Lead { pin: number; pts: Pt[] }
 export interface SymDef {
   /** two-pin: body length in px (leads are drawn by the renderer up to ±body/2) */
   body?: number;
+  /** two-pin: optional body-side lead endpoints in local px; [pin-0 end, pin-1 start], used when a plate or glyph does not end at ±body/2 */
+  leadEnds?: (s: SymState) => [number, number];
+  /** lead stroke width in local px; defaults to the renderer's standard 2.5, logic gates use 2 to match their outlines */
+  leadWidth?: number;
   /** two-pin: half height of the body in px (for hit testing and label avoidance) */
   half?: number;
   /** two-pin: x range (local px) where current dots are not drawn, or 'all' */
