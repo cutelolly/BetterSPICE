@@ -112,8 +112,12 @@ function normaliseMpn(value: unknown): string {
  */
 function resolveParameterKey(phrase: string, defs: readonly ChangeParamDef[]): string | undefined {
   const lower = phrase.toLowerCase();
-  const exact = defs.find(d => lower.includes(d.key.toLowerCase()));
-  if (exact && new RegExp(`(^|[^a-z0-9_])${exact.key.toLowerCase()}([^a-z0-9_]|$)`).test(lower)) return exact.key;
+  // 显式键必须作为完整标识符出现；按 key 长度降序匹配，避免 r 抢先命中 r_end、l 抢先命中 ld 等前缀键。
+  const explicit = [...defs]
+    .map(d => d.key)
+    .sort((a, b) => b.length - a.length)
+    .find(key => new RegExp(`(^|[^a-z0-9_])${key.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9_]|$)`).test(lower));
+  if (explicit) return explicit;
   const candidates = new Set<string>();
   for (const [alias, keys] of Object.entries(ALIASES)) {
     if (!phrase.includes(alias)) continue;
@@ -143,6 +147,12 @@ function recognisedUnit(unit: string): { dimension: string; factor: number } | u
   const u = uNormalise(unit);
   if (u === 'MΩ' || u === 'Mω') return { dimension: 'resistance', factor: 1e6 };
   if (u === 'mΩ' || u === 'mω') return { dimension: 'resistance', factor: 1e-3 };
+  // 大写 M 是兆（1e6），小写 m 是毫（1e-3）。MV/MA/MW 小写后与 mv/ma/mw 相同，
+  // 若不在这里先判定，5MV 会被静默换算成 0.005V。mHz 同理需要单独保留毫赫。
+  const megaDims: Record<string, string> = { V: 'voltage', A: 'current', W: 'power' };
+  const mega = u.length === 2 && u[0] === 'M' ? megaDims[u.slice(1)] : undefined;
+  if (mega) return { dimension: mega, factor: 1e6 };
+  if (u === 'mHz') return { dimension: 'frequency', factor: 1e-3 };
   const factors: Record<string, { dimension: string; factor: number }> = {
     v: { dimension: 'voltage', factor: 1 }, mv: { dimension: 'voltage', factor: 1e-3 }, uv: { dimension: 'voltage', factor: 1e-6 }, nv: { dimension: 'voltage', factor: 1e-9 }, kv: { dimension: 'voltage', factor: 1e3 },
     伏: { dimension: 'voltage', factor: 1 }, 伏特: { dimension: 'voltage', factor: 1 }, 毫伏: { dimension: 'voltage', factor: 1e-3 }, 微伏: { dimension: 'voltage', factor: 1e-6 }, 千伏: { dimension: 'voltage', factor: 1e3 },

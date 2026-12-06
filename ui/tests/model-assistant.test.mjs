@@ -134,6 +134,20 @@ test('显式单位必须匹配参数量纲，中文单位正确换算且不再�
   assert.match(slew.errors[0], /无法安全换算/);
 });
 
+test('前缀参数键按最长完整标识符匹配，大写兆单位不再被当成毫', () => {
+  const prefixDefs = [{ key: 'r' }, { key: 'r_end' }];
+  const longest = parseChangeRequest('r_end=50', prefixDefs);
+  assert.deepEqual(longest.errors, []);
+  assert.equal(longest.changes[0].key, 'r_end');
+  assert.equal(longest.changes[0].value, 50);
+  const short = parseChangeRequest('r=50', prefixDefs);
+  assert.equal(short.changes[0].key, 'r');
+  const mega = [{ key: 'vset', unit: 'V' }, { key: 'ilim', unit: 'A' }];
+  assert.equal(parseChangeRequest('vset=5MV', mega).changes[0].value, 5e6);
+  assert.equal(parseChangeRequest('ilim=2MA', mega).changes[0].value, 2e6);
+  assert.equal(parseChangeRequest('vset=5mV', mega).changes[0].value, 5e-3);
+});
+
 test('范围、有限数值、整数和枚举校验阻止危险或无效保存', () => {
   assert.deepEqual(validateParameterChanges([{ key: 'vset', value: 5, raw: '5V' }], defs), []);
   assert.match(validateParameterChanges([{ key: 'vset', value: 31, raw: '31V' }], defs)[0], /最大值/);
