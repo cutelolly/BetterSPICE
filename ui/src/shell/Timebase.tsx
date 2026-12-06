@@ -10,6 +10,7 @@ import { dt as liveDt, dtBase, liveQuality, liveRate, liveSimplified, running, s
 import type { LiveQuality } from '@/engine/live/protocol';
 
 import { TB_UNITS, TB_MIN, TB_MAX, tbUnitFor, snapMant, tbSpan, rollTimebase, dragLg } from './timebaseRoll';
+import { tr, trf } from '@/i18n/tr';
 
 /** unit picked in the selector (or by typing a value with a prefix); kept while the timebase stays within 1 ... 1000 of it */
 const tbPick = signal<number | null>(null);
@@ -38,7 +39,7 @@ function commitTimebase(text: string) {
   const x = plain ? Number(t) * tbUnit.peek() : parseValue(t, 's');
   if (plain && x > 0) setTimebase(x);
   else if (x > 0) setTimebase(x, tbUnitFor(Math.max(TB_MIN, Math.min(TB_MAX, x))));
-  else showToast(`Timebase: "${text.trim()}" is not a time above zero. Try 20, 500 ps, 2 µ or 10m.`, 5000);
+  else showToast(trf('Timebase: "{text}" is not a time above zero. Try 20, 500 ps, 2 µ or 10m.', { text: text.trim() }), 5000);
 }
 
 function TimebaseInput() {
@@ -47,8 +48,8 @@ function TimebaseInput() {
   const u = tbUnit.value;
   const idle = String(Number((speed.value / u).toPrecision(4)));
   const shown = edit ?? idle;
-  return <input class="simfield speed-in" aria-label="Simulated time per real second" value={shown} spellcheck={false}
-    title="Type a value in the selected unit (20), or with a unit to switch to it (500 ps, 2 µ, 10m)"
+  return <input class="simfield speed-in" aria-label={tr('Simulated time per real second')} value={shown} spellcheck={false}
+    title={tr('Type a value in the selected unit (20), or with a unit to switch to it (500 ps, 2 µ, 10m)')}
     onFocus={e => { cancelled.current = false; setEdit(shown); (e.currentTarget as HTMLInputElement).select(); }}
     onInput={e => setEdit((e.currentTarget as HTMLInputElement).value)}
     onBlur={() => { const text = edit; setEdit(null); if (cancelled.current) { cancelled.current = false; return; } if (text !== null && text.trim() && text.trim() !== idle) commitTimebase(text); }}
@@ -88,16 +89,16 @@ function slideEnd(e: PointerEvent) {
 export function Timebase() {
   const u = tbUnit.value, hi = tbSpan(u);
   return (
-    <div class="speedgrp" role="group" aria-label="Simulation speed" title="Timebase: simulated time per real second (drag the slider, past its ends into the next unit, pick the unit, or type a value)">
-      <small>Timebase</small>
-      <input type="range" class="speed-range" aria-label="Timebase slider" min={0} max={hi} step={0.005}
+    <div class="speedgrp" role="group" aria-label={tr('Simulation speed')} title={tr('Timebase: simulated time per real second (drag the slider, past its ends into the next unit, pick the unit, or type a value)')}>
+      <small>{tr('Timebase')}</small>
+      <input type="range" class="speed-range" aria-label={tr('Timebase slider')} min={0} max={hi} step={0.005}
         value={Math.log10(speed.value / u)} onPointerDown={slideStart} onPointerMove={slideMove} onPointerUp={slideEnd} onPointerCancel={slideEnd} onInput={e => setTimebase(snapMant(Number((e.currentTarget as HTMLInputElement).value)) * u, u)} />
       <TimebaseInput />
-      <select class="simfield speed-unitsel" aria-label="Timebase unit" value={String(u)}
+      <select class="simfield speed-unitsel" aria-label={tr('Timebase unit')} value={String(u)}
         onChange={e => { const nu = Number((e.currentTarget as HTMLSelectElement).value); setTimebase(unitStep(u, nu), nu); }}>
         {TB_UNITS.map(([name, m]) => <option key={name} value={String(m)}>{name}</option>)}
       </select>
-      <span class="speed-unit">/s</span>
+      <span class="speed-unit">{tr('/s')}</span>
       <QualitySelect />
       <TimebaseNote />
     </div>
@@ -110,14 +111,14 @@ export const QUALITIES: [LiveQuality, string, string][] = [
   ['balanced', 'Balanced', 'Balanced: keeps the timebase by raising the live step above the circuit\'s own. Fast edges, ringing and MHz ripple are drawn coarser.'],
   ['fast', 'Fast', 'Fast: as Balanced, and sine sources too fast for the timebase are held at their average (each one is marked). The fastest and the least exact.'],
 ];
-export const qualityName = (q: LiveQuality) => QUALITIES.find(x => x[0] === q)?.[1] ?? 'Exact';
+export const qualityName = (q: LiveQuality) => tr(QUALITIES.find(x => x[0] === q)?.[1] ?? 'Exact');
 
 function QualitySelect() {
   const q = liveQuality.value;
-  return <select class={'simfield tb-quality' + (q !== 'exact' ? ' tb-reduced' : '')} aria-label="Live quality" value={q}
-    title={'Live quality: what the live view may give up to keep the timebase.\n' + QUALITIES.map(x => x[2]).join('\n') + `\nSimulate${hotkeyParen('sim.simulate')} always runs the full circuit.`}
+  return <select class={'simfield tb-quality' + (q !== 'exact' ? ' tb-reduced' : '')} aria-label={tr('Live quality')} value={q}
+    title={tr('Live quality: what the live view may give up to keep the timebase.') + '\n' + QUALITIES.map(x => tr(x[2])).join('\n') + `\n${tr('Simulate')}${hotkeyParen('sim.simulate')} ${tr('always runs the full circuit.')}`}
     onChange={e => setLiveQuality((e.currentTarget as HTMLSelectElement).value as LiveQuality)}>
-    {QUALITIES.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+    {QUALITIES.map(([v, name]) => <option key={v} value={v}>{tr(name)}</option>)}
   </select>;
 }
 
@@ -134,11 +135,11 @@ function TimebaseNote() {
   if (!running.value) return null;
   const s = liveState();
   if (s.behind) {
-    return <span class="tb-note tb-behind" title={`The live view covers ${eng(s.rate, 's', 3)} per second, not the ${eng(s.sp, 's', 3)} set: this circuit needs more engine steps per second than this computer can run (fast sources, switching edges or ringing keep each step short).` + (s.q === 'exact' ? ' Live quality Balanced or Fast keeps the timebase with reduced accuracy.' : ' Lower the timebase, or run Simulate (F5) for the full time.')}>runs at {eng(s.rate, 's', 2)}/s</span>;
+    return <span class="tb-note tb-behind" title={trf('The live view covers {rate} per second, not the {set} set: this circuit needs more engine steps per second than this computer can run (fast sources, switching edges or ringing keep each step short).', { rate: eng(s.rate, 's', 3), set: eng(s.sp, 's', 3) }) + (s.q === 'exact' ? tr(' Live quality Balanced or Fast keeps the timebase with reduced accuracy.') : tr(' Lower the timebase, or run Simulate (F5) for the full time.'))}>{tr('runs at')} {eng(s.rate, 's', 2)}{tr('/s')}</span>;
   }
   if (s.reduced) {
-    const parts = [s.raised ? `step ${eng(s.d, 's', 2)}` : '', s.held.list.length ? `${s.held.list.length} averaged` : ''].filter(Boolean).join(' · ');
-    return <span class="tb-note tb-behind" title={`Reduced accuracy (Live quality ${qualityName(s.q)}): see the banner over the schematic.`}>{parts}</span>;
+    const parts = [s.raised ? trf('step {time}', { time: eng(s.d, 's', 2) }) : '', s.held.list.length ? trf('{count} averaged', { count: s.held.list.length }) : ''].filter(Boolean).join(' · ');
+    return <span class="tb-note tb-behind" title={trf('Reduced accuracy (Live quality {quality}): see the banner over the schematic.', { quality: qualityName(s.q) })}>{parts}</span>;
   }
   return null;
 }

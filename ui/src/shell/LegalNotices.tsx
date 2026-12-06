@@ -3,6 +3,7 @@
 import { signal } from '@preact/signals';
 import { openDialog } from '@/state/ui';
 import { IS_WEB_APP } from '@/web/mode';
+import { tr } from '@/i18n/tr';
 
 /** 指定署名行；必须作为一个完整字符串显示在 About 的 Appropriate Legal Notices 中。 */
 export const ATTRIBUTION = 'Based on BetterSPICE, https://github.com/arwidcool/BetterSPICE';
@@ -174,13 +175,13 @@ export function AboutLegalLinks(props: { web?: boolean }) {
   return (
     <>
       <p class="about-attribution" data-about-attribution style={{ userSelect: 'text', overflowWrap: 'anywhere' }}>{ATTRIBUTION}</p>
-      <p class="about-license-summary">License: GNU AGPL v3, with the Commons Clause License Condition v1.0 and additional Section 7 terms. No warranty is provided to the extent permitted by applicable law. The program is supplied “as is”, without warranty of any kind.</p>
+      <p class="about-license-summary">{tr('License: GNU AGPL v3, with the Commons Clause License Condition v1.0 and additional Section 7 terms. No warranty is provided to the extent permitted by applicable law. The program is supplied “as is”, without warranty of any kind.')}</p>
       <p class="about-legal-links" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 8px' }}>
-        <a href={legalAsset(PRIMARY_LICENSE_PATH)} data-about-license onClick={e => openLocal(e, 'BetterSPICE licence', PRIMARY_LICENSE_PATH)}>Main licence (AGPL v3, Commons Clause and Section 7)</a>
+        <a href={legalAsset(PRIMARY_LICENSE_PATH)} data-about-license onClick={e => openLocal(e, 'BetterSPICE licence', PRIMARY_LICENSE_PATH)}>{tr('Main licence (AGPL v3, Commons Clause and Section 7)')}</a>
         {' · '}
-        <a href={web ? '/notices.html' : legalAsset(LEGAL_MANIFEST_PATH)} target={web ? '_blank' : undefined} rel={web ? 'noopener' : undefined} data-about-notices onClick={openNotices}>Licences and notices</a>
+        <a href={web ? '/notices.html' : legalAsset(LEGAL_MANIFEST_PATH)} target={web ? '_blank' : undefined} rel={web ? 'noopener' : undefined} data-about-notices onClick={openNotices}>{tr('Licences and notices')}</a>
         {' · '}
-        <a href={legalAsset('legal/ngspice-COPYING.txt')} data-about-ngspice onClick={e => openLocal(e, 'ngspice licence', 'legal/ngspice-COPYING.txt')}>ngspice licence</a>
+        <a href={legalAsset('legal/ngspice-COPYING.txt')} data-about-ngspice onClick={e => openLocal(e, 'ngspice licence', 'legal/ngspice-COPYING.txt')}>{tr('ngspice licence')}</a>
       </p>
     </>
   );
@@ -198,36 +199,36 @@ export function AboutLegalLinks(props: { web?: boolean }) {
 export function LegalPanel() {
   const view = legalView.value;
   if (!view) return null;
-  const back = <p><button class="btn2" data-legal-back onClick={closeLegalView}>Back to About</button></p>;
+  const back = <p><button class="btn2" data-legal-back onClick={closeLegalView}>{tr('Back to About')}</button></p>;
   if (view.kind === 'error') {
-    return <div class="legal-panel" data-legal-error>{back}<p>{view.message}</p><p><a href={legalAsset(PRIMARY_LICENSE_PATH)}>Open the main licence directly</a></p></div>;
+    return <div class="legal-panel" data-legal-error>{back}<p>{view.message}</p><p><a href={legalAsset(PRIMARY_LICENSE_PATH)}>{tr('Open the main licence directly')}</a></p></div>;
   }
   if (view.kind === 'text') {
     return (
       <div class="legal-panel" data-legal-text={view.path}>
         {back}<h3>{view.title}</h3>
-        {view.status === 'loading' ? <p>Loading local licence text…</p> : <pre data-legal-content style={{ whiteSpace: 'pre-wrap', overflow: 'auto', maxHeight: '52vh', font: '12px/1.45 ui-monospace, Consolas, monospace', userSelect: 'text' }}>{view.text}</pre>}
+        {view.status === 'loading' ? <p>{tr('Loading local licence text…')}</p> : <pre data-legal-content style={{ whiteSpace: 'pre-wrap', overflow: 'auto', maxHeight: '52vh', font: '12px/1.45 ui-monospace, Consolas, monospace', userSelect: 'text' }}>{view.text}</pre>}
       </div>
     );
   }
-  if (view.status === 'loading') return <div class="legal-panel" data-legal-index>{back}<p>Loading local notices…</p></div>;
+  if (view.status === 'loading') return <div class="legal-panel" data-legal-index>{back}<p>{tr('Loading local notices…')}</p></div>;
   const manifest = view.manifest;
   const rust = manifest.rust;
   return (
     <div class="legal-panel" data-legal-index>
       {back}
-      <h3>Licences and third-party notices</h3>
+      <h3>{tr('Licences and third-party notices')}</h3>
       <p>{manifest.licenseSummary}</p>
-      <h4>Included components</h4>
+      <h4>{tr('Included components')}</h4>
       <ul>
         {manifest.files.map(file => <li key={file.id}><a href={legalAsset(`legal/${file.path}`)} data-legal-file={file.id} onClick={e => { e.preventDefault(); void openLegalText(file.name, `legal/${file.path}`); }}>{file.name}</a> ({file.licence})</li>)}
       </ul>
-      <h4>Desktop Rust dependencies and model ledger</h4>
-      <p>{rust?.packages.length ?? 0} locked normal/build Rust packages are indexed. <a href={legalAsset('legal/RUST-CRATES.txt')} data-legal-rust onClick={e => { e.preventDefault(); void openLegalText('Rust crate licences', 'legal/RUST-CRATES.txt'); }}>Open the complete Rust licence texts</a>.</p>
-      <p><a href={legalAsset('legal/model-licenses/sources.json')} data-legal-sources onClick={e => { e.preventDefault(); void openLegalText('Model licence ledger', 'legal/model-licenses/sources.json'); }}>Model-source licence ledger</a> and <a href={legalAsset('legal/model-licenses/README.md')} data-legal-ledger-readme onClick={e => { e.preventDefault(); void openLegalText('Model licence ledger notes', 'legal/model-licenses/README.md'); }}>evidence notes</a>. Unknown and not-allowed sources remain excluded from the web catalog.</p>
+      <h4>{tr('Desktop Rust dependencies and model ledger')}</h4>
+      <p>{rust?.packages.length ?? 0} {tr('locked normal/build Rust packages are indexed.')} <a href={legalAsset('legal/RUST-CRATES.txt')} data-legal-rust onClick={e => { e.preventDefault(); void openLegalText('Rust crate licences', 'legal/RUST-CRATES.txt'); }}>{tr('Open the complete Rust licence texts')}</a>.</p>
+      <p><a href={legalAsset('legal/model-licenses/sources.json')} data-legal-sources onClick={e => { e.preventDefault(); void openLegalText('Model licence ledger', 'legal/model-licenses/sources.json'); }}>{tr('Model-source licence ledger')}</a> {tr('and')} <a href={legalAsset('legal/model-licenses/README.md')} data-legal-ledger-readme onClick={e => { e.preventDefault(); void openLegalText('Model licence ledger notes', 'legal/model-licenses/README.md'); }}>{tr('evidence notes')}</a>{tr('. Unknown and not-allowed sources remain excluded from the web catalog.')}</p>
       {!!manifest.gaps.length && <>
-        <h4>Licence-text gaps ({manifest.gaps.length})</h4>
-        <p>These dependency packages declare an SPDX licence but did not include a complete licence text in the local crate package. They are not marked as audited:</p>
+        <h4>{tr('Licence-text gaps (')}{manifest.gaps.length})</h4>
+        <p>{tr('These dependency packages declare an SPDX licence but did not include a complete licence text in the local crate package. They are not marked as audited:')}</p>
         <ul data-legal-gaps>{manifest.gaps.map(gap => <li key={gap}>{gap}</li>)}</ul>
       </>}
     </div>

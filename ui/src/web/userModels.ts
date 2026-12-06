@@ -6,6 +6,7 @@
 // whether it is encrypted. A file added by hand keeps its text too (a Blob, so a 20 MB file does not sit in the list); a file
 // indexed from a folder keeps no copy, only what was read from it and the folder's handle (Chromium's showDirectoryPicker).
 import { signal, computed } from '@preact/signals';
+import { tr, trf } from '@/i18n/tr';
 import { LIMITS, parseModelFile, type ParsedModel, type ParsedSubckt } from './modelParse';
 
 export const MODEL_EXT = /\.(lib|mod|sub|subckt|cir|inc|sp|spi|spice|txt|ckt|cki|model|mdl)$/i;
@@ -102,7 +103,7 @@ export async function loadUserModels(): Promise<void> {
     userFiles.value = files.sort((a, b) => a.name.localeCompare(b.name));
     userFolders.value = folders.sort((a, b) => a.name.localeCompare(b.name));
   } catch (e) {
-    importNote.value = `The saved models could not be read: ${e instanceof Error ? e.message : e}`;
+    importNote.value = trf('The saved models could not be read: {error}', { error: e instanceof Error ? e.message : String(e) });
   }
   userModelsReady.value = true;
 }
@@ -138,24 +139,26 @@ async function sha256(buf: ArrayBuffer, text: string): Promise<string> {
 export type Outcome = { name: string; status: 'added' | 'duplicate' | 'refused'; message: string; models: number; subckts: number };
 
 /** Words for a size ("1.4 MB"). */
-export const sizeText = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(n >= 10485760 ? 0 : 1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} kB` : `${n} bytes`);
+export const sizeText = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(n >= 10485760 ? 0 : 1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} kB` : trf('{count} bytes', { count: n }));
 
 interface Read { text: string; hash: string; file: Omit<ModelFile, 'id' | 'kind' | 'added'> | null; refusal?: string }
 async function readOne(f: File): Promise<Read> {
   const none = (refusal: string): Read => ({ text: '', hash: '', file: null, refusal });
-  if (f.size > LIMITS.fileBytes) return none(`${f.name} is ${sizeText(f.size)}. Files over ${sizeText(LIMITS.fileBytes)} are not read. Split the file, or point the app at the folder it is in.`);
-  if (f.size === 0) return none(`${f.name} is empty.`);
+  if (f.size > LIMITS.fileBytes) return none(trf('{name} is {size}. Files over {limit} are not read. Split the file, or point the app at the folder it is in.', { name: f.name, size: sizeText(f.size), limit: sizeText(LIMITS.fileBytes) }));
+  if (f.size === 0) return none(trf('{name} is empty.', { name: f.name }));
   const buf = await f.arrayBuffer();
   const head = new Uint8Array(buf, 0, Math.min(4096, buf.byteLength));
-  if (head.includes(0)) return none(`${f.name} is not a text file.`);
+  if (head.includes(0)) return none(trf('{name} is not a text file.', { name: f.name }));
   const text = new TextDecoder('utf-8', { fatal: false }).decode(buf);
   const r = parseModelFile(text);
-  if (r.tooMany) return none(`${f.name} holds more than ${LIMITS.models.toLocaleString('en-US')} models. Files with more are not read. Split it into smaller files.`);
-  if (r.timedOut) return none(`${f.name} could not be read in ${Math.round(LIMITS.parseMs / 1000)} seconds, so it was left out. It may not be a SPICE model file.`);
-  if (!r.models.length && !r.subckts.length) return none(`${f.name} has no .MODEL or .SUBCKT card, so there is nothing to list from it.`);
+  if (r.tooMany) return none(trf('{name} holds more than {count} models. Files with more are not read. Split it into smaller files.', { name: f.name, count: LIMITS.models.toLocaleString('en-US') }));
+  if (r.timedOut) return none(trf('{name} could not be read in {seconds} seconds, so it was left out. It may not be a SPICE model file.', { name: f.name, seconds: Math.round(LIMITS.parseMs / 1000) }));
+  if (!r.models.length && !r.subckts.length) return none(trf('{name} has no .MODEL or .SUBCKT card, so there is nothing to list from it.', { name: f.name }));
   const hash = await sha256(buf, text);
   const notes: string[] = [];
-  if (r.longLines) notes.push(`${r.longLines} very long line${r.longLines === 1 ? '' : 's'} were read only in part`);
+  if (r.longLines) notes.push(r.longLines === 1
+    ? trf('{count} very long line was read only in part', { count: r.longLines })
+    : trf('{count} very long lines were read only in part', { count: r.longLines }));
   return { text, hash, file: { name: f.name, size: f.size, hash, modified: f.lastModified, encrypted: r.encrypted, subckts: r.subckts, models: r.models, globals: { ...r.globals }, notes } };
 }
 
@@ -165,39 +168,51 @@ export async function importFiles(files: File[]): Promise<Outcome[]> {
   let total = storedBytes.peek();
   for (const f of files) {
     try {
-      if (!MODEL_EXT.test(f.name)) { out.push({ name: f.name, status: 'refused', message: `${f.name} is not a model file (.lib .mod .sub .cir .inc .sp .txt).`, models: 0, subckts: 0 }); continue; }
-      if (total + f.size > LIMITS.totalBytes) { out.push({ name: f.name, status: 'refused', message: `${f.name} would take the stored models over ${sizeText(LIMITS.totalBytes)}. Remove some first, or open the folder instead of copying the files.`, models: 0, subckts: 0 }); continue; }
+      if (!MODEL_EXT.test(f.name)) { out.push({ name: f.name, status: 'refused', message: trf('{name} is not a model file (.lib .mod .sub .cir .inc .sp .txt).', { name: f.name }), models: 0, subckts: 0 }); continue; }
+      if (total + f.size > LIMITS.totalBytes) { out.push({ name: f.name, status: 'refused', message: trf('{name} would take the stored models over {limit}. Remove some first, or open the folder instead of copying the files.', { name: f.name, limit: sizeText(LIMITS.totalBytes) }), models: 0, subckts: 0 }); continue; }
       const r = await readOne(f);
       if (!r.file) { out.push({ name: f.name, status: 'refused', message: r.refusal!, models: 0, subckts: 0 }); continue; }
       const id = 'f:' + r.hash;
       const have = userFiles.peek().find(x => x.id === id);
-      if (have) { out.push({ name: f.name, status: 'duplicate', message: `${f.name} is already in My models${have.name !== f.name ? ` as ${have.name}` : ''}.`, models: r.file.models.length, subckts: r.file.subckts.length }); continue; }
+      if (have) {
+        const message = have.name !== f.name
+          ? trf('{name} is already in My models as {existing}.', { name: f.name, existing: have.name })
+          : trf('{name} is already in My models.', { name: f.name });
+        out.push({ name: f.name, status: 'duplicate', message, models: r.file.models.length, subckts: r.file.subckts.length });
+        continue;
+      }
       const rec: ModelFile = { ...r.file, id, kind: 'file', added: Date.now() };
       await tx(['files', 'text'], 'readwrite', t => { t.objectStore('files').put(rec); t.objectStore('text').put({ id, blob: new Blob([r.text], { type: 'text/plain' }) }); });
       total += f.size;
       userFiles.value = [...userFiles.peek(), rec].sort((a, b) => a.name.localeCompare(b.name));
       out.push({ name: f.name, status: 'added', message: summaryOf(rec), models: rec.models.length, subckts: rec.subckts.length });
     } catch (e) {
-      out.push({ name: f.name, status: 'refused', message: `${f.name} could not be stored: ${e instanceof Error ? e.message : e}`, models: 0, subckts: 0 });
+      out.push({ name: f.name, status: 'refused', message: trf('{name} could not be stored: {error}', { name: f.name, error: e instanceof Error ? e.message : String(e) }), models: 0, subckts: 0 });
     }
   }
   importNote.value = reportText(out);
   return out;
 }
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n: number, w: string) => trf(n === 1 ? `{count} ${w}` : `{count} ${w}s`, { count: n });
 export function summaryOf(f: Pick<ModelFile, 'name' | 'models' | 'subckts' | 'encrypted'>): string {
-  const bits = [f.models.length ? plural(f.models.filter(m => !m.in).length || f.models.length, 'model card') : '', f.subckts.length ? plural(f.subckts.length, 'subcircuit') : ''].filter(Boolean).join(' and ');
-  return `${f.name}: ${bits}${f.encrypted ? ', encrypted' : ''}.`;
+  const cards = f.models.length ? plural(f.models.filter(m => !m.in).length || f.models.length, 'model card') : '';
+  const subckts = f.subckts.length ? plural(f.subckts.length, 'subcircuit') : '';
+  const bits = cards && subckts ? trf('{cards} and {subcircuits}', { cards, subcircuits: subckts }) : cards || subckts;
+  return trf('{name}: {summary}{encrypted}.', { name: f.name, summary: bits, encrypted: f.encrypted ? tr(', encrypted') : '' });
 }
 export function reportText(out: Outcome[]): string {
   const ok = out.filter(o => o.status === 'added');
   const rest = out.filter(o => o.status !== 'added');
   const parts: string[] = [];
-  if (ok.length === 1) parts.push(`Added ${ok[0].message}`);
-  else if (ok.length > 1) parts.push(`Added ${plural(ok.length, 'file')} (${plural(ok.reduce((a, o) => a + o.models + o.subckts, 0), 'entry').replace('entrys', 'entries')}).`);
+  if (ok.length === 1) parts.push(trf('Added {message}', { message: ok[0].message }));
+  else if (ok.length > 1) {
+    const entries = ok.reduce((a, o) => a + o.models + o.subckts, 0);
+    const entryText = entries === 1 ? trf('{count} entry', { count: entries }) : trf('{count} entries', { count: entries });
+    parts.push(trf('Added {files} ({entries}).', { files: plural(ok.length, 'file'), entries: entryText }));
+  }
   for (const o of rest.slice(0, 8)) parts.push(o.message);
-  if (rest.length > 8) parts.push(`${rest.length - 8} more were not added.`);
+  if (rest.length > 8) parts.push(trf('{count} more were not added.', { count: rest.length - 8 }));
   return parts.join(' ');
 }
 
@@ -209,7 +224,7 @@ export async function removeFile(id: string): Promise<void> {
 export async function removeAll(): Promise<void> {
   await tx(['files', 'text', 'folders'], 'readwrite', t => { t.objectStore('files').clear(); t.objectStore('text').clear(); t.objectStore('folders').clear(); });
   userFiles.value = []; userFolders.value = []; folderState.value = {};
-  importNote.value = 'Removed every model.';
+  importNote.value = tr('Removed every model.');
 }
 export async function removeFolder(id: string): Promise<void> {
   const mine = userFiles.peek().filter(f => f.folder === id).map(f => f.id);
@@ -232,7 +247,7 @@ const MAX_DEPTH = 6, MAX_FILES = 3000;
 /** Index a folder: every model file in it (and its sub-folders) is read and listed; nothing is copied. */
 export async function scanFolder(id: string): Promise<{ files: number; skipped: number; message: string }> {
   const h = await folderHandle(id);
-  if (!h) { setState(id, 'gone'); return { files: 0, skipped: 0, message: 'The folder is no longer there.' }; }
+  if (!h) { setState(id, 'gone'); return { files: 0, skipped: 0, message: tr('The folder is no longer there.') }; }
   setState(id, 'scanning');
   const old = new Map(userFiles.peek().filter(f => f.folder === id).map(f => [f.path!, f]));
   const found: ModelFile[] = [];
@@ -254,7 +269,7 @@ export async function scanFolder(id: string): Promise<{ files: number; skipped: 
       } catch { skipped++; }
     }
   };
-  try { await walk(h, '', 0); } catch (e) { setState(id, 'ask'); return { files: 0, skipped, message: `The folder could not be read: ${e instanceof Error ? e.message : e}` }; }
+  try { await walk(h, '', 0); } catch (e) { setState(id, 'ask'); return { files: 0, skipped, message: trf('The folder could not be read: {error}', { error: e instanceof Error ? e.message : String(e) }) }; }
   await tx(['files', 'folders'], 'readwrite', t => {
     const fs = t.objectStore('files');
     for (const k of old.values()) fs.delete(k.id);
@@ -266,7 +281,11 @@ export async function scanFolder(id: string): Promise<{ files: number; skipped: 
   userFolders.value = [...userFolders.peek().filter(x => x.id !== id), { id, name: h.name, added: userFolders.peek().find(x => x.id === id)?.added ?? Date.now(), files: found.length, scanned: Date.now() }].sort((a, b) => a.name.localeCompare(b.name));
   setState(id, 'ok');
   const entries = found.reduce((a, f) => a + f.models.length + f.subckts.length, 0);
-  return { files: found.length, skipped, message: `Indexed ${plural(found.length, 'file')} (${entries.toLocaleString('en-US')} entries) in ${h.name}${skipped ? `, ${skipped} left out` : ''}. Nothing was copied.` };
+  const params = { files: plural(found.length, 'file'), count: entries.toLocaleString('en-US'), name: h.name, skipped };
+  const message = skipped
+    ? trf('Indexed {files} ({count} entries) in {name}, {skipped} left out. Nothing was copied.', params)
+    : trf('Indexed {files} ({count} entries) in {name}. Nothing was copied.', params);
+  return { files: found.length, skipped, message };
 }
 
 /** Chromium: choose a folder, remember its handle, index it. Throws AbortError text as a null result when cancelled. */
@@ -301,9 +320,9 @@ export async function checkFolders(): Promise<void> {
 /** The click that asks for the folder's permission again, then indexes it. */
 export async function reconnectFolder(id: string): Promise<string> {
   const h = await folderHandle(id);
-  if (!h) { setState(id, 'gone'); return 'The folder is no longer there. Remove it and open it again.'; }
+  if (!h) { setState(id, 'gone'); return tr('The folder is no longer there. Remove it and open it again.'); }
   const p = await h.requestPermission?.({ mode: 'read' });
-  if (p !== 'granted') { setState(id, 'ask'); return 'Permission was not given, so the folder is listed from its last index.'; }
+  if (p !== 'granted') { setState(id, 'ask'); return tr('Permission was not given, so the folder is listed from its last index.'); }
   const r = await scanFolder(id);
   importNote.value = r.message;
   return r.message;

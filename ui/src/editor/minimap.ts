@@ -5,6 +5,7 @@ import { signal, effect } from '@preact/signals';
 import * as C from '../state/circuit';
 import type { Editor } from './editor';
 import type { Geometry } from './geometry';
+import { locale, t } from '@/i18n';
 
 /** true / false = the user's choice; null = automatic (shown when the sheet has more than AUTO_PARTS parts). */
 export const minimapVisible = signal<boolean | null>(null);
@@ -42,18 +43,18 @@ export class Minimap {
     this.el = document.createElement('div');
     this.el.className = 'bs-minimap';
     this.el.style.display = 'none';
-    this.el.setAttribute('aria-label', 'Sheet overview');
+    this.el.setAttribute('aria-label', t('overview.sheet'));
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('role', 'img');
-    this.canvas.setAttribute('aria-label', 'Overview of the whole sheet, click to move the view');
+    this.canvas.setAttribute('aria-label', t('overview.canvasAria'));
     const bar = document.createElement('div'); bar.className = 'bar';
     this.info = document.createElement('span');
-    const hide = document.createElement('button'); hide.textContent = 'Hide'; hide.title = 'Hide the overview';
+    const hide = document.createElement('button'); hide.textContent = t('overview.hide'); hide.title = t('overview.hideTip');
     hide.addEventListener('click', () => { minimapVisible.value = false; });
     bar.append(this.info, hide);
     this.el.append(this.canvas, bar);
     this.toggle = document.createElement('button');
-    this.toggle.className = 'bs-maptoggle'; this.toggle.textContent = 'Overview'; this.toggle.title = 'Show the whole sheet with the visible area';
+    this.toggle.className = 'bs-maptoggle'; this.toggle.textContent = t('overview'); this.toggle.title = t('overview.show');
     this.toggle.addEventListener('click', () => { minimapVisible.value = true; });
     ed.host.append(this.el, this.toggle);
     let dragging = false;
@@ -68,7 +69,19 @@ export class Minimap {
     this.canvas.addEventListener('pointerdown', e => { dragging = true; this.canvas.setPointerCapture(e.pointerId); go(e); e.stopPropagation(); });
     this.canvas.addEventListener('pointermove', e => { if (dragging) go(e); });
     this.canvas.addEventListener('pointerup', () => { dragging = false; });
-    this.dispose = effect(() => { minimapVisible.value; C.doc.value; this.dirty = true; this.ed.needDraw = true; });
+    this.dispose = effect(() => {
+      minimapVisible.value; C.doc.value;
+      // 非 Preact 创建的 DOM 不会自动随 locale 重渲染，因此在这里同步总览文本。
+      locale.value;
+      this.el.setAttribute('aria-label', t('overview.sheet'));
+      this.canvas.setAttribute('aria-label', t('overview.canvasAria'));
+      hide.textContent = t('overview.hide');
+      hide.title = t('overview.hideTip');
+      this.toggle.textContent = t('overview');
+      this.toggle.title = t('overview.show');
+      this.dirty = true;
+      this.ed.needDraw = true;
+    });
   }
   mark() { this.dirty = true; }
   destroy() { this.dispose(); this.el.remove(); this.toggle.remove(); }

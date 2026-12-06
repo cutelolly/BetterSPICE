@@ -22,6 +22,8 @@ import { MenuItems } from './MenuBar';
 import { analysisParams, setParam, analysisBusy, runStatus, cancelAnalysis, analysisKind, autoStepNow } from '@/panels/analysis/state';
 import '@/panels/analysis/autostep.css';
 import { openDialog } from '@/state/ui';
+import { tr, trf } from '@/i18n/tr';
+import { commandLabel } from '@/i18n/commands';
 /** the toolbar's .ac / .step buttons show their settings: a click edits them (their keys run them) */
 const openSetup = (k: 'ac' | 'step') => { analysisKind.value = k; openDialog('simsetup'); };
 const SIMBTN_W = { width: '9.6em', justifyContent: 'center' };
@@ -29,8 +31,9 @@ const SIMBTN_W = { width: '9.6em', justifyContent: 'center' };
 function TB({ cmd, icon, on }: { cmd: string; icon: string; on?: boolean }) {
   const c = getCommand(cmd);
   const dis = c?.enabled ? !c.enabled() : false;
-  const title = c ? c.label + (c.hotkey ? ` (${c.hotkey.split(' / ')[0]})` : '') : cmd;
-  return <button class={'tb' + (on ? ' on' : '')} title={title} aria-label={c?.label ?? cmd} disabled={dis} onClick={() => runCommand(cmd)}><Icon name={icon} /></button>;
+  const label = c ? commandLabel(c) : cmd;
+  const title = c ? label + (c.hotkey ? ` (${c.hotkey.split(' / ')[0]})` : '') : cmd;
+  return <button class={'tb' + (on ? ' on' : '')} title={title} aria-label={label} disabled={dis} onClick={() => runCommand(cmd)}><Icon name={icon} /></button>;
 }
 
 /** `compact`: a narrower form the toolbar uses before it folds the group into More (`est`: its width before measured). */
@@ -57,9 +60,9 @@ function CompactTimebase() {
   const u = tbUnit.value;
   return (
     <>
-      <button class="tbc" aria-expanded={!!at} title="Timebase: simulated time per real second (click to change)"
+      <button class="tbc" aria-expanded={!!at} title={tr('Timebase: simulated time per real second (click to change)')}
         onClick={e => { if (at) { setAt(null); return; } const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setAt({ x: r.left, y: r.bottom + 6 }); }}>
-        <small>Timebase</small><span class="figure">{Number((speed.value / u).toPrecision(4))} {tbName(u)}/s</span><span class="tbc-arrow">▾</span>
+        <small>{tr('Timebase')}</small><span class="figure">{Number((speed.value / u).toPrecision(4))} {tbName(u)}{tr('/s')}</span><span class="tbc-arrow">▾</span>
       </button>
       {at && <div ref={pop} class="tb-pop" style={{ left: `${at.x}px`, top: `${at.y}px` }}><Timebase /></div>}
     </>
@@ -69,7 +72,7 @@ function CompactTimebase() {
 function stepLabel(): string {
   const p = analysisParams.value.step;
   const n = stepCount(p, x => stepValues(x).values.length), m = stepMode(p);
-  return `${m === 'temp' ? 'Temp' : m === 'corners' ? 'Corners' : (p.param || '').split('.')[0]} ×${n}`;
+  return `${tr(m === 'temp' ? 'Temp' : m === 'corners' ? 'Corners' : (p.param || '').split('.')[0])} ×${n}`;
 }
 function acLabel(): string {
   const p = analysisParams.value.ac;
@@ -96,54 +99,54 @@ const GROUPS: Group[] = [
     <TB cmd="tool.text" icon="text" /><TB cmd="tool.line" icon="line" /><TB cmd="tool.rect" icon="rect" /><TB cmd="tool.circle" icon="circle" /></> },
   { id: 'run', prio: 11, cls: 'wide', cmds: ['sim.toggle', 'sim.step', 'sim.reset'], render: () => <>
     {haltReason.value
-      ? <button class="run halt" aria-label={`Halted on ${haltReason.value}: open Diagnostics`} title={`The engine stopped on ${haltReason.value}: open Diagnostics`} onClick={() => runCommand('view.diagnostics')}>
-          <Icon name="close" size={16} />Halted</button>
+      ? <button class="run halt" aria-label={trf('Halted on {reason}: open Diagnostics', { reason: haltReason.value })} title={trf('The engine stopped on {reason}: open Diagnostics', { reason: haltReason.value })} onClick={() => runCommand('view.diagnostics')}>
+          <Icon name="close" size={16} />{tr('Halted')}</button>
       : circuitEmpty.value
         // an empty schematic has nothing to run: Run is off (and says why) until a part is placed
-        ? <button class="run" disabled aria-label={`Run the live simulation. ${EMPTY_RUN}`} title={EMPTY_RUN}><Icon name="play" size={16} />Run</button>
-        : <button class="run" aria-label={`Run or pause the live simulation${hotkeyParen('sim.toggle')}`} title={`Live simulation: runs as you edit. Run or pause${hotkeyParen('sim.toggle')}`} onClick={() => runCommand('sim.toggle')}>
-          <Icon name={running.value ? 'pause' : 'play'} size={16} />{running.value ? 'Pause' : 'Run'}</button>}
+        ? <button class="run" disabled aria-label={trf('Run the live simulation. {reason}', { reason: tr(EMPTY_RUN) })} title={tr(EMPTY_RUN)}><Icon name="play" size={16} />{tr('Run')}</button>
+        : <button class="run" aria-label={trf('Run or pause the live simulation{hotkey}', { hotkey: hotkeyParen('sim.toggle') })} title={trf('Live simulation: runs as you edit. Run or pause{hotkey}', { hotkey: hotkeyParen('sim.toggle') })} onClick={() => runCommand('sim.toggle')}>
+          <Icon name={running.value ? 'pause' : 'play'} size={16} />{running.value ? tr('Pause') : tr('Run')}</button>}
     <TB cmd="sim.step" icon="step" /><TB cmd="sim.reset" icon="reset" />
-    <div class="read"><small>Sim time</small><span class="figure">{simTimeText}</span></div></> },
+    <div class="read"><small>{tr('Sim time')}</small><span class="figure">{simTimeText}</span></div></> },
   { id: 'speed', prio: 9.5, cls: 'wide', cmds: ['sim.speed1000', 'sim.speed100', 'sim.speed10', 'sim.speed1'], render: () => <Timebase />, compact: { render: () => <CompactTimebase />, est: 120 } },
   // the current-dot speed slider stays with the timebase: it folds only after File and the bus / ground / power tools
   { id: 'dots', prio: 9.4, cls: 'wide', cmds: ['view.currentFaster', 'view.currentSlower', 'view.currentFit', 'view.currentReset'], render: () => (
-    <div class="speedgrp" role="group" aria-label="Current dot speed" title="How fast the current dots move (display only, the simulation is unchanged)">
-      <small>Current</small>
-      <input type="range" class="speed-range short" aria-label="Current dot speed slider" min={-2} max={2} step={0.02}
+    <div class="speedgrp" role="group" aria-label={tr('Current dot speed')} title={tr('How fast the current dots move (display only, the simulation is unchanged)')}>
+      <small>{tr('Current')}</small>
+      <input type="range" class="speed-range short" aria-label={tr('Current dot speed slider')} min={-2} max={2} step={0.02}
         value={Math.log10(currentSpeed.value)} onInput={e => { const lg = Number((e.currentTarget as HTMLInputElement).value); setCurrentSpeed(Math.abs(lg) < 0.04 ? 1 : Number(Math.pow(10, lg).toPrecision(2))); }}
         onDblClick={() => setCurrentSpeed(1)} />
       <span class="speed-val">{currentSpeed.value >= 10 ? Math.round(currentSpeed.value) : currentSpeed.value.toPrecision(2)}×</span>
-      <button class="mini-btn" title="Fit the dot speed to the selected parts (or the whole circuit): pick a part to study its current" onClick={fitCurrentSpeed}>Fit</button>
+      <button class="mini-btn" title={tr('Fit the dot speed to the selected parts (or the whole circuit): pick a part to study its current')} onClick={fitCurrentSpeed}>{tr('Fit')}</button>
     </div>) },
   { id: 'energy', prio: 9.3, cmds: ['view.energy'], render: () => <TB cmd="view.energy" icon="energy" on={energyView.value} /> },
-  { id: 'dt', prio: 2, cmds: [], render: () => <div class="read" style={{ minWidth: '76px' }}><small>Timestep</small><span class="figure">{dtText}</span></div> },
+  { id: 'dt', prio: 2, cmds: [], render: () => <div class="read" style={{ minWidth: '76px' }}><small>{tr('Timestep')}</small><span class="figure">{dtText}</span></div> },
   { id: 'simulate', prio: 10, cmds: ['sim.simulate', 'sim.setup'], render: () => <SimulateGroup />, compact: { render: () => <SimulateGroup compact />, est: 280 } },
-  { id: 'ac', prio: 1, cmds: ['analysis.ac'], render: () => <button class="anbtn" title={`AC sweep setup${hotkeyOf('analysis.ac') ? ` (${hotkeyOf('analysis.ac')} runs it)` : ''}`} onClick={() => openSetup('ac')}><code>.ac</code>{acLabel()}</button> },
-  { id: 'step', prio: 0, cls: 'last', cmds: ['analysis.step'], render: () => <button class="anbtn" title={`Parameter step setup${hotkeyOf('analysis.step') ? ` (${hotkeyOf('analysis.step')} runs it)` : ''}`} onClick={() => openSetup('step')}><code>.step</code>{stepLabel()}</button> },
+  { id: 'ac', prio: 1, cmds: ['analysis.ac'], render: () => <button class="anbtn" title={tr('AC sweep setup') + (hotkeyOf('analysis.ac') ? trf(' ({hotkey} runs it)', { hotkey: hotkeyOf('analysis.ac') }) : '')} onClick={() => openSetup('ac')}><code>.ac</code>{acLabel()}</button> },
+  { id: 'step', prio: 0, cls: 'last', cmds: ['analysis.step'], render: () => <button class="anbtn" title={tr('Parameter step setup') + (hotkeyOf('analysis.step') ? trf(' ({hotkey} runs it)', { hotkey: hotkeyOf('analysis.step') }) : '')} onClick={() => openSetup('step')}><code>.step</code>{stepLabel()}</button> },
 ];
 
-const abovePos = (x: number) => (x > 0 ? null : 'must be above zero');
+const abovePos = (x: number) => (x > 0 ? null : tr('must be above zero'));
 /** "Simulate for [200 ms] max step [1 µs] [Simulate F5]"; compact: the fields without their labels (named in the tooltip). */
 function SimulateGroup({ compact = false }: { compact?: boolean }) {
     const p = analysisParams.value.tran;
-    return <div class="simgrp" title={compact ? 'Simulate for (stop time) · maximum step' : undefined}>
-      {!compact && <span class="simlab">Simulate for</span>}
-      <EngInput class="simfield" label="Simulate for" unit="s" value={p.stop} validate={abovePos} onChange={v => setParam('tran', 'stop', v)} />
-      {!compact && <span class="simlab">max step</span>}
+    return <div class="simgrp" title={compact ? tr('Simulate for (stop time) · maximum step') : undefined}>
+      {!compact && <span class="simlab">{tr('Simulate for')}</span>}
+      <EngInput class="simfield" label={tr('Simulate for')} unit="s" value={p.stop} validate={abovePos} onChange={v => setParam('tran', 'stop', v)} />
+      {!compact && <span class="simlab">{tr('max step')}</span>}
       {(() => {
         // empty = Auto: the step the circuit asks for, shown in the field, the reason on hover
         const ms = p.maxStep ?? '', a = autoStepNow(), auto = a && ms.trim() === '' ? `Auto ${eng(a.value, 's').replace(/⁠/g, '')}` : 'Auto';
-        return <span title={a && ms.trim() === '' ? `Maximum step: Auto, ${a.reason}. Type a value to set your own.` : 'Maximum step. Empty or auto: chosen from the circuit.'}>
-          <EngInput class="simfield" label="Maximum step" unit="s" value={ms.trim().toLowerCase() === 'auto' ? '' : ms} validate={abovePos} onChange={v => setParam('tran', 'maxStep', v)} unset={auto} onUnset={() => setParam('tran', 'maxStep', '')} />
+        return <span title={a && ms.trim() === '' ? trf('Maximum step: Auto, {reason}. Type a value to set your own.', { reason: tr(a.reason) }) : tr('Maximum step. Empty or auto: chosen from the circuit.')}>
+          <EngInput class="simfield" label={tr('Maximum step')} unit="s" value={ms.trim().toLowerCase() === 'auto' ? '' : ms} validate={abovePos} onChange={v => setParam('tran', 'maxStep', v)} unset={auto} onUnset={() => setParam('tran', 'maxStep', '')} />
         </span>;
       })()}
       {analysisBusy.value
         // one width running or idle (QL-26): the toolbar does not shift when a run starts
-        ? <button class="simbtn busy" style={SIMBTN_W} title={`A simulation is running (${((runStatus.value?.elapsedMs ?? 0) / 1000).toFixed(0)} s): click to cancel it`} onClick={cancelAnalysis}>
-            <span class="simspin" />{(() => { const p = runStatus.value?.percent ?? (analysisProgress.value != null ? analysisProgress.value * 100 : null); return p != null && p < 99.95 && !runStatus.value?.engineDone && !runStatus.value?.poolDone ? `${showPct(p)} %` : `${((runStatus.value?.elapsedMs ?? 0) / 1000).toFixed(0)} s`; })()} · Cancel
+        ? <button class="simbtn busy" style={SIMBTN_W} title={trf('A simulation is running ({seconds} s): click to cancel it', { seconds: ((runStatus.value?.elapsedMs ?? 0) / 1000).toFixed(0) })} onClick={cancelAnalysis}>
+            <span class="simspin" />{(() => { const p = runStatus.value?.percent ?? (analysisProgress.value != null ? analysisProgress.value * 100 : null); return p != null && p < 99.95 && !runStatus.value?.engineDone && !runStatus.value?.poolDone ? `${showPct(p)} %` : `${((runStatus.value?.elapsedMs ?? 0) / 1000).toFixed(0)} s`; })()} {tr('· Cancel')}
           </button>
-        : <button class="simbtn" style={SIMBTN_W} disabled={circuitEmpty.value} title={circuitEmpty.value ? EMPTY_RUN : `Simulate: an accurate transient run for the Analysis view${hotkeyParen('sim.simulate')}`} onClick={() => runCommand('sim.simulate')}><Icon name="simgo" size={16} />Simulate{hotkeyOf('sim.simulate') && <> <kbd>{hotkeyOf('sim.simulate')}</kbd></>}</button>}
+        : <button class="simbtn" style={SIMBTN_W} disabled={circuitEmpty.value} title={circuitEmpty.value ? tr(EMPTY_RUN) : trf('Simulate: an accurate transient run for the Analysis view{hotkey}', { hotkey: hotkeyParen('sim.simulate') })} onClick={() => runCommand('sim.simulate')}><Icon name="simgo" size={16} />{tr('Simulate')}{hotkeyOf('sim.simulate') && <> <kbd>{hotkeyOf('sim.simulate')}</kbd></>}</button>}
     </div>;
 }
 
@@ -205,7 +208,7 @@ export function Toolbar() {
   const moreOpen = openMenu.value === '__toolmore';
 
   return (
-    <div class="tool" role="toolbar" aria-label="Tools">
+    <div class="tool" role="toolbar" aria-label={tr('Tools')}>
       <div class="tool-row" ref={row}>
         {GROUPS.map(g => hidden.includes(g.id) ? null : compact.includes(g.id)
           ? <div key={g.id + '-c'} class={'tg ' + (g.cls ?? '')} data-group={g.id} data-compact="1">{g.compact!.render()}</div>
@@ -213,7 +216,7 @@ export function Toolbar() {
       </div>
       {hidden.length > 0 && (
         <div class="tool-more">
-          <button class="tb" title="More tools" aria-label="More tools" aria-expanded={moreOpen} onClick={() => { openMenu.value = moreOpen ? null : '__toolmore'; }}><Icon name="more" /></button>
+          <button class="tb" title={tr('More tools')} aria-label={tr('More tools')} aria-expanded={moreOpen} onClick={() => { openMenu.value = moreOpen ? null : '__toolmore'; }}><Icon name="more" /></button>
           {moreOpen && <div class="drop" role="menu"><MenuItems cmds={hiddenCmds} onDone={() => { openMenu.value = null; }} /></div>}
         </div>
       )}

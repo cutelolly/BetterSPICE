@@ -19,6 +19,8 @@ import {
   viewMode, dialog, openMenu, openDialog, closeDialog, scopeTab, themeId, THEMES, pickTheme, nextTheme, voltageColours, liveLook, pickLiveLook, followAI, agentPresence, takeOver,
   activeTool, showToast, docTitle, logActivity, activity, hiddenPanes, togglePane, showPane, consoleLog,
 } from '@/state/ui';
+import { tr, trf } from '@/i18n/tr';
+import { setupPredictorNote } from '@/panels/analysis/setup-text';
 import { applyOps, undo, redo, canUndo, canRedo, newDoc, openDoc, saveDocJson, selection, doc, sim, running, speed, editor, type Doc } from './adapters';
 import { analysisKind, runCurrentAnalysis, hasSetup } from '@/panels/analysis/state';
 import * as FILE from '@/editor/file';
@@ -58,7 +60,11 @@ async function exportNetlist() {
   const fl = hasSheets(r) ? flatten(r) : null;
   const d = fl ? fl.doc : withAuxLabels(r);
   // sheets whose contents are not loaded (a file that was never opened) are missing from the netlist: say so
-  const gone = fl?.missing.length ? ` · sheet${fl.missing.length > 1 ? 's' : ''} ${fl.missing.join(', ')} not loaded, left out` : '';
+  const gone = fl?.missing.length
+    ? (fl.missing.length > 1
+      ? trf(' · sheets {names} not loaded, left out', { names: fl.missing.join(', ') })
+      : trf(' · sheet {names} not loaded, left out', { names: fl.missing.join(', ') }))
+    : '';
   const name = (docTitle.value || r.name || 'circuit').replace(/\.bsc$/i, '').replace(/[\\/:*?"<>|]+/g, '_') + '.cir';
   try {
     const { exportSpiceNetlist, notExported } = await import('@/engine/wasm');
@@ -68,19 +74,31 @@ async function exportNetlist() {
     if (D.isDesktop()) {
       const { invoke } = await import('@tauri-apps/api/core');
       try { deck = await invoke<string | null>('export_accurate_deck', { json: JSON.stringify(d), path: C.filePath.peek() }); }
-      catch (e) { throw Object.assign(new Error(typeof e === 'string' ? e : 'The vendor models could not be read.'), { diags: Array.isArray(e) ? e : [] }); }
+      catch (e) { throw Object.assign(new Error(typeof e === 'string' ? e : tr('The vendor models could not be read.')), { diags: Array.isArray(e) ? e : [] }); }
     }
     const { text, left } = deck !== null ? { text: deck, left: [] as string[] } : await exportSpiceNetlist(d);
     const skipped = notExported(text);
-    const out = skipped.length ? ` · not in the netlist: ${skipped.slice(0, 6).join(', ')}${skipped.length > 6 ? ` and ${skipped.length - 6} more` : ''} (${D.isDesktop() ? 'no ngspice form' : 'the desktop app writes vendor models, this browser cannot read them'})` : '';
+    const more = skipped.length > 6 ? trf(' and {count} more', { count: skipped.length - 6 }) : '';
+    const why = D.isDesktop() ? tr('no ngspice form') : tr('the desktop app writes vendor models, this browser cannot read them');
+    const out = skipped.length ? trf(' · not in the netlist: {names}{more} ({why})', { names: skipped.slice(0, 6).join(', '), more, why }) : '';
     const long = gone || out ? 9000 : undefined;
     if (D.isDesktop()) {
       const path = await D.saveFile(text, null, name, [{ name: 'SPICE netlist', extensions: ['cir', 'sp', 'net'] }]);
       if (!path) return;
-      showToast(`Exported ${path.split(/[\\/]/).pop()}${left.length ? ` · left out ${left.length} symbol-only part(s)` : ''}${out}${gone}`, long);
+      const leftOut = left.length
+        ? (left.length === 1
+          ? trf(' · left out {count} symbol-only part', { count: left.length })
+          : trf(' · left out {count} symbol-only parts', { count: left.length }))
+        : '';
+      showToast(trf('Exported {name}{leftOut}{out}{gone}', { name: path.split(/[\\/]/).pop(), leftOut, out, gone }), long);
     } else {
       downloadText(name, text, 'text/plain');
-      showToast(`Exported ${name}${left.length ? ` · left out ${left.length} symbol-only part(s): ${left.join(', ')}` : ''}${out}${gone}`, long);
+      const leftOut = left.length
+        ? (left.length === 1
+          ? trf(' · left out {count} symbol-only part: {names}', { count: left.length, names: left.join(', ') })
+          : trf(' · left out {count} symbol-only parts: {names}', { count: left.length, names: left.join(', ') }))
+        : '';
+      showToast(trf('Exported {name}{leftOut}{out}{gone}', { name, leftOut, out, gone }), long);
     }
     logActivity('user', `Exported SPICE netlist ${name}`);
   } catch (e) {
@@ -89,8 +107,11 @@ async function exportNetlist() {
     // the reason first: a big board's 60 "has no model" warnings used to fill the toast before the one error
     // the backend may send 'Error' as well as 'error': with the case missed, every such export said only the load error
     const errs = ds.filter(x => String(x.severity ?? '').toLowerCase() === 'error');
-    const why = errs.length ? errs.slice(0, 2).map(x => `${x.message}${x.fix ? ' ' + x.fix : ''}`).join(' ') + (errs.length > 2 ? ` (+${errs.length - 2} more)` : '') : e instanceof Error ? e.message : String(e);
-    showToast(`Netlist export failed: ${why}${ds.length > errs.length ? ' · details in Diagnostics' : ''}`, 9000);
+    const why = errs.length
+      ? errs.slice(0, 2).map(x => `${x.message}${x.fix ? ' ' + x.fix : ''}`).join(' ') + (errs.length > 2 ? trf(' (+{count} more)', { count: errs.length - 2 }) : '')
+      : e instanceof Error ? e.message : String(e);
+    const details = ds.length > errs.length ? tr(' · details in Diagnostics') : '';
+    showToast(trf('Netlist export failed: {reason}{details}', { reason: why, details }), 9000);
   }
 }
 
@@ -113,9 +134,9 @@ const hasSel = () => selection.value.length > 0;
 const canTurn = () => viewMode.value !== 'analysis' && (hasSel() || C.tool.value.kind === 'place');
 /** Run, Step, Simulate and the analyses: off on an empty schematic, with the reason (state/sim.ts circuitEmpty). */
 const whenParts = { enabled: () => !circuitEmpty.value, disabledHint: EMPTY_RUN };
-const timebase = (v: number, text: string) => () => { sim.setSpeed(v); showToast(`Timebase ${text}`, 1500); };
+const timebase = (v: number, text: string) => () => { sim.setSpeed(v); showToast(trf('Timebase {value}', { value: text }), 1500); };
 /** set the current-dot speed and say it: paused, the dots do not move, so the change was invisible */
-const dotSpeed = (v: number) => { setCurrentSpeed(v); showToast(`Current dots ${+currentSpeed.peek().toPrecision(2)}×`, 1500); };
+const dotSpeed = (v: number) => { setCurrentSpeed(v); showToast(trf('Current dots {speed}×', { speed: +currentSpeed.peek().toPrecision(2) }), 1500); };
 
 /** Ctrl+F6 / Ctrl+Shift+F6: keyboard focus to the next shown pane, its name said to screen readers (QL-22). */
 const PANES: { sel: string; name: string; focus: string }[] = [
@@ -137,7 +158,7 @@ function cyclePane(d: number) {
   const el = box.querySelector<HTMLElement>(next.focus);
   if (el) el.focus(); else { box.tabIndex = -1; box.focus(); }
   const live = document.getElementById('pane-live');
-  if (live) live.textContent = `${next.name} pane`;
+  if (live) live.textContent = trf('{name} pane', { name: tr(next.name) });
 }
 
 function escape() {
@@ -156,9 +177,9 @@ function escape() {
 async function openInBrowser() {
   try {
     await (await import('@/agent/desktop')).tauriInvoke('browser_open');
-    showToast('Opening BetterSPICE in your web browser (http://127.0.0.1:47810). It keeps running until its last tab has been closed for a minute and a half.', 8000);
+    showToast(tr('Opening BetterSPICE in your web browser (http://127.0.0.1:47810). It keeps running until its last tab has been closed for a minute and a half.'), 8000);
   } catch (e) {
-    showToast(`Could not open BetterSPICE in the browser: ${e}`, 8000);
+    showToast(trf('Could not open BetterSPICE in the browser: {error}', { error: String(e) }), 8000);
   }
 }
 
@@ -176,9 +197,9 @@ export function registerCoreCommands() {
     // File
     { id: 'file.new', label: 'New circuit', hotkey: 'Ctrl+N', menuPath: 'File/New', group: 0, run: newDoc },
     { id: 'file.open', label: 'Open…', hotkey: 'Ctrl+O', scope: 'editor', menuPath: 'File/Open', group: 0, run: () => { FILE.openFile(); } },
-    { id: 'file.save', label: 'Save', hotkey: 'Ctrl+S', scope: 'editor', menuPath: 'File/Save', group: 1, run: () => { FILE.saveFile().then(p => { if (p && IS_WEB_APP && lastSave() === 'download') showToast(`Downloaded a copy of ${p}. This browser cannot save in place.`, 4000, { kind: 'info' }); else if (p) showToast(`Saved ${p.split(/[\\/]/).pop()}`); }); } },
-    { id: 'file.saveAs', label: 'Save as…', hotkey: 'Ctrl+Shift+S', scope: 'editor', menuPath: 'File/Save as', group: 1, run: () => { FILE.saveFileAs().then(p => { if (p && IS_WEB_APP && lastSave() === 'download') showToast(`Downloaded a copy of ${p}. This browser cannot save in place.`, 4000, { kind: 'info' }); else if (p) showToast(`Saved ${p.split(/[\\/]/).pop()}`); }); } },
-    { id: 'file.restoreSession', label: 'Reopen the last session on start', menuPath: 'File/Reopen last session on start', group: 7, run: () => { restoreOnStart.value = !restoreOnStart.peek(); showToast(restoreOnStart.peek() ? 'The next start reopens the tabs you have open now.' : 'The next start opens a blank sheet.'); }, checked: () => restoreOnStart.value },
+    { id: 'file.save', label: 'Save', hotkey: 'Ctrl+S', scope: 'editor', menuPath: 'File/Save', group: 1, run: () => { FILE.saveFile().then(p => { if (p && IS_WEB_APP && lastSave() === 'download') showToast(trf('Downloaded a copy of {path}. This browser cannot save in place.', { path: p }), 4000, { kind: 'info' }); else if (p) showToast(trf('Saved {name}', { name: p.split(/[\\/]/).pop() })); }); } },
+    { id: 'file.saveAs', label: 'Save as…', hotkey: 'Ctrl+Shift+S', scope: 'editor', menuPath: 'File/Save as', group: 1, run: () => { FILE.saveFileAs().then(p => { if (p && IS_WEB_APP && lastSave() === 'download') showToast(trf('Downloaded a copy of {path}. This browser cannot save in place.', { path: p }), 4000, { kind: 'info' }); else if (p) showToast(trf('Saved {name}', { name: p.split(/[\\/]/).pop() })); }); } },
+    { id: 'file.restoreSession', label: 'Reopen the last session on start', menuPath: 'File/Reopen last session on start', group: 7, run: () => { restoreOnStart.value = !restoreOnStart.peek(); showToast(restoreOnStart.peek() ? tr('The next start reopens the tabs you have open now.') : tr('The next start opens a blank sheet.')); }, checked: () => restoreOnStart.value },
     { id: 'file.recoverKept', label: 'Recover unsaved circuits', menuPath: 'File/Recover unsaved circuits', group: 7, run: () => { void import('@/state/autosave').then(m => m.recoverKept()); } },
     { id: 'file.quit', label: 'Quit BetterSPICE', menuPath: 'File/Quit', group: 9, enabled: inWindow, disabledHint: 'Close the browser tab to leave BetterSPICE.', run: () => { void import('./appExit').then(m => m.quitApp()); } },
     { id: 'file.close', label: 'Close tab', hotkey: 'Ctrl+W', menuPath: 'File/Close tab', group: 1, run: () => closeActiveTab() },
@@ -195,7 +216,7 @@ export function registerCoreCommands() {
     { id: 'edit.undo', label: 'Undo', hotkey: 'Ctrl+Z', scope: 'editor', menuPath: 'Edit/Undo', group: 0, run: undo, enabled: () => canUndo.value },
     { id: 'edit.redo', label: 'Redo', hotkey: 'Ctrl+Y / Ctrl+Shift+Z', scope: 'editor', menuPath: 'Edit/Redo', group: 0, run: redo, enabled: () => canRedo.value },
     { id: 'edit.cut', label: 'Cut', hotkey: 'Ctrl+X', scope: 'editor', menuPath: 'Edit/Cut', group: 1, enabled: hasSel, run: () => editor.cut() },
-    { id: 'edit.copy', label: 'Copy', hotkey: 'Ctrl+C', scope: 'editor', menuPath: 'Edit/Copy', group: 1, enabled: hasSel, run: () => { if (editor.copy()) showToast(`Copied ${selection.value.length} item${selection.value.length === 1 ? '' : 's'}`); } },
+    { id: 'edit.copy', label: 'Copy', hotkey: 'Ctrl+C', scope: 'editor', menuPath: 'Edit/Copy', group: 1, enabled: hasSel, run: () => { if (editor.copy()) { const count = selection.value.length; showToast(count === 1 ? trf('Copied {count} item', { count }) : trf('Copied {count} items', { count })); } } },
     { id: 'edit.paste', label: 'Paste', hotkey: 'Ctrl+V', scope: 'editor', menuPath: 'Edit/Paste', group: 1, enabled: () => editor.hasClipboard(), run: () => editor.paste() },
     { id: 'edit.delete', label: 'Delete', hotkey: 'Del / Backspace', scope: 'editor', menuPath: 'Edit/Delete', group: 1, enabled: hasSel, run: () => editor.deleteSelection() },
     { id: 'edit.duplicate', label: 'Duplicate', hotkey: 'Ctrl+D', scope: 'editor', menuPath: 'Edit/Duplicate', group: 1, enabled: hasSel, run: () => { C.duplicateSelection(); } },
@@ -223,7 +244,7 @@ export function registerCoreCommands() {
     { id: 'view.fit', label: 'Zoom to fit', hotkey: 'F', scope: 'editor', menuPath: 'View/Fit', group: 1, run: () => editor.zoomFit() },
     { id: 'view.currentFaster', label: 'Current dots faster', hotkey: ']', menuPath: 'View/Current dots faster', group: 1.5, run: () => dotSpeed(currentSpeed.peek() * 1.5) },
     { id: 'view.currentSlower', label: 'Current dots slower', hotkey: '[', menuPath: 'View/Current dots slower', group: 1.5, run: () => dotSpeed(currentSpeed.peek() / 1.5) },
-    { id: 'view.currentFit', label: 'Fit current dot speed to selection', hotkey: 'Shift+]', menuPath: 'View/Fit current dots to selection', group: 1.5, run: () => { const before = currentSpeed.peek(); fitCurrentSpeed(); if (currentSpeed.peek() === before) showToast('Fit current dots: run the circuit first (no currents yet).'); else dotSpeed(currentSpeed.peek()); } },
+    { id: 'view.currentFit', label: 'Fit current dot speed to selection', hotkey: 'Shift+]', menuPath: 'View/Fit current dots to selection', group: 1.5, run: () => { const before = currentSpeed.peek(); fitCurrentSpeed(); if (currentSpeed.peek() === before) showToast(tr('Fit current dots: run the circuit first (no currents yet).')); else dotSpeed(currentSpeed.peek()); } },
     { id: 'view.energy', label: 'Energy view', hotkey: 'Alt+E', menuPath: 'View/Energy view', group: 1.6, run: () => { energyView.value = !energyView.value; }, checked: () => energyView.value },
     { id: 'view.tolBand', label: 'Tolerance band in the scope (corner engines beside the live view)', menuPath: 'View/Tolerance band', group: 1.6, run: () => toggleBand(), checked: () => bandOn.value },
     { id: 'view.tolBandEvery', label: 'Tolerance band: every corner, on every free engine (off: at most 8 engines)', menuPath: 'View/Tolerance band, every corner', group: 1.6, run: () => setBandEvery(!bandEvery.peek()), checked: () => bandEvery.value, enabled: () => bandOn.value, disabledHint: 'Turn on View > Tolerance band first.' },
@@ -252,7 +273,7 @@ export function registerCoreCommands() {
     { id: 'view.look.new', label: 'Live look: New (one voltage scale from 1 mV to 1 kV, dots sized by current)', menuPath: 'View/Live look/New', group: 3, run: () => pickLiveLook('new'), checked: () => liveLook.value === 'new' },
     { id: 'view.vlegend', label: 'Voltage legend (the colour scale of the New look, in the canvas corner)', menuPath: 'View/Voltage legend', group: 3, run: () => { voltLegend.value = !voltLegend.value; }, checked: () => voltLegend.value, enabled: () => liveLook.value === 'new', disabledHint: 'The voltage legend belongs to the New live look (View > Live look).' },
     { id: 'view.opOnSchematic', label: 'Operating point on the schematic (net voltages and part currents of the last operating-point run)', menuPath: 'View/Operating point on the schematic', group: 3, checked: () => opOnSchematic.value,
-      run: () => { opOnSchematic.value = !opOnSchematic.value; if (opOnSchematic.value && !opNow.peek()) showToast(`Run an operating point${hotkeyParen('analysis.op')} to see its values on the schematic.`, 4000); } },
+      run: () => { opOnSchematic.value = !opOnSchematic.value; if (opOnSchematic.value && !opNow.peek()) showToast(trf('Run an operating point{hotkey} to see its values on the schematic.', { hotkey: hotkeyParen('analysis.op') }), 4000); } },
     { id: 'palette', label: 'Command palette', hotkey: 'Ctrl+K', menuPath: 'View/Command palette', group: 4, priority: true, run: () => { dialog.value === 'palette' ? closeDialog() : openDialog('palette'); } },
     { id: 'view.menuBar', label: 'Open the menu bar', hotkey: 'F10', menuPath: 'View/Menu bar', group: 4, run: () => { openMenu.value = 'File'; requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.menu .drop button:not(:disabled)')?.focus()); } },
     // Place (part and tool keys are handled by the editor first; these entries give them menus and palette rows)
@@ -262,7 +283,7 @@ export function registerCoreCommands() {
     { id: 'tool.busEntry', label: 'Bus entry', hotkey: 'Shift+E', scope: 'editor', menuPath: 'Place/Bus entry', group: 0, run: () => C.startBusEntry('ne'), checked: () => activeTool.value === 'busEntry' },
     { id: 'tool.label', label: 'Net label', hotkey: 'N', scope: 'editor', menuPath: 'Place/Net label', group: 0, run: () => { activeTool.value = 'label'; C.setTool('label', ''); }, checked: () => activeTool.value === 'label' },
     { id: 'tool.global', label: 'Global label', hotkey: 'Shift+N', scope: 'editor', menuPath: 'Place/Global label', group: 0, run: () => C.startGlobal('') },
-    { id: 'tool.port', label: 'Sheet port', hotkey: 'Alt+P', menuPath: 'Place/Port', group: 0, run: () => { C.startPort(''); if (!C.sheetPath.peek().length) showToast('Sheet ports connect a child sheet to its parent. On the top sheet a net label or global label does that job.', 6000); } },
+    { id: 'tool.port', label: 'Sheet port', hotkey: 'Alt+P', menuPath: 'Place/Port', group: 0, run: () => { C.startPort(''); if (!C.sheetPath.peek().length) showToast(tr('Sheet ports connect a child sheet to its parent. On the top sheet a net label or global label does that job.'), 6000); } },
     { id: 'tool.power', label: 'Power flag', hotkey: 'Shift+G', scope: 'editor', menuPath: 'Place/Power flag', group: 0, run: () => C.startPower('VCC', 'bar') },
     { id: 'tool.power5', label: 'Power: +5V (rail flag, voltage source)', scope: 'editor', menuPath: 'Place/Power: +5V', group: 0, run: () => C.startPower('+5V', 'bar', 5) },
     { id: 'tool.power3v3', label: 'Power: +3.3V (rail flag, voltage source)', scope: 'editor', menuPath: 'Place/Power: +3.3V', group: 0, run: () => C.startPower('+3.3V', 'bar', 3.3) },
@@ -322,7 +343,7 @@ export function registerCoreCommands() {
         const rest = C.root.peek().sim?.start !== 'rest';
         applyOps({ op: 'set', id: '$doc', key: 'sim.start', value: rest ? 'rest' : 'op' } as any, 'user', rest ? 'Live view starts at rest' : 'Live view starts from the operating point');
         sim.reset();
-        showToast(rest ? 'Restarted at rest: every capacitor empty, every node at 0 V (power-on).' : 'Restarted from the DC operating point.');
+        showToast(rest ? tr('Restarted at rest: every capacitor empty, every node at 0 V (power-on).') : tr('Restarted from the DC operating point.'));
       } },
     // named like the toolbar's Timebase (simulated time per real second), and said: a stray digit changed it silently
     { id: 'sim.speed1000', label: 'Timebase 1 ms/s', hotkey: '1', menuPath: 'Simulate/Speed', group: 1, run: timebase(0.001, '1 ms/s'), checked: () => speed.value === 0.001 },
@@ -333,13 +354,13 @@ export function registerCoreCommands() {
     { id: 'sim.setup', label: 'Simulation setup…', hotkey: 'F6', menuPath: 'Simulate/Setup', group: 2, run: () => openDialog('simsetup') },
     // the Newton predictor (state/predictor.ts): off by default, remembered per viewer; a run made with it says so in its header
     { id: 'sim.predictor', label: 'Newton predictor (faster, not exact)', menuPath: 'Simulate/Newton predictor', group: 2, checked: () => predictorOn.value,
-      run: () => { predictorOn.value = !predictorOn.peek(); showToast(predictorOn.peek() ? `${predictorNote()}. Simulate runs made with it say so.` : 'Newton predictor off. Simulate gives the exact results again.'); } },
+      run: () => { predictorOn.value = !predictorOn.peek(); showToast(predictorOn.peek() ? trf('{note}. Simulate runs made with it say so.', { note: setupPredictorNote(predictorNote()) }) : tr('Newton predictor off. Simulate gives the exact results again.')); } },
     // Threads: cores a parameter step / the desktop app's native engines may use (state/threads.ts); Auto leaves one for the UI
     { id: 'sim.threads.auto', label: `Threads: Auto (${autoThreads()})`, menuPath: `Simulate/Threads/Auto (${autoThreads()})`, group: 3, checked: () => threadSetting.value === 'auto',
-      run: () => { threadSetting.value = 'auto'; showToast(`Threads: Auto, ${autoThreads()} of ${cores()} cores (one is left for the UI).`); } },
+      run: () => { threadSetting.value = 'auto'; showToast(trf('Threads: Auto, {using} of {cores} cores (one is left for the UI).', { using: autoThreads(), cores: cores() })); } },
     ...threadChoices().map((n): Command => ({
       id: `sim.threads.${n}`, label: `Threads: ${n}`, menuPath: `Simulate/Threads/${n}${n === cores() ? ' (every core)' : ''}`, group: 3, checked: () => threadSetting.value === n,
-      run: () => { threadSetting.value = n; showToast(`Threads: ${n} of ${cores()} cores.`); },
+      run: () => { threadSetting.value = n; showToast(trf('Threads: {count} of {cores} cores.', { count: n, cores: cores() })); },
     })),
     // Analysis
     ...(['tran', 'ac', 'dc', 'op', 'step', 'fft', 'tol'] as const).map((k, i): Command => ({
@@ -368,13 +389,13 @@ export function registerCoreCommands() {
       // no confirmation: the toast offers Undo instead
       const before = activity.value;
       activity.value = [];
-      showToast(`Cleared ${before.length} activity entr${before.length === 1 ? 'y' : 'ies'}`, 6000, { action: { label: 'Undo', run: () => { activity.value = [...before, ...activity.peek()]; } } });
+      showToast(trf(before.length === 1 ? 'Cleared {count} activity entry' : 'Cleared {count} activity entries', { count: before.length }), 6000, { action: { label: tr('Undo'), run: () => { activity.value = [...before, ...activity.peek()]; } } });
     } },
     // the console only grew (log() lines of every circuit opened this session) and had no way to empty it
     { id: 'tools.clearConsole', label: 'Clear console', menuPath: 'Tools/Clear console', group: 1, enabled: () => consoleLog.value.length > 0, disabledHint: 'The console is empty.', run: () => {
       const before = consoleLog.value;
       consoleLog.value = [];
-      showToast(`Cleared ${before.length} console line${before.length === 1 ? '' : 's'}`, 6000, { action: { label: 'Undo', run: () => { consoleLog.value = [...before, ...consoleLog.peek()]; } } });
+      showToast(trf(before.length === 1 ? 'Cleared {count} console line' : 'Cleared {count} console lines', { count: before.length }), 6000, { action: { label: tr('Undo'), run: () => { consoleLog.value = [...before, ...consoleLog.peek()]; } } });
     } },
     // scope and Analysis-view actions that lived only in their own menus and tabs: in the palette too (QL-47)
     { id: 'scope.addSelection', label: 'Add the selected parts to the scope', menuPath: 'View/Scope tools/Add selection to scope', group: 2.5, enabled: () => selection.value.some(id => doc.value.parts.some(p => p.id === id)), disabledHint: 'Select the parts to plot first.', run: () => { setDock('scope')(); for (const id of selection.value) if (doc.value.parts.some(p => p.id === id)) addToScope(id, editor.addProbe(id)); } },

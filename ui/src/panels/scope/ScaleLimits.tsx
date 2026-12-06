@@ -1,6 +1,7 @@
 // The Min / Max fields of a plot's Scale menu, one row per unit shown.
 import { useState } from 'preact/hooks';
 import { parseLimit, type Limits } from './scale-limits';
+import { tr, trf } from '@/i18n/tr';
 
 const show = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
 
@@ -20,8 +21,8 @@ function Row({ unit, value, onChange }: { unit: string; value: [number | null, n
   const field = (label: string, text: string, bad: boolean, side: 0 | 1) => (
     <label class="ctx-limit">
       <span>{label}</span>
-      <input class="input" aria-label={`${label} of the ${unit} axis`} aria-invalid={bad || crossed} placeholder="auto" spellcheck={false} value={text}
-        title="A number, with m, u, k... if you like: -5, 500m, 2.5 V. Empty follows the auto scale."
+      <input class="input" aria-label={trf('{label} of the {unit} axis', { label, unit })} aria-invalid={bad || crossed} placeholder={tr('auto')} spellcheck={false} value={text}
+        title={tr('A number, with m, u, k... if you like: -5, 500m, 2.5 V. Empty follows the auto scale.')}
         onInput={e => type((e.target as HTMLInputElement).value, side)}
         onKeyDown={e => { if (e.key !== 'Escape') e.stopPropagation(); }} />
     </label>
@@ -30,10 +31,10 @@ function Row({ unit, value, onChange }: { unit: string; value: [number | null, n
     <>
       <div class="ctx-limits">
         <b>{unit}</b>
-        {field('Min', lo, badA, 0)}
-        {field('Max', hi, badB, 1)}
+        {field(tr('Min'), lo, badA, 0)}
+        {field(tr('Max'), hi, badB, 1)}
       </div>
-      {crossed && <div class="ctx-note ctx-limit-note">Min has to be below max.</div>}
+      {crossed && <div class="ctx-note ctx-limit-note">{tr('Min has to be below max.')}</div>}
     </>
   );
 }

@@ -7,6 +7,7 @@ import { SWATCHES } from '@/panels/scope/scope-options';
 import type { AnScale } from './view-options';
 import { ScaleLimits } from '@/panels/scope/ScaleLimits';
 import type { Limits } from '@/panels/scope/scale-limits';
+import { t as tr } from '@/i18n';
 
 export interface MenuTrace { name: string; label: string; unit: string; hidden: boolean; colour: string; fft: boolean; /** why FFT is off for this trace */ fftWhy?: string;
   /** a probe of the circuit: whether its value shows on the schematic (undefined: a trace added to the plot only) */ onSchematic?: boolean;
@@ -74,80 +75,80 @@ export function AnalysisMenu({ at, doc, traces, removed, scale, fitY, limits, st
   if (one) {
     const t = one;
     return createPortal(
-      <div ref={ref} class="drop ctx-menu" role="menu" aria-label={`${t.label} options`} style={{ left: at.x + 'px', top: at.y + 'px' }}>
+      <div ref={ref} class="drop ctx-menu" role="menu" aria-label={tr('analysis.menu.traceOptions', { name: t.label })} style={{ left: at.x + 'px', top: at.y + 'px' }}>
         <div class="ctx-h">{t.label}</div>
-        <button role="menuitem" title="Take it off the plot (the circuit and its probe stay)" onClick={act(() => a.remove(t.name))}><span />Remove from plot<kbd>Del</kbd></button>
-        <button role="menuitemcheckbox" aria-checked={t.hidden} onClick={act(() => a.toggleHidden(t.name))}>{ck(t.hidden)}Hide (keep in the run)<span /></button>
-        {t.onSchematic !== undefined && <button role="menuitemcheckbox" aria-checked={t.onSchematic} onClick={act(() => a.toggleOnSchematic(t.name))}>{ck(t.onSchematic)}Show value on the schematic<span /></button>}
+        <button role="menuitem" title={tr('analysis.menu.removePlotTip')} onClick={act(() => a.remove(t.name))}><span />{tr('analysis.menu.removePlot')}<kbd>Del</kbd></button>
+        <button role="menuitemcheckbox" aria-checked={t.hidden} onClick={act(() => a.toggleHidden(t.name))}>{ck(t.hidden)}{tr('analysis.menu.hideKeep')}<span /></button>
+        {t.onSchematic !== undefined && <button role="menuitemcheckbox" aria-checked={t.onSchematic} onClick={act(() => a.toggleOnSchematic(t.name))}>{ck(t.onSchematic)}{tr('analysis.menu.showSchematic')}<span /></button>}
         {renaming === t.name
-          ? <input class="input ctx-rename" aria-label={`New name for ${t.label}`} value={t.label} ref={el => el?.focus()}
+          ? <input class="input ctx-rename" aria-label={tr('analysis.menu.newName', { name: t.label })} value={t.label} ref={el => el?.focus()}
               onKeyDown={e => { if (e.key === 'Enter') { a.rename(t.name, (e.currentTarget as HTMLInputElement).value); onClose(); } else if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }} />
-          : <button onClick={() => setRenaming(t.name)}><span />Rename…<span /></button>}
-        <div class="ctx-trace"><span class="ctx-note">Colour</span><span class="ctx-swatches" role="group" aria-label={`Colour of ${t.label}`}>
-          {SWATCHES.map(c => <button key={c} class={'sw' + (t.colour === c ? ' on' : '')} title={c ? 'Colour' : 'Default colour (by order)'} style={{ background: c || 'transparent' }} onClick={() => a.setColour(t.name, c)}>{c ? '' : '×'}</button>)}
+          : <button onClick={() => setRenaming(t.name)}><span />{tr('analysis.menu.rename')}<span /></button>}
+        <div class="ctx-trace"><span class="ctx-note">{tr('analysis.menu.colour')}</span><span class="ctx-swatches" role="group" aria-label={tr('analysis.menu.colourOf', { name: t.label })}>
+          {SWATCHES.map(c => <button key={c} class={'sw' + (t.colour === c ? ' on' : '')} title={c ? tr('analysis.menu.colour') : tr('analysis.menu.defaultColour')} style={{ background: c || 'transparent' }} onClick={() => a.setColour(t.name, c)}>{c ? '' : '×'}</button>)}
         </span></div>
-        {canOverlay && !stacked && <button onClick={act(() => a.setOverlay(!overlay))}>{ck(overlay)}Currents on the voltage chart (right axis)<span /></button>}
+        {canOverlay && !stacked && <button onClick={act(() => a.setOverlay(!overlay))}>{ck(overlay)}{tr('analysis.menu.currentsRight')}<span /></button>}
         <hr />
         {panes && a.moveToPane && <>
-          {Array.from({ length: panes.n }, (_, k) => k).filter(k => k !== t.pane).map(k => <button key={k} onClick={act(() => a.moveToPane!(t.name, k))}><span />Move to pane {k + 1}<span /></button>)}
-          <button onClick={act(() => a.moveToPane!(t.name, panes.n))}><span />Move to a new pane<span /></button>
+          {Array.from({ length: panes.n }, (_, k) => k).filter(k => k !== t.pane).map(k => <button key={k} onClick={act(() => a.moveToPane!(t.name, k))}><span />{tr('analysis.menu.movePane', { n: k + 1 })}<span /></button>)}
+          <button onClick={act(() => a.moveToPane!(t.name, panes.n))}><span />{tr('analysis.menu.moveNewPane')}<span /></button>
         </>}
-        <button disabled={!t.fft} title={t.fft ? `Spectrum of ${t.label}: opens the FFT analysis for it` : t.fftWhy ?? 'A spectrum needs a probe of a transient run'} onClick={act(() => a.fft(t.name))}><span />Spectrum (FFT)<span /></button>
+        <button disabled={!t.fft} title={t.fft ? tr('analysis.menu.spectrumOf', { name: t.label }) : t.fftWhy ?? tr('analysis.menu.spectrumNeedsProbe')} onClick={act(() => a.fft(t.name))}><span />{tr('analysis.menu.spectrum')}<span /></button>
       </div>,
       doc.body,
     );
   }
 
   return createPortal(
-    <div ref={ref} class="drop ctx-menu" role="menu" aria-label="Plot options" style={{ left: at.x + 'px', top: at.y + 'px' }}>
-      <div class="ctx-h">Plot</div>
-      {group('traces', `Traces (${traces.length})`, () => <>
-        {traces.length === 0 && <div class="ctx-note">{removed ? 'Every trace was removed from the plot.' : 'No traces in this plot.'}</div>}
+    <div ref={ref} class="drop ctx-menu" role="menu" aria-label={tr('analysis.menu.plotOptions')} style={{ left: at.x + 'px', top: at.y + 'px' }}>
+      <div class="ctx-h">{tr('analysis.menu.plot')}</div>
+      {group('traces', tr('analysis.menu.traces', { count: traces.length }), () => <>
+        {traces.length === 0 && <div class="ctx-note">{tr(removed ? 'analysis.menu.allRemoved' : 'analysis.menu.noTraces')}</div>}
         {traces.map(t => (
           <div class="ctx-trace" key={t.name}>
             {renaming === t.name
-              ? <input class="input ctx-rename" aria-label={`New name for ${t.label}`} value={t.label} ref={el => el?.focus()}
+              ? <input class="input ctx-rename" aria-label={tr('analysis.menu.newName', { name: t.label })} value={t.label} ref={el => el?.focus()}
                   onKeyDown={e => { if (e.key === 'Enter') { a.rename(t.name, (e.currentTarget as HTMLInputElement).value); onClose(); } else if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }} />
-              : <button role="menuitemcheckbox" aria-checked={!t.hidden} title={t.hidden ? 'Show this trace' : 'Hide this trace'} onClick={() => a.toggleHidden(t.name)}>{ck(!t.hidden)}<span>{t.label}</span><span /></button>}
-            <button class="mini" title={`Rename ${t.label}`} onClick={() => setRenaming(t.name)}>Rename</button>
-            <span class="ctx-swatches" role="group" aria-label={`Colour of ${t.label}`}>
-              {SWATCHES.map(c => <button key={c} class={'sw' + (t.colour === c ? ' on' : '')} title={c ? 'Colour' : 'Default colour (by order)'} style={{ background: c || 'transparent' }} onClick={() => a.setColour(t.name, c)}>{c ? '' : '×'}</button>)}
+              : <button role="menuitemcheckbox" aria-checked={!t.hidden} title={tr(t.hidden ? 'analysis.menu.showTrace' : 'analysis.menu.hideTrace')} onClick={() => a.toggleHidden(t.name)}>{ck(!t.hidden)}<span>{t.label}</span><span /></button>}
+            <button class="mini" title={tr('analysis.menu.renameTrace', { name: t.label })} onClick={() => setRenaming(t.name)}>{tr('analysis.menu.rename')}</button>
+            <span class="ctx-swatches" role="group" aria-label={tr('analysis.menu.colourOf', { name: t.label })}>
+              {SWATCHES.map(c => <button key={c} class={'sw' + (t.colour === c ? ' on' : '')} title={c ? tr('analysis.menu.colour') : tr('analysis.menu.defaultColour')} style={{ background: c || 'transparent' }} onClick={() => a.setColour(t.name, c)}>{c ? '' : '×'}</button>)}
             </span>
-            <button class="mini" disabled={!t.fft} title={t.fft ? `Spectrum of ${t.label}: opens the FFT analysis for it` : t.fftWhy ?? 'A spectrum needs a probe of a transient run'} onClick={act(() => a.fft(t.name))}>FFT</button>
-            <button class="mini" title={`Take ${t.label} off the plot (the circuit and its probe stay)`} onClick={() => a.remove(t.name)}>Remove</button>
+            <button class="mini" disabled={!t.fft} title={t.fft ? tr('analysis.menu.spectrumOf', { name: t.label }) : t.fftWhy ?? tr('analysis.menu.spectrumNeedsProbe')} onClick={act(() => a.fft(t.name))}>{tr('FFT')}</button>
+            <button class="mini" title={tr('analysis.menu.removeTraceTip', { name: t.label })} onClick={() => a.remove(t.name)}>{tr('analysis.menu.remove')}</button>
           </div>
         ))}
-        {removed > 0 && <button onClick={act(a.restore)}><span />Show the {removed} removed trace{removed > 1 ? 's' : ''} again<span /></button>}
+        {removed > 0 && <button onClick={act(a.restore)}><span />{tr('analysis.menu.restoreRemoved', { count: removed })}<span /></button>}
       </>)}
-      {group('scale', 'Scale', () => <>
-        <button onClick={act(() => a.setScale('auto'))}>{ck(scale === 'auto')}Auto fit (the zoomed window)<span /></button>
-        <button onClick={act(() => a.setFitY(!fitY))}>{ck(fitY)}Fit Y to the zoomed view<span /></button>
-        <button onClick={act(() => a.setScale('max'))}>{ck(scale === 'max')}Max hold (the whole run's range)<span /></button>
-        <button onClick={act(() => a.setScale('fixed'))}>{ck(scale === 'fixed')}Fix current scale<span /></button>
-        <button onClick={() => a.setScale('manual')}>{ck(scale === 'manual')}Manual min and max<span /></button>
+      {group('scale', tr('analysis.menu.scale'), () => <>
+        <button onClick={act(() => a.setScale('auto'))}>{ck(scale === 'auto')}{tr('analysis.menu.autoFit')}<span /></button>
+        <button onClick={act(() => a.setFitY(!fitY))}>{ck(fitY)}{tr('analysis.menu.fitYZoom')}<span /></button>
+        <button onClick={act(() => a.setScale('max'))}>{ck(scale === 'max')}{tr('analysis.menu.maxHold')}<span /></button>
+        <button onClick={act(() => a.setScale('fixed'))}>{ck(scale === 'fixed')}{tr('analysis.menu.fixScale')}<span /></button>
+        <button onClick={() => a.setScale('manual')}>{ck(scale === 'manual')}{tr('analysis.menu.manualScale')}<span /></button>
         <ScaleLimits units={[...new Set(traces.map(t => t.unit))]} value={limits} onChange={a.setLimits} />
       </>)}
-      {group('display', 'Display', () => <>
-        <button onClick={act(() => a.setStacked(!stacked))}>{ck(stacked)}Stack traces (one pane each)<span /></button>
-        <button onClick={act(() => a.setSplit(!split))} disabled={stacked}>{ck(split)}One pane per unit<span /></button>
-        <button onClick={act(() => a.setOverlay(!overlay))} disabled={!canOverlay || stacked} title={canOverlay ? '' : 'Needs voltage and current traces'}>{ck(overlay && canOverlay)}Currents on the voltage chart (right axis)<span /></button>
-        <button onClick={act(() => a.setStats(!stats))}>{ck(stats)}Show stats (max, min, RMS, freq, duty)<span /></button>
-        <button onClick={act(() => a.setCursors(!cursors))}>{ck(cursors)}Cursors<span /></button>
+      {group('display', tr('analysis.menu.display'), () => <>
+        <button onClick={act(() => a.setStacked(!stacked))}>{ck(stacked)}{tr('analysis.menu.stack')}<span /></button>
+        <button onClick={act(() => a.setSplit(!split))} disabled={stacked}>{ck(split)}{tr('analysis.menu.onePerUnit')}<span /></button>
+        <button onClick={act(() => a.setOverlay(!overlay))} disabled={!canOverlay || stacked} title={canOverlay ? '' : tr('analysis.menu.needsVoltageCurrent')}>{ck(overlay && canOverlay)}{tr('analysis.menu.currentsRight')}<span /></button>
+        <button onClick={act(() => a.setStats(!stats))}>{ck(stats)}{tr('analysis.menu.showStats')}<span /></button>
+        <button onClick={act(() => a.setCursors(!cursors))}>{ck(cursors)}{tr('analysis.cursors')}<span /></button>
       </>)}
-      {panes && a.addPane && group('panes', `Panes${panes.custom ? ` (${panes.n})` : ''}`, () => <>
-        <button onClick={act(a.addPane!)}><span />Add a pane<span /></button>
-        <button onClick={act(a.autoPanes!)} disabled={!panes.custom}>{ck(!panes.custom)}Automatic panes (by unit)<span /></button>
-        {panes.custom && panes.n > 1 && Array.from({ length: panes.n }, (_, k) => <button key={k} onClick={act(() => a.removePane!(k))}><span />Remove pane {k + 1}<span /></button>)}
-        <div class="ctx-note">Drag a trace name onto a pane to move it</div>
+      {panes && a.addPane && group('panes', panes.custom ? tr('analysis.menu.panesCount', { count: panes.n }) : tr('analysis.menu.panes'), () => <>
+        <button onClick={act(a.addPane!)}><span />{tr('analysis.menu.addPane')}<span /></button>
+        <button onClick={act(a.autoPanes!)} disabled={!panes.custom}>{ck(!panes.custom)}{tr('analysis.menu.autoPanes')}<span /></button>
+        {panes.custom && panes.n > 1 && Array.from({ length: panes.n }, (_, k) => <button key={k} onClick={act(() => a.removePane!(k))}><span />{tr('analysis.menu.removePane', { n: k + 1 })}<span /></button>)}
+        <div class="ctx-note">{tr('analysis.menu.dragToPane')}</div>
       </>)}
-      {group('zoom', 'Zoom', () => <>
-        <button onClick={act(() => a.zoom(1))} disabled={!hasData}><span />Zoom in<span /></button>
-        <button onClick={act(() => a.zoom(-1))} disabled={!hasData}><span />Zoom out<span /></button>
-        <button onClick={act(a.resetZoom)} disabled={!hasData}><span />Reset zoom{zoomed ? '' : ' (not zoomed)'}<span /></button>
+      {group('zoom', tr('analysis.menu.zoom'), () => <>
+        <button onClick={act(() => a.zoom(1))} disabled={!hasData}><span />{tr('analysis.zoomIn')}<span /></button>
+        <button onClick={act(() => a.zoom(-1))} disabled={!hasData}><span />{tr('analysis.zoomOut')}<span /></button>
+        <button onClick={act(a.resetZoom)} disabled={!hasData}><span />{tr('analysis.menu.resetZoom')}{zoomed ? '' : tr('analysis.menu.notZoomed')}<span /></button>
       </>)}
       <hr />
-      <button onClick={act(a.csv)} disabled={!hasData}><span />Export CSV{zoomed ? ' (zoomed window)' : ''}<span /></button>
-      <button onClick={act(a.png)} disabled={!hasData}><span />Save as PNG<span /></button>
+      <button onClick={act(a.csv)} disabled={!hasData}><span />{zoomed ? tr('analysis.menu.exportCsvZoomed') : tr('analysis.exportCsv')}<span /></button>
+      <button onClick={act(a.png)} disabled={!hasData}><span />{tr('analysis.menu.savePng')}<span /></button>
     </div>,
     doc.body,
   );

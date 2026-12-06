@@ -15,6 +15,7 @@ import { windowIdx } from './scope-options';
 import { ScaleLimits } from './ScaleLimits';
 import { bandOn, bandEvery, toggleBand, setBandEvery } from '@/state/band';
 import { DigitsControl } from '@/shell/DigitsControl';
+import { tr, trf } from '@/i18n/tr';
 
 export interface MenuTrace { name: string; /** the probe's name to show (engine/probeName.ts) */ shown?: string; unit: string; values: ArrayLike<number> }
 
@@ -105,25 +106,25 @@ export function ScopeMenu({ at, doc, home, scope, count, traces: list, x, tEnd, 
     const t = one, hidden = o.hidden.includes(t.name);
     const mixed = list.some(u => u.unit !== t.unit);
     return createPortal(
-      <div ref={ref} class="drop ctx-menu" role="menu" aria-label={`${t.name} options`} style={{ left: at.x + 'px', top: at.y + 'px' }}>
+      <div ref={ref} class="drop ctx-menu" role="menu" aria-label={trf('{name} options', { name: t.shown ?? t.name })} style={{ left: at.x + 'px', top: at.y + 'px' }}>
         <div class="ctx-h">{t.shown ?? t.name}</div>
-        <button role="menuitem" onClick={act(() => removeTrace(t.name))}><span />Remove from scope<kbd>Del</kbd></button>
-        <button role="menuitemcheckbox" aria-checked={hidden} onClick={act(() => toggleHidden(t.name))}>{ck(hidden)}Hide (keep recording)<span /></button>
+        <button role="menuitem" onClick={act(() => removeTrace(t.name))}><span />{tr('Remove from scope')}<kbd>Del</kbd></button>
+        <button role="menuitemcheckbox" aria-checked={hidden} onClick={act(() => toggleHidden(t.name))}>{ck(hidden)}{tr('Hide (keep recording)')}<span /></button>
         {(() => { const pr = C.doc.peek().probes.find(p => p.label === t.name); const on = pr?.value === true; return pr && (
-          <button role="menuitemcheckbox" aria-checked={on} onClick={act(() => C.applyOps({ op: 'set', id: C.probeId(pr), key: 'value', value: on ? undefined : true } as any, 'user', { summary: `${t.name}: value ${on ? 'hidden' : 'shown'} on the schematic` }))}>{ck(on)}Show value on the schematic<span /></button>
+          <button role="menuitemcheckbox" aria-checked={on} onClick={act(() => C.applyOps({ op: 'set', id: C.probeId(pr), key: 'value', value: on ? undefined : true } as any, 'user', { summary: `${t.name}: value ${on ? 'hidden' : 'shown'} on the schematic` }))}>{ck(on)}{tr('Show value on the schematic')}<span /></button>
         ); })()}
         {renaming === t.name
-          ? <input class="input ctx-rename" aria-label={`New name for ${t.name}`} value={t.shown ?? t.name} ref={el => el?.focus()}
+          ? <input class="input ctx-rename" aria-label={trf('New name for {name}', { name: t.shown ?? t.name })} value={t.shown ?? t.name} ref={el => el?.focus()}
               onKeyDown={e => { if (e.key === 'Enter') { renameTrace(t.name, (e.currentTarget as HTMLInputElement).value); onClose(); } else if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }} />
-          : <button onClick={() => setRenaming(t.name)}><span />Rename…<span /></button>}
-        <div class="ctx-trace"><span class="ctx-note">Colour</span><span class="ctx-swatches" role="group" aria-label={`Colour of ${t.name}`}>
-          {SWATCHES.map(c => <button key={c} class={'sw' + ((colourOf(t.name) ?? '') === c ? ' on' : '')} title={c ? 'Colour' : 'Default colour (by order)'} style={{ background: c || 'transparent' }} onClick={() => setColour(t.name, c)}>{c ? '' : '×'}</button>)}
+          : <button onClick={() => setRenaming(t.name)}><span />{tr('Rename…')}<span /></button>}
+        <div class="ctx-trace"><span class="ctx-note">{tr('Colour')}</span><span class="ctx-swatches" role="group" aria-label={trf('Colour of {name}', { name: t.shown ?? t.name })}>
+          {SWATCHES.map(c => <button key={c} class={'sw' + ((colourOf(t.name) ?? '') === c ? ' on' : '')} title={c ? tr('Colour') : tr('Default colour (by order)')} style={{ background: c || 'transparent' }} onClick={() => setColour(t.name, c)}>{c ? '' : '×'}</button>)}
         </span></div>
-        {mixed && <button onClick={act(() => set({ currents: o.currents === 'overlay' ? 'own' : 'overlay' }))}>{ck(o.currents === 'overlay')}Currents on the voltage chart (right axis)<span /></button>}
+        {mixed && <button onClick={act(() => set({ currents: o.currents === 'overlay' ? 'own' : 'overlay' }))}>{ck(o.currents === 'overlay')}{tr('Currents on the voltage chart (right axis)')}<span /></button>}
         <hr />
-        {others.map(i => <button key={i} onClick={act(() => moveTrace(t.name, i))}><span />Move to scope {i + 1}<span /></button>)}
-        <button onClick={act(() => { const k = addScope(); if (home) sendScope(k, home); moveTrace(t.name, k); })}><span />Move to a new scope<span /></button>
-        <button onClick={act(() => { fftTrace.value = t.name; scopeTab.value = 'fft'; })}><span />Spectrum (FFT)<span /></button>
+        {others.map(i => <button key={i} onClick={act(() => moveTrace(t.name, i))}><span />{tr('Move to scope')} {i + 1}<span /></button>)}
+        <button onClick={act(() => { const k = addScope(); if (home) sendScope(k, home); moveTrace(t.name, k); })}><span />{tr('Move to a new scope')}<span /></button>
+        <button onClick={act(() => { fftTrace.value = t.name; scopeTab.value = 'fft'; })}><span />{tr('Spectrum (FFT)')}<span /></button>
       </div>,
       doc.body,
     );
@@ -131,72 +132,72 @@ export function ScopeMenu({ at, doc, home, scope, count, traces: list, x, tEnd, 
 
   // portal to <body>: the dock is a CSS container (containment), which would make position: fixed relative to it
   return createPortal(
-    <div ref={ref} class="drop ctx-menu" role="menu" aria-label={`Scope ${scope + 1} options`} style={{ left: at.x + 'px', top: at.y + 'px' }}>
-      <div class="ctx-h">Scope {scope + 1}</div>
-      {group('traces', `Traces (${list.length})`, () => <>
-        {list.length === 0 && <div class="ctx-note">No probes in this scope yet.</div>}
+    <div ref={ref} class="drop ctx-menu" role="menu" aria-label={trf('Scope {n} options', { n: scope + 1 })} style={{ left: at.x + 'px', top: at.y + 'px' }}>
+      <div class="ctx-h">{tr('Scope')} {scope + 1}</div>
+      {group('traces', trf('Traces ({count})', { count: list.length }), () => <>
+        {list.length === 0 && <div class="ctx-note">{tr('No probes in this scope yet.')}</div>}
         {list.map(t => (
           <div class="ctx-trace" key={t.name}>
             {renaming === t.name
-              ? <input class="input ctx-rename" aria-label={`New name for ${t.name}`} value={t.shown ?? t.name} ref={el => el?.focus()}
+              ? <input class="input ctx-rename" aria-label={trf('New name for {name}', { name: t.shown ?? t.name })} value={t.shown ?? t.name} ref={el => el?.focus()}
                   onKeyDown={e => { if (e.key === 'Enter') { renameTrace(t.name, (e.currentTarget as HTMLInputElement).value); onClose(); } else if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }} />
               : <button role="menuitemcheckbox" aria-checked={!o.hidden.includes(t.name)} onClick={() => toggleHidden(t.name)}>{ck(!o.hidden.includes(t.name))}<span>{t.shown ?? t.name}</span><span /></button>}
-            <button class="mini" title={`Rename ${t.name}`} onClick={() => setRenaming(t.name)}>Rename</button>
-            <span class="ctx-swatches" role="group" aria-label={`Colour of ${t.name}`}>
-              {SWATCHES.map(c => <button key={c} class={'sw' + ((colourOf(t.name) ?? '') === c ? ' on' : '')} title={c ? 'Colour' : 'Default colour (by order)'} style={{ background: c || 'transparent' }} onClick={() => setColour(t.name, c)}>{c ? '' : '×'}</button>)}
+            <button class="mini" title={trf('Rename {name}', { name: t.shown ?? t.name })} onClick={() => setRenaming(t.name)}>{tr('Rename')}</button>
+            <span class="ctx-swatches" role="group" aria-label={trf('Colour of {name}', { name: t.shown ?? t.name })}>
+              {SWATCHES.map(c => <button key={c} class={'sw' + ((colourOf(t.name) ?? '') === c ? ' on' : '')} title={c ? tr('Colour') : tr('Default colour (by order)')} style={{ background: c || 'transparent' }} onClick={() => setColour(t.name, c)}>{c ? '' : '×'}</button>)}
             </span>
-            {others.slice(0, 3).map(i => <button key={i} class="mini" title={`Move ${t.name} to scope ${i + 1}`} onClick={act(() => moveTrace(t.name, i))}>→ {i + 1}</button>)}
-            <button class="mini" title={`Spectrum of ${t.name}`} onClick={act(() => { fftTrace.value = t.name; scopeTab.value = 'fft'; })}>FFT</button>
-            <button class="mini" title={`Remove ${t.name}`} onClick={act(() => removeTrace(t.name))}>Remove</button>
+            {others.slice(0, 3).map(i => <button key={i} class="mini" title={trf('Move {name} to scope {n}', { name: t.shown ?? t.name, n: i + 1 })} onClick={act(() => moveTrace(t.name, i))}>→ {i + 1}</button>)}
+            <button class="mini" title={trf('Spectrum of {name}', { name: t.shown ?? t.name })} onClick={act(() => { fftTrace.value = t.name; scopeTab.value = 'fft'; })}>{tr('FFT')}</button>
+            <button class="mini" title={trf('Remove {name}', { name: t.shown ?? t.name })} onClick={act(() => removeTrace(t.name))}>{tr('Remove')}</button>
           </div>
         ))}
-        <button onClick={act(() => { activeScope.value = scope; C.setTool('probe'); })}><span />Add probe to this scope<kbd>P</kbd></button>
+        <button onClick={act(() => { activeScope.value = scope; C.setTool('probe'); })}><span />{tr('Add probe to this scope')}<kbd>P</kbd></button>
       </>)}
-      {group('scale', 'Scale', () => <>
-        <button onClick={act(() => setScale('auto'))}>{ck(o.scale === 'auto')}Auto fit<span /></button>
-        <button onClick={act(() => setFitView(!fitViewOn()))}>{ck(fitViewOn())}Fit Y to the zoomed view when paused<span /></button>
-        <button onClick={act(() => setScale('max'))}>{ck(o.scale === 'max')}Max hold (grow only)<span /></button>
-        <button onClick={act(() => setScale('fixed'))}>{ck(o.scale === 'fixed')}Fix current scale<span /></button>
-        <button onClick={() => setScale('manual')}>{ck(o.scale === 'manual')}Manual min and max<span /></button>
+      {group('scale', tr('Scale'), () => <>
+        <button onClick={act(() => setScale('auto'))}>{ck(o.scale === 'auto')}{tr('Auto fit')}<span /></button>
+        <button onClick={act(() => setFitView(!fitViewOn()))}>{ck(fitViewOn())}{tr('Fit Y to the zoomed view when paused')}<span /></button>
+        <button onClick={act(() => setScale('max'))}>{ck(o.scale === 'max')}{tr('Max hold (grow only)')}<span /></button>
+        <button onClick={act(() => setScale('fixed'))}>{ck(o.scale === 'fixed')}{tr('Fix current scale')}<span /></button>
+        <button onClick={() => setScale('manual')}>{ck(o.scale === 'manual')}{tr('Manual min and max')}<span /></button>
         <ScaleLimits units={[...new Set(list.map(t => t.unit))]} value={o.limits} onChange={limits => set({ scale: 'manual', limits })} />
-        <div class="ctx-trace ctx-digits"><span class="ctx-note">Readout digits</span><DigitsControl /></div>
+        <div class="ctx-trace ctx-digits"><span class="ctx-note">{tr('Readout digits')}</span><DigitsControl /></div>
       </>)}
-      {group('time', 'Time (all scopes)', () => <>
-        <button onClick={act(() => setWindow(win / 2))}><span />Faster (window ÷ 2)<span /></button>
-        <button onClick={act(() => setWindow(win * 2))}><span />Slower (window × 2)<span /></button>
-        <button onClick={act(() => { scopeReset.value++; clearHeldRanges(); })}><span />Reset zoom<span /></button>
-        <button onClick={act(() => { clearTraces(); clearHeldRanges(); })}><span />Clear scope history<span /></button>
+      {group('time', tr('Time (all scopes)'), () => <>
+        <button onClick={act(() => setWindow(win / 2))}><span />{tr('Faster (window ÷ 2)')}<span /></button>
+        <button onClick={act(() => setWindow(win * 2))}><span />{tr('Slower (window × 2)')}<span /></button>
+        <button onClick={act(() => { scopeReset.value++; clearHeldRanges(); })}><span />{tr('Reset zoom')}<span /></button>
+        <button onClick={act(() => { clearTraces(); clearHeldRanges(); })}><span />{tr('Clear scope history')}<span /></button>
       </>)}
-      {group('trigger', `Trigger${o.trigger.on ? (o.trigger.edge === 'rise' ? ' ↑' : ' ↓') : ''}`, () => <>
-        <button onClick={act(() => set({ trigger: { ...o.trigger, on: false } }))}>{ck(!o.trigger.on)}Off (free running)<span /></button>
-        <button onClick={act(() => set({ trigger: { on: true, trace: trigTrace, edge: 'rise', level: null } }))}>{ck(o.trigger.on && o.trigger.edge === 'rise')}Rising edge<span /></button>
-        <button onClick={act(() => set({ trigger: { on: true, trace: trigTrace, edge: 'fall', level: null } }))}>{ck(o.trigger.on && o.trigger.edge === 'fall')}Falling edge<span /></button>
-        <button onClick={cycleTrigTrace} disabled={list.length < 2}><span />Source: {trigTrace || 'none'}<span class="ctx-hint">{list.length > 1 ? 'click to change' : ''}</span></button>
+      {group('trigger', tr('Trigger') + (o.trigger.on ? (o.trigger.edge === 'rise' ? ' ↑' : ' ↓') : ''), () => <>
+        <button onClick={act(() => set({ trigger: { ...o.trigger, on: false } }))}>{ck(!o.trigger.on)}{tr('Off (free running)')}<span /></button>
+        <button onClick={act(() => set({ trigger: { on: true, trace: trigTrace, edge: 'rise', level: null } }))}>{ck(o.trigger.on && o.trigger.edge === 'rise')}{tr('Rising edge')}<span /></button>
+        <button onClick={act(() => set({ trigger: { on: true, trace: trigTrace, edge: 'fall', level: null } }))}>{ck(o.trigger.on && o.trigger.edge === 'fall')}{tr('Falling edge')}<span /></button>
+        <button onClick={cycleTrigTrace} disabled={list.length < 2}><span />{tr('Source:')} {trigTrace || 'none'}<span class="ctx-hint">{list.length > 1 ? tr('click to change') : ''}</span></button>
       </>)}
-      {group('display', 'Display', () => <>
-        <button onClick={act(() => set({ stacked: !o.stacked }))}>{ck(o.stacked)}Stack traces<span /></button>
-        <button onClick={act(() => set({ currents: o.currents === 'overlay' ? 'own' : 'overlay' }))}>{ck(o.currents === 'overlay')}Currents on the voltage chart (right axis)<span /></button>
-        <button onClick={act(() => set({ stats: !o.stats }))}>{ck(o.stats)}Show stats (max, min, RMS, freq, duty)<span /></button>
-        <button onClick={act(() => { scopeCursors.value = !scopeCursors.peek(); })}>{ck(scopeCursors.value)}Cursors<span /></button>
-        <button onClick={act(() => set({ hold: !o.hold }))}>{ck(o.hold)}Hold picture<span /></button>
-        <button role="menuitemcheckbox" aria-checked={bandOn.value} title="Shade the band each trace can take with the parts at the ends of their tolerance, from corner engines beside the live view" onClick={act(toggleBand)}>{ck(bandOn.value)}Tolerance band<span /></button>
-        <button role="menuitemcheckbox" aria-checked={bandEvery.value} disabled={!bandOn.value} title="Every corner of the toleranced parts (2 to the power of their number) on every free engine of this computer. Off: at most 8 engines, else the 2 extreme corners" onClick={act(() => setBandEvery(!bandEvery.peek()))}>{ck(bandEvery.value)}Tolerance band: every corner<span /></button>
+      {group('display', tr('Display'), () => <>
+        <button onClick={act(() => set({ stacked: !o.stacked }))}>{ck(o.stacked)}{tr('Stack traces')}<span /></button>
+        <button onClick={act(() => set({ currents: o.currents === 'overlay' ? 'own' : 'overlay' }))}>{ck(o.currents === 'overlay')}{tr('Currents on the voltage chart (right axis)')}<span /></button>
+        <button onClick={act(() => set({ stats: !o.stats }))}>{ck(o.stats)}{tr('Show stats (max, min, RMS, freq, duty)')}<span /></button>
+        <button onClick={act(() => { scopeCursors.value = !scopeCursors.peek(); })}>{ck(scopeCursors.value)}{tr('Cursors')}<span /></button>
+        <button onClick={act(() => set({ hold: !o.hold }))}>{ck(o.hold)}{tr('Hold picture')}<span /></button>
+        <button role="menuitemcheckbox" aria-checked={bandOn.value} title={tr('Shade the band each trace can take with the parts at the ends of their tolerance, from corner engines beside the live view')} onClick={act(toggleBand)}>{ck(bandOn.value)}{tr('Tolerance band')}<span /></button>
+        <button role="menuitemcheckbox" aria-checked={bandEvery.value} disabled={!bandOn.value} title={tr('Every corner of the toleranced parts (2 to the power of their number) on every free engine of this computer. Off: at most 8 engines, else the 2 extreme corners')} onClick={act(() => setBandEvery(!bandEvery.peek()))}>{ck(bandEvery.value)}{tr('Tolerance band: every corner')}<span /></button>
       </>)}
-      {group('scopes', 'Scopes and windows', () => <>
-        <button onClick={act(() => { const k = addScope(); if (home) sendScope(k, home); activeScope.value = k; })}><span />New scope{home ? ' in this window' : ''}<span /></button>
-        {list.length > 1 && <button onClick={act(() => { const n = addScope(); if (home) sendScope(n, home); moveTrace(list[list.length - 1].name, n); })}><span />Move {list[list.length - 1].name} to a new scope<span /></button>}
-        {count > 1 && <button onClick={act(() => removeScope(scope))}><span />Remove scope {scope + 1}{list.length ? ` (traces move to scope ${scope === 0 ? 1 : scope})` : ''}<span /></button>}
+      {group('scopes', tr('Scopes and windows'), () => <>
+        <button onClick={act(() => { const k = addScope(); if (home) sendScope(k, home); activeScope.value = k; })}><span />{home ? tr('New scope in this window') : tr('New scope')}<span /></button>
+        {list.length > 1 && <button onClick={act(() => { const n = addScope(); if (home) sendScope(n, home); moveTrace(list[list.length - 1].name, n); })}><span />{tr('Move')} {list[list.length - 1].name} {tr('to a new scope')}<span /></button>}
+        {count > 1 && <button onClick={act(() => removeScope(scope))}><span />{trf('Remove scope {n}', { n: scope + 1 })}{list.length ? trf(' (traces move to scope {n})', { n: scope === 0 ? 1 : scope }) : ''}<span /></button>}
         {home === 0
-          ? <button onClick={act(() => sendScope(scope, 'new'))}><span />Pop scope {scope + 1} out into its own window<span /></button>
-          : <button onClick={act(() => sendScope(scope, 0))}><span />Put scope {scope + 1} back in the main window<span /></button>}
+          ? <button onClick={act(() => sendScope(scope, 'new'))}><span />{tr('Pop scope')} {scope + 1} {tr('out into its own window')}<span /></button>
+          : <button onClick={act(() => sendScope(scope, 0))}><span />{tr('Put scope')} {scope + 1} {tr('back in the main window')}<span /></button>}
         {popouts.value.filter(p => p.kind === 'scopes' && p.id !== home).map((p, k) => (
-          <button key={p.id} onClick={act(() => sendScope(scope, p.id))}><span />Move scope {scope + 1} to scope window {k + 1}<span /></button>
+          <button key={p.id} onClick={act(() => sendScope(scope, p.id))}><span />{tr('Move scope')} {scope + 1} {tr('to scope window')} {k + 1}<span /></button>
         ))}
-        {home === 0 && scopesShown.value > 1 && <button onClick={act(() => popOut('scopes', Array.from({ length: scopesShown.peek() }, (_, k) => k).filter(k => homeOf(k) === 0)))}><span />Pop all scopes out into one window<span /></button>}
-        {home === 0 && <button onClick={act(() => popOut('dock'))}><span />Pop the whole dock out (scopes, Bode, FFT...)<span /></button>}
+        {home === 0 && scopesShown.value > 1 && <button onClick={act(() => popOut('scopes', Array.from({ length: scopesShown.peek() }, (_, k) => k).filter(k => homeOf(k) === 0)))}><span />{tr('Pop all scopes out into one window')}<span /></button>}
+        {home === 0 && <button onClick={act(() => popOut('dock'))}><span />{tr('Pop the whole dock out (scopes, Bode, FFT...)')}<span /></button>}
       </>)}
       <hr />
-      <button onClick={act(exportCsv)} disabled={!list.length || !x.length}><span />Export CSV<span /></button>
+      <button onClick={act(exportCsv)} disabled={!list.length || !x.length}><span />{tr('Export CSV')}<span /></button>
     </div>,
     doc.body,
   );

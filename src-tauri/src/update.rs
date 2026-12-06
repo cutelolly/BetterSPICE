@@ -426,7 +426,8 @@ fn replace_appimage(file: &Path, target: &Path) -> Result<(), String> {
 #[tauri::command]
 pub async fn patch_pick<R: Runtime>(app: tauri::AppHandle<R>) -> Option<String> {
     let (tx, rx) = std::sync::mpsc::channel();
-    app.dialog().file().set_title("Install a BetterSPICE patch").add_filter("BetterSPICE patch", &["exe", "bspatch", "patch"]).add_filter("All files", &["*"]).pick_file(move |f| {
+    let title = if crate::desktop::chinese_dialogs(&app) { "安装 BetterSPICE 补丁" } else { "Install a BetterSPICE patch" };
+    app.dialog().file().set_title(title).add_filter("BetterSPICE patch", &["exe", "bspatch", "patch"]).add_filter(if crate::desktop::chinese_dialogs(&app) { "所有文件" } else { "All files" }, &["*"]).pick_file(move |f| {
         let _ = tx.send(f.and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned()));
     });
     tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten()).await.ok().flatten()

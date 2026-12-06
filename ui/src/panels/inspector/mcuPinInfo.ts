@@ -5,6 +5,7 @@ import type { BscPart } from '@/engine/types';
 import { CATALOG } from '@/editor';
 import { mcuSpecs, presetBindings, type McuPin } from '@/editor/symbols/mcu-code';
 import { mcuPinState } from '@/editor/symbols/ic';
+import { tr, trf } from '@/i18n/tr';
 
 export interface PinRow {
   /** the name in the code */
@@ -26,7 +27,7 @@ export interface PinRow {
 }
 
 const ROLE_WORD: Record<string, string> = { out: 'digital output', in: 'digital input', analog: 'analog input', dac: 'dac output', pwm: 'pwm output', bus: 'bus line' };
-export const roleWord = (r: string) => ROLE_WORD[r] ?? r;
+export const roleWord = (r: string) => tr(ROLE_WORD[r] ?? r);
 
 const fmtV = (v: number) => (Math.abs(v) < 10 ? v.toFixed(2) : v.toFixed(1)) + ' V';
 
@@ -53,11 +54,11 @@ export function pinRows(part: BscPart, code: string, pinV: ArrayLike<number> | n
     const st = extra ? mcuPinState(spec.role, v, vdd, duty) : null;
     let text = '';
     if (st) {
-      if (st.state === 'pwm') text = `${Math.round((duty as number) * 100)} % duty, ${fmtV(v)} now`;
+      if (st.state === 'pwm') text = trf('{duty} % duty, {voltage} now', { duty: Math.round((duty as number) * 100), voltage: fmtV(v) });
       else if (st.state === 'analog') {
         const bits = Number(/(\d+)\s*bits?|bits\s+(\d+)/.exec(spec.note ?? '')?.slice(1).find(Boolean) ?? 12);
-        text = spec.role === 'dac' ? fmtV(v) : `${fmtV(v)}, ${Math.round(Math.min(Math.max(v, 0), vdd) / vdd * (2 ** bits - 1))} counts`;
-      } else text = `${st.state} ${fmtV(v)}`;
+        text = spec.role === 'dac' ? fmtV(v) : trf('{voltage}, {counts} counts', { voltage: fmtV(v), counts: Math.round(Math.min(Math.max(v, 0), vdd) / vdd * (2 ** bits - 1)) });
+      } else text = `${tr(st.state)} ${fmtV(v)}`;
     }
     rows.push({ name: spec.name, chip, role: spec.role, idx, state: st?.state ?? '', volts: v, duty: duty !== undefined && isFinite(duty) ? duty : undefined, text, line: spec.line, spec });
   }
@@ -67,6 +68,8 @@ export function pinRows(part: BscPart, code: string, pinV: ArrayLike<number> | n
 /** The text of the hover over a pin name: what it is and what it does now. */
 export function pinTip(r: PinRow): string {
   const chip = r.chip && r.chip !== r.name ? ` (${r.chip})` : '';
-  const note = r.spec.note ? `, ${r.spec.note}` : '';
-  return `${r.name}${chip}: ${roleWord(r.role)}${note}${r.text ? '. ' + r.text : '. Run the simulation to see its value.'}`;
+  const note = r.spec.note ? trf(', {note}', { note: r.spec.note }) : '';
+  return r.text
+    ? trf('{name}{chip}: {role}{note}. {text}', { name: r.name, chip, role: roleWord(r.role), note, text: r.text })
+    : trf('{name}{chip}: {role}{note}. Run the simulation to see its value.', { name: r.name, chip, role: roleWord(r.role), note });
 }

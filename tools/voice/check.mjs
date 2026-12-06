@@ -12,7 +12,7 @@ import { uiTexts, pageTexts, rustTexts, docFiles, jsTexts, looksProse, root, exa
 
 /** Code and data whose hits are not prose: [where (regex on file:line), rule ids or null for all, why] */
 export const ALLOW = [
-  [/^(ui\/src\/panels\/inspector\/(mculang\.ts|CodeTab\.tsx)|ui\/src\/engine\/js\/j2\/mcu-(lang|syntax)\.ts|crates\/bs-engine\/src\/devices\/ext\/mcu_(lang|syntax|run)\.rs)/, ['LT90', 'LT91'], 'the MCU language: 10ms, pwm 25kHz and 50% are its literal syntax'],
+  [/^(ui\/src\/panels\/inspector\/(mculang\.ts|CodeTab\.tsx|paramHints\.ts|messages\.ts)|ui\/src\/engine\/js\/j2\/mcu-(lang|syntax)\.ts|crates\/bs-engine\/src\/devices\/ext\/mcu_(lang|syntax|run)\.rs)/, ['LT90', 'LT91'], 'the MCU language: 10ms, pwm 25kHz and 50% are its literal syntax'],
   [/^ui\/src\/editor\/symbols\/ext-pins\.ts/, ['LT90'], 'pin names of logic chips (1A, 2A)'],
   [/^crates\/bs-parts\/src\/quick\.rs/, ['LT90'], 'relay contact forms 1A, 2A'],
   [/^ui\/src\/panels\/library\/(datasheet-|key-figures)/, null, 'vendor datasheet titles, quoted as the maker wrote them'],
@@ -53,6 +53,11 @@ export function codeHits(texts) {
   const out = [];
   for (const t of texts) {
     if (!isProse(t)) continue;
+    // 中文译文不套用英文散文规则（例如中文写 50%，而英文规范要求 50 %）。
+    // JSON 提取器只检查字符串值；短语表中纯英文值仍检查，含中文的译文值跳过。
+    // 示例中文分片只有译文值，因此整体跳过；英文源码和其他英文 JSON 不受影响。
+    if (/\/i18n\/examples-zh-\d+\.json$/.test(t.at)) continue;
+    if (/\/i18n\/phrases-.*\.json$/.test(t.at) && /[\u3400-\u9fff]/.test(t.s)) continue;
     for (const h of lintText(proseOf(t.s))) {
       if (allowed(t.at, h.id) || marked(t.line, h.id) || glyph(h.id, t.s)) continue;
       out.push(`${t.at} ${h.id} '${h.match}' in "${t.s.replace(/\s+/g, ' ').slice(0, 90)}" (${h.instead})`);

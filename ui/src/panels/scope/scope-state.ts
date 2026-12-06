@@ -5,6 +5,7 @@ import { activeScope, scopeCount, scopeOptsAll, optsOf } from './scope-options';
 import { running, traces, scopeFocus, scrubTime } from '@/state/sim';
 import { scope } from '@/shell/adapters';
 import type { TraceRecord } from '@/state/trace-record';
+import { tr, trf } from '@/i18n/tr';
 
 export const scopeCursors = signal(false);
 export const scopeZoom = signal<{ n: number; dir: 1 | -1 }>({ n: 0, dir: 1 });
@@ -104,11 +105,13 @@ export const extraTraces = signal<string[]>([]);
 
 /** `added`: whether a probe was placed (false: the part was already probed or has no pins, and the toast says so). */
 export function addToScope(partId: string, added = true) {
-  const where = scopeCount.peek() > 1 || activeScope.peek() > 0 ? `scope ${activeScope.peek() + 1}` : 'the scope';
-  if (!added) { showToast(`${partId} is already in the scope (or has nothing to probe)`); return; }
+  const scopeNumber = scopeCount.peek() > 1 || activeScope.peek() > 0 ? activeScope.peek() + 1 : null;
+  const where = scopeNumber !== null ? `scope ${scopeNumber}` : 'the scope';
+  if (!added) { showToast(trf('{part} is already in the scope (or has nothing to probe)', { part: partId })); return; }
   if (!extraTraces.value.includes(partId)) extraTraces.value = [...extraTraces.value, partId];
   logActivity('user', `Added ${partId} to ${where}`, [partId]);
-  showToast(`${partId} added to ${where}`);
+  if (scopeNumber !== null) showToast(trf('{part} added to scope {number}', { part: partId, number: scopeNumber }));
+  else showToast(trf('{part} added to the scope', { part: partId }));
 }
 // paused, the readouts (Measurements, inspector, the values on the canvas's probe tags) show the moment under the
 // playhead; running, the live values

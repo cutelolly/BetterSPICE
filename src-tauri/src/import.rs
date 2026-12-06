@@ -12,13 +12,15 @@ use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command]
 pub async fn pick_import_file<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Option<String>, String> {
+    let chinese = crate::desktop::chinese_dialogs(&app);
+    let title = if chinese { "导入原理图" } else { "Import schematic" };
     if let Some(t) = crate::testdialog::take("import", "Import schematic", None) {
         return Ok(t.map(|p| p.to_string_lossy().into_owned()));
     }
     let d = app
         .dialog()
         .file()
-        .set_title("Import schematic")
+        .set_title(title)
         .add_filter("KiCad / EasyEDA Pro / LTspice / Altium / Multisim schematic, SPICE netlist", &bs_import::IMPORT_EXTS)
         .add_filter("All files", &["*"]);
     let Some(fp) = d.blocking_pick_file() else { return Ok(None) };

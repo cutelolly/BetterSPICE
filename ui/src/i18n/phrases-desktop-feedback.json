@@ -1,0 +1,13 @@
+{
+  "Opening {name} ({mb} MB)…": "正在打开 {name}（{mb} MB）…",
+  "{path} opened, but the recent files list could not be updated: {error}": "{path} 已打开，但最近文件列表无法更新：{error}",
+  "Cleared the recent files": "已清除最近打开的文件",
+  "Cannot clear the recent list: {error}": "无法清除最近文件列表：{error}",
+  "Close cancelled: {name} was not saved.": "已取消关闭：{name} 尚未保存。",
+  "AI agents cannot connect: the control API is off ({error}). Details: {log}": "AI 代理无法连接：控制 API 已关闭（{error}）。详情：{log}",
+  "not started": "未启动",
+  "The recent files list could not be loaded: {error}": "无法加载最近文件列表：{error}",
+  "Files passed to BetterSPICE could not be collected: {error}. Open them with File > Open.": "无法收集传递给 BetterSPICE 的文件：{error}。请使用“文件 > 打开”打开它们。",
+  "Unsaved-changes protection is off ({error}): save before closing the window.": "未保存更改保护已关闭（{error}）：关闭窗口前请先保存。",
+  "Saving before close failed: {error}": "关闭前保存失败：{error}"
+}

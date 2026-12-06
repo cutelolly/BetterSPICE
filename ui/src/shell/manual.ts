@@ -3,6 +3,7 @@
 // serves it. Where there is no manual the item is not offered.
 import { register } from './commands';
 import { showToast } from '@/state/ui';
+import { trf } from '@/i18n/tr';
 import * as D from '@/agent/desktop';
 import { IS_WEB_APP } from '@/web/mode';
 
@@ -16,7 +17,7 @@ export async function registerManual() {
   if (D.isDesktop()) {
     const { invoke } = await import('@tauri-apps/api/core');
     const p = await invoke<string | null>('manual_path').catch(() => null);
-    if (p) add(() => { invoke<string>('open_manual').catch(e => showToast(`Cannot open the manual: ${e}`, 8000, { kind: 'error' })); });
+    if (p) add(() => { invoke<string>('open_manual').catch(e => showToast(trf('Cannot open the manual: {error}', { error: String(e) }), 8000, { kind: 'error' })); });
     return;
   }
   // the hosted web app: the manual is the HTML manual on the website (the PDF is too big for the host)

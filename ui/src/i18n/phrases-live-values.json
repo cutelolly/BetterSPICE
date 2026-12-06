@@ -1,0 +1,19 @@
+{
+  "Overdrive against Vth = {value} (the model's vto)": "相对 Vth 的过驱动电压 = {value}（模型的 vto）",
+  "From the model's Vth and the pin voltages": "根据模型 Vth 和引脚电压判断",
+  "Off (cut-off)": "关断（截止区）",
+  "Linear (triode)": "线性区（三极管区）",
+  "Saturation": "饱和区",
+  "Active": "放大区",
+  "Output": "输出",
+  "High": "高电平",
+  "Low": "低电平",
+  "Headroom to rails": "相对电源轨的余量",
+  "Output against the supply {low} … {high}": "输出相对电源 {low} … {high}",
+  "Efficiency": "效率",
+  "Dissipation": "功耗",
+  "Power": "功率",
+  "Region": "工作区",
+  "pin {number}": "引脚 {number}",
+  "{key}: click to probe it (value beside {id}, trace on the scope)": "{key}：点击进行探针测量（数值显示在 {id} 旁，波形显示在示波器中）"
+}

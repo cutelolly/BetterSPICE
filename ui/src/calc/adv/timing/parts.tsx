@@ -1,9 +1,10 @@
 // Pieces the five timing and resonance Advanced views share and the kit does not have: the budget bars, the
 // "Verify in simulation" table, a state-bound number field, check-row conversion.
 import type { ComponentChildren } from 'preact';
-import { Num, Table, Icon, type CheckRow } from '../kit';
+import { Num, Table, Icon, trc, type CheckRow } from '../kit';
 import { getPath } from '../../state';
 import { clamp, type Chk } from './common';
+import { tr } from '@/i18n/tr';
 import './timing.css';
 
 /** a number field bound to a dotted path of the Advanced state; `scale` is the unit multiplier */
@@ -22,8 +23,8 @@ export function Budget({ rows: rs, scale }: { rows: [ComponentChildren, number, 
   return (
     <div class="adv-tm-bud">
       {rs.map(([a, v, t, b], i) => [
-        <div key={i + 'a'} class={b ? 'b' : ''}>{a}</div>,
-        <div key={i + 't'} class="m">{t}</div>,
+        <div key={i + 'a'} class={b ? 'b' : ''}>{trc(a)}</div>,
+        <div key={i + 't'} class="m">{trc(t)}</div>,
         <div key={i + 'r'}><div class={'bar' + (b ? ' b' : '')} style={{ width: `${clamp(Math.abs(v) / mx * 100, 0.5, 100)}%` }} /></div>,
       ])}
     </div>
@@ -33,5 +34,5 @@ export function Budget({ rows: rs, scale }: { rows: [ComponentChildren, number, 
 /** the Verify table: what the calculator says and the range the placed run is checked against (pass range), as the
  *  measurements the app saves with the circuit. */
 export function VerifyTable({ rows: rs }: { rows: { name: string; calc: ComponentChildren; range: ComponentChildren; st?: 'ok' | 'warn' | 'info' }[] }) {
-  return <Table head={['Check', 'Calculator', 'Pass range', '']} left={[0]} rows={rs.map(r => [r.name, r.calc, r.range, <Icon st={r.st ?? 'info'} />])} />;
+  return <Table head={[tr('Check'), tr('Calculator'), tr('Pass range'), '']} left={[0]} rows={rs.map(r => [tr(r.name), trc(r.calc), trc(r.range), <Icon st={r.st ?? 'info'} />])} />;
 }

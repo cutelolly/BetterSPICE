@@ -6,6 +6,7 @@ import * as C from '@/state/circuit';
 import * as S from '@/state/sim';
 import type { BscDoc, BscPart, Diag as EDiag } from '@/engine/types';
 import { logActivity, docTitle, docSaved, highlight as uiHighlight, activeTool, agentPresence, followAI, lastAuthor as uiLastAuthor, showToast, type Author } from '@/state/ui';
+import { trf } from '@/i18n/tr';
 import type { AnalysisKind, AnalysisResult, Params, Series, Waves } from '@/panels/analysis/types';
 import { synthesize, fftOf, fftUnit } from '@/panels/analysis/synthetic';
 import { engineTran, engineOp, engineStep, engineFft, stepPlan, chosen, analysisProgress, analysisCount, warningNote, joinNotes, fromCutNote } from '@/panels/analysis/engineRun';
@@ -725,7 +726,11 @@ async function netMapOf(d: Doc): Promise<NetMap | null> {
   if (netMaps.has(d)) return netMaps.get(d)!;
   let map: NetMap | null = null;
   try { const m = await loadWasmModule(); map = typeof m.netMap === 'function' ? m.netMap(JSON.stringify(d)) : null; }
-  catch (e) { map = null; showToast(`The engine could not map the circuit's nets (${(e as Error)?.message || e}). Probes on nets show as not in this run.`, 6000); }
+  catch (e) {
+    map = null;
+    const error = (e as Error)?.message || String(e);
+    showToast(trf("The engine could not map the circuit's nets ({error}). Probes on nets show as not in this run.", { error }), 6000);
+  }
   netMaps.set(d, map);
   return map;
 }

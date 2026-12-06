@@ -58,6 +58,7 @@ const CalcPicker = lazyComponent(() => import('@/calc/Picker').then(m => m.Picke
 const ShareDialog = lazyComponent(() => import('@/panels/share/ShareDialog').then(m => m.ShareDialog));
 const ModelAssistant = lazyComponent(() => import('@/panels/model-assistant/ModelAssistant').then(m => m.ModelAssistant));
 import { loadExamples } from '@/panels/examples/data';
+import { tr, trf } from '@/i18n/tr';
 import { installTestHooks, loadStressDoc } from './testHooks';
 import { registerTaxonomyHotkeys } from '@/panels/library/taxkeys';
 import { openDoc } from './adapters';
@@ -83,13 +84,13 @@ registerTaxonomyHotkeys();
 registerManual().catch(e => console.warn('Help > User manual not offered', e));
 loadStressDoc().catch(e => console.error('stress doc failed', e));
 // a panel that threw (shell/ErrorBoundary.tsx): its error in the Console panel too
-setPanelErrorSink((panel, msg) => pushConsole('BetterSPICE', `The ${panel} panel stopped after an error: ${msg}`, 'error'));
+setPanelErrorSink((panel, msg) => pushConsole('BetterSPICE', trf('The {panel} panel stopped after an error: {message}', { panel: tr(panel), message: msg }), 'error'));
 
 function Side() {
   return (
-    <aside class="side" aria-label="Inspector and measurements">
+    <aside class="side" aria-label={tr('Inspector and measurements')}>
       <Resizer v="--side-w" edge="left" min={260} max={() => window.innerWidth * 0.45} label="the inspector" />
-      <section class="panel insp-panel"><h2>Inspector</h2><PanelBoundary name="inspector" label="The Inspector"><Inspector /></PanelBoundary></section>
+      <section class="panel insp-panel"><h2>{tr('Inspector')}</h2><PanelBoundary name="inspector" label="The Inspector"><Inspector /></PanelBoundary></section>
       <PanelBoundary name="measurements" label="Measurements"><Measurements /></PanelBoundary>
     </aside>
   );
@@ -193,7 +194,7 @@ export function App() {
       {toasts.value.length > 0 && (
         <div class="toasts" role="status" aria-live="polite">
           {toasts.value.map((t, i, a) => (
-            <div key={t.id} class={'toast ' + t.kind} title="Click to dismiss" onClick={() => dismissToast(t.id)} onMouseEnter={() => holdToast(t.id, true)} onMouseLeave={() => holdToast(t.id, false)}>
+            <div key={t.id} class={'toast ' + t.kind} title={tr('Click to dismiss')} onClick={() => dismissToast(t.id)} onMouseEnter={() => holdToast(t.id, true)} onMouseLeave={() => holdToast(t.id, false)}>
               {/* #toast: the newest message's text (tools/e2e and tools/qa read it) */}
               <span id={i === a.length - 1 ? 'toast' : undefined}>{t.text}</span>
               {t.action && <button class="btn2 sm" onClick={e => { e.stopPropagation(); dismissToast(t.id); t.action!.run(); }}>{t.action.label}</button>}

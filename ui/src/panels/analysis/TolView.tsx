@@ -8,6 +8,7 @@ import { probeOfTrace, probeColour, leadingName } from '@/engine/probeName';
 import { binsFor, histogram, toleranceCsv, yieldOf, overallWith, type TolResult } from './tolerance';
 import { decade, pow10 } from './decimate';
 import './tolerance.css';
+import { tr, trf } from '@/i18n/tr';
 
 const unitFor = (u: string) => (u === 'deg' ? '°' : u);
 const fmt = (v: number | null | undefined, u: string, d = 4) => (v === null || v === undefined || !isFinite(v) ? '–' : eng(v, unitFor(u), d));
@@ -76,21 +77,21 @@ function Hist({ res, mi, min, max }: { res: TolResult; mi: number; min: number |
   const limited = min !== undefined || max !== undefined;
   const u = s.unit;
   return (
-    <svg class="tol-hist" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Histogram of ${s.name}`}>
+    <svg class="tol-hist" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={trf('Histogram of {name}', { name: s.name })}>
       {ticks(0, top, 3).map(v => <g key={v}><line x1={L} x2={L + pw} y1={T + ph - (v / top) * ph} y2={T + ph - (v / top) * ph} stroke="var(--rule)" /><text x={L - 4} y={T + ph - (v / top) * ph + 3} text-anchor="end">{v}</text></g>)}
       {hs.counts.map((c, k) => {
         const lo = hs.lo + k * hs.width, hh = (c / top) * ph;
-        return <rect key={k} x={L + k * bw + 0.5} y={T + ph - hh} width={Math.max(1, bw - 1)} height={hh} fill={!limited || ok(lo, lo + hs.width) ? 'var(--accent)' : 'var(--danger)'} opacity="0.85"><title>{`${fmt(lo, u, 3)} to ${fmt(lo + hs.width, u, 3)}: ${c} runs`}</title></rect>;
+        return <rect key={k} x={L + k * bw + 0.5} y={T + ph - hh} width={Math.max(1, bw - 1)} height={hh} fill={!limited || ok(lo, lo + hs.width) ? 'var(--accent)' : 'var(--danger)'} opacity="0.85"><title>{trf('{lo} to {hi}: {count} runs', { lo: fmt(lo, u, 3), hi: fmt(lo + hs.width, u, 3), count: c })}</title></rect>;
       })}
-      {s.nominal !== null && <line x1={xOf(s.nominal)} x2={xOf(s.nominal)} y1={T} y2={T + ph} stroke="var(--tr1)" stroke-width="2"><title>Nominal</title></line>}
-      {isFinite(s.mean) && <line x1={xOf(s.mean)} x2={xOf(s.mean)} y1={T} y2={T + ph} stroke="var(--text)" stroke-dasharray="3 3"><title>Mean</title></line>}
-      {min !== undefined && min >= hs.lo && min <= hs.hi && <line x1={xOf(min)} x2={xOf(min)} y1={T} y2={T + ph} stroke="var(--danger)" stroke-width="2"><title>Lowest allowed</title></line>}
-      {max !== undefined && max >= hs.lo && max <= hs.hi && <line x1={xOf(max)} x2={xOf(max)} y1={T} y2={T + ph} stroke="var(--danger)" stroke-width="2"><title>Highest allowed</title></line>}
+      {s.nominal !== null && <line x1={xOf(s.nominal)} x2={xOf(s.nominal)} y1={T} y2={T + ph} stroke="var(--tr1)" stroke-width="2"><title>{tr('Nominal')}</title></line>}
+      {isFinite(s.mean) && <line x1={xOf(s.mean)} x2={xOf(s.mean)} y1={T} y2={T + ph} stroke="var(--text)" stroke-dasharray="3 3"><title>{tr('Mean')}</title></line>}
+      {min !== undefined && min >= hs.lo && min <= hs.hi && <line x1={xOf(min)} x2={xOf(min)} y1={T} y2={T + ph} stroke="var(--danger)" stroke-width="2"><title>{tr('Lowest allowed')}</title></line>}
+      {max !== undefined && max >= hs.lo && max <= hs.hi && <line x1={xOf(max)} x2={xOf(max)} y1={T} y2={T + ph} stroke="var(--danger)" stroke-width="2"><title>{tr('Highest allowed')}</title></line>}
       <line x1={L} x2={L + pw} y1={T + ph} y2={T + ph} stroke="var(--muted)" />
       <text x={L} y={H - 12} text-anchor="start">{fmt(hs.lo, u, 3)}</text>
       <text x={L + pw / 2} y={H - 12} text-anchor="middle">{fmt((hs.lo + hs.hi) / 2, u, 3)}</text>
       <text x={L + pw} y={H - 12} text-anchor="end">{fmt(hs.hi, u, 3)}</text>
-      <text transform={`translate(8 ${T + ph / 2}) rotate(-90)`} text-anchor="middle">runs per bin</text>
+      <text transform={`translate(8 ${T + ph / 2}) rotate(-90)`} text-anchor="middle">{tr('runs per bin')}</text>
     </svg>
   );
 }
@@ -99,15 +100,15 @@ function Sens({ res, mi }: { res: TolResult; mi: number }) {
   const rows = [...res.sens[mi]].sort((a, b) => b.share - a.share).slice(0, 12);
   const W = 400, row = 20, H = rows.length * row + 6, L = 120, R = 40;
   const part = (id: string) => res.parts.find(p => p.id === id);
-  if (!rows.length) return <p class="tol-note">No toleranced parts.</p>;
+  if (!rows.length) return <p class="tol-note">{tr('No toleranced parts.')}</p>;
   return (
-    <svg class="tol-sens" viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: `${H}px` }} role="img" aria-label="Which parts matter">
+    <svg class="tol-sens" viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: `${H}px` }} role="img" aria-label={tr('Which parts matter')}>
       {rows.map((s, k) => {
         const p = part(s.id), sign = (s.corr ?? s.effect ?? 0) >= 0;
         const wdt = (W - L - R) * (s.share / 100);
         return <g key={s.id}>
           <text x={L - 6} y={k * row + 14} text-anchor="end">{s.id}.{s.key}{p ? ` (${+(p.tol * 100).toPrecision(3)} %)` : ''}</text>
-          <rect x={L} y={k * row + 4} width={Math.max(1, wdt)} height={12} fill={sign ? 'var(--tr4)' : 'var(--tr3)'}><title>{`${s.id}.${s.key}: ${s.share.toFixed(1)} % of the spread, ${sign ? 'raises' : 'lowers'} the value when it grows`}</title></rect>
+          <rect x={L} y={k * row + 4} width={Math.max(1, wdt)} height={12} fill={sign ? 'var(--tr4)' : 'var(--tr3)'}><title>{trf('{part}: {share} % of the spread, {effect} the value when it grows', { part: `${s.id}.${s.key}`, share: s.share.toFixed(1), effect: sign ? tr('raises') : tr('lowers') })}</title></rect>
           <text x={L + Math.max(1, wdt) + 4} y={k * row + 14}>{s.share.toFixed(0)} %</text>
         </g>;
       })}
@@ -141,7 +142,7 @@ export function TolView({ r }: { r: Extract<import('./types').AnalysisResult, { 
     ro?.observe(el);
     return () => ro?.disconnect();
   }, [res, ci]);
-  const baseWord = res.base === 'tran' ? 'transient' : res.base === 'ac' ? 'AC sweep' : res.base === 'dc' ? 'DC sweep' : 'operating point';
+  const baseWord = res.base === 'tran' ? tr('transient') : res.base === 'ac' ? tr('AC sweep') : res.base === 'dc' ? tr('DC sweep') : tr('operating point');
   const worst = res.mode === 'worst';
   const firstErr = res.runs.find(x => x.error)?.error;
   // limits typed under the histogram apply everywhere on this page: the summary, the table row and the bars
@@ -149,61 +150,61 @@ export function TolView({ r }: { r: Extract<import('./types').AnalysisResult, { 
   const edited = (lo ?? null) !== (d0?.min ?? null) || (hi ?? null) !== (d0?.max ?? null);
   const overall = edited ? overallWith(res, m, lo, hi) : res.yieldPct;
   return (
-    <div class="tol" aria-label="Tolerance analysis result">
+    <div class="tol" aria-label={tr('Tolerance analysis result')}>
       <div class="tol-sum">
-        <span><b>{worst ? 'Worst case' : 'Monte Carlo'}</b> of the {baseWord}</span>
-        <span><b>{res.runs.length}</b> runs{!worst ? <> · seed <b>{res.seed}</b></> : res.corners === 'ordered' ? ' · corners ordered by sensitivity' : ' · every corner'}</span>
-        <span><b>{res.parts.length}</b> toleranced part{res.parts.length === 1 ? '' : 's'}: {res.parts.slice(0, 6).map(p => `${p.id} ${+(p.tol * 100).toPrecision(3)} %${p.dist === 'uniform' ? ' flat' : ''}`).join(', ')}{res.parts.length > 6 ? `, and ${res.parts.length - 6} more` : ''}</span>
-        {overall !== null && <span class={'tol-yield' + (overall < 50 ? ' bad' : overall < 95 ? ' low' : '')} role="status">{worst ? (overall === 100 ? 'Every corner passes' : `${(100 - overall).toFixed(0)} % of corners fail`) : `Yield ${overall.toFixed(1)} %`}</span>}
+        <span>{trf('{method} of the {analysis}', { method: worst ? tr('Worst case') : tr('Monte Carlo'), analysis: baseWord })}</span>
+        <span><b>{res.runs.length}</b> {tr('runs')}{!worst ? <> {tr('· seed')} <b>{res.seed}</b></> : res.corners === 'ordered' ? ` · ${tr('corners ordered by sensitivity')}` : ` · ${tr('every corner')}`}</span>
+        <span><b>{res.parts.length}</b> {res.parts.length === 1 ? tr('toleranced part') : tr('toleranced parts')}: {res.parts.slice(0, 6).map(p => `${p.id} ${+(p.tol * 100).toPrecision(3)} %${p.dist === 'uniform' ? ` ${tr('flat')}` : ''}`).join(', ')}{res.parts.length > 6 ? trf(', and {count} more', { count: res.parts.length - 6 }) : ''}</span>
+        {overall !== null && <span class={'tol-yield' + (overall < 50 ? ' bad' : overall < 95 ? ' low' : '')} role="status">{worst ? (overall === 100 ? tr('Every corner passes') : trf('{pct} % of corners fail', { pct: (100 - overall).toFixed(0) })) : trf('Yield {pct} %', { pct: overall.toFixed(1) })}</span>}
         <span class="grow" style={{ flex: 1 }} />
-        <button class="btn2 sm" onClick={() => saveCsv('tolerance.csv', toleranceCsv(res))}>Export CSV</button>
+        <button class="btn2 sm" onClick={() => saveCsv('tolerance.csv', toleranceCsv(res))}>{tr('Export CSV')}</button>
       </div>
-      {res.failed > 0 && <p class="tol-note" role="alert">{res.failed} of {res.runs.length} runs failed in the engine and count as failures{firstErr ? `: ${firstErr}` : ''}.</p>}
-      {!res.saved && <p class="tol-note">No saved measurement fits this analysis, so these automatic ones are used. Add measurements below the plot of a normal run to judge the circuit by its own limits.</p>}
-      {worst && <p class="tol-note">Worst case runs corners, not a random sample, so the mean, sigma and yield below describe the corners only. The minimum and maximum are the worst values.</p>}
+      {res.failed > 0 && <p class="tol-note" role="alert">{trf('{failed} of {total} runs failed in the engine and count as failures', { failed: res.failed, total: res.runs.length })}{firstErr ? `: ${firstErr}` : ''}.</p>}
+      {!res.saved && <p class="tol-note">{tr('No saved measurement fits this analysis, so these automatic ones are used. Add measurements below the plot of a normal run to judge the circuit by its own limits.')}</p>}
+      {worst && <p class="tol-note">{tr('Worst case runs corners, not a random sample, so the mean, sigma and yield below describe the corners only. The minimum and maximum are the worst values.')}</p>}
       <div class="tol-grid">
         {res.curves.length > 0 && res.x && (
           <div class="tol-card">
-            <h3>All runs
-              <select class="input" aria-label="Signal" value={Math.min(ci, res.curves.length - 1)} onChange={e => setCi(Number((e.currentTarget as HTMLSelectElement).value))}>{res.curves.map((c, k) => <option key={c.name} value={k}>{prettyName(c.name)}{res.base === 'ac' ? ' (gain)' : ''}</option>)}</select>
+            <h3>{tr('All runs')}
+              <select class="input" aria-label={tr('Signal')} value={Math.min(ci, res.curves.length - 1)} onChange={e => setCi(Number((e.currentTarget as HTMLSelectElement).value))}>{res.curves.map((c, k) => <option key={c.name} value={k}>{prettyName(c.name)}{res.base === 'ac' ? ` (${tr('gain')})` : ''}</option>)}</select>
             </h3>
-            <canvas ref={cv} class="tol-cloud" role="img" aria-label="All runs overlaid" />
-            <div class="tol-leg"><span><i style={{ background: 'var(--accent)' }} />{res.runs.length} runs</span><span><i style={{ background: `var(${nominalVar(res.curves[Math.min(ci, res.curves.length - 1)]?.name ?? '')})`, height: '4px' }} />Nominal</span></div>
+            <canvas ref={cv} class="tol-cloud" role="img" aria-label={tr('All runs overlaid')} />
+            <div class="tol-leg"><span><i style={{ background: 'var(--accent)' }} />{res.runs.length} {tr('runs')}</span><span><i style={{ background: `var(${nominalVar(res.curves[Math.min(ci, res.curves.length - 1)]?.name ?? '')})`, height: '4px' }} />{tr('Nominal')}</span></div>
           </div>
         )}
         {s && (
           <div class="tol-card">
-            <h3>Spread of
-              <select class="input" aria-label="Measurement" value={m} onChange={e => setMi(Number((e.currentTarget as HTMLSelectElement).value))}>{res.stats.map((x, k) => <option key={x.name} value={k}>{leadingName(x.name, traceProbes.value)}</option>)}</select>
+            <h3>{tr('Spread of')}
+              <select class="input" aria-label={tr('Measurement')} value={m} onChange={e => setMi(Number((e.currentTarget as HTMLSelectElement).value))}>{res.stats.map((x, k) => <option key={x.name} value={k}>{leadingName(x.name, traceProbes.value)}</option>)}</select>
             </h3>
             <Hist res={res} mi={m} min={lo} max={hi} />
             <div class="tol-stats">
-              <div><span>Nominal</span><b>{fmt(s.nominal, s.unit)}</b></div>
-              <div><span>Mean</span><b>{fmt(s.mean, s.unit)}</b></div>
-              <div><span>Sigma</span><b>{fmt(s.sigma, s.unit)}</b></div>
-              <div><span>Minimum</span><b>{fmt(s.min, s.unit)}</b></div>
-              <div><span>Maximum</span><b>{fmt(s.max, s.unit)}</b></div>
-              <div><span>Runs with a value</span><b>{s.count}</b></div>
+              <div><span>{tr('Nominal')}</span><b>{fmt(s.nominal, s.unit)}</b></div>
+              <div><span>{tr('Mean')}</span><b>{fmt(s.mean, s.unit)}</b></div>
+              <div><span>{tr('Sigma')}</span><b>{fmt(s.sigma, s.unit)}</b></div>
+              <div><span>{tr('Minimum')}</span><b>{fmt(s.min, s.unit)}</b></div>
+              <div><span>{tr('Maximum')}</span><b>{fmt(s.max, s.unit)}</b></div>
+              <div><span>{tr('Runs with a value')}</span><b>{s.count}</b></div>
             </div>
             <div class="tol-lim">
-              <label>Lowest allowed<input class={'input' + (bad(lims.min) ? ' bad' : '')} value={lims.min} placeholder="no limit" spellcheck={false} aria-label="Lowest allowed value" onInput={e => setLims({ ...lims, min: (e.currentTarget as HTMLInputElement).value })} /></label>
-              <label>Highest allowed<input class={'input' + (bad(lims.max) ? ' bad' : '')} value={lims.max} placeholder="no limit" spellcheck={false} aria-label="Highest allowed value" onInput={e => setLims({ ...lims, max: (e.currentTarget as HTMLInputElement).value })} /></label>
-              <span class="res" role="status" aria-label="Yield">{yld === null ? 'Type a limit to see the yield' : `Yield ${yld.toFixed(1)} % (${Math.round(yld * res.runs.length / 100)} of ${res.runs.length} runs)`}</span>
+              <label>{tr('Lowest allowed')}<input class={'input' + (bad(lims.min) ? ' bad' : '')} value={lims.min} placeholder={tr('no limit')} spellcheck={false} aria-label={tr('Lowest allowed value')} onInput={e => setLims({ ...lims, min: (e.currentTarget as HTMLInputElement).value })} /></label>
+              <label>{tr('Highest allowed')}<input class={'input' + (bad(lims.max) ? ' bad' : '')} value={lims.max} placeholder={tr('no limit')} spellcheck={false} aria-label={tr('Highest allowed value')} onInput={e => setLims({ ...lims, max: (e.currentTarget as HTMLInputElement).value })} /></label>
+              <span class="res" role="status" aria-label={tr('Yield')}>{yld === null ? tr('Type a limit to see the yield') : trf('Yield {pct} % ({passing} of {total} runs)', { pct: yld.toFixed(1), passing: Math.round(yld * res.runs.length / 100), total: res.runs.length })}</span>
             </div>
           </div>
         )}
       </div>
       {s && res.parts.length > 0 && (
         <div class="tol-card">
-          <h3>Which parts matter for {leadingName(s.name, traceProbes.value)}</h3>
+          <h3>{tr('Which parts matter for')} {leadingName(s.name, traceProbes.value)}</h3>
           <Sens res={res} mi={m} />
-          <div class="tol-leg"><span><i style={{ background: 'var(--tr4)' }} />Raises the value when the part grows</span><span><i style={{ background: 'var(--tr3)' }} />Lowers it</span><span>{worst ? 'Share of the one-at-a-time effect' : 'Share of the spread (squared correlation)'}</span></div>
+          <div class="tol-leg"><span><i style={{ background: 'var(--tr4)' }} />{tr('Raises the value when the part grows')}</span><span><i style={{ background: 'var(--tr3)' }} />{tr('Lowers it')}</span><span>{worst ? tr('Share of the one-at-a-time effect') : tr('Share of the spread (squared correlation)')}</span></div>
         </div>
       )}
       <div class="tol-card">
-        <h3>Measurements over {res.runs.length} runs</h3>
-        <table class="tol-tab" aria-label="Statistics of every measurement">
-          <thead><tr><th>Measurement</th><th>Nominal</th><th>Mean</th><th>Sigma</th><th>Minimum</th><th>Maximum</th><th>Limits</th><th>Yield</th></tr></thead>
+        <h3>{tr('Measurements over')} {res.runs.length} {tr('runs')}</h3>
+        <table class="tol-tab" aria-label={tr('Statistics of every measurement')}>
+          <thead><tr><th>{tr('Measurement')}</th><th>{tr('Nominal')}</th><th>{tr('Mean')}</th><th>{tr('Sigma')}</th><th>{tr('Minimum')}</th><th>{tr('Maximum')}</th><th>{tr('Limits')}</th><th>{tr('Yield')}</th></tr></thead>
           <tbody>{res.stats.map((x, k) => {
             const typed = k === m && edited;
             const lmin = typed ? lo : x.limitMin, lmax = typed ? hi : x.limitMax;
@@ -211,7 +212,7 @@ export function TolView({ r }: { r: Extract<import('./types').AnalysisResult, { 
             return (
             <tr key={x.name} class={k === m ? 'on' : ''} onClick={() => setMi(k)}>
               <td>{leadingName(x.name, traceProbes.value)}</td><td>{fmt(x.nominal, x.unit)}</td><td>{fmt(x.mean, x.unit)}</td><td>{fmt(x.sigma, x.unit)}</td><td>{fmt(x.min, x.unit)}</td><td>{fmt(x.max, x.unit)}</td>
-              <td>{[lmin !== undefined ? `min ${fmt(lmin, x.unit, 3)}` : '', lmax !== undefined ? `max ${fmt(lmax, x.unit, 3)}` : ''].filter(Boolean).join(', ') || '–'}{typed ? <span class="tol-typed" title="Limits typed above, not saved with the measurement"> (typed)</span> : null}</td>
+              <td>{[lmin !== undefined ? `${tr('min')} ${fmt(lmin, x.unit, 3)}` : '', lmax !== undefined ? `${tr('max')} ${fmt(lmax, x.unit, 3)}` : ''].filter(Boolean).join(', ') || '–'}{typed ? <span class="tol-typed" title={tr('Limits typed above, not saved with the measurement')}> {tr('(typed)')}</span> : null}</td>
               <td>{y === null ? '–' : `${y.toFixed(1)} %`}</td>
             </tr>);
           })}</tbody>

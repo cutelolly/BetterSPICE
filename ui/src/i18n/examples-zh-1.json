@@ -1,0 +1,802 @@
+{
+  "basics/voltage-divider.bsc": {
+    "name": "带负载的分压器",
+    "description": "R1 和 R2 将 10 V 减半。10 kΩ 负载 RL 把 VOUT 拉低至 3.3 V。改变 RL，或减小 R1、R2 的阻值，观察硬性分压（低输出电阻的分压）如何保持其电压。"
+  },
+  "basics/rc-charge.bsc": {
+    "name": "RC 充放电",
+    "description": "0/5 V 方波通过 R1 对 C1 充放电（τ = R·C = 1 ms）。观察 V C1 在一个 τ 后达到 63%，以及每个边沿的电流尖峰。"
+  },
+  "basics/rl-step.bsc": {
+    "name": "RL 电流上升",
+    "description": "10 V 阶跃通过 R1 驱动 L1。电流以 τ = L/R = 1 ms 上升至 V/R = 100 mA；当源关断时，电感电压变为负值。"
+  },
+  "basics/rlc-series-resonance.bsc": {
+    "name": "RLC 串联谐振",
+    "description": "1 V、5.03 kHz 正弦波驱动调谐于 f0 = 1/(2π√LC) = 5.03 kHz 的串联 RLC。谐振时，电容电压为输入的 Q = √(L/C)/R ≈ 10 倍。使 V1 失谐，观察电容电压如何坍塌。"
+  },
+  "basics/lc-tank.bsc": {
+    "name": "LC 谐振回路振铃",
+    "description": "C1 初始充电至 5 V（ic），并以 f = 1/(2π√LC) ≈ 5 kHz 与 L1 交换能量。R1 是线圈电阻，会使振铃衰减。增大 R1 可加快阻尼。"
+  },
+  "basics/led-current-limit.bsc": {
+    "name": "带串联电阻的 LED",
+    "description": "R1 将 LED 电流设为 (5 V − V_F) / R1 ≈ 14 mA。改变源电压或 R1，观察 LED 亮度和电流随之变化。"
+  },
+  "basics/superposition.bsc": {
+    "name": "双电源叠加定理",
+    "description": "一个 10 V 电压源和一个 1 mA 电流源同时向中间节点馈电。V mid 是各源单独作用之和：V1 产生的 5 V 加上 I1 产生的 2.5 V，等于 7.5 V。"
+  },
+  "basics/potentiometer-dimmer.bsc": {
+    "name": "用作可调分压器的电位器",
+    "description": "P1 的滑动端可选取 0 至 9 V 之间的任意电压。电路没有晶体管：LED 由滑动端经 R1 直接供电（pos 0 为 9 V 端，pos 1 为接地端；默认 pos 0.7 时，滑动端为 2.1 V，LED 获得 0.3 mA）。将 P1 的 pos 从 0 调至 1，观察 LED 电流。"
+  },
+  "basics/rlc-damping-comparison.bsc": {
+    "name": "串联 RLC 阶跃响应：过阻尼、临界阻尼和欠阻尼",
+    "description": "相同的 1 mH / 1 µF 串联电路（ω0 = 31.6 krad/s，Z0 = 31.6 Ω）配三种电阻：100 Ω（过阻尼，缓慢爬升）、63 Ω（临界阻尼，无过冲且速度最快）和 10 Ω（欠阻尼，以约 5 kHz 振铃并过冲至 1.6 V）。"
+  },
+  "basics/rc-integrator-differentiator-square-wave.bsc": {
+    "name": "方波输入下的 RC 积分器与微分器",
+    "description": "同一个 1 kHz 方波通过两个 τ = 5 ms 的 RC 网络（上方：输出取自 C 两端，构成积分器，产生近似三角波的斜坡）和 τ = 20 µs 的 RC 网络（下方：输出取自 R 两端，构成微分器，在每个边沿产生尖锐尖峰）。改变 τ 可使各自在“理想”极限与普通滤波器之间变化。"
+  },
+  "basics/capacitor-charge-sharing.bsc": {
+    "name": "两个电容之间的电荷共享",
+    "description": "C1 = 10 µF 充电至 10 V，并在 1 ms 时通过开关连接到初始为空的 C2 = 10 µF。两者电压最终稳定在 5 V：电荷守恒，但无论开关和电阻的阻值如何，一半储能（0.25 mJ）都会损耗在开关和电阻中。"
+  },
+  "basics/power-factor-correction-capacitor.bsc": {
+    "name": "用并联电容进行功率因数校正",
+    "description": "120 V、60 Hz 的感性负载（R = 20 Ω 与 40 mH 串联）以约 0.8 的滞后功率因数汲取 4.8 A 电流（峰值 6.8 A）。并联 64 µF 电容（63.5 µF 可抵消负载 0.024 S 的电感电纳）可就地提供无功电流，使电源电流降至约 3.8 A（峰值 5.4 A），并与电压同相。更大的电容（如 120 µF）会过补偿：电流超前，大小为 4.6 A。比较接入和断开电容时的 I(source)（打开开关）。"
+  },
+  "basics/transformer-impedance-reflection.bsc": {
+    "name": "变压器匝数比与阻抗反射",
+    "description": "1:3 升压变压器（高电感、紧耦合）由 10 V、1 kHz 源经 100 Ω 驱动 900 Ω 负载：负载电压约为 3 × 10 V × 900 / (900 + 9·100) ≈ 15 V，负载在初级看起来为 900 / 9 = 100 Ω，因此源与反射负载将 10 V 平分。"
+  },
+  "basics/wheatstone-bridge-null-detector.bsc": {
+    "name": "惠斯通电桥：平衡与不平衡",
+    "description": "两个电桥共用 5 V 电源，每个电桥由两个分压器组成，中点接检测器。左侧：四个电阻均为 1 kΩ，因此检测器读数为零。右侧：R8 为 1.2 kΩ，使电桥失衡，D 点为 2.73 V，而 C 点为 2.5 V：C-D 探头读数为 -0.23 V（输出在小变化时近似线性增长，这就是应变片和 RTD 使用电桥的原因）。"
+  },
+  "basics/resistor-divider-as-supply-load-regulation.bsc": {
+    "name": "电阻分压器不是电源：负载会把输出拉低",
+    "description": "12 V 电源经 7 k 和 5 k 分压为 5 V，输出向在 5 ms 时接入的 1 k 负载供电。分压器仅在空载时为 5 V：其源电阻为 2.9 k，因此 1 k 负载会将其拉低至 1.28 V。分压器只适合作为不取电流电路的基准。带缓冲的分压器有自己的 7 k 和 5 k，并接一个运算放大器跟随器，在相同负载下可保持 5.00 V。"
+  },
+  "basics/ccvs-current-to-voltage-converter.bsc": {
+    "name": "用作电流电压转换器的电流控制电压源",
+    "description": "跨阻为 100 Ω 的电流控制电压源（CCVS）将电流转换为电压：其检测端口如同理想电流表串在 10 mA、50 Hz 电流路径中，输出为 100 Ω 乘以该电流，即幅值 1 V 的正弦波。与分流电阻不同，检测端口不产生压降。"
+  },
+  "basics/cccs-current-mirror-gain-10-led.bsc": {
+    "name": "电流控制电流源：1 mA 信号驱动 10 mA LED",
+    "description": "电流控制电流源（CCCS）将其检测端口的电流放大 10 倍。5 V 经 5 kΩ 电阻在检测端口设定 1 mA，该源则通过 LED 及其 220 Ω 电阻吸入 10 mA，且与 LED 电压无关。它是一个增益为 10 的电流放大器。"
+  },
+  "basics/vccs-gm-c-integrator-triangle.bsc": {
+    "name": "电压控制电流源与电容构成积分器",
+    "description": "跨导为 1 mS 的电压控制电流源为 1 µF 电容充电。100 Hz、±0.1 V 方波驱动 ±100 µA 电流流入电容，因此电容电压上下斜坡变化：从零开始的 0.5 V 峰峰值三角波，每毫秒变化 0.1 V。10 MΩ 电阻为节点提供直流通路。"
+  },
+  "basics/pjf-idss-current-source-led.bsc": {
+    "name": "用作 LED 恒流源的 P 沟道 JFET",
+    "description": "栅极与源极相连的 P 沟道 JFET 无论两端电压如何，都会传导其饱和电流 Idss。采用此处的模型值 4 mA 时，JFET 相当于一个两端电流源：当 12 V 电源在 6 V 至 12 V 之间扫描时，LED 电流保持 4 mA；若使用普通电阻，电流会变化一半。"
+  },
+  "basics/ccvs-4-20ma-loop-receiver.bsc": {
+    "name": "4 至 20 mA 电流环接收器：环路电流变为 1 至 5 V",
+    "description": "工业两线制变送器随被测量在 4 mA 至 20 mA 之间改变环路电流。接收器通过跨阻为 250 Ω 的电流控制电压源将电流转换为电压，该跨阻相当于常用 250 Ω 接收电阻，因此 4 mA 产生 1 V，20 mA 产生 5 V。1 kΩ 和 1 µF 滤波器以及 5.1 V 齐纳二极管保护转换器输入。"
+  },
+  "basics/ccvs-dc-wattmeter-with-multiplier.bsc": {
+    "name": "直流功率表：电流控制电压源与模拟乘法器",
+    "description": "功率等于电压乘以电流。每安培输出 1 V 的电流控制电压源将负载电流转换为电压，AD633 型乘法器将其与 12 V 电源相乘并除以 10。输出每瓦对应 0.1 V。负载电流为 10 Hz、0 至 4 A 的三角波，因此功率在 0 至 48 W 之间变化，输出在 0 至 4.8 V 之间变化。"
+  },
+  "basics/rnet-bus4-led-array-counter-pattern.bsc": {
+    "name": "4 位计数器上的四个 LED，使用一个总线电阻包限流",
+    "description": "二进制计数器通过四个 LED 显示其四位。每个 LED 都需要独立的限流电阻，而一个带公共引脚、内含四个 330 Ω 电阻的总线网络可将它们集成在一个封装中：LED 从计数器输出接至四个电阻引脚，公共引脚接地。计数器由 10 Hz 时钟驱动，因此 LED 每 1.6 s 按二进制从 0 计数到 15。每个点亮的 LED 流过 9 mA。"
+  },
+  "basics/mems-32-khz-oscillator-watch-alarm-beeper.bsc": {
+    "name": "手表式报警蜂鸣器：32.768 kHz MEMS 振荡器、两个分频器和压电蜂鸣器",
+    "description": "32.768 kHz MEMS 振荡器模块（每个实时时钟都使用这种时钟）接入一个 8 分频器，产生手表蜂鸣器使用的 4096 Hz 音调；再对该音调接入第二个 512 分频器，产生 8 Hz 门控信号。与门仅在门控为高电平时让音调通过，因此压电蜂鸣器每秒鸣响 8 次。模块上电后需要 2 ms，输出才会启动。"
+  },
+  "basics/uln2803-solenoid-valve-driver-paralleled-channels-com-clamp.bsc": {
+    "name": "8 通道达林顿阵列驱动四个 12 V 电磁阀，每个阀由两个通道并联驱动",
+    "description": "ULN2803 根据 3.3 V 逻辑信号吸入四个 12 V 电磁阀的电流。每个阀线圈为 18 Ω，消耗 0.67 A，超过单通道 0.5 A 的承载能力，因此每个阀并联两个输入和两个输出，每个通道承载 0.33 A。COM 引脚接 12 V 电源：其内部连接钳位二极管，可吸收线圈在输出关断时产生的电压尖峰，使输出不超过 12 V 约一个二极管压降。各阀依次接通，间隔 20 ms。"
+  },
+  "basics/thevenin-equivalent-network-vs-original-load-step.bsc": {
+    "name": "戴维南等效：三电阻网络及其 8 V、1.67 kΩ 等效电路",
+    "description": "12 V 源向由 1 kΩ、2 kΩ 和 1 kΩ 组成、末端接 1 kΩ 负载的网络供电。下方的戴维南等效电路以 1.667 kΩ 内阻提供 8 V，并向相同负载供电。在 5 ms 时，两侧均并联接入第二个 1 kΩ 负载，两个负载电压始终相等：接入前为 3.00 V，接入后为 1.85 V。"
+  },
+  "basics/kirchhoff-two-loop-network-mesh-currents.bsc": {
+    "name": "基尔霍夫定律：两个电池和三个电阻的支路电流与节点电压",
+    "description": "10 V 和 4 V 电池在两个网孔之间共用一个 200 Ω 电阻。对中间节点应用基尔霍夫电流定律、对每个回路应用电压定律，可得节点电压 5.14 V，支路电流分别为 48.6 mA、25.7 mA 和 22.9 mA。改变任意电阻，三个电流仍会在节点处满足电流之和关系。"
+  },
+  "basics/t-pad-attenuator-two-10db-pads-50-ohm.bsc": {
+    "name": "50 Ω 系统中的两个 10 dB T 型衰减器：中间为 10 dB，负载处为 20 dB",
+    "description": "50 Ω 源驱动两个由 26.1 Ω、34.8 Ω、26.1 Ω 构成的 T 型衰减器，末端接 50 Ω 负载。每个衰减器产生 10.06 dB 损耗，且从两侧看仍为 50 Ω，因此从源电阻之后的测量点算起，中间电平下降 10 dB，负载处下降 20 dB。由于衰减器是纯电阻，扫描曲线平坦。"
+  },
+  "basics/capacitive-divider-with-leakage-dc-vs-ac-split.bsc": {
+    "name": "带漏电的电容分压器：快速阶跃先按电容分配，随后稳定到电阻分配",
+    "description": "10 nF 电容叠在 30 nF 电容之上，将快速变化按四分之一分配，因此 20 ms 时的 5 V 阶跃最初在中点表现为约 1.3 V。电容两端的 1 MΩ 和 10 MΩ 漏电电阻决定直流电平，中点以 36 ms 时间常数漂移至 4.55 V。叠加的 2 V 峰值、1 kHz 正弦波始终被按四分之一分配。"
+  },
+  "basics/delta-wye-transformation-equivalent-networks.bsc": {
+    "name": "三角形-星形变换：电阻三角形与其星形等效网络产生相同的端子电压",
+    "description": "由 120 Ω、180 Ω 和 300 Ω 构成的三角形网络，与由 60 Ω、36 Ω 和 90 Ω 构成的星形等效网络，连接到相同的源和相同的两个负载。三角形网络的每个端子电压 8.09 V、4.87 V 和 4.42 V 都会重新出现在星形网络上，因为该变换保持每对端子之间的等效电阻不变。"
+  },
+  "basics/parallel-resonant-tank-current-magnification-16khz.bsc": {
+    "name": "16 kHz 并联谐振回路：环流是电源汲取电流的 10 倍",
+    "description": "具有 10 Ω 串联电阻的 1 mH 线圈与 100 nF 电容构成 15.9 kHz 并联谐振电路，由 1 V 源经 10 kΩ 供电。谐振时，回路阻抗升至约 1 kΩ，电源仅提供 91 µA，但线圈与电容之间有 0.91 mA 环流，电流放大倍数等于品质因数 Q = 10。"
+  },
+  "basics/battery-internal-resistance-voltage-sag-alkaline-vs-nimh.bsc": {
+    "name": "电池内阻：碱性 AA 电池与 NiMH AA 电池在 0.6 A 负载脉冲下的电压跌落差异很大",
+    "description": "电池可等效为理想电压源与电阻串联。1.5 V、0.25 Ω 的碱性电池与 1.2 V、0.03 Ω 的 NiMH 电池向同一 2.2 Ω 负载供电 5 ms。碱性电池端电压降至 1.35 V，跌落 0.15 V，输出 0.61 A；NiMH 电池端电压仅降至 1.18 V，跌落 0.016 V，输出 0.54 A。内阻较低的电池能保持电压，这对电机和闪光灯很重要。"
+  },
+  "filters/rc-low-pass.bsc": {
+    "name": "RC 低通滤波器，1.6 kHz",
+    "description": "R1 = 1 kΩ、C1 = 100 nF，给出 fc = 1/(2πRC) ≈ 1.6 kHz。输入混合了 200 Hz 和 20 kHz 成分。输出保留慢速正弦波，并滤除大部分快速成分。"
+  },
+  "filters/rc-high-pass.bsc": {
+    "name": "RC 高通滤波器，160 Hz",
+    "description": "C1 = 1 µF、R1 = 1 kΩ，可通过 fc ≈ 160 Hz 以上的频率。200 Hz 方波输出为按 τ = 1 ms 衰减的尖峰：直流电平被阻隔。"
+  },
+  "filters/rlc-band-pass.bsc": {
+    "name": "无源 RLC 带通滤波器，10 kHz",
+    "description": "串联 L1 和 C1 在 10 kHz 谐振，并将该频率传至 R1。1 kHz 和 100 kHz 成分被衰减。Q = √(L/C)/R ≈ 1。"
+  },
+  "filters/sallen-key-low-pass.bsc": {
+    "name": "Sallen-Key 低通滤波器，1 kHz Butterworth",
+    "description": "单位增益 Sallen-Key：R1 = R2 = 11.3 kΩ、C1 = 20 nF、C2 = 10 nF，构成 1 kHz 二阶 Butterworth 响应（−40 dB/decade）。300 Hz 信号上的 10 kHz 哼声降低约 100 倍。"
+  },
+  "filters/mfb-band-pass.bsc": {
+    "name": "多路反馈带通滤波器，1 kHz，Q = 5",
+    "description": "输入 1 kHz 方波，输出干净的 1 kHz 正弦波：MFB 带通滤波器（f0 = 1 kHz、Q = 5、增益 2）仅保留基波。R1 为 39 kΩ，R2 为 1.65 kΩ，R3 为 160 kΩ，C1 = C2 = 10 nF。"
+  },
+  "filters/twin-t-notch.bsc": {
+    "name": "双 T 陷波器，50 Hz 哼声滤波器",
+    "description": "双 T 网络（R = 10 kΩ、C = 318 nF）可抵消 50 Hz：观察 V in 上的哼声在 V out 处消失，而 1 kHz 音调通过。U1 对陷波器进行缓冲，避免负载使其失谐。"
+  },
+  "filters/active-high-pass.bsc": {
+    "name": "Sallen-Key 高通滤波器，100 Hz",
+    "description": "单位增益 Sallen-Key 高通滤波器（C1 = C2 = 100 nF、R1 = 11.3 kΩ、R2 = 22.5 kΩ，100 Hz Butterworth）可去除 1 kHz 信号下的 10 Hz 漂移。"
+  },
+  "filters/rl-low-pass.bsc": {
+    "name": "RL 低通滤波器，10 kHz",
+    "description": "L1 串联，R1 并联在输出端：fc = R/(2πL) = 10 kHz。1 kHz 信号上的 100 kHz 高频噪声降至原来的十分之一，而信号顺利通过。电感电流保持平滑。"
+  },
+  "filters/rl-high-pass.bsc": {
+    "name": "RL 高通滤波器，10 kHz",
+    "description": "R1 串联，L1 接地：fc = R/(2πL) = 10 kHz。电感将 1 kHz 成分短路到地，并让 100 kHz 成分通过。"
+  },
+  "filters/rc-ladder-3rd-order.bsc": {
+    "name": "三级 RC 梯形低通滤波器",
+    "description": "三个级联 RC 节（1 kΩ / 100 nF）以约 −60 dB/decade 滚降。200 Hz 音调通过时有一定损耗，20 kHz 音调几乎消失。可与单节 RC 低通滤波器比较。"
+  },
+  "filters/lc-butterworth-low-pass-3.bsc": {
+    "name": "LC Butterworth 低通滤波器，三阶，1 MHz",
+    "description": "双端接 50 Ω π 型滤波器：C1 = C3 = 3.18 nF，L2 = 15.9 µH（g = 1、2、1）。在 1 MHz 以内保持平坦（匹配分压器中点有 −6 dB），随后以 −60 dB/decade 滚降。500 kHz 可通过，5 MHz 被去除。"
+  },
+  "filters/lc-chebyshev-low-pass-5.bsc": {
+    "name": "LC Chebyshev 低通滤波器，五阶，0.5 dB 纹波",
+    "description": "五阶 0.5 dB Chebyshev 滤波器，两端为 50 Ω，纹波截止边缘为 1 MHz（C = 5.43 / 8.09 / 5.43 nF，两个 L = 9.79 µH）。它比同阶 Butterworth 滤波器更陡峭，代价是通带纹波。"
+  },
+  "filters/lc-high-pass-3.bsc": {
+    "name": "LC 高通滤波器，三阶，1 MHz",
+    "description": "由 Butterworth 低通滤波器对偶变换得到：在 50 Ω 两端之间使用并联电感（7.96 µH）和串联电容（1.59 nF）。100 kHz 被阻挡，5 MHz 可通过。"
+  },
+  "filters/lc-double-tuned-band-pass.bsc": {
+    "name": "双调谐带通滤波器，1 MHz",
+    "description": "两个并联 LC 回路（10 µH / 2.53 nF，f0 = 1 MHz）通过 100 pF 电容耦合，如同中频级中的结构。耦合决定带宽。1 MHz 载波通过，而 300 kHz 和 3 MHz 被抑制。"
+  },
+  "filters/lc-wave-trap.bsc": {
+    "name": "串联 LC 陷波器，1 MHz 陷波",
+    "description": "串联 LC 支路（L1 = 10 µH、C1 = 2.53 nF）在谐振时相当于短路，因此将 1 MHz 干扰信号经 R1 泄放到地，而 100 kHz 可通过。编辑 C1 可使陷波器失谐。"
+  },
+  "filters/sallen-key-bessel-low-pass.bsc": {
+    "name": "Sallen-Key Bessel 低通滤波器，1 kHz",
+    "description": "为 Bessel 响应调谐的二阶单位增益 Sallen-Key 滤波器（Q = 0.577，在 1 kHz 处为 −3 dB）：R = 10 kΩ、Kc1 = 14.4 nF、Kc2 = 10.8 nF。它以较缓的滚降换取最平坦的群延迟：方波通过时几乎无过冲。"
+  },
+  "filters/sallen-key-chebyshev-low-pass.bsc": {
+    "name": "Sallen-Key Chebyshev 低通滤波器，1 dB 纹波",
+    "description": "二阶 Chebyshev 滤波器（1 dB 纹波，f0 = 1.05 kHz，Q = 0.957），使用相等的 10 kΩ 电阻。其拐点比 Butterworth 更尖锐，约有 1 dB 纹波，并且方波上可见过冲。"
+  },
+  "filters/sallen-key-butterworth-4th-order.bsc": {
+    "name": "四阶 Butterworth 低通滤波器（两个 Sallen-Key 级）",
+    "description": "两个级联的单位增益 Sallen-Key 节，Q 分别为 0.541 和 1.307，构成 1 kHz 四阶 Butterworth 响应：−80 dB/decade。300 Hz 音调通过，10 kHz 音调降低约 80 dB。"
+  },
+  "filters/sallen-key-high-pass.bsc": {
+    "name": "Sallen-Key 高通滤波器，1 kHz Butterworth",
+    "description": "低通滤波器的对偶电路：C1 = C2 = 10 nF，R1 = 11.25 kΩ（反馈），R2 = 22.5 kΩ（接地），在 1 kHz 处给出 Q = 0.707。100 Hz 哼声被去除，5 kHz 音调无变化地通过。"
+  },
+  "filters/mfb-low-pass.bsc": {
+    "name": "多路反馈低通滤波器，1 kHz Butterworth",
+    "description": "单位增益反相 MFB（Rauch）低通滤波器：R1 = R2 = R3 = 10 kΩ，C2 = 33.8 nF（接地），C1 = 7.5 nF（反馈）（Q = 0.707）。输出是经过滤波的反相输入。在元件数量与 Sallen-Key 相同的情况下，它对运算放大器的敏感性更低。"
+  },
+  "filters/state-variable-filter.bsc": {
+    "name": "状态变量滤波器：同时输出高通、带通和低通",
+    "description": "三个运算放大器（求和器加两个积分器，R = 15.9 kΩ、C = 10 nF）在 f0 = 1 kHz 处同时提供高通、带通和低通输出。分压器 Ra/Rb 设定 Q = 1/(3β) = 10。谐振时，1 kHz 正弦波经过数个周期逐渐建立（带通和低通输出的增益为 Q = 10）。"
+  },
+  "filters/tow-thomas-biquad.bsc": {
+    "name": "Tow-Thomas 双二阶带通滤波器，Q = 10",
+    "description": "一个有损积分器、一个积分器和一个反相器构成环路（R = 15.9 kΩ、C = 10 nF、Rq = 159 kΩ）：f0 = 1 kHz，Q = Rq/R = 10。用 1 kHz 正弦波激励，带通输出约经过 Q 个周期建立。低通节点的相位滞后 90°。"
+  },
+  "filters/all-pass-first-order.bsc": {
+    "name": "一阶全通移相器",
+    "description": "R1 = R2，C1 = 16 nF，R = 10 kΩ：在所有频率下增益均为 1，相位从 0° 降至 −180°，在 1/(2πRC) = 1 kHz 时为 −90°。V out 滞后 V in 四分之一个周期。改变 R3（电位器）可连续移动相位。"
+  },
+  "filters/speaker-crossover-2nd-order.bsc": {
+    "name": "二分频扬声器分频器，2 kHz",
+    "description": "适用于 8 Ω 扬声器单元的无源二阶 Butterworth 分频器：低音单元 L = 0.90 mH + C = 7.03 µF，高音单元 C = 7.03 µF + L = 0.90 mH（同一对元件：两个支路均满足 Q = R / (ω0 L) = 0.707）。500 Hz 和 8 kHz 音调分别被送往合适的扬声器单元。低音单元获得低音，高音单元获得高音。"
+  },
+  "filters/lc-pi-filter-supply-ripple.bsc": {
+    "name": "12 V 电源上的 CLC π 型滤波器",
+    "description": "C1 = 100 µF、L1 = 100 µH 和 C2 = 100 µF 用于净化 12 V 电源；该电源在 0.3 Ω 源电阻 RS 之后带有 1 V、20 kHz 开关纹波（谐振接近 1.6 kHz，远低于纹波频率）。RD（4 Ω，与 L1 并联）为电感提供阻尼：1.6 kHz 峰值为 3.1 dB，而不接 RD 时为 6.1 dB（早期版本使用 100 Ω 的 RD 没有任何改变：L1 / C2 谐振的 Q = RD / sqrt(L / C) = 100）；同时纹波仍降低约 40 dB（估算：在 20 kHz 下，L1 || RD 约为 4 Ω，而 C2 及其 ESR 为 0.13 Ω，C1 和 RS 位于前级）。"
+  },
+  "filters/scope-probe-compensation.bsc": {
+    "name": "示波器 10x 探头补偿：欠补偿、过补偿和正确补偿",
+    "description": "10x 探头是一个 9 MΩ / 1 MΩ 分压器。示波器输入增加约 120 pF。只有当 R1·C1 = R2·C2（C1 = 13.3 pF）时，方波才能无失真到达：5 pF 会使边沿变圆（欠补偿），30 pF 会产生尖峰（过补偿）。"
+  },
+  "filters/switched-capacitor-resistor.bsc": {
+    "name": "开关电容“电阻”低通滤波器",
+    "description": "两个开关（由互不重叠的相位时钟控制）使 C1 = 10 nF 在 IN 与积分电容之间转移电荷，在 10 kHz 时钟下模拟 R = 1/(fclk·C1) = 10 kΩ。C2 = 100 nF 时，截止频率为 1/(2πRC2) ≈ 160 Hz，并且会随时钟改变。"
+  },
+  "filters/active-twin-t-notch-60hz.bsc": {
+    "name": "有源双 T 陷波器，60 Hz，Q 可调",
+    "description": "双 T 网络（R = 2.65 kΩ、C = 1 µF，并有 2C 和 R/2 支路）在 60 Hz 处陷波。将两个并联支路（2C 和 R/2 支路）接至缓冲输出的 k = 0.9 分压点，而不是接地，可将 Q 从 0.25 提高至 1/(4(1 − k)) = 2.5（2.5：在 49 Hz 和 73 Hz 处为 −3 dB），从而使陷波变窄。10 Ω / 90 Ω 分压器保持较低阻值，因此每个支路仅增加 9 Ω。RC = 1291 Ω 是为其修正后的 R/2。像早期版本那样仅将 R/2 支路接回，Q 仅为 0.45。1 kHz 信号上的 60 Hz 哼声被去除，而信号无失真通过。"
+  },
+  "filters/mfb-high-pass.bsc": {
+    "name": "多路反馈高通滤波器，1 kHz Butterworth",
+    "description": "反相二阶高通滤波器（Deliyannis）：三个相等的 10 nF 电容（增益 −C1/C2 = −1），R2 = 7.5 kΩ 接地，R1 = 33.8 kΩ 位于反馈中，给出 f0 = 1 kHz、Q = 0.707。3 kHz 信号上的 100 Hz 哼声衰减约 40 dB。输出为反相。"
+  },
+  "filters/chebyshev-3rd-order-active-low-pass.bsc": {
+    "name": "有源三阶 Chebyshev 低通滤波器，0.5 dB 纹波，1 kHz",
+    "description": "单位增益 Sallen-Key 级（f0 = 1.07 kHz，Q = 1.71）后接一个位于 626 Hz 的无源 RC 极点，实现纹波边缘为 1 kHz 的三阶 0.5 dB Chebyshev 响应：比同阶 Butterworth 更陡峭，通带纹波较小，方波上可见过冲。"
+  },
+  "filters/lc-rejector-trap.bsc": {
+    "name": "信号路径中的并联 LC 抑制器（陷波器）",
+    "description": "与信号串联的并联 L-C 回路（10 µH、2.53 nF）在其 1 MHz 谐振时呈高阻抗，在其他频率呈低阻抗，因此 1 MHz 干扰被阻挡，而 100 kHz 信号通过。它是串联陷波器的对偶电路，后者将干扰分流到地。"
+  },
+  "filters/wien-network-frequency-response.bsc": {
+    "name": "Wien 网络：峰值增益 1/3、零相位的带通网络",
+    "description": "串联 R-C 馈入并联 R-C（R = 10 kΩ、C = 16 nF），构成 Wien 桥振荡器的选频部分：在 f = 1/(2πRC) = 1 kHz 时，增益恰为 1/3，相移为零；在其两侧增益均下降。三个音调可说明这一点：100 Hz 和 10 kHz 的衰减远大于 1 kHz。"
+  },
+  "filters/fm-de-emphasis-network.bsc": {
+    "name": "FM 去加重网络（75 µs 时间常数）",
+    "description": "τ = 75 µs 的 RC 低通滤波器（75 kΩ 和 1 nF）截止频率为 2.1 kHz，可衰减 FM 广播中经预加重提升的高音。1 kHz、5 kHz 和 15 kHz 音调分别衰减约 1 dB、8 dB 和 17 dB。"
+  },
+  "filters/emi-common-mode-choke-curve.bsc": {
+    "name": "共模噪声通过 Bourns SRF4530A-220Y 扼流圈（曲线取自其数据手册）",
+    "description": "源阻抗为 50 Ω 的 1 V 共模噪声源驱动两条支路，两条支路共用一个 4.7 nF 共模电容和一个 25 Ω 负载（两个 50 Ω LISN 输入并联）：一条经过 L1，另一条不接扼流圈。L1 为 Bourns SRF4530A-220Y（22 µH，CANbus 共模贴片扼流圈），其特性由典型阻抗图中的共模和差模曲线表征（数据手册，2024 版）：共模和差模分别采用 20 和 21 个点，频率范围 1 MHz 至 1 GHz，均从图中读取，因此为近似值（频率误差为百分之几，阻抗误差为 5% 至 10%，且该图本身是典型曲线）。最低的两行共模数据（10 kHz、100 kHz）并非取自图中，而是使用额定 22 µH（2 · 2π f · L），因为曲线图从 1 MHz 开始。数据手册未说明其阻抗如何测量：zcm 按读数输入（一个绕组，两端同样驱动），zdm 取读数的两倍。DCR 0.36 Ω 为额定最大值的 0.6。L1 作为与表格拟合的无源 RLC 网络运行（所输入共模点的 RMS 误差为 0.7 dB），因此衰减（AC 分析：滤波后的 V out 除以未滤波的 V out）遵循真实曲线及其约 56 MHz 的谐振，而不是理想电感。"
+  },
+  "filters/sallen-key-low-pass-gbw-ruins-stopband.bsc": {
+    "name": "Sallen-Key 低通滤波器：慢速运算放大器会破坏阻带",
+    "description": "一个 100 kHz、Q = 2 的 Sallen-Key 低通滤波器，使用相同电阻和电容构建两次。采用 100 MHz 增益带宽运算放大器时，响应符合设计：拐点处为 14 dB，1 MHz 时下降 32 dB。采用 500 kHz 运算放大器（仅为截止频率的五倍）时，增益在 100 kHz 处已经下降：峰值仅为 4 dB，响应与设计不同，并且在几 MHz 以上，阻带恶化 7 dB。运算放大器带宽应为滤波器截止频率的 50 至 100 倍。"
+  },
+  "filters/cascaded-rc-filters-loading-between-stages.bsc": {
+    "name": "两个 RC 级联：第二级负载第一级，截止频率下移",
+    "description": "两个相同的 RC 低通节（1 k 和 100 nF，各自截止频率为 1.59 kHz）直接相连，并在两者之间加入理想缓冲器再次测量。第二级会给第一级增加负载，因此直接级联并非两个一阶响应的乘积：其 3 dB 截止点位于 594 Hz，而缓冲级联为 1022 Hz。在 1.59 kHz 处，直接级联低 3.5 dB；在远高于两个截止频率的位置，两者相差在 0.5 dB 以内。"
+  },
+  "filters/sallen-key-poles-zeros.bsc": {
+    "name": "Sallen-Key 低通滤波器的极点与零点",
+    "description": "1 kHz Butterworth Sallen-Key 滤波器（R1 = R2 = 11.3 kΩ、C1 = 20 nF、C2 = 10 nF）的极点和零点：在 995 Hz 处有一对复极点，Q = 0.708；运算放大器自身在 993 kHz 处有一个极点；在约 61 kHz 附近有三个零点。这些零点使衰减在 63 kHz 附近停在约 −69 dB，并在 10 MHz 时回升至 −47 dB：在如此高的频率下，C1 将输入直接送到输出，而运算放大器已无法维持对输出的控制。"
+  },
+  "filters/ferrite-feedthrough-supply-filter-sweep.bsc": {
+    "name": "采用磁珠和馈通电容的电源滤波器，1 MHz 至 1 GHz",
+    "description": "串联磁珠（100 MHz 时为 600 Ω）和接地三端馈通电容（100 nF），为含噪声的 50 Ω 源和 50 Ω 负载构成低通滤波器。10 kHz 至 1 GHz 的 AC 扫描显示：低频时为 6 dB（两个 50 Ω 电阻对源进行分压）；约 60 kHz 处出现电容开始起作用的拐点；输出在 1 MHz 时为 30 dB，在 100 MHz 时为 90 dB。"
+  },
+  "filters/pot-dual-sallen-key-tunable-low-pass.bsc": {
+    "name": "使用双连电位器作为两个电阻的可调 Sallen-Key 低通滤波器",
+    "description": "二阶 Sallen-Key 低通滤波器需要两个相等的电阻。这里将一个双连电位器的两个连分别用作 20 kΩ × position 的可变电阻，因此单根轴即可改变截止频率并保持滤波器形状。采用 20 nF 和 10 nF 时，电容比值 2 给出 Butterworth 响应（Q = 0.707）。在中间位置（每个均为 10 kΩ），截止频率为 1.1 kHz；在四分之一位置时为 2.2 kHz。"
+  },
+  "filters/ceramic-resonator-455khz-if-filter-sweep.bsc": {
+    "name": "455 kHz 陶瓷滤波器：谐振器在两个电阻之间通过窄带信号",
+    "description": "串联在两个电阻之间的陶瓷谐振器允许其串联谐振频率处的信号通过，并阻挡其他信号，AM 收音机的 455 kHz 中频滤波器就是这种工作方式。V1 和 R1（1 kΩ）驱动谐振器 X1（455 kHz，动态电阻 30 Ω），R2（1 kΩ）为负载。谐振时损耗仅来自分压，为 -6 dB；偏离谐振时，谐振器阻挡信号。AC 扫描显示，峰值位于 455.5 kHz，为 -6.2 dB；−3 dB 处通带宽度为 4.2 kHz；在峰值上方 20 kHz 处抑制为 35 dB。"
+  },
+  "filters/gyrator-simulated-10-henry-inductor-hum-band-pass.bsc": {
+    "name": "由两个跨导源构成的回转器在 159 Hz 带通滤波器中模拟 10 H 电感",
+    "description": "两个 0.1 mS 电压控制电流源背对背连接，并接一个 100 nF 电容，其行为相当于 10 H 电感（L = C / gm squared），这是几立方厘米的实际线圈无法实现的。该电感与 100 nF 电容及 100 kΩ 馈电电阻并联，构成 159.2 Hz 并联谐振带通滤波器，Q 为 10，通带宽度为 16 Hz。谐振处的 1 V 音调可通过，相差一个八度的音调衰减 23.5 dB。"
+  },
+  "filters/bessel-vs-butterworth-4th-order-low-pass-step-overshoot.bsc": {
+    "name": "1 kHz 四阶 Bessel 与 Butterworth 低通滤波器：过冲和平坦响应的对比",
+    "description": "两个四阶 Sallen-Key 低通滤波器具有相同的 1 kHz 截止频率，并输入相同的 100 Hz 方波。Butterworth 滤波器通带更平坦、拐点更尖锐，但阶跃过冲为 11%。Bessel 滤波器牺牲一定的陡峭度，过冲低于 1%，因为其延迟几乎恒定。"
+  },
+  "filters/chebyshev-0-5db-4th-order-low-pass-passband-ripple.bsc": {
+    "name": "1 kHz 四阶 Chebyshev 0.5 dB 低通滤波器：以 0.5 dB 通带纹波换取更陡峭的裙边",
+    "description": "TL072 运算放大器上的两个 Sallen-Key 节构成四阶 Chebyshev 低通滤波器，其增益在直至 1 kHz 的通带内约有 0.5 dB 波动。作为交换，阻带下降比同阶 Butterworth 快得多：在 2 kHz 处响应下降 30 dB，而 Butterworth 为 24 dB。"
+  },
+  "filters/butterworth-3rd-order-high-pass-80hz-rumble-filter.bsc": {
+    "name": "80 Hz 三阶 Butterworth 高通滤波器：用于麦克风和唱盘的低频隆隆声滤波器",
+    "description": "带缓冲的一阶 RC 高通滤波器后接 Q = 1 的单位增益 Sallen-Key 高通滤波器，构成截止频率为 80 Hz 的三阶 Butterworth 响应。50 Hz 市电哼声衰减 12 dB，20 Hz 隆隆声衰减 36 dB，而 300 Hz 以上的所有信号均可无衰减通过。"
+  },
+  "filters/voice-band-pass-300hz-3-4khz-telephone-filter.bsc": {
+    "name": "300 Hz 至 3.4 kHz 语音带通滤波器：串联的高通和低通节",
+    "description": "300 Hz 二阶 Butterworth Sallen-Key 高通滤波器后接 3.4 kHz 二阶低通滤波器，构成经典电话语音频带。频带中部增益为 0 dB，在两个截止频率处降至 3 dB，在 150 Hz 和 7 kHz 处响应下降 12 dB。可将其用于语音编解码器或无线电音频级之前。"
+  },
+  "filters/butterworth-6th-order-anti-alias-filter-10ksps.bsc": {
+    "name": "用于 10 kS/s 转换器的 2 kHz 六阶 Butterworth 抗混叠滤波器",
+    "description": "三个 Q 分别为 0.52、0.71 和 1.93 的 Sallen-Key 节构成截止频率为 2 kHz 的六阶 Butterworth 低通滤波器。以 10 kS/s 采样的转换器会把 5 kHz 以上的任何信号折叠回频带，因此滤波器在该频率处必须已大幅衰减：其在 5 kHz 处约下降 48 dB，而 1 kHz 信号几乎无损耗通过。"
+  },
+  "filters/lc-butterworth-5th-order-low-pass-50-ohm-10mhz.bsc": {
+    "name": "用于 50 Ω 系统的五阶 LC Butterworth 低通滤波器，截止频率 10 MHz",
+    "description": "由 200 pF、1.3 µH、620 pF、1.3 µH 和 200 pF 构成的双端接梯形网络，为 50 Ω 发射机输出制作 10 MHz 五阶 Butterworth 低通滤波器。由于两个 50 Ω 端接，其在 DC 处有 6 dB 损耗，并在整个频带内保持平坦。在 10 MHz 处再下降 3 dB；在二次谐波 20 MHz 处，比通带电平低 30 dB。"
+  },
+  "filters/rc-phase-shift-network-three-section-180-degrees-at-650hz.bsc": {
+    "name": "三节 RC 移相网络：在 650 Hz 处产生 180° 相移，损耗为 29 dB",
+    "description": "三个连续的 10 nF、10 kΩ 高通 RC 节每节最多贡献 90° 相位超前。在 f = 1 / (2π √6 R C) = 650 Hz 处，三者合计恰好达到 180°，此时带负载的网络将信号衰减为原来的 1/29。增益大于 29 的放大器闭合环路，即可构成经典移相振荡器。"
+  },
+  "diode-circuits/half-wave-rectifier.bsc": {
+    "name": "带储能电容的半波整流器",
+    "description": "D1 仅在正峰值时导通，并为 C1 补充电荷。在两个峰值之间，RL 使 C1 放电。结果产生约 I/(f·C) ≈ 2.7 V 的 50 Hz 锯齿纹波。观察二极管短暂而高大的电流脉冲。"
+  },
+  "diode-circuits/full-wave-center-tap.bsc": {
+    "name": "中心抽头绕组全波整流器",
+    "description": "V1 和 V2 是中心抽头 2 × 12 V 次级绕组的两半，中心抽头接地。D1 和 D2 轮流导通，因此 C1 以 100 Hz 重新充电，纹波为半波整流器的一半。"
+  },
+  "diode-circuits/bridge-rectifier-transformer.bsc": {
+    "name": "市电变压器、整流桥和储能电容",
+    "description": "230 V 市电经 T1（次级峰值 17 V）送入四二极管整流桥。两个二极管产生约 1.6 V 压降。C1 在 100 Ω 负载下将 VOUT 保持在 15 V 附近，并带有 100 Hz 纹波。负载位于整流桥图形内部，因此没有导线交叉。"
+  },
+  "diode-circuits/diode-clipper.bsc": {
+    "name": "二极管削波器（限幅器）",
+    "description": "两个反向并联的 1N4148 二极管将 5 V 正弦波削至约 ±0.7 V。R1 限制二极管电流。可在二极管支路中串联直流源来移动削波电平。"
+  },
+  "diode-circuits/diode-clamper.bsc": {
+    "name": "正钳位器（直流恢复器）",
+    "description": "C1 在负半周通过 D1 充电，因此输出正弦波被抬升，摆幅约为 −0.6 V 至 +9.4 V：波形相同，但直流电平改变。"
+  },
+  "diode-circuits/zener-shunt-regulator.bsc": {
+    "name": "齐纳并联稳压器",
+    "description": "带 2 Vpp 纹波的 12 V 电源通过 R1 为 5.1 V 齐纳二极管供电。齐纳电流变化，而 VOUT 几乎不动。增大负载（减小 RL），直到齐纳二极管退出稳压状态。"
+  },
+  "diode-circuits/voltage-doubler.bsc": {
+    "name": "半波倍压器",
+    "description": "C1 和 D1 对输入进行钳位，使其在 0 至 20 V 之间摆动。D2 对该电压进行峰值检测并充入 C2。经过数个周期，VOUT 升至约 2 × 10 V 减去两个二极管压降。"
+  },
+  "diode-circuits/cockcroft-walton-x4.bsc": {
+    "name": "Cockcroft-Walton 四倍压整流器（×4）",
+    "description": "四个二极管-电容级将 10 V 峰值、10 kHz 正弦波泵升至约 4 × 10 V 减去二极管压降（实测 37.6 V）。每一级增加 2 × V peak。观察各级电压依次斜坡上升。"
+  },
+  "diode-circuits/half-wave-rectifier-filtered.bsc": {
+    "name": "带储能电容的半波整流器",
+    "description": "12 V 峰值、50 Hz 电源经 D1 送入 C1 = 470 µF 和 220 Ω 负载。C1 在峰值时充电，并在其余时间为负载供电：输出约为 11 V，纹波约 2 V，每个周期有一个充电脉冲。"
+  },
+  "diode-circuits/bridge-rectifier-filtered.bsc": {
+    "name": "带储能电容的桥式整流器",
+    "description": "四个 1N4007 二极管将 17 V 峰值、50 Hz 源转换为每周期两个充电脉冲。C1 = 1000 µF，负载为 330 Ω：输出约为 15 V DC，纹波为半波电路的一半。源不接地。D3 和 D4 将负电源轨接到地。"
+  },
+  "diode-circuits/rectifier-ripple-vs-capacitance.bsc": {
+    "name": "纹波与储能电容容量的关系",
+    "description": "三个相同的半波整流器（12 V、50 Hz、220 Ω 负载）分别使用 100 µF、470 µF 和 2200 µF 储能电容。纹波为 ΔV ≈ I/(f·C)：约 9 V、1.9 V 和 0.4 V（第一种情况下，22 ms RC 的指数放电将纹波限制为 5.8 V）。"
+  },
+  "diode-circuits/center-tap-dual-rail-supply.bsc": {
+    "name": "中心抽头变压器双电源轨",
+    "description": "中心抽头变压器的每个电源轨使用两个二极管，以接地抽头为基准产生正、负电源轨（约 ±15.5 V）；每路均由 1000 µF 电容滤波，并接 470 Ω 负载。两个次级半边按每种极性交替导通。"
+  },
+  "diode-circuits/cockcroft-walton-x6.bsc": {
+    "name": "Cockcroft-Walton 六倍压整流器，六级",
+    "description": "六个二极管和六个电容构成经典梯形网络：空载时输出接近 6 × 5 V = 30 V 减去二极管压降（约 26 V），约需 45 个周期（9 ms）升至该值的 90%。20 ms 仿真结束时为 25 V，仍在缓慢上升。每增加一级可增加 2 Vpeak，但也会增加输出电阻和纹波。"
+  },
+  "diode-circuits/diode-biased-clipper.bsc": {
+    "name": "带偏置的二极管削波器（+3 V / -2 V）",
+    "description": "D1 在 3.7 V 以上导通（偏置电池电压加一个二极管压降），D2 在 −2.7 V 以下导通，因此 10 V 峰值正弦波在两个电平处被不对称削平。改变偏置源可移动削波点。"
+  },
+  "diode-circuits/zener-double-clipper.bsc": {
+    "name": "齐纳双向削波器，两个方向均为 5.1 V",
+    "description": "输出两端反向对接的两个 5.1 V 齐纳二极管：一个以齐纳方式导通，另一个作为普通二极管导通，因此信号被限制在约 ±6 V。12 V 峰值、1 kHz 正弦波变为梯形波。"
+  },
+  "diode-circuits/diode-limiter-opamp-input.bsc": {
+    "name": "反向并联二极管输入限幅器",
+    "description": "跟随器输入端的两个反向并联 1N4148 二极管将节点钳位在约 ±0.65 V，无论源电压多大。R1 在 10 V 时将二极管电流限制在约 10 mA。这是运算放大器和 ADC 输入的标准保护措施。"
+  },
+  "diode-circuits/peak-detector-diode.bsc": {
+    "name": "二极管峰值检测器",
+    "description": "2 V 幅度的 10 kHz 载波叠加在 500 Hz、2 V 正弦波上，使其包络在 0 V 至 4 V 之间摆动。D1 将 C1 = 100 nF 充电至每个新峰值。R1 = 100 kΩ 使 C1 缓慢泄放（τ = 10 ms），因此输出跟踪最高峰减去 0.5 V 二极管压降后的电压。"
+  },
+  "diode-circuits/diode-or-gate.bsc": {
+    "name": "二极管 OR 门",
+    "description": "两个二极管接入一个下拉电阻：输出为两个 0/5 V 输入中较高者减去一个二极管压降（约 4.4 V）。输入分别以 1 kHz 和 2 kHz 运行，因此会出现全部四种输入组合。"
+  },
+  "diode-circuits/diode-and-gate.bsc": {
+    "name": "二极管 AND 门",
+    "description": "R1 将输出上拉至 5 V。任一输入为 0 V 时，都会通过其二极管将输出拉低至约 0.6 V。只有两个输入均为高电平时，输出才升至 5 V。低电平比 0 V 高一个二极管压降，因此逻辑电平会逐级劣化。"
+  },
+  "diode-circuits/schottky-vs-silicon-drop.bsc": {
+    "name": "Schottky 与硅二极管的正向压降对比",
+    "description": "5 V 电源经 470 Ω 向 1N4007、1N4148 和一个 Schottky 二极管分别提供约 10 mA 电流。Schottky 二极管压降约为 0.3 V，而硅二极管为 0.65 V 至 0.75 V。这就是它用于低压整流和 OR-ing 的原因。"
+  },
+  "diode-circuits/led-colors-forward-voltage.bsc": {
+    "name": "LED 颜色：正向电压与电流",
+    "description": "红、绿、蓝 LED 均由同一 5 V 电源经 220 Ω 电阻供电。光子能量越高的颜色压降越大（约为 1.9 V、2.3 V 和 3.0 V），因此在电阻相同时，蓝色 LED 获得的电流最小。"
+  },
+  "diode-circuits/diode-iv-curve.bsc": {
+    "name": "二极管 I-V 曲线（三角波扫描）",
+    "description": "±1 V、100 Hz 三角波经 10 Ω 驱动 1N4148。电流探头相对于二极管电压绘制出约 0.6 V 附近的指数拐点和平坦的反向区域。使用 XY 视图，并将 V(D) 设为 X 轴。"
+  },
+  "diode-circuits/zener-iv-curve.bsc": {
+    "name": "齐纳二极管 I-V 曲线（三角波扫描）",
+    "description": "±10 V、100 Hz 三角波经 100 Ω 驱动 5.1 V 齐纳二极管：正向拐点在 +0.7 V，反向击穿在 −5.1 V。电流探头显示两个拐点之间几乎没有电流，而在每个拐点附近电流迅速增长。"
+  },
+  "diode-circuits/zener-regulator-load-step.bsc": {
+    "name": "带负载阶跃的齐纳稳压器",
+    "description": "12 V 电源经 330 Ω 为 5.1 V 齐纳二极管供电。开关每 5 ms 增加一个负载（总电阻从 2 kΩ 降至 500 Ω）。输出略有下降（由齐纳阻抗造成），但仍保持稳定，因为齐纳电流减小，以补偿额外的负载电流。"
+  },
+  "diode-circuits/dc-restorer-biased.bsc": {
+    "name": "带正偏置的钳位器（直流恢复器）",
+    "description": "C1 和 D1 移动 ±3 V 方波，使其负峰值位于 +2 V 偏置以下一个二极管压降处：偏置源 B1 设定钳位电平，而不是由地设定。完整的 6 V 摆幅位于约 +1.5 V 至 +7.5 V 之间。"
+  },
+  "diode-circuits/diode-reverse-recovery.bsc": {
+    "name": "二极管反向恢复",
+    "description": "±5 V 方波使渡越时间 tt = 200 ns 的整流二极管从正向导通切换到反向偏置。存储电荷使反向电流以约 11 mA（由 500 Ω 限制）继续流动约 130 ns，与 tt 同一数量级，然后二极管才关断。Schottky 二极管没有存储电荷，因此其反向电流（最初同样约为 10 mA，因为由 500 Ω 设定）仅来自结电容放电，并在约 75 ns 内消失。"
+  },
+  "diode-circuits/bridge-lc-choke-input-filter.bsc": {
+    "name": "带 LC（扼流圈输入）滤波器的全波整流器",
+    "description": "全波整流后的 50 Hz 源送入 L1 = 100 mH 和 C1 = 470 µF。电感使电流平滑，因此二极管几乎在整个周期内导通；与电容输入滤波器不同，输出接近平均值（理想情况下 0.64 Vpeak = 12.7 V），且纹波很小。本电路中，在两个二极管各产生约 0.85 V 压降以及 L1 的 1 Ω 电阻之后，输出稳定在 10.5 V，峰峰值纹波约 1 V。"
+  },
+  "diode-circuits/polarity-guard-bridge.bsc": {
+    "name": "防反接二极管桥",
+    "description": "连接器与电路之间的整流桥使电路无论电源极性如何都能工作。电源极性每 10 ms 翻转一次。负载始终看到正电压，但比输入低两个二极管压降。"
+  },
+  "diode-circuits/bulk-capacitor-ripple-current-esr-heating.bsc": {
+    "name": "大容量电容纹波电流：ESR 将其转化为热量",
+    "description": "桥式整流器以短脉冲为 2200 µF 储能电容充电，这些脉冲承载的电流远大于 0.9 A 平均负载电流。通过电容的 RMS 电流约为负载电流的两倍，并流经其 ESR：普通铝电解电容的 0.1 Ω ESR 在电容外壳内产生 0.5 W 热量，低 ESR 型的 0.03 Ω 产生的热量约为其三分之一。数据手册中的纹波电流额定值所指的也正是这些脉冲。"
+  },
+  "diode-circuits/crd-led-constant-current-supply-sweep.bsc": {
+    "name": "在宽电源范围内使用恒流二极管的 LED 灯串",
+    "description": "恒流二极管（10 mA，相当于两端电流源）与三个 LED 串联，在电源于 20 ms 内从 8 V 扫描至 28 V 时，几乎保持 LED 电流恒定。电阻产生的电流会随额外电压成比例变化，而该二极管仅有轻微漂移。无论电池电量不足还是充满，LED 亮度都保持一致。"
+  },
+  "diode-circuits/crd-555-linear-sawtooth-generator.bsc": {
+    "name": "由恒流二极管充电的 555 定时器产生线性锯齿波",
+    "description": "555 定时器通常通过电阻为定时电容充电，产生弯曲的指数斜坡。这里用 1 mA 恒流二极管为 100 nF 电容恒定电流充电，使电压从 15 V 电源的三分之一线性上升至三分之二，即从 5 V 升至 10 V。当电容达到上限电平时，定时器将其放电。结果得到约 1.8 kHz、5 V 峰峰值的锯齿波。"
+  },
+  "diode-circuits/crd-zener-reference-wide-input-range.bsc": {
+    "name": "在 8 至 30 V 输入范围内由恒流二极管供电的齐纳基准",
+    "description": "通过电阻为 5.1 V 齐纳二极管供电时，其电流会随输入电压变化，导致基准移动。用 5 mA 恒流二极管代替电阻后，无论输入如何，都能为齐纳二极管和 2 kΩ 负载提供近似恒定的电流。输入在 20 ms 内从 8 V 升至 30 V，而 5.1 V 基准仅变化几毫伏。"
+  },
+  "diode-circuits/bav99-series-diode-pair-input-clamp.bsc": {
+    "name": "BAV99 二极管对将传感器输入钳位到电源轨",
+    "description": "BAV99 是一个封装内的两个串联二极管。中点接信号，顶部阴极接 5 V，底部阳极接地，因此信号超过 5 V 一个二极管压降或低于地一个二极管压降时都会被钳位。1 kΩ 电阻限制钳位电流：12 V 幅度、1 kHz 正弦波在到达 ADC 输入之前被限制在 -0.7 V 至 5.7 V 之间。"
+  },
+  "diode-circuits/bat54c-schottky-or-ing-two-supplies.bsc": {
+    "name": "使用 BAT54C 共阴极 Schottky 二极管对实现两个电源的 OR-ing",
+    "description": "BAT54C 包含两个共阴极 Schottky 二极管。连接到 5 V USB 电源轨和 4.2 V 电池时，公共阴极取较高的输入减去一个二极管压降；在 45 mA 时该压降约为 0.44 V，较弱的电源被阻断。本电路中 USB 一直存在至 10 ms，随后移除，负载不间断地切换到电池。"
+  },
+  "diode-circuits/center-tapped-full-wave-rectifier-dual-schottky-bat54c.bsc": {
+    "name": "采用一个双 Schottky 二极管（BAT54C 类）的 6-0-6 V 变压器全波整流器",
+    "description": "6-0-6 V 变压器次级的两半（每半 6 V RMS，相位相差 180°，各有 5 Ω 绕组电阻）馈入 SOT-23 封装中一个共阴极双 Schottky 二极管的两个阳极。哪一半为正，哪一半就导通，因此两个半周都会为 1000 µF 电容充电，纹波频率为 100 Hz，是市电频率的两倍。接 100 Ω 负载时，输出为 6.6 V，纹波为 0.45 V；每个二极管仅承载自身半周的电流，平均为 33 mA，峰值为 0.27 A。"
+  },
+  "diode-circuits/relay-coil-flyback-diode-vs-resistor-vs-zener-release-time.bsc": {
+    "name": "继电器线圈反激保护：单独二极管、串联电阻以及串联齐纳二极管在释放时间和尖峰上的比较",
+    "description": "三个相同的 12 V、100 Ω、100 mH 继电器线圈由同一个逻辑电平 MOSFET 关断。线圈两端仅接普通 1N4007 时，尖峰仅为 12.8 V，但电流降至 10% 需要 1.9 ms。二极管串联 220 Ω 电阻以及串联 27 V 齐纳二极管时，允许的尖峰分别为 39 V 和 41 V，释放时间分别为 0.7 ms 和 0.3 ms，这是获得更快继电器动作所付出的代价。"
+  },
+  "diode-circuits/tvs-diode-load-dump-surge-clamp-12v-electronics.bsc": {
+    "name": "TVS 二极管抵御 12 V 车辆电源轨上的 60 V 抛负载浪涌，并与未保护负载对比",
+    "description": "13.8 V 车辆电池电源轨经 2 Ω 在 10 ms 内跃升至 60 V，形成抛负载浪涌。100 Ω 电子设备两端的 24 V TVS 二极管（击穿电压 26.7 V）将其钳位在 36 V，并在浪涌期间承载约 12 A；下方未受保护的相同电路则承受 58.8 V。这是用单个元件保护额定电压为 40 V 的转换器和稳压器的方法。"
+  },
+  "diode-circuits/ntc-inrush-current-limiter-bridge-rectifier-bulk-capacitor.bsc": {
+    "name": "桥式整流器和 2200 µF 大容量电容前的 NTC 浪涌电流限制器，并与普通跳线对比",
+    "description": "17 V RMS 变压器为桥式整流器和 2200 µF 储能电容供电。在最不利时刻接通时，普通跳线会让空电容产生约 86 A 的充电峰值。5 Ω 浪涌限制 NTC 在接通时处于冷态，将第一个峰值限制在 4.2 A，随后发热并降低电阻，这就是它用于电源中的原因。"
+  },
+  "charge-pumps/dickson-4-stage.bsc": {
+    "name": "Dickson 电荷泵，四级",
+    "description": "两个反相的 100 kHz 时钟（PHI1、PHI2）推动电荷沿二极管链转移。每一级增加约 5 V 减去一个 Schottky 压降（0.3 V），因此 5 V 输入变为约 24 V（5 + 4 × 4.7）。观察各节点电压从左到右逐级升高。"
+  },
+  "charge-pumps/diode-inverter-pump.bsc": {
+    "name": "反相电荷泵（负电源）",
+    "description": "10 V 方波驱动 C1。在高电平半周，D1 为 C1 充电；在低电平半周，C1 将节点 X 拉负，D2 将电荷转移到 CO。CO 从仅为正的驱动充电至约 −9.7 V（10 V 减去二极管压降）。"
+  },
+  "charge-pumps/diode-doubler-pump.bsc": {
+    "name": "由逻辑时钟驱动的电荷泵倍压器",
+    "description": "D1 将飞跨电容 C1 充电至 5 V。时钟变高时，C1 堆叠在 5 V 电源轨之上，D2 向 CO 提供约 9.5 V（实测 9.54 V）。输出纹波取决于 1 kΩ 负载和 100 kHz 时钟。"
+  },
+  "charge-pumps/regulated-pump-zener.bsc": {
+    "name": "带齐纳稳压的电荷泵倍压器",
+    "description": "倍压器产生约 9 V 电压，并带有时钟频率纹波。R1 和 6.2 V 齐纳二极管 D3 将其整理为稳定的 6.2 V 电源轨。比较 V pump 和 V reg 上的纹波。"
+  },
+  "charge-pumps/chargepump-block-inverter.bsc": {
+    "name": "电荷泵 IC 模块：5 V 转 −5 V",
+    "description": "行为级电荷泵反相器（ICL7660 类型，R_OUT 50 Ω）：输出为 −V_IN − I·R_OUT。改变 RL，观察输出随负载增加而下降。"
+  },
+  "charge-pumps/voltage-doubler-charge-pump-clock-frequency-output-resistance.bsc": {
+    "name": "100 kHz 与 25 kHz 下的二极管倍压器：电荷泵输出电阻随时钟频率升高而降低",
+    "description": "5 V 电源、两个 1N5819 Schottky 二极管和两个 100 nF 电容构成由 5 V 时钟驱动的倍压器。接 1 kΩ 负载时，时钟为 100 kHz 时输出稳定在 8.8 V，为 25 kHz 时稳定在 6.9 V，因为泵每秒转移的电荷减少。相对于理想 10 V 的电压损失分别对应 140 Ω 和 460 Ω 的输出电阻，约为 1 / (f × C) 再加上二极管的影响。"
+  },
+  "charge-pumps/dickson-charge-pump-voltage-tripler-antiphase-clocks.bsc": {
+    "name": "采用三个二极管和两个反相时钟的 Dickson 电荷泵：5 V 输入，13.9 V 输出",
+    "description": "三个 1N5819 二极管和两个 470 nF 泵电容由反相的 5 V 时钟驱动，在电源电压之上增加两个时钟摆幅。每个泵节点在自身相位移动 5 V，二极管将电荷传递到下一节点，因此在 5 V 电源、1 kΩ 负载和 14 mA 输出下，输出达到 13.9 V，100 kHz 时纹波仅约 0.2 V。"
+  },
+  "switching-converters/buck-12v-to-5v.bsc": {
+    "name": "Buck 转换器，12 V 转 5 V，1 A",
+    "description": "M1 以 100 kHz、43.5% 占空比对 12 V 进行斩波。L1 和 C1 将其平均为 5 V。观察三角波电感电流（约 1 A 上下的峰峰值为 0.6 A），以及 M1 关断时由二极管承载该电流的过程。"
+  },
+  "switching-converters/sync-buck.bsc": {
+    "name": "带死区时间的同步 Buck 转换器",
+    "description": "M2 取代二极管：它在 M1 关断 100 ns 后导通，并在 M1 再次导通前 200 ns 关断。在死区时间内，M2 的体二极管承载电流。观察 SW 上短暂低于 0 V 的下冲。"
+  },
+  "switching-converters/boost-5v-to-12v.bsc": {
+    "name": "Boost 转换器，5 V 转 12 V",
+    "description": "M1 导通时，L1 储存来自 5 V 的能量。M1 关断时，电感电压与输入电压叠加，D1 将能量送至 C1。60% 占空比时，理想输出为 Vout = Vin / (1 − D) = 12.5 V；稳定后为 12.4 V（由开关和电感损耗造成），输出电流约为 250 mA。"
+  },
+  "switching-converters/inverting-buck-boost.bsc": {
+    "name": "反相 Buck-Boost 转换器，12 V 转 −12 V",
+    "description": "M1 导通时 L1 由 12 V 充电，随后 L1 将电流向上经 D1 推出输出节点，因此 VOUT 变为负值：在 52% 占空比下，Vout = −Vin·D/(1 − D) ≈ −12 V。"
+  },
+  "switching-converters/sepic.bsc": {
+    "name": "SEPIC 转换器，9 V 转 12 V",
+    "description": "SEPIC 可升压或降压而不反相：C1 将开关节点耦合到 L2，D1 向输出馈电。58% 占空比时，9 V 输入产生约 12 V 输出（仿真为 12.2 V，理想 Vin·D/(1 − D) = 12.4 V）。将占空比降至 50% 以下可降压：45% 时为 7.1 V（理想值 7.4 V）。两个电感均为 100 µH，因此在 24 Ω 负载下电流保持连续。使用 47 µH 时，电流每周期降至零，45% 占空比仍给出 9.1 V。"
+  },
+  "switching-converters/cuk.bsc": {
+    "name": "Ćuk 转换器，12 V 转 −12 V",
+    "description": "能量通过 C1 传递：两个电感的电流均平滑且连续，因此输入和输出纹波较低。50% 占空比将 12 V 反相为约 −12 V。"
+  },
+  "switching-converters/flyback.bsc": {
+    "name": "带变压器和 RCD 钳位的反激转换器",
+    "description": "M1 导通时 T1 储能，M1 关断时将能量释放到次级（注意绕组极性：s1 接地）。D2、C2 和 R2 钳位漏极上的漏感尖峰。33% 占空比、1:1 匝比时，24 V 输入产生约 12 V 输出。"
+  },
+  "switching-converters/two-phase-buck.bsc": {
+    "name": "两相交错 Buck 转换器，12 V 转 5 V，2 A",
+    "description": "两个 Buck 相位相差 180° 运行，并汇入同一输出。每个电感的纹波约为 0.6 A，但两者之和（输出电流）的纹波要小得多，且频率为 200 kHz：比较 I L1、I L2 和输出电压纹波。"
+  },
+  "switching-converters/buck-module-block.bsc": {
+    "name": "Buck 模块行为模型（MP1584 类型），负载阶跃",
+    "description": "行为级 Buck 模块（设定 5 V，效率 90%，纹波频率 1 MHz）向每 5 ms 在 0.5 A 至 1.5 A 之间阶跃的负载供电。输入电流遵循 P_out / (η·V_in)。观察输出跌落及以 τ = 20 µs 恢复的过程。"
+  },
+  "switching-converters/buck-discontinuous-mode.bsc": {
+    "name": "工作在断续导通模式的 Buck 转换器",
+    "description": "较小的电感（4.7 µH）和较轻的 10 Ω 负载：电感电流在下一周期前降至零，因此每个周期结束时 SW 节点悬空并振铃，输出（约 7 V）高于 D·Vin = 3.6 V。若使用较大的 L（47 µH），同一电路将工作在连续模式。"
+  },
+  "switching-converters/boost-discontinuous-mode.bsc": {
+    "name": "断续模式 Boost 转换器（轻载）",
+    "description": "仅有 4.7 µH 电感和 50 Ω 负载时，Boost 电感电流每周期都会达到零，漏极自由振铃，直到 M1 再次开关。输出远高于 Vin/(1 − D)（本电路稳定后约从 5 V 升至 20 V，断续模式公式给出 20.9 V；0.8 ms 的仿真显示其仍在上升，当时为 17 V），因为每周期能量固定且无处可去。"
+  },
+  "switching-converters/forward-converter-single-switch.bsc": {
+    "name": "带复位绕组的单开关正激转换器",
+    "description": "在导通期间，变压器通过 D1 直接将功率传至输出 LC 滤波器。M1 关断时，第三绕组和 D3 将磁化能量返还 48 V 输入，使漏极平台限制为 Vin 的两倍（96 V；稳定后漏感尖峰仍可达约 166 V，1 ms 仿真中的启动过程更严重）。理想输出 Vout = D · n · Vin = 0.45 × 0.5 × 48 = 10.8 V，稳定后实测为 10.4 V（1 ms 仿真仍在其附近振铃）。"
+  },
+  "switching-converters/flyback-rcd-clamp.bsc": {
+    "name": "带漏感和 RCD 钳位的反激转换器",
+    "description": "变压器有 3% 漏感（k = 0.97）：M1 关断时，漏感能量使漏极产生尖峰。D2、C2 和 R2（RCD 钳位）吸收该能量，将漏极限制在约 Vin 加反射输出电压再加钳位电压，避免破坏性过冲。"
+  },
+  "switching-converters/push-pull-converter.bsc": {
+    "name": "推挽转换器",
+    "description": "初级中心抽头接 12 V。M1 和 M2 轮流将两端拉到地（每管占空比 40%，此处每管频率为 50 kHz），因此磁芯受到双向激励。二极管整流桥和 LC 滤波器对次级整流。开关之间的死区时间可避免磁芯饱和。"
+  },
+  "switching-converters/half-bridge-converter.bsc": {
+    "name": "带中心抽头次级的半桥转换器",
+    "description": "两个 470 µF 电容对 48 V 输入分压。M1 和 M2 轮流将初级一端（经隔直电容 C3）接到上轨或下轨，因此变压器看到 ±24 V。中心抽头次级（总匝比 1:1，因此每半为 ±12 V）和两个 Schottky 二极管进行全波整流。LC 滤波器将其平均为 24 V × 0.5 × 2 × 0.4（每个开关的占空比）= 9.6 V 理想值，实测为 9.4 V。"
+  },
+  "switching-converters/phase-shift-full-bridge.bsc": {
+    "name": "移相全桥转换器",
+    "description": "两个桥臂均以 50% 占空比开关。右桥臂比左桥臂滞后 54°，功率仅在对角开关重叠时流动，因此移相角是控制变量。初级电压（PA − PB）为带零电平区间的准方波。次级的整流器和 LC 滤波器产生约 9 V 输出。"
+  },
+  "switching-converters/interleaved-three-phase-buck.bsc": {
+    "name": "三相交错 Buck 转换器",
+    "description": "三个 Buck 桥臂共用输出电容，并以 120° 相位差开关（100 kHz 时偏移 3.3 µs）。每相承担 3 A 负载的三分之一，三个三角波电感电流之和的纹波远小于单相，且纹波频率为开关频率的三倍。"
+  },
+  "switching-converters/buck-switch-node-ringing-snubber.bsc": {
+    "name": "开关节点振铃与 RC 缓冲吸收电路",
+    "description": "12 V 硬开关桥臂承载 1 A（电流源负载），回路电感为 20 nH，并使用慢恢复二极管：开通时，二极管电容与回路电感以约 20 MHz 振铃，SW 节点过冲至约 21 V。RC 吸收电路（3.3 Ω + 1 nF）可阻尼该振铃。打开 SN1（点击开关）后，节点会剧烈振铃至 40 V 以上。"
+  },
+  "switching-converters/bidirectional-half-bridge-converter.bsc": {
+    "name": "双向 Buck/Boost 转换器（电池到母线及反向）",
+    "description": "24 V 母线和 12 V 电池（各有 100 mΩ 源电阻）通过半桥和电感连接。PWM 占空比决定功率方向：低于 50% 时，电池向母线供电（Boost）；高于 50% 时，母线为电池充电（Buck）。控制电压在 1.5 ms 时从 0.45 阶跃至 0.55，电感电流从约 −6 A 变为 +6 A。"
+  },
+  "switching-converters/led-driver-buck-constant-current.bsc": {
+    "name": "Buck 恒流 LED 驱动器",
+    "description": "固定频率（300 kHz）峰值电流 LED 驱动控制器在每个时钟边沿接通 S1，当 0.4 Ω 检测电阻上的电压达到 0.2 V（峰值 0.5 A）时关断，因此在 24 V 输入下，三个 LED 串联灯串的平均电流约为 0.40 A（仿真中 20 V 时为 0.38 A，28 V 时为 0.39 A）。电感电流为从峰值降至 0.28 至 0.33 A 谷值的三角波，具体取决于输入电压。该控制器不是滞回型控制器。"
+  },
+  "switching-converters/buck-hysteretic-control.bsc": {
+    "name": "滞回（bang-bang）Buck 转换器，12 V 转 5 V",
+    "description": "控制器没有振荡器：当 FB 低于基准半个滞回带宽时接通开关，当 FB 高于基准时关断。因此开关频率由 L、C、ESR 和滞回带宽决定（此处约 26 kHz），对负载阶跃的响应是即时的。控制器自行软启动（ss_time，1 ms）。其 SS 和 RT 引脚未使用。"
+  },
+  "switching-converters/buck-constant-on-time.bsc": {
+    "name": "恒定导通时间（COT）Buck 转换器，12 V 转 5 V",
+    "description": "每当 FB 降至 0.8 V 基准以下，控制器就发出一个固定长度的导通脉冲（3.5 µs ≈ Vout/Vin/fsw）。关断时间随负载延长或缩短，因此轻载时频率下降。COT 环路无需补偿，并可在一个周期内响应。控制器自行软启动（ss_time，1 ms）。其 SS 和 RT 引脚未使用。"
+  },
+  "switching-converters/tps54202-buck-adjustable.bsc": {
+    "name": "反馈可调的 TPS54202 Buck 转换器",
+    "description": "TPS54202 等效同步 Buck（12 V 转 5 V，2 A，500 kHz，Vref 0.596 V，148/78 mΩ 开关，10 µH，2×22 µF）。反馈下电阻为 50k 电位器：在电路运行时转动它，观察 Vout、输出纹波和电感电流的变化。"
+  },
+  "switching-converters/sync-buck-ic-24v-to-5v.bsc": {
+    "name": "同步 Buck 转换器 IC，24 V 转 5 V，1 A",
+    "description": "TPS5430 类同步 Buck IC 内置高侧和低侧开关，将 24 V 降至 5 V。52.3 kΩ 与 10 kΩ 反馈分压设定 0.8 V × (1 + 52.3 / 10) = 4.98 V；27 µH 电感和 47 µF 电容平滑 500 kHz 开关，1 A 负载消耗 5 W。power-good 引脚为开漏输出，此处保持悬空。"
+  },
+  "switching-converters/boost-ic-mt3608-5v-to-12v.bsc": {
+    "name": "Boost 转换器 IC（MT3608 类），5 V 转 12 V",
+    "description": "MT3608 类 Boost IC 以 1.2 MHz 将 10 µH 电感开关到地。191 kΩ 与 10 kΩ 反馈分压在 5 V 输入下设定 0.6 V × (1 + 191 / 10) = 12.1 V；Schottky 二极管为 22 µF 输出电容充电，100 Ω 负载消耗约 120 mA。转换器以软启动开始。"
+  },
+  "switching-converters/boost-ic-synchronous-3v3-to-5v-hand-placed.bsc": {
+    "name": "单节锂离子电池同步 Boost 转换器 IC：3.3 V 转 5 V，0.5 A",
+    "description": "TPS61023 类同步 Boost 转换器将电池的 3.3 V 升至 5 V。其低侧开关为 10 µH 电感充电，内部同步开关以 1.2 MHz 将能量传至 22 µF 输出电容，因此无需外部二极管。732 kΩ 与 100 kΩ 反馈分压设定 0.6 V × (1 + 7.32) = 5.0 V。10 Ω 负载消耗 0.5 A。转换器以软启动开始。"
+  },
+  "switching-converters/boost-ic-white-led-driver-constant-current.bsc": {
+    "name": "以恒定 20 mA 驱动三个白色 LED 灯串的 Boost 转换器 IC",
+    "description": "MT3608 类 Boost IC 将其 FB 引脚调节在 0.6 V。此处 FB 引脚连接到与三个白色 LED 串联的 30 Ω 检测电阻顶端，因此转换器升高电压，直到 LED 电流达到 0.6 V / 30 Ω = 20 mA，而与电池电压无关。输出稳定在 10.1 V，其中灯串两端为 9.55 V，电阻两端为 0.6 V；当电池从 4.2 V 放电至 3.0 V 时，亮度保持恒定。"
+  },
+  "switching-converters/sync-buck-ic-power-good-sequencing-5v-then-3v3.bsc": {
+    "name": "由 power-good 引脚排序的两个同步 Buck IC：先 5 V，后 3.3 V",
+    "description": "12 V 电源轨为产生 5 V 的同步 Buck IC 供电。其 power-good（PG）输出上拉至 5 V 电源轨，并使能第二个由 5 V 产生 3.3 V 的 Buck IC。3.3 V 电源轨仅在 5 V 电源轨进入稳压状态后启动，绝不会提前。两个 IC 均在 0.5 ms 内软启动，并以 500 kHz 开关。5 V 电源轨在 0.73 ms 时达到 4.5 V，PG 在 0.75 ms 时升高，3.3 V 电源轨在 1.40 ms 时达到 3.0 V。"
+  },
+  "switching-converters/buck-schottky-diode-vs-synchronous-rectifier-efficiency.bsc": {
+    "name": "采用 Schottky 二极管与同步 MOSFET 的 Buck 转换器对比：5 V、2 A，效率 94% 对 98.5%",
+    "description": "两个 12 V 转 5 V、100 kHz 的 Buck 转换器向 2.5 Ω 负载提供约 2 A 电流。一个通过 Schottky 二极管续流，另一个通过以 100 ns 死区时间驱动的低侧 MOSFET 续流。二极管承载电流时压降为 0.44 V，而 MOSFET 仅为 0.02 V，因此同步版本损耗 0.16 W，二极管版本损耗 0.61 W；不计栅极驱动时，两者效率分别为 98.5% 和 94.0%。"
+  },
+  "switching-converters/boost-output-ripple-electrolytic-esr-vs-ceramic-capacitor.bsc": {
+    "name": "Boost 转换器输出纹波：0.3 Ω ESR 的 100 µF 电解电容对比 22 µF 陶瓷电容",
+    "description": "两个 5 V 转 12 V、100 kHz 的 Boost 转换器除输出电容外完全相同。电解电容容量为后者的五倍，但峰值 2.4 A 的二极管电流脉冲会流过其 0.3 Ω ESR，因此输出带有 0.84 V 纹波。采用 5 mΩ ESR 的 22 µF 陶瓷电容时，纹波保持为 0.29 V，主要来自开关导通期间从电容移走的电荷。"
+  },
+  "linear-regulators/zener-bjt-pass.bsc": {
+    "name": "齐纳基准与 BJT 调整管",
+    "description": "DZ 将 Q1 的基极保持在 5.6 V。发射极电压低一个 V_BE，因此当输入在 11 V 至 13 V 之间波动时，100 mA 负载看到约 5 V。齐纳二极管承载 7 至 10 mA（680 Ω 提供约 9 mA，基极仅取其中 0.6 mA）。只有 100 mA 负载电流绕过齐纳二极管。"
+  },
+  "linear-regulators/opamp-series-regulator.bsc": {
+    "name": "运算放大器串联稳压器（LM317 原理）",
+    "description": "U1 将分压后的输出（FB）与 1.25 V 基准比较，并驱动 Q1，直到两者相等：VOUT = 1.25 V × (1 + R1/R2) = 5 V。由于环路增益的抑制作用，V in 上的纹波几乎不会到达输出。"
+  },
+  "linear-regulators/ldo-ripple-and-dropout.bsc": {
+    "name": "LDO 模块：纹波抑制与压差",
+    "description": "AP2112 类 3.3 V LDO（V_DO 250 mV，PSRR 65 dB）由 4.5 V ± 1 V 供电。当 V in 保持在 3.55 V 以上时，输出平坦。在输入下凹期间，LDO 退出稳压状态，输出跟随 V in − 0.25 V。将 V1 的偏置提高至 5 V，下凹就会消失。"
+  },
+  "linear-regulators/bridge-7805.bsc": {
+    "name": "桥式整流器接入 7805",
+    "description": "12 V AC 源、整流桥和 1000 µF 储能电容为 7805 类稳压器供电（实际器件需要 2 V 压差；模型的压差与电流成正比，在 0.1 A 时为 0.13 V）。储能电容（位于整流桥图形内，底部接地）在 100 Hz 下的纹波约为 0.9 V（采用约 90 mA 时的 I / (2 f C)）；只要谷值保持在输出电压加压差以上（实际器件为 7 V，本电路中谷值为 14.3 V），5 V 输出就保持平坦。"
+  },
+  "linear-regulators/tl431-shunt.bsc": {
+    "name": "TL431 可调并联稳压器",
+    "description": "TL431 吸入保持其 REF 引脚为 2.495 V 所需的任意电流。当 R2 = R3 时，阴极电压为 2 × 2.495 ≈ 5 V。R1 承受 12 V 输入的其余压降。改变 R2 可设定其他电压：V = 2.495 V × (1 + R2/R3)。"
+  },
+  "linear-regulators/lm317-adjustable-regulator.bsc": {
+    "name": "LM317 可调稳压器，扫描输入下输出 5 V",
+    "description": "R1 = 240 Ω、R2 = 720 Ω 设定 Vout = 1.25 V × (1 + R2/R1) = 5 V。输入从 8 V 斜升至 18 V 再返回：只要输入比输出高出压差，输出就保持 5 V（线性调整率）。实际 LM317 需要 2 至 3 V 压差。模型的压差与负载电流成正比（50 mA 时为 0.07 V），因此输入低至约 5.1 V 时仍保持 5.0 V。100 Ω 负载消耗 50 mA。"
+  },
+  "linear-regulators/lm317-constant-current-source.bsc": {
+    "name": "LM317 用作 10 mA 恒流源",
+    "description": "将 R1 = 125 Ω 接在 OUT 与 ADJ 之间，并将负载从 ADJ 接到地：稳压器使 R1 两端保持 1.25 V，因此无论负载如何，电流均为 1.25 V / 125 Ω = 10 mA。用扫描电压源（0 V 至 8 V）代替负载：整个扫描期间电流平稳保持在 10.0 mA。若输入为 12 V，只有当负载电压接近输入减去压差时电流才会下降：模型约为 10.2 V（其压差与电流成正比，10 mA 时为 0.1 V），采用 2 V 压差的实际 LM317 约为 8.75 V，两者均超出本扫描范围。"
+  },
+  "linear-regulators/discrete-two-transistor-regulator.bsc": {
+    "name": "带齐纳基准的双晶体管串联稳压器",
+    "description": "Q2 将输出的分压采样与 5.1 V 齐纳电压（加上 V_BE）比较，并控制 Q1 的基极电流。Q1 是调整元件。在 220 Ω 负载下，输入从 15 V 扫描至 20 V 时，输出 = (5.1 + 0.65)·(1 + R3/R4) ≈ 11.7 V。"
+  },
+  "linear-regulators/series-regulator-current-limit.bsc": {
+    "name": "带晶体管限流的串联稳压器",
+    "description": "齐纳基准射极跟随器（6.8 V 基准在射极产生约 6.1 V，轻载时扣除基极-射极压降和 RS 上的压降后输出为 5.8 V）配有 4.7 Ω 检测电阻：当负载电流在其上产生 0.7 V 时（约 150 mA），Q2 分流 Q1 的基极驱动并保持电流。负载在 10 ms 时从 100 Ω 阶跃至 4 Ω 过载：输出塌陷，但电流保持在约 150 mA。"
+  },
+  "linear-regulators/bandgap-reference-brokaw.bsc": {
+    "name": "带隙基准电压源（Brokaw 单元）",
+    "description": "两个二极管接法晶体管的发射区面积比为 8:1，并由运算放大器强制流过相等电流。它们的 V_BE 差（ΔV_BE = V_T·ln 8 ≈ 54 mV）在 R3 上设定电流。V_ref = V_BE1 + (RA/R3)·ΔV_BE ≈ 0.65 + 0.54 = 1.19 V。环路还存在完全无电流的死状态（V ref 约为 0.1 V），因此 10 MΩ 启动电阻 RSU 向 Q1 注入几微安，直到环路接管。电源从 4 V 斜升至 14 V，输出（1.179 至 1.184 V）变化 5 mV，即 0.4%。"
+  },
+  "linear-regulators/discrete-pnp-ldo.bsc": {
+    "name": "分立式低压差稳压器（PNP 调整管）",
+    "description": "运算放大器将输出的一半与 1.65 V 基准比较，并驱动 PNP 调整管（集电极接输出，而非射极跟随器）。它在 100 mA 时以约 50 mV 压差提供 3.3 V。输入在 3 V 至 5.5 V 之间斜变：运算放大器由输入供电，因此其额定电压必须覆盖该范围（5 V CMOS 运算放大器在 5.5 V 时就会达到极限）。输入低于约 3.35 V 时，输出跟随输入。C1 的 1 Ω ESR 增加使环路稳定的零点（相位裕度约 65°）。若使用理想 0 Ω 陶瓷电容，相位裕度仅为 1° 至 2°，输出会振铃。应为 U1 使用运算放大器模型，而不是比较器。"
+  },
+  "linear-regulators/negative-regulator-79xx.bsc": {
+    "name": "由 -12 V 电源轨供电的负稳压器（7905 类型）",
+    "description": "三端负稳压器在 −9 V 至 −15 V 之间变化的输入下，将输出保持在 −5 V。输入和输出均低于地。10 µF 电容是常用的稳定电容。"
+  },
+  "linear-regulators/lm317-external-pass-transistor.bsc": {
+    "name": "LM317 外接 PNP 调整管以提供大电流",
+    "description": "R1 检测稳压器电流：当电流超过约 0.7 V / 10 Ω = 70 mA 时，PNP 导通并承担其余负载电流，因此输出提供 1 A 时，LM317 本身只通过其中一小部分。输出为 5 V，负载在 50 Ω 和 5 Ω 之间阶跃。"
+  },
+  "linear-regulators/ldo-load-transient.bsc": {
+    "name": "LDO 负载瞬态响应",
+    "description": "3.3 V LDO 配 10 µF 输出电容（ESR 0.1 Ω），负载每 100 µs 在 20 mA 与 500 mA 之间快速阶跃。输出在同一瞬间下降约 10 mV（模型的 20 mΩ 输出电阻 × 0.48 A），并保持在该值：ldo 模型是没有环路带宽的静态稳压器，因此 C2 及其 ESR 不会改变该跌落（10 nF 至 10 µF 均给出相同的 3.290 V）。真实 LDO 会先按 ΔI·Δt / C2 产生跌落，再以其环路时间常数恢复。此模型仅显示负载调整率。"
+  },
+  "linear-regulators/ldo-output-capacitor-esr-stability.bsc": {
+    "name": "LDO 稳定性：无 ESR 的陶瓷输出电容会引起振铃，少量 ESR 可使其稳定",
+    "description": "分立式低压差稳压器：误差放大器（1 MHz 增益带宽）驱动 P-MOSFET 调整管，输出经分压后送入 1.25 V 基准。环路具有放大器的主极点以及负载和电容形成的输出极点，因此需要输出电容 ESR 提供的零点。ESR 为 5 mΩ 时环路不稳定，负载阶跃后输出振荡；ESR 为 1 Ω 时，输出稳定且无过冲。许多 LDO 数据手册给出允许 ESR 范围，正是出于这个原因。"
+  },
+  "linear-regulators/linear-regulator-heat-dropper-resistor-sizing.bsc": {
+    "name": "线性稳压器发热：串联降压电阻分担功耗，但过大会导致压差不足",
+    "description": "5 V 稳压器由 12 V 供电、电流为 0.3 A，会以热量形式消耗 7 V × 0.3 A，而其封装无法散出这些热量。稳压器前的 10 Ω 电阻承担 3 V 压降，在总 2.1 W 热量中分担 0.9 W。同样的思路使用 22 Ω 时可在 0.3 A 下工作，但负载阶跃至 0.45 A 会使电阻压降达到 9.9 V，稳压器输入低于其压差要求，输出随之塌陷。电阻值必须按最大负载电流确定，而不是按典型电流。"
+  },
+  "linear-regulators/zener-shunt-regulator-worst-case-sizing.bsc": {
+    "name": "齐纳并联稳压器：按低输入电压确定电阻，按高输入电压确定齐纳二极管额定功率",
+    "description": "由 10 至 16 V 电源供电的 5.1 V 齐纳二极管必须在负载消耗 20 mA 时保持输出。按典型 12 V 选择的电阻（270 Ω）在 10 V 时无法提供 20 mA 加上齐纳拐点电流，输出会退出稳压状态。按最低输入电压选择的电阻（180 Ω）可保持 5.1 V，但在 16 V 且空载时，齐纳二极管必须承受全部 60 mA，因此其功耗为 0.3 W，额定功率必须按此选择，而不能按典型电流选择。"
+  },
+  "linear-regulators/ldo-foldback-current-limit-short-circuit-dissipation.bsc": {
+    "name": "LDO 折返限流：短路时调整管耗散 3 W，而不是 12 W",
+    "description": "两个 12 V 转 5 V、限流值为 1 A 的稳压器向消耗 0.5 A 的 10 Ω 负载供电。在 5 ms 时，输出通过 0.1 Ω 短路。第一个稳压器保持 1 A 限流，调整管承受 12 V，功耗为 12 W。第二个稳压器在输出塌陷时将限流值折返至 0.25 A，因此调整管仅耗散 3 W；在 15 ms 移除短路后，它会自行恢复。"
+  },
+  "linear-regulators/ldo-soft-start-inrush-into-470uf-output-capacitor.bsc": {
+    "name": "LDO 软启动：3.3 V 稳压器为 470 µF 电容充电，比较有无 3 ms 软启动斜坡",
+    "description": "两个相同的 3.3 V 稳压器具有 0.6 A 限流，由在 0.1 ms 内建立的 5 V 电源轨供电，各自驱动 470 µF 电容和 33 Ω 负载。第一个没有软启动：它以 0.6 A 限流为电容充电 2.8 ms，并从电源轨汲取 0.6 A 脉冲。第二个在 20 ms 内缓慢升高目标电压，因此充电电流保持在 85 mA 至 170 mA 之间，电源轨完全看不到脉冲。"
+  },
+  "linear-regulators/ldo-power-sequencing-power-good-enables-second-rail.bsc": {
+    "name": "两个 LDO 的电源排序：3.3 V 电源轨的 power-good 输出使能 1.8 V 电源轨",
+    "description": "两个带使能和 power-good 引脚的 LDO 由同一个在 5 ms 内上升的 5 V 输入供电。3.3 V 稳压器跟随输入，其开漏 power-good 引脚上拉至 5 V；当输出超过 92% 时，该引脚在 3.15 ms 释放。此信号作为 1.8 V 稳压器的使能，因此内核电源轨会等待 I/O 电源轨，然后在 0.1 ms 内建立，而不是一达到自身使能阈值就立即启动。"
+  },
+  "op-amp-circuits/inverting-amplifier.bsc": {
+    "name": "反相放大器，增益 −10",
+    "description": "增益 = −RF/RIN = −10：0.5 V 正弦波输出为反相的 5 V 正弦波。反相输入端保持 0 V（虚地）。可用探头观察。"
+  },
+  "op-amp-circuits/non-inverting-amplifier.bsc": {
+    "name": "同相放大器，增益 11",
+    "description": "增益 = 1 + RF/RG = 11。输入直接驱动高阻抗 + 输入端，因此不会给源增加负载。输出与输入同相。"
+  },
+  "op-amp-circuits/summing-amplifier.bsc": {
+    "name": "反相加法放大器",
+    "description": "三个输入（1 kHz 正弦波、200 Hz 方波和 0.5 V DC）在虚地汇合。所有电阻均为 10 kΩ 时，输出为 −(V1 + V2 + V3)。改变某个输入电阻可调整该输入的权重。"
+  },
+  "op-amp-circuits/integrator.bsc": {
+    "name": "积分器：方波输入，三角波输出",
+    "description": "电容电流等于 V in / RIN，因此输出以 −V in/(RIN·C1) 斜坡变化：±1 V、1 kHz 方波变为 5 V 峰峰值三角波。RP（1 MΩ）防止输出因微小失调而漂移至电源轨。它将低频增益限制为 RP/RIN = 100（+40 dB，拐点 16 Hz）。源为分段线性方波，在 t = 0 时为 0 V，因此工作点为 0 V（从 −1 V 开始的脉冲会通过 100 倍 DC 增益使运算放大器饱和），C1 的初始电压设为三角波中点。"
+  },
+  "op-amp-circuits/differentiator.bsc": {
+    "name": "微分器：三角波输入，方波输出",
+    "description": "输出为 −RF·C1·dV/dt：±1 V、1 kHz 三角波（斜率 ±4 V/ms）产生 ±4 V 方波。RS 限制高频增益，使电路不会在快速边沿产生振铃。"
+  },
+  "op-amp-circuits/difference-amplifier.bsc": {
+    "name": "抑制共模哼声的差分放大器",
+    "description": "VA 在 2 V、50 Hz 哼声之上承载 50 mV、1 kHz 信号。VB 仅承载哼声。当 R3/R1 = R4/R2 = 10 时，输出为 10 × (VA − VB)：1 kHz 信号为 0.5 V，哼声被抵消。"
+  },
+  "op-amp-circuits/instrumentation-amplifier.bsc": {
+    "name": "三运算放大器仪表放大器，增益 21",
+    "description": "U1 和 U2 仅放大差模信号（增益 1 + 2·R5/RG = 21），并以单位增益传递 1 V 共模哼声。随后 U3 将其减去。50 mV 差分信号输出约为 1.05 V，哼声被去除。"
+  },
+  "op-amp-circuits/schmitt-trigger.bsc": {
+    "name": "反相 Schmitt 触发器",
+    "description": "RF 和 R2 将一半输出反馈到 + 输入端，因此切换阈值为 ±6.65 V（±13.3 V 输出摆幅的一半）。带噪声的正弦波会多次越过零点，但输出每个半周期只翻转一次：迟滞可忽略 5 kHz 噪声。"
+  },
+  "op-amp-circuits/precision-rectifier.bsc": {
+    "name": "精密半波整流器",
+    "description": "二极管位于反馈环路内，因此 0.6 V 二极管压降会被环路增益除小：即使 200 mV 输入也能被干净地整流。负半周时 VOUT = −V in，正半周时为 0。"
+  },
+  "op-amp-circuits/opamp-with-real-supplies.bsc": {
+    "name": "采用 ±12 V 实际电源并具有削波的同相放大器",
+    "description": "同一个增益为 11 的放大器使用 TL072 和实际 ±12 V 电源（1.5 V 余量）。将 V1 提高至约 0.9 V 峰值以上时，输出在约 ±9.8 V 处削波（仿真为 9.79 V）。电源电流从 VP 和 VN 汲取。"
+  },
+  "op-amp-circuits/voltage-follower.bsc": {
+    "name": "电压跟随器（缓冲器）",
+    "description": "单位增益缓冲器：输出复制输入，同时不从输入汲取电流。10 kΩ 源驱动 1 kΩ 负载时，直接连接的负载只能获得 1 kΩ / 11 kΩ = 9% 的信号（1 V 输入时为 0.09 V）；使用跟随器后，完整信号可到达负载。"
+  },
+  "op-amp-circuits/precision-full-wave-rectifier.bsc": {
+    "name": "精密全波整流器（绝对值电路）",
+    "description": "A1 是反相半波级，其二极管保持环路闭合；A2 以 2:1 比例将其与输入相加。对于 100 mV 正弦波，输出为 |Vin|，且没有二极管压降，这是普通二极管无法实现的。"
+  },
+  "op-amp-circuits/precision-peak-detector.bsc": {
+    "name": "精密峰值检测器",
+    "description": "二极管位于 A1 的反馈环路内，因此可将 C1 充电至真实峰值而没有 0.6 V 压降，即使对 100 mV 信号也是如此。A2 缓冲保持的电压。随着 5 Hz 调制变化，幅度逐级增大和减小。"
+  },
+  "op-amp-circuits/log-amplifier.bsc": {
+    "name": "对数放大器",
+    "description": "反相放大器反馈路径中的二极管使输出与 −ln(Vin) 成正比：相等的输入比率（一个十倍程）产生约 0.1 V 的相等输出步进。输入从 0.01 V 斜升至 10 V。"
+  },
+  "op-amp-circuits/antilog-amplifier.bsc": {
+    "name": "反对数（指数）放大器",
+    "description": "二极管移至反相放大器的输入端：输出为 −R·Is·exp(Vin/nVt)，输入每增加 100 mV，输出约增长 10 倍。0 V 至 0.65 V 的斜坡使其从微伏级扫描至数伏。"
+  },
+  "op-amp-circuits/transimpedance-amplifier-compensated.bsc": {
+    "name": "带反馈电容的跨阻放大器",
+    "description": "光电二极管（带 47 pF 结电容的电流源）向虚地馈电。Rf = 100 kΩ 将 10 µA 转换为 −1 V。Cf = 3.3 pF 抵消二极管电容形成的极点，并抑制 100 kHz 方波边沿上的过冲。可尝试移除它进行比较。"
+  },
+  "op-amp-circuits/comparator-with-hysteresis.bsc": {
+    "name": "带迟滞的比较器（抗噪声）",
+    "description": "R1/R2 将部分输出反馈到 + 输入端。阈值为 ±0.45 V（5 V × R2 / (R1 + R2) = 5 V × 1 kΩ / 11 kΩ）。叠加 0.3 V、30 kHz 噪声的 1 kHz 三角波使输出在每个边沿翻转一次，而不是在每次噪声越过阈值时反复抖动。"
+  },
+  "op-amp-circuits/window-comparator.bsc": {
+    "name": "窗口比较器",
+    "description": "两个比较器监测输入何时离开 1 V 至 3 V 窗口。二极管 OR 电路在 Vin 超出窗口时使输出变高。三角波从 0 V 扫描至 4 V，因此每个周期都会越过两个限值。"
+  },
+  "op-amp-circuits/zero-crossing-detector.bsc": {
+    "name": "过零检测器",
+    "description": "基准接地的比较器将 200 mV、1 kHz 正弦波转换为干净的 0 V 至 5 V 方波，其边沿标记每个过零点。该结果可作为相位计和 PLL 的时序基准。"
+  },
+  "op-amp-circuits/howland-current-source.bsc": {
+    "name": "Howland 电压控制电流源",
+    "description": "当 R1 = R2 = R3 = R4 = 1 kΩ 时，无论负载如何，负载电流均等于 −Vin/1 kΩ（此处负载为 470 Ω，2 V 峰值正弦波产生 2 mA 峰值电流，放大器输出摆至 2 Vx − Vin）。"
+  },
+  "op-amp-circuits/gyrator-simulated-inductor.bsc": {
+    "name": "回转器：运算放大器模拟电感",
+    "description": "C1、R2 和跟随器使节点 A 对地表现为 R1 与 L = R1·R2·C1 = 1 H 串联（R1 = 100 Ω、R2 = 1 MΩ、C1 = 10 nF）。与 1 µF 电容一起，谐振接近 160 Hz。方波激励该电路，使其产生振铃。"
+  },
+  "op-amp-circuits/sample-and-hold-opamp.bsc": {
+    "name": "带运算放大器缓冲器的采样保持电路",
+    "description": "开关每 100 µs 由 15 µs 短脉冲驱动，将 1 nF 保持电容充电至 1 kHz 输入电压。输出缓冲器在两次采样之间保持该值。输出为跟随正弦波的阶梯波。电压跌落由 1 pA 量级的漏电流决定。"
+  },
+  "op-amp-circuits/voltage-to-current-converter-mosfet.bsc": {
+    "name": "电压-电流转换器（接地检测电阻）",
+    "description": "运算放大器驱动 MOSFET，直到 Rs 两端电压等于 Vin，因此无论 1 kΩ 负载、12 V 电源轨和晶体管如何变化，负载电流均为 Vin/Rs = 每伏 1 mA。0 V 至 5 V 斜坡产生 0–5 mA 电流。"
+  },
+  "op-amp-circuits/pi-controller-opamp.bsc": {
+    "name": "运算放大器 PI 控制器阶跃响应",
+    "description": "Rin = 10 kΩ，反馈路径中 Rf = 20 kΩ 与 Cf = 100 nF 串联：增益 −Rf/Rin = −2，并带有积分项（1/(Rin·Cf) = 1000/s）。误差发生 1 V 阶跃时，（反相）输出移动 −2 V，随后只要误差持续，就以 1000 V/s 向下斜坡变化。"
+  },
+  "op-amp-circuits/single-supply-ac-amplifier.bsc": {
+    "name": "单电源交流耦合放大器",
+    "description": "在单个 9 V 电源轨下，两个 100 kΩ 电阻将运算放大器偏置在 4.5 V。C1 和 C3 阻隔 DC。增益 1 + Rf/R1 = 11，将 100 mV、1 kHz 信号放大为以电源中点为中心的 1.1 V 峰值信号，并在两个方向上保留余量。"
+  },
+  "op-amp-circuits/charge-amplifier.bsc": {
+    "name": "电荷放大器",
+    "description": "100 pF 传感器电容（压电式）通过虚地受到 1 V 阶跃。电荷转移到 Cf = 1 nF 上，因此 Vout = −Q/Cf = −0.1 V。Rf = 10 MΩ 以 τ = 10 ms 使输出复位，该时间常数决定低频限制。"
+  }
+}

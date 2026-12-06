@@ -9,8 +9,20 @@ import { showToast } from '../state/ui';
 import { HandleStore, idbKV, shouldPoll, fileMoved, staleError, type Rec } from './handleStore';
 import { bindTab, unbindTab, handleOfTab, boundTabs, type TabHandle } from './tabHandles';
 import { fsaAvailable, setLastSave } from './support';
+import { locale } from '@/i18n/core';
+import { tr, trf } from '@/i18n/tr';
 
-const TYPES = [{ description: 'BetterSPICE circuit', accept: { 'application/json': ['.bsc', '.json'] } }];
+/**
+ * 构造系统文件选择器的电路文件类型说明。
+ *
+ * 背景/约束：description 是选择器中显示的类型名，accept 中的 MIME 与扩展名必须保持机器可读；
+ * 每次打开选择器时读取当前语言，避免应用启动后切换语言仍显示旧说明。
+ *
+ * @returns 可直接传给 showOpenFilePicker/showSaveFilePicker 的 types 数组。
+ * @example
+ * showOpenFilePicker({ types: pickerTypes() }); // 中文环境显示“BetterSPICE 电路”
+ */
+const pickerTypes = () => [{ description: tr('BetterSPICE circuit'), accept: { 'application/json': ['.bsc', '.json'] } }];
 const win = () => window as any;
 const aborted = (e: unknown) => (e as { name?: string })?.name === 'AbortError';
 
@@ -63,7 +75,7 @@ export async function openHandle(h: any, load: (text: string, name: string) => b
 /** File > Open: the picker, then the file in a tab. False when cancelled or the file did not open. */
 export async function openPicked(load: (text: string, name: string) => boolean | Promise<boolean>): Promise<boolean> {
   let list: any[];
-  try { list = await win().showOpenFilePicker({ types: TYPES, multiple: false, id: 'bsc-circuits' }); }
+  try { list = await win().showOpenFilePicker({ types: pickerTypes(), multiple: false, id: 'bsc-circuits' }); }
   catch (e) { if (aborted(e)) return false; throw e; }
   return openHandle(list[0], load);
 }
@@ -90,12 +102,12 @@ export async function saveWeb(text: string, tab: number, suggested: string, save
       try { await writeText(b.handle, text); await settle(b); setLastSave('place'); return b.name; }
       catch (e) {
         if (!staleError(e)) throw e;
-        showToast(`${b.name} can no longer be written (it was moved or deleted). Choose where to save it.`, 6000, { kind: 'warn' });
+        showToast(trf('{name} can no longer be written (it was moved or deleted). Choose where to save it.', { name: b.name }), 6000, { kind: 'warn' });
       }
-    } else showToast(`Saving to ${b.name} was not allowed. Choose where to save it.`, 6000, { kind: 'warn' });
+    } else showToast(trf('Saving to {name} was not allowed. Choose where to save it.', { name: b.name }), 6000, { kind: 'warn' });
   }
   let h: any;
-  try { h = await win().showSaveFilePicker({ suggestedName: suggested, types: TYPES, id: 'bsc-circuits' }); }
+  try { h = await win().showSaveFilePicker({ suggestedName: suggested, types: pickerTypes(), id: 'bsc-circuits' }); }
   catch (e) { if (aborted(e)) return null; throw e; }
   await writeText(h, text);
   const f: File = await h.getFile();
@@ -116,7 +128,7 @@ async function syncRecentMenu(list: Rec[]) {
   registered = [];
   list.slice(0, 8).forEach((r, i) => {
     const id = `file.recent.${i}`;
-    cmds.register(id, `Recent: ${r.name}`, undefined, () => { void openRecent(r); }, `File/Recent ${i + 1}`, { group: 8 });
+    cmds.register(id, trf('Recent: {name}', { name: r.name }), undefined, () => { void openRecent(r); }, `File/Recent ${i + 1}`, { group: 8 });
     registered.push(id);
   });
   if (list.length) {
@@ -124,8 +136,8 @@ async function syncRecentMenu(list: Rec[]) {
       // no confirmation: Undo puts the list back
       getStore().clearRecent().then(ids => {
         void refreshRecent();
-        showToast('Cleared the recent files', 6000, { action: { label: 'Undo', run: () => { void getStore().restore(ids).then(refreshRecent); } } });
-      }).catch(e => showToast(`Cannot clear the recent list: ${e instanceof Error ? e.message : e}`));
+        showToast(tr('Cleared the recent files'), 6000, { action: { label: tr('Undo'), run: () => { void getStore().restore(ids).then(refreshRecent); } } });
+      }).catch(e => showToast(trf('Cannot clear the recent list: {error}', { error: e instanceof Error ? e.message : String(e) })));
     }, 'File/Clear recent', { group: 8 });
     registered.push('file.recent.clear');
   }
@@ -139,10 +151,10 @@ export async function openRecent(r: Rec): Promise<boolean> {
     const { openLoaded } = await import('../editor/file');
     return await openHandle(r.handle, openLoaded);
   } catch (e) {
-    if (!staleError(e)) { showToast(`${r.name} could not be opened: ${e instanceof Error ? e.message : e}`, 6000, { kind: 'warn' }); return false; }
+    if (!staleError(e)) { showToast(trf('{name} could not be opened: {error}', { name: r.name, error: e instanceof Error ? e.message : String(e) }), 6000, { kind: 'warn' }); return false; }
     try { await getStore().forget(r.id); } catch { /* storage unavailable */ }
     void refreshRecent();
-    showToast(`${r.name} could not be opened. It was moved or deleted, or access was not allowed, so it is removed from the recent list.`, 7000, { kind: 'warn' });
+    showToast(trf('{name} could not be opened. It was moved or deleted, or access was not allowed, so it is removed from the recent list.', { name: r.name }), 7000, { kind: 'warn' });
     return false;
   }
 }
@@ -184,7 +196,7 @@ export async function lookAtFile(force = false): Promise<void> {
     if (first && C.dirty.peek()) return;
     C.diskChanged(text, b.name);
   } catch (e) {
-    if (staleError(e) && !goneNoted.has(b)) { goneNoted.add(b); showToast(`${b.name} can no longer be read from disk. Save writes it again.`, 6000, { kind: 'warn' }); }
+    if (staleError(e) && !goneNoted.has(b)) { goneNoted.add(b); showToast(trf('{name} can no longer be read from disk. Save writes it again.', { name: b.name }), 6000, { kind: 'warn' }); }
   } finally { looking = false; }
 }
 
@@ -231,7 +243,7 @@ export async function startWebFiles(): Promise<void> {
       if (!tab || !b || tab.path !== b.name) unbindTab(t);
     }
   });
-  effect(() => { void syncRecentMenu(recentList.value).catch(e => console.warn('recent menu', e)); });
+  effect(() => { locale.value; void syncRecentMenu(recentList.value).catch(e => console.warn('recent menu', e)); });
   await refreshRecent();
   // the stored files no recent list and no stored tab needs are dropped
   try {

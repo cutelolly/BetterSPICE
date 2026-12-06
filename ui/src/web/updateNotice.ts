@@ -8,6 +8,7 @@
 import { showToast } from '@/state/ui';
 import { autosaveNow } from '@/state/autosave';
 import { parseVersionInfo, isOutdated, type VersionInfo } from './versionCheck';
+import { tr, trf } from '@/i18n/tr';
 
 const OWN: { version: string; commit: string } | null = import.meta.env?.VITE_BS_VERSION
   ? { version: String(import.meta.env.VITE_BS_VERSION), commit: String(import.meta.env.VITE_BS_COMMIT ?? '') } : null;
@@ -26,8 +27,8 @@ export function reloadNow() {
 function notice(text: string, info?: VersionInfo) {
   showToast(text, 600000, {
     kind: 'info',
-    action: { label: 'Reload', run: reloadNow },
-    ...(info?.notes ? { link: { label: "What's new", href: info.notes } } : {}),
+    action: { label: tr('Reload'), run: reloadNow },
+    ...(info?.notes ? { link: { label: tr("What's new"), href: info.notes } } : {}),
   });
 }
 
@@ -44,7 +45,7 @@ async function check() {
   const id = info.version + '/' + info.commit;
   if (shown === id) return;
   shown = id;
-  notice(`BetterSPICE ${info.version} is available.`, info);
+  notice(trf('BetterSPICE {version} is available.', { version: info.version }), info);
 }
 
 export function startUpdateWatch() {
@@ -56,6 +57,6 @@ export function startUpdateWatch() {
   // a deploy replaced the files this tab still points at: say so instead of failing
   window.addEventListener('vite:preloadError', e => {
     e.preventDefault();
-    if (shown !== 'preload') { shown = 'preload'; notice('A part of BetterSPICE could not be loaded: a new version may have been published. Reload to continue.'); }
+    if (shown !== 'preload') { shown = 'preload'; notice(tr('A part of BetterSPICE could not be loaded: a new version may have been published. Reload to continue.')); }
   });
 }

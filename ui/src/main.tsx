@@ -10,6 +10,7 @@ import { startOverstress } from './state/overstress'; // standing overstress war
 import { IS_WEB_APP } from './web/mode';
 import { installTutorial } from './tutorial'; // Help > Quick intro / Full tour and the first-open welcome
 import './tutorial/tutorial.css';
+import { tr } from './i18n/tr';
 
 // No browser / WebView2 context menu (the white "Back, Reload, Inspect" popup): the app has its own menus. On Windows
 // contextmenu fires after mouseup, by which time our menu may already be under the cursor, so this must be global.
@@ -22,7 +23,7 @@ document.addEventListener('contextmenu', e => {
 
 startOverstress();
 // the whole window in an error boundary too (shell/ErrorBoundary.tsx): a throw outside every panel's own boundary
-render(<PanelBoundary name="window" label="The window" class="panel-error-window"><App /></PanelBoundary>, document.getElementById('app')!);
+render(<PanelBoundary name="window" label={tr('The window')} class="panel-error-window"><App /></PanelBoundary>, document.getElementById('app')!);
 // the startup splash (index.html) fades once the first frame of the UI is drawn
 requestAnimationFrame(() => requestAnimationFrame(() => {
   const sp = document.getElementById('splash');

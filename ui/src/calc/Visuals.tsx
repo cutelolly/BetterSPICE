@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { eng } from '@/shell/format';
 import type { Visual } from './types';
+import { tr, trf } from '@/i18n/tr';
 
 type V<K extends Visual['kind']> = Extract<Visual, { kind: K }>;
 const H = 280, X0 = 50, Y0 = 16, Y1 = 236;
@@ -78,11 +79,11 @@ export function Bode({ v, wide }: { v: V<'bode'>; wide?: boolean }) {
   const phStep = pHi - pLo > 360 ? 180 : 90;
   let hp: typeof pts[number] | null = null;
   if (hov) { const f = v.fStart * (v.fStop / v.fStart) ** ((hov.sx - X0) / (X1 - X0)); const h = v.h(f); hp = { f, db: 20 * Math.log10(Math.hypot(h[0], h[1])), ph: pts.reduce((b, p) => (Math.abs(p.f / f - 1) < Math.abs(b.f / f - 1) ? p : b), pts[0]).ph }; }
-  if (![maxDb, minDb, pLo, pHi, X(v.fStart), X(v.fStop)].every(isFinite)) return <p class="calc-none">No response to draw for these values.</p>;   // a NaN gain or a 0 Hz start left NaN in every path
+  if (![maxDb, minDb, pLo, pHi, X(v.fStart), X(v.fStop)].every(isFinite)) return <p class="calc-none">{tr('No response to draw for these values.')}</p>;   // a NaN gain or a 0 Hz start left NaN in every path
   return (
     <div class="calc-plot">
-      <div class="calc-legend"><span>gain <i class="lg-gain" /></span><span>phase <i class="lg-phase" /></span></div>
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${v.title ?? 'Bode plot'}: gain and phase from ${eng(v.fStart, 'Hz')} to ${eng(v.fStop, 'Hz')}`}
+      <div class="calc-legend"><span>{tr('gain')} <i class="lg-gain" /></span><span>{tr('phase')} <i class="lg-phase" /></span></div>
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={trf('{title}: gain and phase from {start} to {stop}', { title: tr(v.title ?? 'Bode plot'), start: eng(v.fStart, 'Hz'), stop: eng(v.fStop, 'Hz') })}
         onMouseMove={e => { const q = svgX(e as any, ref.current!, W); setHov(q.sx >= X0 && q.sx <= X1 ? q : null); }} onMouseLeave={() => setHov(null)}>
         {logTicks(v.fStart, v.fStop).map(f => <g key={f}><path d={`M${X(f)} ${Y0}V${Y1}`} class="grid" /><text x={X(f)} y={Y1 + 16} class="ax" text-anchor="middle">{fmtAx(f, 'Hz')}</text></g>)}
         {linTicks(minDb, maxDb, 6).filter(d => d % dbStep === 0).map(d => <g key={d}><path d={`M${X0} ${Y(d)}H${X1}`} class="grid" /><text x={X0 - 6} y={Y(d) + 4} class="ax" text-anchor="end">{d}</text></g>)}
@@ -94,7 +95,7 @@ export function Bode({ v, wide }: { v: V<'bode'>; wide?: boolean }) {
         <path d={gain} class="gain" />
         {hp && <g><path d={`M${X(hp.f)} ${Y0}V${Y1}`} class="cross" /><circle cx={X(hp.f)} cy={Y(hp.db)} r="4" class="dot" /></g>}
       </svg>
-      <Tip at={hov && hp ? { x: hov.px + 16, y: hov.py + 8 } : null}>{hp && <>{eng(hp.f, 'Hz')} <b class="tg">{hp.db.toFixed(1)} dB</b> <span class="tp">{hp.ph.toFixed(0)}°</span></>}</Tip>
+      <Tip at={hov && hp ? { x: hov.px + 16, y: hov.py + 8 } : null}>{hp && <>{eng(hp.f, 'Hz')} <b class="tg">{hp.db.toFixed(1)} {tr('dB')}</b> <span class="tp">{hp.ph.toFixed(0)}°</span></>}</Tip>
     </div>
   );
 }
@@ -107,7 +108,7 @@ export function XY({ v, wide }: { v: V<'xy'>; wide?: boolean }) {
   const [hov, setHov] = useState<{ sx: number; px: number; py: number } | null>(null);
   const logY = !!(v as any).logY;
   const all = v.series.flatMap(s => s.pts).filter(p => isFinite(p[0]) && isFinite(p[1]) && (!v.logX || p[0] > 0) && (!logY || p[1] > 0));
-  if (!all.length) return <p class="calc-none">Nothing to plot for these values.</p>;
+  if (!all.length) return <p class="calc-none">{tr('Nothing to plot for these values.')}</p>;
   let xa = Math.min(...all.map(p => p[0])), xb = Math.max(...all.map(p => p[0])), ya = Math.min(...all.map(p => p[1])), yb = Math.max(...all.map(p => p[1]));
   if (xa === xb) { xa -= 1; xb += 1; }
   if (!logY) { if (ya > 0 && ya < (yb - ya) * 0.6) ya = 0; const pad = (yb - ya) * 0.06 || 1; yb += pad; if (ya !== 0) ya -= pad; }
@@ -125,18 +126,18 @@ export function XY({ v, wide }: { v: V<'xy'>; wide?: boolean }) {
   }
   return (
     <div class="calc-plot">
-      {v.series.length > 1 && <div class="calc-legend">{v.series.map((s, i) => <span key={i}>{s.name} <i style={{ background: tok(s.color ?? COLS[i % COLS.length]) }} /></span>)}</div>}
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={v.title ?? `${v.yLabel} against ${v.xLabel}`}
+      {v.series.length > 1 && <div class="calc-legend">{v.series.map((s, i) => <span key={i}>{tr(s.name)} <i style={{ background: tok(s.color ?? COLS[i % COLS.length]) }} /></span>)}</div>}
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={v.title ? tr(v.title) : trf('{y} against {x}', { y: v.yLabel, x: v.xLabel })}
         onMouseMove={e => { const q = svgX(e as any, ref.current!, W); setHov(q.sx >= X0 && q.sx <= X1 ? q : null); }} onMouseLeave={() => setHov(null)}>
         {xt.map(x => <g key={'x' + x}><path d={`M${X(x)} ${Y0}V${Y1}`} class="grid" /><text x={X(x)} y={Y1 + 16} class="ax" text-anchor="middle">{fmtAx(x, xu)}</text></g>)}
         {yt.map(y => <g key={'y' + y}><path d={`M${X0} ${Y(y)}H${X1}`} class="grid" /><text x={X0 - 6} y={Y(y) + 4} class="ax" text-anchor="end">{fmtAx(y, yu)}</text></g>)}
-        <text x={X1} y={Y1 + 32} class="ax" text-anchor="end">{v.xLabel}</text>
-        {(!yu || yu === '%' || yu === 'dB' || yu === '°') && <text x={X0 - 6} y={Y0 - 6} class="ax" text-anchor="end">{yu || v.yLabel}</text>}
+        <text x={X1} y={Y1 + 32} class="ax" text-anchor="end">{tr(v.xLabel)}</text>
+        {(!yu || yu === '%' || yu === 'dB' || yu === '°') && <text x={X0 - 6} y={Y0 - 6} class="ax" text-anchor="end">{yu || tr(v.yLabel)}</text>}
         {(v.markers ?? []).map((m, i) => (m.x >= xa && m.x <= xb && (m.y === undefined || isFinite(Y(m.y)))) && <g key={'m' + i}><path d={`M${X(m.x)} ${Y0}V${Y1}`} class="mark" />{m.y !== undefined && <circle cx={X(m.x)} cy={Y(m.y)} r="4" class="dot" />}<text x={X(m.x) + 6} y={(m.y !== undefined ? Y(m.y) : Y0 + 12) - 7 + (i % 2) * 0} class="mk" text-anchor={X(m.x) > (X0 + X1) / 2 + 80 ? 'end' : 'start'}>{m.label}</text></g>)}
         {v.series.map((s, i) => <path key={i} d={s.pts.filter(p => isFinite(p[1]) && (!logY || p[1] > 0)).map((p, k) => `${k ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('')} class="line" style={{ stroke: tok(s.color ?? COLS[i % COLS.length]) }} />)}
         {hp && <path d={`M${X(hp.x)} ${Y0}V${Y1}`} class="cross" />}
       </svg>
-      <Tip at={hov && hp ? { x: hov.px + 16, y: hov.py + 8 } : null}>{hp && <>{fmtAx(hp.x, xu)}{xu ? '' : ` ${v.xLabel}`} {hp.ys.map((y, i) => y !== null && <b key={i} class="tg">{v.series.length > 1 ? `${v.series[i].name} ` : ''}{fmtAx(y, yu)}{yu === '%' ? ' %' : ''} </b>)}</>}</Tip>
+      <Tip at={hov && hp ? { x: hov.px + 16, y: hov.py + 8 } : null}>{hp && <>{fmtAx(hp.x, xu)}{xu ? '' : ` ${tr(v.xLabel)}`} {hp.ys.map((y, i) => y !== null && <b key={i} class="tg">{v.series.length > 1 ? `${tr(v.series[i].name)} ` : ''}{fmtAx(y, yu)}{yu === '%' ? ' %' : ''} </b>)}</>}</Tip>
     </div>
   );
 }
@@ -151,13 +152,13 @@ export const tame = (svg: string) => svg.replace(/(\s)(width|height|r|rx|ry)="\s
 export function Drawing({ v }: { v: V<'schematic'> | V<'pcb'> | V<'svg'> }) {
   // an <svg> wrapper sent by mistake is taken apart: its inside is drawn in our own viewBox
   const inner = v.svg.trim().startsWith('<svg') ? v.svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '') : v.svg;
-  return <svg class={`calc-draw calc-${v.kind}`} viewBox={`0 0 ${v.w} ${v.h}`} width="100%" role="img" aria-label={v.title ?? v.kind} dangerouslySetInnerHTML={{ __html: tame(noNaN(themed(inner))) }} />;
+  return <svg class={`calc-draw calc-${v.kind}`} viewBox={`0 0 ${v.w} ${v.h}`} width="100%" role="img" aria-label={v.title ? tr(v.title) : tr(v.kind)} dangerouslySetInnerHTML={{ __html: tame(noNaN(themed(inner))) }} />;
 }
 export function Table({ v }: { v: V<'table'> }) {
   const num = (c: string | number) => typeof c === 'number' || /^[-+−]?[\d.]/.test(String(c));
   return (
     <table class="calc-table">
-      <thead><tr>{v.head.map((h, i) => <th key={i} class={i && v.rows.every(r => num(r[i])) ? 'n' : ''}>{h}</th>)}</tr></thead>
+      <thead><tr>{v.head.map((h, i) => <th key={i} class={i && v.rows.every(r => num(r[i])) ? 'n' : ''}>{tr(h)}</th>)}</tr></thead>
       <tbody>{v.rows.map((r, i) => <tr key={i} class={i === v.highlight ? 'hi' : ''}>{r.map((c, k) => <td key={k} class={k && num(c) ? 'n' : ''}>{typeof c === 'number' ? +c.toPrecision(4) : c}</td>)}</tr>)}</tbody>
     </table>
   );

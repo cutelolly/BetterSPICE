@@ -4,6 +4,7 @@
 // is wired again by hand. "Use the built-in symbol" undoes it.
 import { doc, applyOps } from '@/state/circuit';
 import { showToast } from '@/state/ui';
+import { tr, trf } from '@/i18n/tr';
 import { applyOp } from './docops';
 import { partSymbolDraft, ownSymbolId } from './symbols/fromBuiltin';
 import type { SymbolDoc } from './symbols/index';
@@ -11,8 +12,8 @@ import type { SymbolDoc } from './symbols/index';
 /** Why the part's symbol cannot be edited, or null. */
 export function partSymbolBlocker(partId: string): string | null {
   const part = doc.peek().parts.find(p => p.id === partId);
-  if (!part) return `No part named ${partId}`;
-  if (part.type === 'gnd' || part.type === 'wireseg' || part.type === 'label') return 'This element has no symbol to edit';
+  if (!part) return trf('No part named {id}', { id: partId });
+  if (part.type === 'gnd' || part.type === 'wireseg' || part.type === 'label') return tr('This element has no symbol to edit');
   return null;
 }
 
@@ -41,7 +42,7 @@ export async function editPartSymbol(partId: string) {
       // the editor may rename the id; keep it unique in this circuit
       const s = sym.id !== id && taken.has(sym.id) ? { ...sym, id: ownSymbolId(part.id, taken) } : sym;
       const symPins = draft.symPins.filter(n => s.pins.some(p => p.number === n)).length === draft.symPins.length ? draft.symPins : undefined;
-      if (tryOps([{ op: 'part_symbol', id: partId, symbol: s, symPins, base: draft.base }], `Symbol of ${partId}`)) showToast(`${partId}: pins moved. Wire the moved pins again where needed.`, 4000);
+      if (tryOps([{ op: 'part_symbol', id: partId, symbol: s, symPins, base: draft.base }], `Symbol of ${partId}`)) showToast(trf('{id}: pins moved. Wire the moved pins again where needed.', { id: partId }), 4000);
     },
   } as any);
 }
@@ -50,5 +51,5 @@ export async function editPartSymbol(partId: string) {
 export function resetPartSymbol(partId: string) {
   const part = doc.peek().parts.find(p => p.id === partId);
   if (!part || typeof (part as any).symbol !== 'string') return;
-  if (tryOps([{ op: 'part_symbol', id: partId, symbol: null }], `Built-in symbol of ${partId}`)) showToast(`${partId} uses its built-in symbol again`, 3000);
+  if (tryOps([{ op: 'part_symbol', id: partId, symbol: null }], `Built-in symbol of ${partId}`)) showToast(trf('{id} uses its built-in symbol again', { id: partId }), 3000);
 }

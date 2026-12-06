@@ -7,6 +7,7 @@ import { eng, parseEng } from '@/shell/format';
 import { showToast } from '@/state/ui';
 import { powerFlagVoltage, parseVoltageText, formatFlagVoltage } from '@/engine/powerSource';
 import { powerId } from '@/editor/docops';
+import { tr, trf } from '@/i18n/tr';
 
 /** the slider's range while it is dragged, held until release (like ParamSlider's): worked out again from the value under
  *  the pointer it grew with every step, and a drag from 5 V to where 9 V was ended at 112.5 V */
@@ -21,7 +22,7 @@ export function PowerFlagFields({ id }: { id: string }) {
   const set = (key: string, value: unknown, summary: string, merge?: string) => applyOps({ op: 'set', id, key, value } as any, 'user', { summary, ...(merge ? { merge } : {}) });
   const rename = (text: string) => {
     const name = text.trim();
-    if (!name) { showToast('A power flag needs a name.', 4000, { kind: 'warn' }); return; }
+    if (!name) { showToast(tr('A power flag needs a name.'), 4000, { kind: 'warn' }); return; }
     const volts = parseVoltageText(name, false);
     if (name !== pw.net) set('net', name, `Renamed power flag ${pw.net} to ${name}`);
     // "+5V", "-3.3V", "12V": the name also gives the voltage when the flag has none yet
@@ -48,29 +49,29 @@ export function PowerFlagFields({ id }: { id: string }) {
   return (
     <div class="fg">
       <div class="insp-field">
-        <label class="insp-lab" for="pf-name">Net name</label>
-        <input id="pf-name" class="input insp-in" type="text" value={pw.net} spellcheck={false} aria-label="Power flag net name"
+        <label class="insp-lab" for="pf-name">{tr('Net name')}</label>
+        <input id="pf-name" class="input insp-in" type="text" value={pw.net} spellcheck={false} aria-label={tr('Power flag net name')}
           onChange={e => rename((e.currentTarget as HTMLInputElement).value)} />
       </div>
       {!isGnd && (
         <>
           <label class="insp-check">
             <input type="checkbox" checked={v !== null} onChange={e => { if ((e.currentTarget as HTMLInputElement).checked) setV(parseVoltageText(pw.net, false) ?? 5); else set('v', undefined, `Power flag ${pw.net}: name only`); }} />
-            Drives the net with a voltage (a source to the main ground)
+            {tr('Drives the net with a voltage (a source to the main ground)')}
           </label>
           {v !== null && (
             <>
               <div class="insp-field">
-                <label class="insp-lab" for="pf-v">Voltage</label>
-                <EngInput id="pf-v" class="input insp-in" label="Power flag voltage" unit="V" value={String(v)}
-                  onChange={s => { const x = parseEng(s); if (isFinite(x)) setV(x); else showToast(`Voltage: ${s} is not a number, kept ${eng(v, 'V')}.`, 4000, { kind: 'warn' }); }} />
+                <label class="insp-lab" for="pf-v">{tr('Voltage')}</label>
+                <EngInput id="pf-v" class="input insp-in" label={tr('Power flag voltage')} unit="V" value={String(v)}
+                  onChange={s => { const x = parseEng(s); if (isFinite(x)) setV(x); else showToast(trf('Voltage: {input} is not a number, kept {value}.', { input: s, value: eng(v, 'V') }), 4000, { kind: 'warn' }); }} />
               </div>
-              <input class="ps-range" type="range" min={-span} max={span} step={0.1} value={v} aria-label="Voltage slider"
+              <input class="ps-range" type="range" min={-span} max={span} step={0.1} value={v} aria-label={tr('Voltage slider')}
                 onPointerDown={() => { dragSpan = span; window.addEventListener('pointerup', endDrag, { once: true }); }}
                 onInput={e => setV(Number((e.currentTarget as HTMLInputElement).value), true)} />
             </>
           )}
-          <div class="insp-note">{v !== null ? 'Every flag with this name shares the one source. Another source on this net is an error.' : 'Without a voltage the flag only names the net.'}</div>
+          <div class="insp-note">{v !== null ? tr('Every flag with this name shares the one source. Another source on this net is an error.') : tr('Without a voltage the flag only names the net.')}</div>
         </>
       )}
     </div>

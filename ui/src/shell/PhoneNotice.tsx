@@ -4,6 +4,7 @@
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { showToast } from '@/state/ui';
+import { tr, trf } from '@/i18n/tr';
 
 /** Narrower than this (CSS pixels) is a phone held upright or a very small window. */
 export const PHONE_MAX = 640;
@@ -23,7 +24,7 @@ async function openViewer() {
     const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
     location.href = new URL(`${base}viewer/single.html#c=${payload}`, document.baseURI).href;
   } catch (e) {
-    showToast(`The viewer could not be opened: ${e instanceof Error ? e.message : e}`, 8000, { kind: 'error' });
+    showToast(trf('The viewer could not be opened: {error}', { error: e instanceof Error ? e.message : String(e) }), 8000, { kind: 'error' });
   }
 }
 
@@ -41,11 +42,11 @@ export function PhoneNotice() {
   return (
     <div class="phone-notice" role="dialog" aria-modal="true" aria-labelledby="phone-notice-t" data-phone-notice>
       <div class="phone-card">
-        <h2 id="phone-notice-t">This screen is too narrow for the editor</h2>
-        <p>The BetterSPICE editor needs a screen about 1024 pixels wide. The viewer fits this phone: it runs the circuit live, and you can change values and move parts, but it has no part library, no analyses and no saving.</p>
+        <h2 id="phone-notice-t">{tr('This screen is too narrow for the editor')}</h2>
+        <p>{tr('The BetterSPICE editor needs a screen about 1024 pixels wide. The viewer fits this phone: it runs the circuit live, and you can change values and move parts, but it has no part library, no analyses and no saving.')}</p>
         <div class="phone-btns">
-          <button class="btn2 pri" data-phone-viewer onClick={() => { void openViewer(); }}>Open the viewer</button>
-          <button class="btn2" data-phone-editor onClick={continueToEditor}>Continue to the editor</button>
+          <button class="btn2 pri" data-phone-viewer onClick={() => { void openViewer(); }}>{tr('Open the viewer')}</button>
+          <button class="btn2" data-phone-editor onClick={continueToEditor}>{tr('Continue to the editor')}</button>
         </div>
       </div>
     </div>

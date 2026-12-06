@@ -116,7 +116,7 @@ mod path_tests {
 /// Show the native Open dialog and read the chosen file. `null` when the user cancels.
 #[tauri::command]
 pub async fn open_file<R: tauri::Runtime>(app: tauri::AppHandle<R>, title: Option<String>, filters: Option<Vec<Filter>>, directory: Option<String>) -> Result<Option<OpenedFile>, String> {
-    let title = title.unwrap_or_else(|| "Open circuit".into());
+    let title = title.unwrap_or_else(|| if crate::desktop::chinese_dialogs(&app) { "打开电路".into() } else { "Open circuit".into() });
     let path = if let Some(t) = crate::testdialog::take("open", &title, None) {
         let Some(p) = t else { return Ok(None) };
         p
@@ -150,7 +150,7 @@ fn start_in<R: tauri::Runtime>(d: tauri_plugin_dialog::FileDialogBuilder<R>, dir
 /// a vendor model file for the Part Wizard's Browse buttons).
 #[tauri::command]
 pub async fn pick_file<R: tauri::Runtime>(app: tauri::AppHandle<R>, title: Option<String>, filters: Option<Vec<Filter>>, directory: Option<String>) -> Result<Option<String>, String> {
-    let title = title.unwrap_or_else(|| "Choose a file".into());
+    let title = title.unwrap_or_else(|| if crate::desktop::chinese_dialogs(&app) { "选择文件".to_string() } else { "Choose a file".to_string() });
     if let Some(t) = crate::testdialog::take("pick", &title, None) {
         return Ok(t.map(|p| norm(&p)));
     }
@@ -185,7 +185,7 @@ pub async fn save_file<R: tauri::Runtime>(
                 let Some(p) = t else { return Ok(None) };
                 return finish_save(&app, p, &text);
             }
-            let mut d = start_in(app.dialog().file().set_title("Save circuit"), directory);
+            let mut d = start_in(app.dialog().file().set_title(if crate::desktop::chinese_dialogs(&app) { "保存电路" } else { "Save circuit" }), directory);
             if let Some(n) = suggested_name {
                 d = d.set_file_name(n);
             }

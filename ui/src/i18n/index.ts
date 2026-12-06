@@ -8,8 +8,9 @@
  */
 import { effect } from '@preact/signals';
 import { isAutomatedLanguageRun, languageChoicePending, locale } from './core';
-import { formatMessage } from './core';
+import { formatMessage, messageTemplate } from './core';
 import type { MessageParams } from './en';
+import { tr as phraseTr } from './tr';
 
 export * from './core';
 export type { MessageKey, MessageParams } from './en';
@@ -57,11 +58,15 @@ if (!isAutomatedLanguageRun()) {
  *
  * @param key 英文基准词典中的消息键；string 允许后续插件扩展查询。
  * @param params 可选插值参数；支持 count 单复数和普通 `{name}`，默认空对象。
- * @returns 当前语言文本；中文缺键自动回退英文，基准也缺键时返回 key。
+ * @returns 当前语言文本；命名键缺失时查询英文原句短语表，仍无译文则返回原 key。
  * @example
  * t('common.cancel'); // English 默认 'Cancel'；切换中文后为 '取消'
- * t('model.assignMpn', { mpn: 'LM358' }); // 'Assign LM358' / '分配 LM358'
+ * t('Assign {mpn}', { mpn: 'LM358' }); // 存量英文模板可走原句短语表
  */
 export function t(key: string, params?: MessageParams): string {
+  if (messageTemplate(locale.value, key) === null) {
+    const translated = phraseTr(key);
+    if (translated !== key) return translated;
+  }
   return formatMessage(locale.value, key, params);
 }

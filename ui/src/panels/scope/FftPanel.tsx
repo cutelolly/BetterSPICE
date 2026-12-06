@@ -11,6 +11,8 @@ import { parseEng } from '@/engine/format';
 import { running, traces, traceSlice } from '@/state/sim';
 import { scopeCursors, scopeZoom, scopeReset, scopeLink, scopeLinkedRange, scopePlayhead } from './scope-state';
 import { fftTrace } from './scope-options';
+import { tr, trf } from '@/i18n/tr';
+import { locale } from '@/i18n/core';
 import {
   WINDOWS, windowInfo, spectrumOf, uniformGrid, Averager, displayLevels, levelOf, unitLabel, isLinearUnit, findPeaks, distortion, rbw, FFT_UNITS,
   type FftUnit, type AvgMode, type Distortion, type Peak, type Spectrum,
@@ -58,23 +60,23 @@ interface Result {
 const fmtLevel = (v: number, unit: FftUnit, q: 'V' | 'A') => (isLinearUnit(unit) ? eng(v, unitLabel(unit, q)) : `${v.toFixed(Math.abs(v) >= 100 ? 0 : 1)} ${unitLabel(unit, q)}`);
 const pct = (r: number) => (r >= 0.1 ? (r * 100).toFixed(1) : r >= 0.001 ? (r * 100).toFixed(2) : (r * 100).toPrecision(2)) + ' %';
 // a perfect sine has no harmonics and no noise: say so instead of printing -inf or Infinity
-const dbText = (r: number) => (r > 0 && Number.isFinite(r) ? `${(20 * Math.log10(r)).toFixed(1)} dB` : 'below -200 dB');
-const dbFig = (v: number) => (Number.isFinite(v) ? `${v.toFixed(1)} dB` : v > 0 ? 'above 200 dB' : '–');
+const dbText = (r: number) => (r > 0 && Number.isFinite(r) ? `${(20 * Math.log10(r)).toFixed(1)} dB` : tr('below -200 dB'));
+const dbFig = (v: number) => (Number.isFinite(v) ? `${v.toFixed(1)} dB` : v > 0 ? tr('above 200 dB') : '–');
 
 /** The strip of figures under the plot. */
 function Readouts({ d, r, s }: { d: Distortion | null; r: Result; s: FftSettings }) {
-  if (!d) return <span class="fft-none">No clear tone, so no distortion figures.</span>;
+  if (!d) return <span class="fft-none">{tr('No clear tone, so no distortion figures.')}</span>;
   const q = r.quantity, lv = (rms: number) => fmtLevel(levelOf(rms, s.unit, s.load, q), s.unit, q);
   const cell = (k: string, v: string, tip: string) => <span class="fft-fig" title={tip}><i>{k}</i><b>{v}</b></span>;
   return (
     <>
-      {cell('Fundamental', `${eng(d.f0, 'Hz', 4)}  ${lv(d.rms)}`, 'The strongest tone, found automatically, and its level')}
-      {cell('THD', `${pct(d.thd)}  ${dbText(d.thd)}`, `Harmonics 2 to ${d.harmonics.length ? d.harmonics[d.harmonics.length - 1].h : 2} against the fundamental (${d.harmonics.length} found)`)}
-      {cell('THD+N', `${pct(d.thdn)}  ${dbText(d.thdn)}`, 'Harmonics and noise against the fundamental')}
-      {cell('SNR', dbFig(d.snr), 'Fundamental against the noise, harmonics left out')}
-      {cell('SINAD', dbFig(d.sinad), 'Fundamental against harmonics and noise')}
-      {cell('SFDR', Number.isFinite(d.sfdr) ? `${d.sfdr.toFixed(1)} dB` : '–', d.spur ? `Largest spur at ${eng(d.spur.f, 'Hz', 4)}` : 'No spur found')}
-      {cell('ENOB', `${d.enob.toFixed(1)} bits`, 'Effective number of bits from SINAD')}
+      {cell(tr('Fundamental'), `${eng(d.f0, 'Hz', 4)}  ${lv(d.rms)}`, tr('The strongest tone, found automatically, and its level'))}
+      {cell('THD', `${pct(d.thd)}  ${dbText(d.thd)}`, trf('Harmonics 2 to {last} against the fundamental ({count} found)', { last: d.harmonics.length ? d.harmonics[d.harmonics.length - 1].h : 2, count: d.harmonics.length }))}
+      {cell('THD+N', `${pct(d.thdn)}  ${dbText(d.thdn)}`, tr('Harmonics and noise against the fundamental'))}
+      {cell('SNR', dbFig(d.snr), tr('Fundamental against the noise, harmonics left out'))}
+      {cell('SINAD', dbFig(d.sinad), tr('Fundamental against harmonics and noise'))}
+      {cell('SFDR', Number.isFinite(d.sfdr) ? `${d.sfdr.toFixed(1)} dB` : '–', d.spur ? trf('Largest spur at {freq}', { freq: eng(d.spur.f, 'Hz', 4) }) : tr('No spur found'))}
+      {cell('ENOB', trf('{count} bits', { count: d.enob.toFixed(1) }), tr('Effective number of bits from SINAD'))}
     </>
   );
 }
@@ -142,10 +144,11 @@ export function FftPanel({ stable }: { stable: (key: string, now: [number, numbe
     }
   }
   const r = s0 && n >= 64 ? m.out : null;
-  if (!r) return <div class="empty pad">No live traces yet. Add a probe to see its spectrum.</div>;
+  if (!r) return <div class="empty pad">{tr('No live traces yet. Add a probe to see its spectrum.')}</div>;
   // the scope frame signal wakes this panel every frame, but the picture changes ten times a second: with the same
   // spectrum and the same settings the same elements go back, and nothing below them is drawn again
-  const sk = `${JSON.stringify(s)}|${loadText}|${fz}|${scopeCursors.value}|${scopeZoom.value.n}|${scopeReset.value}`;
+  // 语言也参与缓存键：设置面板复用旧 JSX 时，切换语言仍必须重新生成已翻译的标签与提示。
+  const sk = `${JSON.stringify(s)}|${loadText}|${fz}|${scopeCursors.value}|${scopeZoom.value.n}|${scopeReset.value}|${locale.value}`;
   if (m.view && m.view.r === r && m.view.sk === sk) return m.view.node;
 
   // y scale: decibels over at most 120 dB below the top, linear from zero
@@ -155,7 +158,7 @@ export function FftPanel({ stable }: { stable: (key: string, now: [number, numbe
   const now: [number, number] | null = isFinite(hi) ? (lin ? [0, hi * 1.08 || 1] : [Math.max(lo, hi - 120), hi + 3]) : null;
   const yRange = stable(`fft|${s0!.name}|${s.unit}|${s.window}`, now) ?? undefined;
   const ulab = unitLabel(s.unit, quantity);
-  const series = [{ name: `${s0!.name} spectrum`, unit: ulab, values: r.y }];
+  const series = [{ name: trf('{name} spectrum', { name: s0!.shown ?? s0!.name }), unit: ulab, values: r.y }];
 
   const df = r.sp.df;
   const at = (f: number) => Math.max(0, Math.min(r.y.length - 1, Math.round(f / df) - 1));
@@ -167,7 +170,9 @@ export function FftPanel({ stable }: { stable: (key: string, now: [number, numbe
     for (const h of r.dist.harmonics) marks.push({ x: h.f, y: r.y[at(h.f)], label: `H${h.h}  ${fmtLevel(levelOf(h.rms, s.unit, s.load, quantity), s.unit, quantity)}`, kind: 'harm' });
   }
   const info = windowInfo(s.window);
-  const avgText = s.avg === 'off' ? '' : s.avg === 'max' ? '  ·  max hold' : `  ·  ${s.avg === 'linear' ? 'avg' : 'exp avg'} ${s.avg === 'linear' ? `${Math.min(r.done, s.avgCount)}/${s.avgCount}` : s.avgCount}`;
+  const avgText = s.avg === 'off' ? '' : s.avg === 'max' ? `  ·  ${tr('max hold')}` : s.avg === 'linear'
+    ? trf('  ·  avg {done}/{count}', { done: Math.min(r.done, s.avgCount), count: s.avgCount })
+    : trf('  ·  exp avg {count}', { count: s.avgCount });
   const ctl = (k: keyof FftSettings, on: boolean, label: string, title: string) =>
     <button class={'chip' + (on ? ' on' : '')} aria-pressed={on} title={title} onClick={() => set({ [k]: !on } as Partial<FftSettings>)}>{label}</button>;
   const cycle = <T,>(list: T[], cur: T) => list[(list.indexOf(cur) + 1) % list.length];
@@ -187,33 +192,33 @@ export function FftPanel({ stable }: { stable: (key: string, now: [number, numbe
     else if (k === ' ') { eat(); frozen.value = !frozen.value; }
   };
   const node = (
-    <div class="fft-wrap" tabIndex={0} onKeyDown={onKey} aria-label="Spectrum">
-      <div class="fft-bar" role="toolbar" aria-label="Spectrum settings">
-        <Sel label="Window" value={s.window} opts={WINDOWS} on={v => set({ window: v })} title="Window function (W). Flat top reads a level most exactly, Blackman-Harris leaks least, Hann is a good start, rectangular suits a whole number of cycles." />
-        <Sel label="Average" value={s.avg} opts={[{ id: 'off', label: 'Off' }, { id: 'linear', label: 'Linear' }, { id: 'exp', label: 'Exponential' }, { id: 'max', label: 'Max hold' }]} on={v => set({ avg: v as AvgMode })} title="Averaging in power (A). Max hold keeps the largest value in every bin." />
-        {(s.avg === 'linear' || s.avg === 'exp') && <Sel label="Count" value={s.avgCount} opts={[2, 4, 8, 16, 32].map(c => ({ id: c, label: String(c) }))} on={v => set({ avgCount: Number(v) })} />}
-        <Sel label="Unit" value={s.unit} opts={FFT_UNITS} on={v => set({ unit: v as FftUnit })} title="Level of each bin as an RMS value (U). dBV is relative to 1 V rms, dBm to 1 mW in the load." />
+    <div class="fft-wrap" tabIndex={0} onKeyDown={onKey} aria-label={tr('Spectrum')}>
+      <div class="fft-bar" role="toolbar" aria-label={tr('Spectrum settings')}>
+        <Sel label={tr('Window')} value={s.window} opts={WINDOWS.map(w => ({ ...w, label: tr(w.label) }))} on={v => set({ window: v })} title={tr('Window function (W). Flat top reads a level most exactly, Blackman-Harris leaks least, Hann is a good start, rectangular suits a whole number of cycles.')} />
+        <Sel label={tr('Average')} value={s.avg} opts={[{ id: 'off', label: tr('Off') }, { id: 'linear', label: tr('Linear') }, { id: 'exp', label: tr('Exponential') }, { id: 'max', label: tr('Max hold') }]} on={v => set({ avg: v as AvgMode })} title={tr('Averaging in power (A). Max hold keeps the largest value in every bin.')} />
+        {(s.avg === 'linear' || s.avg === 'exp') && <Sel label={tr('Count')} value={s.avgCount} opts={[2, 4, 8, 16, 32].map(c => ({ id: c, label: String(c) }))} on={v => set({ avgCount: Number(v) })} />}
+        <Sel label={tr('Unit')} value={s.unit} opts={FFT_UNITS.map(u => ({ ...u, label: tr(u.label) }))} on={v => set({ unit: v as FftUnit })} title={tr('Level of each bin as an RMS value (U). dBV is relative to 1 V rms, dBm to 1 mW in the load.')} />
         {s.unit === 'dBm' && quantity === 'V' && (
-          <label class="fft-sel" title="Load the power is read into, in ohms. 50, 75, 600 or a typed value.">
-            <span>Load</span>
-            <input class="input sm" style="width:70px" aria-label="Load in ohms" value={loadText} spellcheck={false}
+          <label class="fft-sel" title={tr('Load the power is read into, in ohms. 50, 75, 600 or a typed value.')}>
+            <span>{tr('Load')}</span>
+            <input class="input sm" style="width:70px" aria-label={tr('Load in ohms')} value={loadText} spellcheck={false}
               onInput={e => { const t = (e.currentTarget as HTMLInputElement).value; setLoadText(t); const v = parseEng(t.replace(/\s*(ohms?|Ω)\s*$/i, '')); if (Number.isFinite(v) && v > 0) set({ load: v }); }} />
             <span>Ω</span>
           </label>
         )}
-        {ctl('log', s.log, 'Log f', 'Logarithmic frequency axis (L). Off: linear.')}
-        {ctl('peaks', s.peaks, 'Peaks', 'Mark the strongest tones with frequency and level (P)')}
-        {ctl('harmonics', s.harmonics, 'Harmonics', 'Mark the fundamental and its harmonics (H)')}
-        {ctl('readouts', s.readouts, 'Distortion', 'Show THD, THD+N, SNR, SINAD, SFDR of the strongest tone (D)')}
-        <button class={'chip' + (fz ? ' on' : '')} aria-pressed={fz} title="Freeze the picture (Space)" onClick={() => { frozen.value = !fz; }}>{fz ? 'Frozen' : 'Freeze'}</button>
-        <button class="chip" title="Start the averaging and max hold again (R)" onClick={() => { restart.value++; }}>Restart</button>
+        {ctl('log', s.log, tr('Log f'), tr('Logarithmic frequency axis (L). Off: linear.'))}
+        {ctl('peaks', s.peaks, tr('Peaks'), tr('Mark the strongest tones with frequency and level (P)'))}
+        {ctl('harmonics', s.harmonics, tr('Harmonics'), tr('Mark the fundamental and its harmonics (H)'))}
+        {ctl('readouts', s.readouts, tr('Distortion'), tr('Show THD, THD+N, SNR, SINAD, SFDR of the strongest tone (D)'))}
+        <button class={'chip' + (fz ? ' on' : '')} aria-pressed={fz} title={tr('Freeze the picture (Space)')} onClick={() => { frozen.value = !fz; }}>{fz ? tr('Frozen') : tr('Freeze')}</button>
+        <button class="chip" title={tr('Start the averaging and max hold again (R)')} onClick={() => { restart.value++; }}>{tr('Restart')}</button>
       </div>
       <div class="fft-plot">
         <WaveView x={r.f} xUnit="Hz" xLog={s.log} panes={[{ series, yRange }]} marks={marks} cursors={scopeCursors.value} readout={scopeCursors.value} resetKey={scopeReset.value} zoomCmd={scopeZoom.value} />
       </div>
-      <div class="fft-read" aria-label="Distortion figures and record">
+      <div class="fft-read" aria-label={tr('Distortion figures and record')}>
         {s.readouts && <Readouts d={r.dist} r={r} s={s} />}
-        <span class="fft-info" title={`${info.label} window, ${r.sp.n.toLocaleString('en-US')} points over ${eng(r.span, 's', 4)}. Bin spacing 1/T. The resolution bandwidth is the window's noise bandwidth times the bin spacing.`}>
+        <span class="fft-info" title={trf('{window} window, {points} points over {span}. Bin spacing 1/T. The resolution bandwidth is the window\'s noise bandwidth times the bin spacing.', { window: tr(info.label), points: r.sp.n.toLocaleString('en-US'), span: eng(r.span, 's', 4) })}>
           {`${r.name}  ·  ${r.sp.n.toLocaleString('en-US')} pts  ·  ${eng(r.span, 's', 3)}  ·  fs ${eng(1 / r.sp.dt, 'Hz', 3)}  ·  Δf ${eng(df, 'Hz', 3)}  ·  RBW ${eng(rbw(r.sp), 'Hz', 3)}${avgText}`}
         </span>
       </div>

@@ -7,6 +7,7 @@ import { signal, effect } from '@preact/signals';
 import { rememberPref } from './ui';
 import { isDesktop } from '../agent/desktop';
 import { MAX_JOBS } from '../panels/analysis/tolerance';
+import { t } from '@/i18n';
 
 export type ThreadSetting = 'auto' | number;
 
@@ -50,13 +51,13 @@ const plural = (n: number) => `${n} thread${n === 1 ? '' : 's'}`;
 /** Status bar text for the last run: "Last run" + bold "1 thread" + "(a transient goes step by step)" after a
  *  transient, just "Last run 1 thread" after an AC, DC or operating point run (no transient), and "Last run 23 threads"
  *  for a parameter step or Monte Carlo run whose values ran side by side. */
-export const threadsLabel = (n: number, kind?: string | null) => ({ lead: 'Last run', count: plural(n), note: n === 1 && (kind ?? 'tran') === 'tran' ? '(a transient goes step by step)' : '' });
+export const threadsLabel = (n: number, kind?: string | null) => ({ lead: t('shell.lastRun'), count: t('shell.lastRunThreads', { count: n }), note: n === 1 && (kind ?? 'tran') === 'tran' ? t('shell.lastRunTransientNote') : '' });
 
 /** Threads that parameter steps, Monte Carlo runs and the analysis pool may spread over (desktop: native engines). */
 export const parallelThreads = (): number => (isDesktop() ? nativeThreads() : poolThreads());
 
 /** Status bar text for what runs in parallel, always shown: "Steps and tolerance" + bold "23 threads". */
-export const parallelLabel = () => ({ lead: 'Steps and tolerance', count: plural(parallelThreads()) });
+export const parallelLabel = () => ({ lead: t('shell.stepsTolerance'), count: t('shell.parallelThreads', { count: parallelThreads() }) });
 
 /** Tooltip: the setting, what runs in parallel and what does not. */
 export const threadsTip = (): string => {

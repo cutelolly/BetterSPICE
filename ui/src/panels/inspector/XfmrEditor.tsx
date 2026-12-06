@@ -6,6 +6,7 @@ import { setParam, type Part } from '@/shell/adapters';
 import { showToast } from '@/state/ui';
 import { EngInput } from '@/shell/EngInput';
 import { eng, parseEng } from '@/shell/format';
+import { tr, trf } from '@/i18n/tr';
 import {
   windingsOf, modelOf, designCheck, ratioTable, driveOf, pinProblems, pinContinuity, addWinding, removeWinding, addTap, removeTap, addSection,
   TEMPLATES, templateParams, type Winding,
@@ -16,7 +17,7 @@ const coreOf = (part: Part) => { const c = String(part.p?.core ?? 'lp').trim().t
 const fmt = (v: number, u: string) => (isFinite(v) ? eng(v, u) : '–');
 
 function Num({ value, unit, label, onChange, width = 84 }: { value: number; unit?: string; label: string; onChange: (v: number) => void; width?: number }) {
-  return <EngInput class="input xf-in" label={label} unit={unit} width={width} value={String(value)} onChange={s => { const v = parseEng(s); if (isFinite(v)) onChange(v); }} />;
+  return <EngInput class="input xf-in" label={tr(label)} unit={unit} width={width} value={String(value)} onChange={s => { const v = parseEng(s); if (isFinite(v)) onChange(v); }} />;
 }
 
 export function XfmrEditor({ part }: { part: Part }) {
@@ -51,63 +52,63 @@ export function XfmrEditor({ part }: { part: Part }) {
   return (
     <div class="xf">
       <div class="insp-field">
-        <label class="insp-lab" for="f-xf-tpl">Template</label>
+        <label class="insp-lab" for="f-xf-tpl">{tr('Template')}</label>
         <select id="f-xf-tpl" class="input" value="" onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) applyTemplate(v); (e.currentTarget as HTMLSelectElement).value = ''; }}>
-          <option value="">Start from…</option>
+          <option value="">{tr('Start from…')}</option>
           {TEMPLATES.map(t => <option key={t.id} value={t.id} title={t.note}>{t.name}</option>)}
         </select>
-        <span class="insp-note">Replaces the windings and the core values. A pin that keeps its name keeps its wires.</span>
+        <span class="insp-note">{tr('Replaces the windings and the core values. A pin that keeps its name keeps its wires.')}</span>
       </div>
       <div class="xf-ws">
         {ws.map((w, j) => (
           <div class="xf-w" key={j}>
             <div class="xf-wh">
-              <input class="input xf-name" aria-label={`Name of winding ${j + 1}`} value={w.name} onChange={e => mut(j, x => { x.name = (e.currentTarget as HTMLInputElement).value.trim() || x.name; }, 'Renamed winding')} onKeyDown={e => e.stopPropagation()} />
-              <button type="button" class={'xf-b' + ((w.side ?? (j === 0 ? 'l' : 'r')) === 'l' ? ' on' : '')} title="Draw this winding on the left" onClick={() => mut(j, x => { x.side = 'l'; }, 'Winding on the left')}>L</button>
-              <button type="button" class={'xf-b' + ((w.side ?? (j === 0 ? 'l' : 'r')) === 'r' ? ' on' : '')} title="Draw this winding on the right" onClick={() => mut(j, x => { x.side = 'r'; }, 'Winding on the right')}>R</button>
-              <label class="xf-chk" title="The dot is at the last pin of the winding instead of the first"><input type="checkbox" checked={!!w.flip} onChange={e => mut(j, x => { x.flip = (e.currentTarget as HTMLInputElement).checked; }, 'Dot moved')} />dot at end</label>
-              {ws.length > 1 && <button type="button" class="xf-b" title={`Remove ${w.name} and its pins`} onClick={() => commit(removeWinding(ws, j).ws, `Removed winding ${w.name}`)}>×</button>}
+              <input class="input xf-name" aria-label={trf('Name of winding {number}', { number: j + 1 })} value={w.name} onChange={e => mut(j, x => { x.name = (e.currentTarget as HTMLInputElement).value.trim() || x.name; }, 'Renamed winding')} onKeyDown={e => e.stopPropagation()} />
+              <button type="button" class={'xf-b' + ((w.side ?? (j === 0 ? 'l' : 'r')) === 'l' ? ' on' : '')} title={tr('Draw this winding on the left')} onClick={() => mut(j, x => { x.side = 'l'; }, 'Winding on the left')}>{tr('L')}</button>
+              <button type="button" class={'xf-b' + ((w.side ?? (j === 0 ? 'l' : 'r')) === 'r' ? ' on' : '')} title={tr('Draw this winding on the right')} onClick={() => mut(j, x => { x.side = 'r'; }, 'Winding on the right')}>{tr('R')}</button>
+              <label class="xf-chk" title={tr('The dot is at the last pin of the winding instead of the first')}><input type="checkbox" checked={!!w.flip} onChange={e => mut(j, x => { x.flip = (e.currentTarget as HTMLInputElement).checked; }, 'Dot moved')} />{tr('dot at end')}</label>
+              {ws.length > 1 && <button type="button" class="xf-b" title={trf('Remove {name} and its pins', { name: w.name })} onClick={() => commit(removeWinding(ws, j).ws, `Removed winding ${w.name}`)}>×</button>}
             </div>
             <div class="xf-sec">
               {w.pins.map((pin, k) => (
                 <div class="xf-t" key={k}>
                   <div class="xf-row">
                     <span class="xf-dot" aria-hidden="true">●</span>
-                    <input class="input xf-pin" key={pin} aria-label={`Pin ${k + 1} of ${w.name}`} defaultValue={pin} onBlur={e => renamePin(e.currentTarget as HTMLInputElement, j, k)}
+                    <input class="input xf-pin" key={pin} aria-label={trf('Pin {number} of {name}', { number: k + 1, name: w.name })} defaultValue={pin} onBlur={e => renamePin(e.currentTarget as HTMLInputElement, j, k)}
                       onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); else if (e.key === 'Escape') { (e.currentTarget as HTMLInputElement).value = pin; (e.currentTarget as HTMLInputElement).blur(); } }} />
-                    {k > 0 && k < w.pins.length - 1 && <button type="button" class="xf-b" title="Remove this tap (its two sections become one)" onClick={() => commit(removeTap(ws, j, k).ws, `Removed tap ${pin}`)}>− tap</button>}
+                    {k > 0 && k < w.pins.length - 1 && <button type="button" class="xf-b" title={tr('Remove this tap (its two sections become one)')} onClick={() => commit(removeTap(ws, j, k).ws, `Removed tap ${pin}`)}>{tr('− tap')}</button>}
                   </div>
                   {k < w.turns.length && (
                     <div class="xf-row xf-sect">
-                      <span class="xf-lab">section {k + 1}</span>
-                      <Num label={`Turns of section ${k + 1} of ${w.name}`} unit="" value={w.turns[k]} width={64} onChange={v => { if (!(v > 0)) { showToast(`${w.name}: section ${k + 1} needs turns above 0`); return; } mut(j, x => { x.turns[k] = v; }, 'Turns changed'); }} />
-                      <span class="xf-lab">turns</span>
-                      <label class="xf-chk" title="Wound the other way round: the dot of this section is at its other end"><input type="checkbox" checked={!!w.rev?.[k]} onChange={e => mut(j, x => { x.rev = x.turns.map((_, q) => (q === k ? (e.currentTarget as HTMLInputElement).checked : !!x.rev?.[q])); }, 'Section polarity')} />reversed</label>
-                      <button type="button" class="xf-b" title="Add a tap in the middle of this section" onClick={() => commit(addTap(ws, j, k).ws, 'Tap added')}>+ tap</button>
+                      <span class="xf-lab">{tr('section')} {k + 1}</span>
+                      <Num label={trf('Turns of section {section} of {name}', { section: k + 1, name: w.name })} unit="" value={w.turns[k]} width={64} onChange={v => { if (!(v > 0)) { showToast(trf('{name}: section {section} needs turns above 0', { name: w.name, section: k + 1 })); return; } mut(j, x => { x.turns[k] = v; }, 'Turns changed'); }} />
+                      <span class="xf-lab">{tr('turns')}</span>
+                      <label class="xf-chk" title={tr('Wound the other way round: the dot of this section is at its other end')}><input type="checkbox" checked={!!w.rev?.[k]} onChange={e => mut(j, x => { x.rev = x.turns.map((_, q) => (q === k ? (e.currentTarget as HTMLInputElement).checked : !!x.rev?.[q])); }, 'Section polarity')} />{tr('reversed')}</label>
+                      <button type="button" class="xf-b" title={tr('Add a tap in the middle of this section')} onClick={() => commit(addTap(ws, j, k).ws, 'Tap added')}>{tr('+ tap')}</button>
                     </div>
                   )}
                 </div>
               ))}
               <div class="xf-row">
-                <button type="button" class="xf-b" title="Add a section (and a pin) at the end of this winding" onClick={() => commit(addSection(ws, j, w.turns[w.turns.length - 1] ?? 1).ws, 'Section added')}>+ section</button>
-                <span class="xf-lab">total {w.turns.reduce((a, b) => a + b, 0)} turns</span>
+                <button type="button" class="xf-b" title={tr('Add a section (and a pin) at the end of this winding')} onClick={() => commit(addSection(ws, j, w.turns[w.turns.length - 1] ?? 1).ws, 'Section added')}>{tr('+ section')}</button>
+                <span class="xf-lab">{tr('total')} {w.turns.reduce((a, b) => a + b, 0)} {tr('turns')}</span>
               </div>
             </div>
             <WindingExtras w={w} onSet={(f, what) => mut(j, f, what)} j={j} />
           </div>
         ))}
-        <button type="button" class="insp-btn sm" onClick={() => commit(addWinding(ws), 'Winding added')}>+ Add winding</button>
+        <button type="button" class="insp-btn sm" onClick={() => commit(addWinding(ws), 'Winding added')}>{tr('+ Add winding')}</button>
         {problems.map(p => <div class="insp-note xf-err" key={p} role="alert">{p}</div>)}
-        <span class="insp-note">Pins are named by their terminals: changing turns or adding a tap keeps every other pin and its wires, and a removed pin leaves its wire where it was, unconnected. A pin renamed in a winding with the same number of terminals keeps its wire.</span>
+        <span class="insp-note">{tr('Pins are named by their terminals: changing turns or adding a tap keeps every other pin and its wires, and a removed pin leaves its wire where it was, unconnected. A pin renamed in a winding with the same number of terminals keeps its wire.')}</span>
       </div>
       <div class="insp-field">
-        <label class="insp-lab">Magnetising side</label>
-        <div class="xf-seg" role="group" aria-label="How the magnetising inductance is given">
+        <label class="insp-lab">{tr('Magnetising side')}</label>
+        <div class="xf-seg" role="group" aria-label={tr('How the magnetising inductance is given')}>
           {([['lp', 'Lp'], ['al', 'AL'], ['geom', 'Core & gap']] as const).map(([id, t]) => (
-            <button type="button" key={id} class={'xf-b' + (core === id ? ' on' : '')} onClick={() => setParam(part.id, 'core', id)} title={id === 'lp' ? 'Enter the measured inductance' : id === 'al' ? 'L = AL·N²' : 'From Ae, le, μr and the air gap'}>{t}</button>
+            <button type="button" key={id} class={'xf-b' + (core === id ? ' on' : '')} onClick={() => setParam(part.id, 'core', id)} title={id === 'lp' ? tr('Enter the measured inductance') : id === 'al' ? 'L = AL·N²' : tr('From Ae, le, μr and the air gap')}>{t}</button>
           ))}
         </div>
-        <span class="insp-note">Magnetising inductance of winding 1: <b>{fmt(m.lm, 'H')}</b>{core === 'lp' ? '' : core === 'al' ? ' = AL·N²' : ' = N² / (R_core + R_gap)'}.</span>
+        <span class="insp-note">{tr('Magnetising inductance of winding 1:')} <b>{fmt(m.lm, 'H')}</b>{core === 'lp' ? '' : core === 'al' ? ' = AL·N²' : ' = N² / (R_core + R_gap)'}.</span>
       </div>
     </div>
   );
@@ -117,13 +118,13 @@ export function XfmrEditor({ part }: { part: Part }) {
 function WindingExtras({ w, onSet, j }: { w: Winding; onSet: (f: (w: Winding) => void, what: string) => void; j: number }) {
   const set = (key: keyof Winding, v: number | undefined, what: string) => onSet(x => { if (v === undefined || !isFinite(v)) delete (x as any)[key]; else (x as any)[key] = v; }, what);
   const opt = (key: keyof Winding, label: string, unit: string, ph: string) => (
-    <label class="xf-ex"><span class="xf-lab">{label}</span>
-      <EngInput class="input xf-in" label={`${label} of ${w.name}`} unit={unit} width={84} value={w[key] === undefined ? '' : String(w[key])} unset={ph} onUnset={() => set(key, undefined, `${label} cleared`)}
+    <label class="xf-ex"><span class="xf-lab">{tr(label)}</span>
+      <EngInput class="input xf-in" label={trf('{label} of {name}', { label: tr(label), name: w.name })} unit={unit} width={84} value={w[key] === undefined ? '' : String(w[key])} unset={tr(ph)} onUnset={() => set(key, undefined, `${label} cleared`)}
         onChange={s => { const v = parseEng(s); if (isFinite(v)) set(key, v, `${label} set`); }} /></label>
   );
   return (
     <details class="xf-more" key={j}>
-      <summary>Resistance, leakage, capacitance</summary>
+      <summary>{tr('Resistance, leakage, capacitance')}</summary>
       <div class="xf-grid">
         {opt('r', 'DC resistance', 'Ω', 'from wire')}
         {opt('awg', 'Wire AWG', '', 'none')}
@@ -134,7 +135,7 @@ function WindingExtras({ w, onSet, j }: { w: Winding; onSet: (f: (w: Winding) =>
         {opt('cw', 'Winding capacitance', 'F', 'none')}
         {j > 0 && opt('cint', 'Capacitance to winding 1', 'F', 'none')}
       </div>
-      <span class="insp-note">Resistance: the value, or ρ·N·length / area from the wire (copper at the temperature below). Leakage is referred to this winding’s own turns. Interwinding capacitance is split over the two ends.</span>
+      <span class="insp-note">{tr('Resistance: the value, or ρ·N·length / area from the wire (copper at the temperature below). Leakage is referred to this winding’s own turns. Interwinding capacitance is split over the two ends.')}</span>
     </details>
   );
 }
@@ -144,29 +145,29 @@ export function XfmrCalc({ part }: { part: Part }) {
   const m = modelOf(part.p), rows = ratioTable(part.p), dc = designCheck(part.p), drive = driveOf(part.p);
   if (m.errors.length) return <div class="insp-note xf-err" role="alert">{m.errors.join('. ')}.</div>;
   return (
-    <div class="xf-calc" aria-label="Calculated values">
-      <div class="insp-lab">Calculated (from the definition above)</div>
+    <div class="xf-calc" aria-label={tr('Calculated values')}>
+      <div class="insp-lab">{tr('Calculated (from the definition above)')}</div>
       <table class="xf-tab">
-        <thead><tr><th>Winding</th><th>Turns</th><th>N/N₁</th><th>L open</th><th>Leakage</th><th>R</th></tr></thead>
+        <thead><tr><th>{tr('Winding')}</th><th>{tr('Turns')}</th><th>{tr('N/N₁')}</th><th>{tr('L open')}</th><th>{tr('Leakage')}</th><th>{tr('R')}</th></tr></thead>
         <tbody>
           {rows.map(r => (
             <tr key={r.winding}>
-              <td title={r.taps.map(t => `${t.pin}: ${(t.volts * 100).toFixed(1)} % of winding 1 volts per turn × turns`).join('\n')}>{r.winding}</td>
+              <td title={r.taps.map(t => trf('{pin}: {percent} % of winding 1 volts per turn × turns', { pin: t.pin, percent: (t.volts * 100).toFixed(1) })).join('\n')}>{r.winding}</td>
               <td>{r.turns}</td><td>{Number(r.ratio.toPrecision(4))}</td><td>{fmt(r.lOpen, 'H')}</td><td>{fmt(r.llk, 'H')}</td><td>{fmt(r.r, 'Ω')}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {rows.some(r => r.taps.length > 2) && (
-        <div class="insp-note">Tap voltages as fractions of winding 1: {rows.filter(r => r.taps.length > 2).map(r => `${r.winding} ${r.taps.map(t => `${t.pin} ${Number(t.volts.toPrecision(3))}`).join(', ')}`).join(' · ')}.</div>
+        <div class="insp-note">{tr('Tap voltages as fractions of winding 1:')} {rows.filter(r => r.taps.length > 2).map(r => `${r.winding} ${r.taps.map(t => `${t.pin} ${Number(t.volts.toPrecision(3))}`).join(', ')}`).join(' · ')}.</div>
       )}
-      <div class="insp-lab">Design check <span class="muted">· assumed drive: {drive.mode === 'sine' ? `${eng(drive.v, 'V')} peak sine` : drive.mode === 'bipolar' ? `±${eng(drive.v, 'V')}, D = ${drive.duty} of each half period` : `${eng(drive.v, 'V')}, D = ${drive.duty}`} at {eng(drive.f, 'Hz')}</span></div>
+      <div class="insp-lab">{tr('Design check')} <span class="muted">{tr('· assumed drive:')} {drive.mode === 'sine' ? trf('{value} peak sine', { value: eng(drive.v, 'V') }) : drive.mode === 'bipolar' ? trf('±{value}, D = {duty} of each half period', { value: eng(drive.v, 'V'), duty: drive.duty }) : `${eng(drive.v, 'V')}, D = ${drive.duty}`} {tr('at')} {eng(drive.f, 'Hz')}</span></div>
       <table class="xf-tab">
         <tbody>
-          {dc.map(r => <tr key={r.key} class={r.warn ? 'xf-warn' : ''} title={r.note}><td>{r.label}</td><td>{r.unit ? fmt(r.value, r.unit) : `${(r.value * 100).toFixed(1)} %`}</td></tr>)}
+          {dc.map(r => <tr key={r.key} class={r.warn ? 'xf-warn' : ''} title={tr(r.note ?? '')}><td>{tr(r.label)}</td><td>{r.unit ? fmt(r.value, r.unit) : `${(r.value * 100).toFixed(1)} %`}</td></tr>)}
         </tbody>
       </table>
-      <span class="insp-note">These use the assumed drive set below, not the running simulation. The live values of the running simulation (Im, B, Lm, saturation, core loss) are under Live values.</span>
+      <span class="insp-note">{tr('These use the assumed drive set below, not the running simulation. The live values of the running simulation (Im, B, Lm, saturation, core loss) are under Live values.')}</span>
     </div>
   );
 }

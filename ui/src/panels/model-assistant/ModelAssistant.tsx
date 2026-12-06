@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { closeDialog, dialog, rememberPref, showToast } from '@/state/ui';
 import { t } from '@/i18n';
+import { trf } from '@/i18n/tr';
 import {
   ensureAll, ensureKinds, loadCatalog, models, type Model,
 } from '@/panels/library/catalog';
@@ -63,7 +64,7 @@ export function openModelAssistant(query = '') {
  * formatValue(0.000001, 'F'); // '1.0000e-6 F'
  */
 function formatValue(value: unknown, unit?: string): string {
-  if (value === null || value === undefined) return 'default';
+  if (value === null || value === undefined) return trf('default', {});
   if (typeof value === 'number') {
     const text = Math.abs(value) >= 1e6 || (Math.abs(value) > 0 && Math.abs(value) < 1e-3)
       ? value.toExponential(4) : String(Number(value.toFixed(8)));
@@ -362,7 +363,7 @@ export function ModelAssistant() {
                 <option value="">{t('assistant.noChangeOption', { value: formatValue(device.params[def.key]) })}</option>
                 {def.options.map(o => <option value={o}>{o}</option>)}</select> :
                 <input value={values[def.key] ?? ''} inputMode="decimal" placeholder={formatValue(device.params[def.key])} onInput={e => setValues({ ...values, [def.key]: (e.target as HTMLInputElement).value })} aria-label={t('assistant.newValueFor', { key: def.key })} />}</td>
-              <td><small>{[def.unit, def.min !== undefined ? `min ${def.min}` : '', def.max !== undefined ? `max ${def.max}` : ''].filter(Boolean).join(' · ')}</small></td></tr>)}</tbody></table>
+              <td><small>{[def.unit, def.min !== undefined ? trf('min {value}', { value: def.min }) : '', def.max !== undefined ? trf('max {value}', { value: def.max }) : ''].filter(Boolean).join(' · ')}</small></td></tr>)}</tbody></table>
         </div>
         {!!diff.length && <details open><summary>{t('assistant.diffPreview', { count: diff.length })}</summary><ul>{diff.map(row => <li><code>{row.key}</code>: {formatValue(row.before)} → {formatValue(row.after)}</li>)}</ul></details>}
         <details open={llmOpen} onToggle={e => setLlmOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 10 }}>

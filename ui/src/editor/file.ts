@@ -5,6 +5,7 @@ import * as C from '../state/circuit';
 import * as D from '../agent/desktop';
 import { inlineAsk } from './inline';
 import { showToast, whileBusy } from '../state/ui';
+import { trf } from '@/i18n/tr';
 import { fsaAvailable, setLastSave } from '../web/support';
 
 const FILTERS = [{ name: 'BetterSPICE circuit', extensions: ['bsc', 'json'] }];
@@ -68,7 +69,7 @@ export async function openFile(): Promise<boolean> {
       const ok = await loadShown(r.text, r.path);
       // on the recent list only once it opened (HX4-6), and only a circuit's own file type: one opened by a typed name
       // of another type would be refused when picked from the list
-      if (ok && /\.(bsc|json)$/i.test(r.path)) D.tauriInvoke<void>('add_recent', { path: r.path }).catch(e => showToast(`${r.path} opened, but the recent files list could not be updated: ${e}`));
+      if (ok && /\.(bsc|json)$/i.test(r.path)) D.tauriInvoke<void>('add_recent', { path: r.path }).catch(e => showToast(trf('{path} opened, but the recent files list could not be updated: {error}', { path: r.path, error: String(e) })));
       return ok;
     }
     // the hosted web app in Chromium: the picker keeps the file, so Save writes back to it (web/files.ts)

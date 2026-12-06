@@ -9,6 +9,7 @@ import { parseEng } from '@/shell/format';
 import { usableValue } from '../lib/num';
 import { eng, plotSvg, type PlotOpts } from './plot';
 import './adv.css';
+import { tr, trf } from '@/i18n/tr';
 
 export type St = 'ok' | 'warn' | 'bad' | 'info';
 /** A label shown in capitals: µ and Greek letters keep their case (capitalised, "εr" reads "ER" and "µH" "MH"). */
@@ -17,6 +18,21 @@ export function Caps({ s }: { s: string }) {
   return <>{parts.map((t, i) => (i % 2 ? <span key={i} class="nocap">{t}</span> : t))}</>;
 }
 const cx = (...c: (string | false | undefined | null)[]) => c.filter(Boolean).join(' ');
+
+/**
+ * 翻译可确定的纯文本界面子节点，同时保留数值、JSX 和其他节点。
+ * 用途：供结果卡片、检查表、规格表等公共组件统一处理字符串标题与说明。
+ * 背景：这些组件的 children 既可能是普通英文文案，也可能是带单位的数值或链接；只翻译字符串可避免破坏 JSX。
+ * 参数：children 为 Preact 子节点，允许字符串、数字、元素、数组、空值等。
+ * 返回：字符串命中文案时返回译文；其他节点原样返回。
+ * 异常：不主动抛出异常；未知英文文案由 tr 原样返回。
+ * 示例：trc('Output') 在中文环境返回“输出”，trc(<b>4.7 kΩ</b>) 保留原节点。
+ */
+export function trc(children: ComponentChildren): ComponentChildren {
+  if (typeof children === 'string') return tr(children);
+  if (Array.isArray(children)) return children.map(trc);
+  return children;
+}
 
 /* ---------------------------------------------------------------- shell */
 export interface AdvTab { id: string; label: string; status?: St | '' }
@@ -39,7 +55,7 @@ export function AdvShell(p: {
         <div class="adv-tabs" role="tablist">
           {p.tabs.map(t => (
             <button key={t.id} role="tab" aria-selected={p.tab === t.id} class={p.tab === t.id ? 'on' : ''} onClick={() => p.setTab(t.id)}>
-              {t.status ? <i class={`adv-dot ${t.status}`} aria-label={{ ok: 'passes', warn: 'marginal', bad: 'fails', info: '' }[t.status]} /> : null}{t.label}
+              {t.status ? <i class={`adv-dot ${t.status}`} aria-label={tr({ ok: 'passes', warn: 'marginal', bad: 'fails', info: '' }[t.status])} /> : null}{tr(t.label)}
             </button>
           ))}
         </div>
@@ -55,7 +71,7 @@ export function AdvShell(p: {
 
 /** Pills in the title row (stage, rectifier, ...): label and options. */
 export function HeadPills({ groups }: { groups: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }[] }) {
-  return <div class="adv-headpills">{groups.map(g => <span key={g.label} class="adv-hp"><span class="l">{g.label}</span><Pills value={g.value} options={g.options} onChange={g.onChange} /></span>)}</div>;
+  return <div class="adv-headpills">{groups.map(g => <span key={g.label} class="adv-hp"><span class="l">{tr(g.label)}</span><Pills value={g.value} options={g.options} onChange={g.onChange} label={g.label} /></span>)}</div>;
 }
 
 /* ---------------------------------------------------------------- cards and groups */
@@ -64,7 +80,7 @@ export function HeadPills({ groups }: { groups: { label: string; value: string; 
 export function Card(p: { title: ComponentChildren; right?: ComponentChildren; span?: 2 | 3; row?: string; fit?: boolean; scroll?: boolean; cls?: string; children?: ComponentChildren }) {
   return (
     <section class={cx('adv-card', p.span && `span${p.span}`, p.fit && 'fit', p.cls)} style={p.row ? { gridRow: p.row } : undefined}>
-      <div class="adv-ct">{typeof p.title === 'string' ? <Caps s={p.title} /> : p.title}{p.right !== undefined && <span class="r">{p.right}</span>}</div>
+      <div class="adv-ct">{typeof p.title === 'string' ? <Caps s={tr(p.title)} /> : p.title}{p.right !== undefined && <span class="r">{p.right}</span>}</div>
       {p.scroll ? <div class="adv-scroll">{p.children}</div> : p.children}
     </section>
   );
@@ -74,7 +90,7 @@ export function Group(p: { title: string; badge?: ComponentChildren; badgeState?
   const [closed, setClosed] = useState(!!p.closed);
   return (
     <div class={cx('adv-grp', closed && 'closed')}>
-      <button class="adv-gh" aria-expanded={!closed} onClick={() => setClosed(!closed)}><Caps s={p.title} />{p.badge !== undefined && <span class={cx('badge', p.badgeState)}>{p.badge}</span>}</button>
+      <button class="adv-gh" aria-expanded={!closed} onClick={() => setClosed(!closed)}><Caps s={tr(p.title)} />{p.badge !== undefined && <span class={cx('badge', p.badgeState)}>{p.badge}</span>}</button>
       {!closed && <div class="adv-gb">{p.children}</div>}
     </div>
   );
@@ -82,7 +98,7 @@ export function Group(p: { title: string; badge?: ComponentChildren; badgeState?
 export const F2 = ({ children }: { children?: ComponentChildren }) => <div class="adv-f2">{children}</div>;
 export const F3 = ({ children }: { children?: ComponentChildren }) => <div class="adv-f3">{children}</div>;
 /** a small heading inside a group */
-export const Sub = ({ children }: { children?: ComponentChildren }) => <div class="adv-sub">{children}</div>;
+export const Sub = ({ children }: { children?: ComponentChildren }) => <div class="adv-sub">{trc(children)}</div>;
 
 /* ---------------------------------------------------------------- inputs */
 /** A number field. The value is SI; `scale` is the unit's multiplier (1e-6 for µH) and `unit` its label. Text like
@@ -97,7 +113,7 @@ export function Num(p: { label: string; value: number; unit?: string; scale?: nu
   const shown = isFinite(p.value) ? String(+(p.value / scale).toPrecision(p.digits ?? 4)) : '';
   const signed = mayBeNegative(p);
   const bad = isFinite(p.value) && ((p.min !== undefined && p.value < p.min) || (p.max !== undefined && p.value > p.max) || (!signed && p.value < 0));
-  const kept = () => (shown ? `Kept ${shown}${p.unit ? ' ' + p.unit : ''}.` : 'Kept the field empty.');
+  const kept = () => (shown ? trf('Kept {value}.', { value: `${shown}${p.unit ? ' ' + p.unit : ''}` }) : tr('Kept the field empty.'));
   const commit = (t: string) => {
     setDraft(null);
     const s = t.trim();
@@ -105,23 +121,23 @@ export function Num(p: { label: string; value: number; unit?: string; scale?: nu
     // a plain number is in the field's unit; text with its own SI prefix ("4.7k", "470n", "10uH") is in the base unit
     const plain = Number(s.replace(',', '.'));
     const si = isFinite(plain) ? plain * scale : parseEng(s);
-    if (!usableValue(si)) { setMsg(`"${s.length > 24 ? s.slice(0, 24) + '…' : s}" is not a value: try 4k7, 10u, 1meg. ${kept()}`); return; }
-    if (si < 0 && !signed) { setMsg(`${p.label} cannot be negative. ${kept()}`); return; }
+    if (!usableValue(si)) { setMsg(trf('"{input}" is not a value: try 4k7, 10u, 1meg. {kept}', { input: s.length > 24 ? s.slice(0, 24) + '…' : s, kept: kept() })); return; }
+    if (si < 0 && !signed) { setMsg(trf('{label} cannot be negative. {kept}', { label: tr(p.label), kept: kept() })); return; }
     setMsg('');
     if (si !== p.value) p.onChange!(si);
   };
   return (
-    <div class={cx('adv-fld', p.solved && 'solved', p.part && 'frompart', (bad || msg) && 'bad')} title={p.title}>
-      <label>{p.solved && <span class="chip">SOLVED</span>}{p.part && <span class="chip">PART</span>}<Caps s={p.label} /></label>
+    <div class={cx('adv-fld', p.solved && 'solved', p.part && 'frompart', (bad || msg) && 'bad')} title={tr(p.title ?? '')}>
+      <label>{p.solved && <span class="chip">{tr('SOLVED')}</span>}{p.part && <span class="chip">{tr('PART')}</span>}<Caps s={tr(p.label)} /></label>
       <div class="row">
-        <input inputMode="decimal" spellcheck={false} readOnly={ro} aria-label={p.label} aria-invalid={bad || !!msg || undefined} value={draft ?? shown}
+        <input inputMode="decimal" spellcheck={false} readOnly={ro} aria-label={tr(p.label)} aria-invalid={bad || !!msg || undefined} value={draft ?? shown}
           onFocus={e => { if (!ro) { start.current = shown; setDraft(shown); (e.currentTarget as HTMLInputElement).select(); } }}
           onInput={e => { setDraft((e.currentTarget as HTMLInputElement).value); if (msg) setMsg(''); }}
           onBlur={e => commit((e.currentTarget as HTMLInputElement).value)}
           onKeyDown={e => { if (e.key === 'Enter') { commit((e.currentTarget as HTMLInputElement).value); (e.currentTarget as HTMLInputElement).blur(); } if (e.key === 'Escape') { setDraft(null); setMsg(''); (e.currentTarget as HTMLInputElement).blur(); } }} />
         <span class="u">{p.unit ?? ''}</span>
       </div>
-      {msg ? <div class="msg" role="alert">{msg}</div> : !ro && bad && !signed && p.value < 0 && <div class="msg" role="alert">{p.label} cannot be negative.</div>}
+      {msg ? <div class="msg" role="alert">{msg}</div> : !ro && bad && !signed && p.value < 0 && <div class="msg" role="alert">{trf('{label} cannot be negative.', { label: tr(p.label) })}</div>}
     </div>
   );
 }
@@ -138,21 +154,21 @@ export function mayBeNegative(p: { label: string; unit?: string; min?: number; s
 }
 /** A text field (part numbers, names). */
 export function Text(p: { label: string; value: string; onChange: (s: string) => void; placeholder?: string }) {
-  return <div class="adv-fld"><label>{p.label}</label><div class="row"><input value={p.value} placeholder={p.placeholder} aria-label={p.label} onChange={e => p.onChange((e.currentTarget as HTMLInputElement).value)} /></div></div>;
+  return <div class="adv-fld"><label>{tr(p.label)}</label><div class="row"><input value={p.value} placeholder={p.placeholder ? tr(p.placeholder) : undefined} aria-label={tr(p.label)} onChange={e => p.onChange((e.currentTarget as HTMLInputElement).value)} /></div></div>;
 }
 /** A row of pill choices. */
 export function Pills<T extends string>(p: { value: T; options: [T, string][]; onChange: (v: T) => void; small?: boolean; label?: string }) {
   return (
-    <span class="adv-pills" role="radiogroup" aria-label={p.label}>
-      {p.options.map(([v, t]) => <button key={v} role="radio" aria-checked={p.value === v} class={cx('adv-pill', p.small && 'sm', p.value === v && 'on')} onClick={() => p.value !== v && p.onChange(v)}>{t}</button>)}
+    <span class="adv-pills" role="radiogroup" aria-label={p.label ? tr(p.label) : undefined}>
+      {p.options.map(([v, t]) => <button key={v} role="radio" aria-checked={p.value === v} class={cx('adv-pill', p.small && 'sm', p.value === v && 'on')} onClick={() => p.value !== v && p.onChange(v)}>{tr(t)}</button>)}
     </span>
   );
 }
 /** A labelled pill row inside a group. */
-export const Choice = <T extends string>(p: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) => <><Sub>{p.label}</Sub><Pills small value={p.value} options={p.options} onChange={p.onChange} label={p.label} /></>;
+export const Choice = <T extends string>(p: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) => <><Sub>{tr(p.label)}</Sub><Pills small value={p.value} options={p.options} onChange={p.onChange} label={p.label} /></>;
 /** A checkbox row. */
 export function Check(p: { label: string; on: boolean; onChange: (on: boolean) => void }) {
-  return <button class={cx('adv-ck', p.on && 'on')} role="checkbox" aria-checked={p.on} onClick={() => p.onChange(!p.on)}><i>{p.on ? '✓' : ''}</i>{p.label}</button>;
+  return <button class={cx('adv-ck', p.on && 'on')} role="checkbox" aria-checked={p.on} aria-label={tr(p.label)} onClick={() => p.onChange(!p.on)}><i>{p.on ? '✓' : ''}</i>{tr(p.label)}</button>;
 }
 
 /* ---------------------------------------------------------------- results */
@@ -161,16 +177,16 @@ export interface Tile { k: string; v: ComponentChildren; s?: ComponentChildren; 
 export function Tiles({ items, cols = 4 }: { items: Tile[]; cols?: number }) {
   return (
     <div class="adv-tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-      {items.map((t, i) => <div key={i}><div class="k" title={t.k}><Caps s={t.k} /></div><div class={cx('v', t.accent && 'a', t.state)}>{t.v}</div>{t.s !== undefined && <div class="s">{t.s}</div>}</div>)}
+      {items.map((t, i) => <div key={i}><div class="k" title={tr(t.k)}><Caps s={tr(t.k)} /></div><div class={cx('v', t.accent && 'a', t.state)}>{trc(t.v)}</div>{t.s !== undefined && <div class="s">{trc(t.s)}</div>}</div>)}
       {Array.from({ length: (cols - (items.length % cols)) % cols }, (_, i) => <div key={'f' + i} aria-hidden="true" />)}
     </div>
   );
 }
 export function Icon({ st }: { st: St }) {
-  if (st === 'ok') return <svg class="adv-ic ok" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-label="passes"><path d="M3 8.5l3 3 7-7" /></svg>;
-  if (st === 'warn') return <svg class="adv-ic warn" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-label="marginal"><path d="M8 2l6.5 12h-13zM8 7v3M8 12v.5" /></svg>;
-  if (st === 'bad') return <svg class="adv-ic bad" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-label="fails"><path d="M3 3l10 10M13 3L3 13" /></svg>;
-  return <svg class="adv-ic info" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-label="note"><circle cx="8" cy="8" r="6" /><path d="M8 7v4M8 4.6v.4" /></svg>;
+  if (st === 'ok') return <svg class="adv-ic ok" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-label={tr('passes')}><path d="M3 8.5l3 3 7-7" /></svg>;
+  if (st === 'warn') return <svg class="adv-ic warn" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-label={tr('marginal')}><path d="M8 2l6.5 12h-13zM8 7v3M8 12v.5" /></svg>;
+  if (st === 'bad') return <svg class="adv-ic bad" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-label={tr('fails')}><path d="M3 3l10 10M13 3L3 13" /></svg>;
+  return <svg class="adv-ic info" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-label={tr('note')}><circle cx="8" cy="8" r="6" /><path d="M8 7v4M8 4.6v.4" /></svg>;
 }
 export interface CheckRow { label: ComponentChildren; value: ComponentChildren; limit?: ComponentChildren; st: St; margin: ComponentChildren }
 /** Check rows: icon, what is checked, value against the limit, and the margin in the state's colour. */
@@ -179,9 +195,9 @@ export function Checks({ rows }: { rows: CheckRow[] }) {
     <div class="adv-chk">
       {rows.map((r, i) => [
         <div key={i + 'i'}><Icon st={r.st} /></div>,
-        <div key={i + 'l'}>{r.label}</div>,
-        <div key={i + 'm'} class="m">{r.value}{r.limit !== undefined && <> · {r.limit}</>}</div>,
-        <div key={i + 'r'} class={cx('r', r.st)}>{r.margin}</div>,
+        <div key={i + 'l'}>{trc(r.label)}</div>,
+        <div key={i + 'm'} class="m">{trc(r.value)}{r.limit !== undefined && <> · {trc(r.limit)}</>}</div>,
+        <div key={i + 'r'} class={cx('r', r.st)}>{trc(r.margin)}</div>,
       ])}
     </div>
   );
@@ -189,32 +205,32 @@ export function Checks({ rows }: { rows: CheckRow[] }) {
 /** The overall state of check rows and its word (Passes / Marginal / Fails) for a card title. */
 export function overall(rows: { st: St }[]): { st: 'ok' | 'warn' | 'bad'; word: string } {
   const st = rows.some(r => r.st === 'bad') ? 'bad' : rows.some(r => r.st === 'warn') ? 'warn' : 'ok';
-  return { st, word: { ok: 'Passes', warn: 'Marginal', bad: 'Fails' }[st] };
+  return { st, word: tr({ ok: 'Passes', warn: 'Marginal', bad: 'Fails' }[st]) };
 }
 export const StateWord = ({ rows }: { rows: { st: St }[] }) => { const o = overall(rows); return <span class={o.st}>{o.word}</span>; };
 
 /** A parts list or spec sheet: label on the left, value on the right (orange <b> for the figure to order), an optional
  *  source tag; `sub` rows are indented. */
 export function Spec({ rows }: { rows: { k: ComponentChildren; v: ComponentChildren; src?: SrcTag; sub?: boolean }[] }) {
-  return <div class="adv-spec">{rows.map((r, i) => <div key={i} class={cx('row', r.sub && 'sub')}><span>{r.k}</span><span>{r.v}{r.src && <Tag src={r.src} />}</span></div>)}</div>;
+  return <div class="adv-spec">{rows.map((r, i) => <div key={i} class={cx('row', r.sub && 'sub')}><span>{trc(r.k)}</span><span>{trc(r.v)}{r.src && <Tag src={r.src} />}</span></div>)}</div>;
 }
 /** Warnings: the fact, the number and the fix, one box each. */
-export const Warn = ({ items }: { items: (string | VNode)[] }) => <>{items.map((w, i) => <div key={i} class="adv-warn">{w}</div>)}</>;
-export const Note = ({ children }: { children?: ComponentChildren }) => <p class="adv-note">{children}</p>;
+export const Warn = ({ items }: { items: (string | VNode)[] }) => <>{items.map((w, i) => <div key={i} class="adv-warn">{trc(w)}</div>)}</>;
+export const Note = ({ children }: { children?: ComponentChildren }) => <p class="adv-note">{trc(children)}</p>;
 
 /** A table. Numbers are right-aligned (every column but the first); `hl` highlights a row; `onRow` makes rows
  *  clickable (picker); `rowCls` adds classes (fail, sel). */
 export function Table(p: { head: ComponentChildren[]; rows: ComponentChildren[][]; hl?: number; onRow?: (i: number) => void; rowCls?: (i: number) => string; left?: number[]; cls?: string; title?: (i: number) => string }) {
   return (
     <table class={cx('adv-t', p.onRow && 'click', p.cls)}>
-      <thead><tr>{p.head.map((h, i) => <th key={i} class={p.left?.includes(i) ? 'l' : ''}>{typeof h === 'string' ? <Caps s={h} /> : h}</th>)}</tr></thead>
-      <tbody>{p.rows.map((r, i) => <tr key={i} class={cx(i === p.hl && 'hl', p.rowCls?.(i))} title={p.title?.(i)} onClick={p.onRow ? () => p.onRow!(i) : undefined}>{r.map((c, k) => <td key={k} class={p.left?.includes(k) ? 'l' : ''}>{c}</td>)}</tr>)}</tbody>
+      <thead><tr>{p.head.map((h, i) => <th key={i} class={p.left?.includes(i) ? 'l' : ''}>{typeof h === 'string' ? <Caps s={tr(h)} /> : trc(h)}</th>)}</tr></thead>
+      <tbody>{p.rows.map((r, i) => <tr key={i} class={cx(i === p.hl && 'hl', p.rowCls?.(i))} title={p.title?.(i) ? tr(p.title(i)) : undefined} onClick={p.onRow ? () => p.onRow!(i) : undefined}>{r.map((c, k) => <td key={k} class={p.left?.includes(k) ? 'l' : ''}>{trc(c)}</td>)}</tr>)}</tbody>
     </table>
   );
 }
 /** A plot legend: colour (dashed), text. */
 export function Legend({ items }: { items: [string, string, boolean?][] }) {
-  return <div class="adv-leg">{items.map(([c, t, dash], i) => <span key={i}><i style={{ background: dash ? `repeating-linear-gradient(90deg, ${tokc(c)} 0 4px, transparent 4px 7px)` : tokc(c) }} />{t}</span>)}</div>;
+  return <div class="adv-leg">{items.map(([c, t, dash], i) => <span key={i}><i style={{ background: dash ? `repeating-linear-gradient(90deg, ${tokc(c)} 0 4px, transparent 4px 7px)` : tokc(c) }} />{tr(t)}</span>)}</div>;
 }
 /** A plot. `fill`: the plot takes the free height of its card (full screen), else its own aspect ratio. */
 export function Plot({ o, fill }: { o: PlotOpts; fill?: boolean }) {
@@ -226,8 +242,8 @@ export function StackBar({ parts, list }: { parts: { v: number; c: string; t: st
   const tot = parts.reduce((a, p) => a + Math.max(0, p.v), 0) || 1;
   return (
     <>
-      <div class="adv-stack">{parts.map((p, i) => <div key={i} title={`${p.t}: ${p.s ?? ''}`} style={{ width: `${(Math.max(0, p.v) / tot) * 100}%`, background: tokc(p.c) }} />)}</div>
-      {list && <div class="adv-lossl">{parts.map((p, i) => [<i key={i + 'c'} style={{ background: tokc(p.c) }} />, <span key={i + 't'}>{p.t}</span>, <span key={i + 's'} class="m">{p.s ?? ''}</span>, <span key={i + 'p'} class="m">{((p.v / tot) * 100).toFixed(0)} %</span>])}</div>}
+      <div class="adv-stack">{parts.map((p, i) => <div key={i} title={`${tr(p.t)}: ${p.s ?? ''}`} style={{ width: `${(Math.max(0, p.v) / tot) * 100}%`, background: tokc(p.c) }} />)}</div>
+      {list && <div class="adv-lossl">{parts.map((p, i) => [<i key={i + 'c'} style={{ background: tokc(p.c) }} />, <span key={i + 't'}>{tr(p.t)}</span>, <span key={i + 's'} class="m">{p.s ?? ''}</span>, <span key={i + 'p'} class="m">{((p.v / tot) * 100).toFixed(0)} %</span>])}</div>}
     </>
   );
 }
@@ -236,10 +252,10 @@ export type SrcTag = 'm' | 'd' | 'h' | 'a' | { c: 'm' | 'd' | 'h' | 'a'; t: stri
 const TAGT: Record<string, [string, string]> = { m: ['model', 'Read from the vendor SPICE model'], d: ['datasheet', 'Datasheet value'], h: ['header', 'From the model file header, its description or the case code'], a: ['est.', 'Estimate'] };
 export function Tag({ src }: { src: SrcTag }) {
   const c = typeof src === 'string' ? src : src.c, t = typeof src === 'string' ? TAGT[src][0] : src.t;
-  return <span class={`adv-tag ${c}`} title={TAGT[c][1]}>{t}</span>;
+  return <span class={`adv-tag ${c}`} title={tr(TAGT[c][1])}>{tr(t)}</span>;
 }
 export function Btn(p: { pri?: boolean; onClick?: () => void; disabled?: boolean; small?: boolean; title?: string; children?: ComponentChildren }) {
-  return <button class={cx('adv-btn', p.pri && 'pri', p.small && 'sm')} disabled={p.disabled} title={p.title} onClick={p.onClick}>{p.children}</button>;
+  return <button class={cx('adv-btn', p.pri && 'pri', p.small && 'sm')} disabled={p.disabled} title={p.title ? tr(p.title) : undefined} onClick={p.onClick}>{trc(p.children)}</button>;
 }
 export const Acts = ({ children }: { children?: ComponentChildren }) => <div class="adv-acts">{children}</div>;
 /** monospaced text block (what a button places) */
@@ -251,8 +267,8 @@ export const Pre = ({ children }: { children?: ComponentChildren }) => <pre clas
  *  two cards under them. It covers the Advanced body. */
 export function PickerShell(p: { title: string; need: ComponentChildren; right?: ComponentChildren; onBack: () => void; filters: ComponentChildren; table: ComponentChildren; detail: ComponentChildren; bottomLeft?: ComponentChildren; bottomRight?: ComponentChildren }) {
   return (
-    <div class="adv-picker" role="dialog" aria-label={p.title}>
-      <div class="ph"><button class="adv-btn" onClick={p.onBack}>‹ Back</button><h3>{p.title}</h3><span class="need">{p.need}</span>{p.right && <span class="r">{p.right}</span>}</div>
+    <div class="adv-picker" role="dialog" aria-label={tr(p.title)}>
+      <div class="ph"><button class="adv-btn" onClick={p.onBack}>{tr('‹ Back')}</button><h3>{tr(p.title)}</h3><span class="need">{trc(p.need)}</span>{p.right && <span class="r">{trc(p.right)}</span>}</div>
       <div class="pb">
         <div class="pf">{p.filters}</div>
         {p.table}

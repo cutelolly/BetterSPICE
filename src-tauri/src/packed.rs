@@ -708,7 +708,7 @@ pub async fn csv_begin<R: tauri::Runtime>(
                 CSV_OPEN.lock().unwrap_or_else(|e| e.into_inner()).push(p.clone());
                 return Ok(Some(p.to_string_lossy().to_string()));
             }
-            let mut d = app.dialog().file().set_title("Save CSV").add_filter("CSV", &["csv"]);
+            let mut d = app.dialog().file().set_title(if crate::desktop::chinese_dialogs(&app) { "保存 CSV" } else { "Save CSV" }).add_filter("CSV", &["csv"]);
             if let Some(p) = directory.filter(|p| std::path::Path::new(p).is_dir()) {
                 d = d.set_directory(p);
             }

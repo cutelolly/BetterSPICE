@@ -8,6 +8,7 @@ import { pasteOffset, insideBox, clipPoints } from '../editor/centring';
 import { applyOp, setDeferNormalize, isPlainAddBatch, normalizeWires, type PlanSpec, pinLabelDirs, cloneOps, freeOffset, sheetFromSubcktOps, syncSheetPins, type DroppedPin, normalizeDoc, checkBounds, selectionPoints, selectionMap, elementIds, mapIds, liveIds, wireId, labelId, probeId, powerId, globalId, portId, graphicId, sheetId, busId, busEntryId, type ChangeKind, type Op, type ClipSrc } from '../editor/docops';
 import { bridgeLdoDoc } from '../editor/demo';
 import { showToast } from './ui';
+import { tr, trf } from '@/i18n/tr';
 import { companion } from '../engine/probepair';
 import { resolvePath, replaceAtPath, type SheetRef } from '../editor/flatten';
 import { carryPartsAt, carryViewSettings, VIEW_KEYS } from '../editor/sliderKeep';
@@ -289,8 +290,10 @@ export function applyOps(ops: Op[] | Op | any[], author: Author = 'user', opts: 
   emit({ ops: list, author, kind: kind || 'meta', doc: shown, prev: shownPrev, root: newRoot, path });
   if (droppedPins.length && !opts.silent) {
     // deleting a port inside a module takes its pin off the box: say what that disconnects (undo puts both back)
-    const one = droppedPins.map(x => `pin ${x.pin} left ${x.sheet}` + (x.joined ? `, disconnected from ${x.joined}` : '')).join('; ');
-    showToast(`${one.charAt(0).toUpperCase()}${one.slice(1)} (the port went, Undo restores it)`, 6000, { kind: 'info', action: { label: 'Undo', run: () => { undo(author); } } });
+    const one = droppedPins.map(x => x.joined
+      ? trf('pin {pin} left {sheet}, disconnected from {joined}', { pin: x.pin, sheet: x.sheet, joined: x.joined })
+      : trf('pin {pin} left {sheet}', { pin: x.pin, sheet: x.sheet })).join('; ');
+    showToast(trf('{details} (the port went, Undo restores it)', { details: `${one.charAt(0).toUpperCase()}${one.slice(1)}` }), 6000, { kind: 'info', action: { label: tr('Undo'), run: () => { undo(author); } } });
   }
   return summary;
 }
@@ -379,7 +382,7 @@ function trimHistory(r: BscDoc) {
   if (undoStack.length <= max) return;
   while (undoStack.length > max) undoStack.shift();
   // once per document: the oldest steps are gone, so Undo stops short of the file as it was opened
-  if (!historyNoted) { historyNoted = true; showToast(`The undo history keeps the last ${max} steps. The older ones were dropped.`, 6000, { kind: 'info' }); }
+  if (!historyNoted) { historyNoted = true; showToast(trf('The undo history keeps the last {max} steps. The older ones were dropped.', { max }), 6000, { kind: 'info' }); }
 }
 export function undo(author: Author = 'user'): boolean {
   const s = undoStack.pop();
@@ -463,7 +466,9 @@ function warnUnknownTypes(d: BscDoc) {
   if (!bad.length) return;
   const names = bad.slice(0, 3).map(p => `${p.id} (type "${p.type}")`).join(', ') + (bad.length > 3 ? ` and ${bad.length - 3} more` : '');
   pushDocDiag({ severity: 'warning', code: 'W_UNKNOWN_TYPE', message: `${bad.length === 1 ? 'A part has' : `${bad.length} parts have`} a type this version does not know: ${names}. ${bad.length === 1 ? 'It' : 'They'} cannot be simulated.`, fix: 'Check the type name, or open the file in the version of BetterSPICE that made it.', parts: bad.slice(0, 20).map(p => p.id), at: [], time: null, source: 'editor' });
-  showToast(`${bad.length === 1 ? 'One part has' : `${bad.length} parts have`} a type this version does not know (${bad[0].id}). See Diagnostics.`, 5000, { kind: 'warn' });
+  showToast(bad.length === 1
+    ? trf('One part has a type this version does not know ({id}). See Diagnostics.', { id: bad[0].id })
+    : trf('{count} parts have a type this version does not know ({id}). See Diagnostics.', { count: bad.length, id: bad[0].id }), 5000, { kind: 'warn' });
 }
 
 /** New empty document. */
@@ -557,9 +562,9 @@ export function diskChanged(text: string, path: string | null = filePath.peek())
   // one notice per distinct disk version: a writer that saves twice should not stack the same toast
   if (conflictShown === text) return 'conflict';
   conflictShown = text;
-  const name = (path || 'The open file').split(/[\\/]/).pop();
-  showToast(`${name} was changed on disk, but you have unsaved edits here. Your edits are kept, and saving will replace the disk version.`, 12000,
-    { kind: 'info', action: { label: 'Load the disk version', run: () => { conflictShown = ''; reloadDoc(text, 'file'); } } });
+  const name = path ? path.split(/[\\/]/).pop() : tr('The open file');
+  showToast(trf('{name} was changed on disk, but you have unsaved edits here. Your edits are kept, and saving will replace the disk version.', { name }), 12000,
+    { kind: 'info', action: { label: tr('Load the disk version'), run: () => { conflictShown = ''; reloadDoc(text, 'file'); } } });
   return 'conflict';
 }
 /** The first look at the file of a tab when it is watched (opened, switched to, brought back). A tab restored with unsaved
@@ -573,8 +578,8 @@ export function diskLookedAt(text: string, path: string | null = filePath.peek()
     // an older copy without a baseline: say plainly that the file cannot be compared (once per tab), never "changed on disk"
     if (!baseNoted.has(activeDoc.peek())) {
       baseNoted.add(activeDoc.peek());
-      const name = (path || 'The open file').split(/[\\/]/).pop();
-      showToast(`${name} came back with unsaved edits from an older copy: BetterSPICE cannot tell whether the file changed on disk meanwhile. Saving replaces the file.`, 12000, { kind: 'info' });
+      const name = path ? path.split(/[\\/]/).pop() : tr('The open file');
+      showToast(trf('{name} came back with unsaved edits from an older copy: BetterSPICE cannot tell whether the file changed on disk meanwhile. Saving replaces the file.', { name }), 12000, { kind: 'info' });
     }
     return 'unknown';
   }
@@ -822,11 +827,11 @@ function copyTries(): Pt[] {
 export async function pasteFromSystem(at?: Pt, author: Author = 'user'): Promise<string[]> {
   let text = '';
   // each way of finding nothing to paste says so: Ctrl+V of ordinary text did nothing at all (BRK-12)
-  try { text = await navigator.clipboard.readText(); } catch { showToast('Could not read the clipboard. Allow clipboard access for BetterSPICE, or copy the parts again.', 5000, { kind: 'warn' }); return []; }
-  if (!text.trim()) { showToast('Nothing to paste: the clipboard is empty.', 3500, { kind: 'info' }); return []; }
+  try { text = await navigator.clipboard.readText(); } catch { showToast(tr('Could not read the clipboard. Allow clipboard access for BetterSPICE, or copy the parts again.'), 5000, { kind: 'warn' }); return []; }
+  if (!text.trim()) { showToast(tr('Nothing to paste: the clipboard is empty.'), 3500, { kind: 'info' }); return []; }
   let o: any;
   try { o = JSON.parse(text); } catch { o = null; }
-  if (!o || typeof o !== 'object' || (!o.bscClip && o.bsc !== 1)) { showToast('Nothing to paste: the clipboard text is not a BetterSPICE circuit or parts. Copy parts in BetterSPICE first (Ctrl+C).', 5000, { kind: 'info' }); return []; }
+  if (!o || typeof o !== 'object' || (!o.bscClip && o.bsc !== 1)) { showToast(tr('Nothing to paste: the clipboard text is not a BetterSPICE circuit or parts. Copy parts in BetterSPICE first (Ctrl+C).'), 5000, { kind: 'info' }); return []; }
   // checked like a file: a hand-made clipboard text stayed in the clipboard and threw on every Ctrl+V after it
   let d: BscDoc;
   try { d = normalizeDoc({ name: 'clipboard', sim: {}, ...o, bsc: 1 }); } catch (e) {
@@ -835,7 +840,7 @@ export async function pasteFromSystem(at?: Pt, author: Author = 'user'): Promise
   }
   // every element counts for the position: a copy holding only flags, a sheet or a note did nothing in another window
   const bb = bboxOf(selectionPoints(d, elementIds(d, false)));
-  if (!bb) { showToast('Nothing to paste: the copied circuit has no parts, wires or labels.', 3500, { kind: 'info' }); return []; }
+  if (!bb) { showToast(tr('Nothing to paste: the copied circuit has no parts, wires or labels.'), 3500, { kind: 'info' }); return []; }
   clip = { parts: d.parts, wires: d.wires, labels: d.labels, power: d.power || [], globals: d.globals || [], graphics: d.graphics || [], ports: d.ports || [], buses: d.buses || [], busEntries: d.busEntries || [], sheets: d.sheets || [], probes: d.probes, origin: Array.isArray(o.origin) ? o.origin : [Math.floor(bb[0]), Math.floor(bb[1])] };
   clipFilled.value = true;
   return paste(at, author);

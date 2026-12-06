@@ -5,6 +5,7 @@ import type { BscProbe } from '@/engine/types';
 import { doc } from '@/state/circuit';
 import { customName, nameClash } from '@/engine/probeName';
 import { renameProbe } from '@/state/probeNames';
+import { tr, trf } from '@/i18n/tr';
 
 export function ProbeNameField({ probe }: { probe: BscProbe }) {
   const pair = typeof probe.pair === 'string' && probe.pair ? doc.value.probes.filter(q => q.pair === probe.pair) : [];
@@ -15,12 +16,12 @@ export function ProbeNameField({ probe }: { probe: BscProbe }) {
   const done = (t: HTMLInputElement) => { if (t.value.trim() !== cur) renameProbe(probe, t.value); };
   return (
     <div class="insp-field">
-      <label class="insp-lab" for="f-probe-name" title={`Automatic name: ${auto}`}>Name</label>
+      <label class="insp-lab" for="f-probe-name" title={trf('Automatic name: {name}', { name: auto })}>{tr('Name')}</label>
       {/* uncontrolled: the Inspector redraws with every live frame and a controlled value would undo the typing */}
-      <input key={probe.label + '|' + cur} id="f-probe-name" class="input insp-in" defaultValue={cur} placeholder={auto} title={`Your name for this probe, shown in the scope, the Analysis view, measurements and exports. Empty: the automatic name ${auto}`}
+      <input key={probe.label + '|' + cur} id="f-probe-name" class="input insp-in" defaultValue={cur} placeholder={auto} title={trf('Your name for this probe, shown in the scope, the Analysis view, measurements and exports. Empty: the automatic name {name}', { name: auto })}
         onKeyDown={e => { const t = e.currentTarget as HTMLInputElement; if (e.key === 'Enter') t.blur(); else if (e.key === 'Escape') { t.value = cur; t.blur(); } e.stopPropagation(); }}
         onBlur={e => done(e.currentTarget as HTMLInputElement)} />
-      <span class={'insp-note' + (clash ? ' bad' : '')}>{clash ? `${clash}. Pick another name to tell them apart.` : own ? `Automatic name: ${auto}` : 'Empty: the automatic name'}</span>
+      <span class={'insp-note' + (clash ? ' bad' : '')}>{clash ? (clash.startsWith('Another probe is called ') ? trf('{problem}. Pick another name to tell them apart.', { problem: trf('Another probe is called {name}', { name: clash.slice('Another probe is called '.length) }) }) : clash) : own ? trf('Automatic name: {name}', { name: auto }) : tr('Empty: the automatic name')}</span>
     </div>
   );
 }

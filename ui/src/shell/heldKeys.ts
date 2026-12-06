@@ -8,6 +8,8 @@ import { signal } from '@preact/signals';
 import { allCommands, keysOf, normalise, type Command } from './commands';
 import { rememberPref } from '@/state/ui';
 import { isDesktop, tauriInvoke } from '@/agent/desktop';
+import { tr, trf } from '@/i18n/tr';
+import { commandLabel } from '@/i18n/commands';
 
 /** the held keys, normalised ("Ctrl+Shift+C") */
 export const heldKeys = signal<string[]>([]);
@@ -40,9 +42,13 @@ export const heldSig = (uses: HeldUse[]) => [...new Set(uses.map(u => normalise(
 
 /** the notice's text */
 export const heldNoticeText = (uses: HeldUse[]) =>
-  `Another program on this PC takes ${uses.length === 1 ? 'this key' : 'these keys'} before BetterSPICE sees ${uses.length === 1 ? 'it' : 'them'}: ` +
-  uses.map(u => `${u.label.replace(/…$/, '')} (${u.key})`).join(', ') +
-  `. Pick ${uses.length === 1 ? 'another key' : 'other keys'} in Keyboard shortcuts, or free ${uses.length === 1 ? 'it' : 'them'} in that program (for example a graphics driver's recording keys).`;
+  trf('Another program on this PC takes {keys} before BetterSPICE sees {them}: {commands}. Pick {other} in Keyboard shortcuts, or free {it} in that program (for example a graphics driver\'s recording keys).', {
+    keys: uses.length === 1 ? tr('this key') : tr('these keys'),
+    them: uses.length === 1 ? tr('it') : tr('them'),
+    commands: uses.map(u => `${commandLabel(u).replace(/…$/, '')} (${u.key})`).join(', '),
+    other: uses.length === 1 ? tr('another key') : tr('other keys'),
+    it: uses.length === 1 ? tr('it') : tr('them'),
+  });
 
 /** which of `keys` are held: the desktop app asks Windows, elsewhere none are */
 export async function probeHeld(keys: string[]): Promise<string[]> {

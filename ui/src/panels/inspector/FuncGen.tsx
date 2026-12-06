@@ -19,6 +19,7 @@ import { CurveEditor } from './CurveEditor';
 import type { CurveSpec } from './curve';
 import { paramRefusal } from '@/engine/wasm';
 import { pulseDuty, pulseWidthFor } from '@/engine/duty';
+import { tr, trf } from '@/i18n/tr';
 
 const W = 300, H = 120, PL = 46, PR = 8, PT = 10, PB = 20;
 
@@ -40,7 +41,7 @@ export function WavePreview({ part }: { part: Part }) {
   const d = pts.map(([t, v], k) => `${k ? 'L' : 'M'}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ');
   const timed = w.kind !== 'dc';
   return (
-    <svg class="fg-prev" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Waveform preview from ${eng(lo, unit)} to ${eng(hi, unit)}${timed ? ` over ${eng(span, 's')}` : ''}`}>
+    <svg class="fg-prev" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={timed ? trf('Waveform preview from {low} to {high} over {span}', { low: eng(lo, unit), high: eng(hi, unit), span: eng(span, 's') }) : trf('Waveform preview from {low} to {high}', { low: eng(lo, unit), high: eng(hi, unit) })}>
       <rect x={PL} y={PT} width={W - PL - PR} height={H - PT - PB} class="fg-frame" />
       {[1, 2, 3].map(k => <line key={k} x1={X((k * span) / 4)} x2={X((k * span) / 4)} y1={PT} y2={H - PB} class="fg-grid" />)}
       <line x1={PL} x2={W - PR} y1={Y(0)} y2={Y(0)} class="fg-zero" />
@@ -52,7 +53,7 @@ export function WavePreview({ part }: { part: Part }) {
       {Math.abs(Y(0) - Y(hi)) > 10 && Math.abs(Y(0) - Y(lo)) > 10 && <text x={PL - 5} y={Y(0) + 3} class="fg-t r">0</text>}
       <text x={PL} y={H - 6} class="fg-t">0</text>
       {timed && <text x={X(span / 2)} y={H - 6} class="fg-t c">{eng(span / 2, 's')}</text>}
-      <text x={W - PR} y={H - 6} class="fg-t r">{timed ? eng(span, 's') : 'time'}</text>
+      <text x={W - PR} y={H - 6} class="fg-t r">{timed ? eng(span, 's') : tr('time')}</text>
     </svg>
   );
 }
@@ -100,7 +101,7 @@ function OffsetField({ part, unit, mid, levels, slider }: { part: Part; unit: st
   return (
     <div class="insp-field">
       <div class="insp-lc">
-        <label class="insp-lab" for="fg-offset">DC offset (mid level)</label>
+        <label class="insp-lab" for="fg-offset">{tr('DC offset (mid level)')}</label>
         <SliderToggle part={part} k="offset" label="DC offset" on={slider} />
         {levels !== dfltLevels && <ResetBtn label="DC offset" dflt={`Levels ${dfltName}`} onReset={() => C.applyOps([{ op: 'set', id: part.id, key: 'levels', value: dfltLevels }, { op: 'set', id: part.id, key: 'offset', value: undefined }], 'user', { summary: `${part.id} levels back to ${dfltName}` })} />}
       </div>
@@ -130,22 +131,22 @@ export function FuncGenFields({ part }: { part: Part }) {
   const offsetSlider = isFinite(mid) && sliderShown(part, 'offset', false);
   return (
     <div class="fg">
-      <div class="fg-waves" role="radiogroup" aria-label="Waveform">
+      <div class="fg-waves" role="radiogroup" aria-label={tr('Waveform')}>
         {FUNC_WAVES.map(w => <button key={w.id} role="radio" aria-checked={wave === w.id} class={wave === w.id ? 'on' : ''} onClick={() => setWave(w.id)}>{w.label}</button>)}
       </div>
       <WavePreview part={part} />
-      <div class="fg-sum">{eng(lo, unit)} … {eng(hi, unit)}{wave === 'square' || wave === 'triangle' ? ` · duty ${Math.round(Number(p.duty ?? 0.5) * 1000) / 10} %` : ''}</div>
+      <div class="fg-sum">{eng(lo, unit)} … {eng(hi, unit)}{wave === 'square' || wave === 'triangle' ? ` · ${trf('duty {value} %', { value: Math.round(Number(p.duty ?? 0.5) * 1000) / 10 })}` : ''}</div>
       {/* Timing first: the frequency is the main field, its slider stays at the top */}
-      <SubHead title="Timing" aside={`${eng(Number(p.freq ?? 1e3), 'Hz')}${wave === 'square' ? `, ${Math.round(Number(p.duty ?? 0.5) * 1000) / 10} % duty` : ''}`} />
+      <SubHead title={tr('Timing')} aside={`${eng(Number(p.freq ?? 1e3), 'Hz')}${wave === 'square' ? `, ${trf('{value} % duty', { value: Math.round(Number(p.duty ?? 0.5) * 1000) / 10 })}` : ''}`} />
       <Num part={part} k="freq" label="Frequency" unit="Hz" def={1e3} main />
       {(wave === 'square' || wave === 'triangle') && <Num part={part} k="duty" label={wave === 'square' ? 'Duty cycle (high time)' : 'Symmetry (rising part)'} unit="%" def={0.5} scale={100} />}
       <Num part={part} k="phase" label="Phase" unit="°" def={0} />
       <Num part={part} k="delay" label="Start delay" unit="s" def={0} />
-      <SubHead title="Levels" aside={`${eng(lo, unit)} to ${eng(hi, unit)}`} />
+      <SubHead title={tr('Levels')} aside={`${eng(lo, unit)} to ${eng(hi, unit)}`} />
       <Num part={part} k={ppKey} label="Amplitude (peak to peak)" unit={unit} def={current ? 2e-3 : 5} />
       <OffsetField part={part} unit={unit} mid={mid} levels={levels} slider={offsetSlider} />
       <div class="insp-field wide-sel">
-        <label class="insp-lab" for="fg-levels">Levels</label>
+        <label class="insp-lab" for="fg-levels">{tr('Levels')}</label>
         <select id="fg-levels" class="input" value={levels} onChange={e => {
           const v = (e.currentTarget as HTMLSelectElement).value;
           // Custom starts from the offset in use, so the waveform does not jump
@@ -155,7 +156,7 @@ export function FuncGenFields({ part }: { part: Part }) {
           {FUNC_LEVELS.map(l => <option key={l.id} value={l.id}>{levelsLabel(l.label, current)}</option>)}
         </select>
       </div>
-      {(wave === 'square' || wave === 'sawtooth') && <SubHead title="Edges" />}
+      {(wave === 'square' || wave === 'sawtooth') && <SubHead title={tr('Edges')} />}
       {wave === 'square' && <Num part={part} k="rise" label="Rise time" unit="s" def={1e-9} />}
       {(wave === 'square' || wave === 'sawtooth') && <Num part={part} k="fall" label="Fall time" unit="s" def={wave === 'sawtooth' ? 1 / Number(p.freq || 1e3) / 1000 : 1e-9} />}
     </div>
@@ -202,24 +203,24 @@ function BatteryFields({ part }: { part: Part }) {
   return (
     <div class="fg">
       <div class="insp-field wide">
-        <label class="insp-lab" for="fg-chem">Chemistry</label>
+        <label class="insp-lab" for="fg-chem">{tr('Chemistry')}</label>
         <select id="fg-chem" class="input" value={chem ?? ''} onChange={e => setParam(part.id, 'variant', (e.currentTarget as HTMLSelectElement).value)}>
-          {!chem && <option value="" disabled>None (fixed voltage)</option>}
+          {!chem && <option value="" disabled>{tr('None (fixed voltage)')}</option>}
           {chems.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
       <WavePreview part={part} />
       <div class="fg-sum">{voc.curve
-        ? `Open circuit ${eng(voc.v, 'V')}: ${Array.isArray(p.ocv) && p.ocv.length ? 'the curve below' : `${chemName} curve`} at ${Math.round(Math.min(1, Math.max(0, Number(p.soc ?? 0.8))) * 100)} % charge. It falls as the battery discharges (Live values: soc)`
-        : `Fixed ${eng(voc.v, 'V')}${chem ? ': the charge does not change it' : ''}`}</div>
+        ? trf('Open circuit {voltage}: {curve} at {charge} % charge. It falls as the battery discharges (Live values: soc)', { voltage: eng(voc.v, 'V'), curve: Array.isArray(p.ocv) && p.ocv.length ? tr('the curve below') : trf('{chemistry} curve', { chemistry: chemName }), charge: Math.round(Math.min(1, Math.max(0, Number(p.soc ?? 0.8))) * 100) })
+        : chem ? trf('Fixed {voltage}: the charge does not change it', { voltage: eng(voc.v, 'V') }) : trf('Fixed {voltage}', { voltage: eng(voc.v, 'V') })}</div>
       {(!chem || !voc.curve) && <Num part={part} k="v" label={chem ? 'Fixed voltage' : 'Voltage'} unit="V" def={3.7} main />}
-      {chem && !voc.curve && <button class="linkbtn" onClick={() => setParam(part.id, 'v', undefined)}>Use the {chemName} curve instead</button>}
+      {chem && !voc.curve && <button class="linkbtn" onClick={() => setParam(part.id, 'v', undefined)}>{tr('Use the')} {chemName} {tr('curve instead')}</button>}
       {chem && voc.curve && <Num part={part} k="soc" label="Charge at start" unit="%" def={0.8} scale={100} main />}
       {chem && voc.curve && (
         <>
           <CurveEditor part={part} keyName="ocv" spec={OCV_CURVE} />
           {!Array.isArray(part.p?.ocv) && BAT_OCV[chem ?? 'liion'] && (
-            <button class="linkbtn" title="Copy the chemistry's table into the editor to change it point by point" onClick={() => setParam(part.id, 'ocv', BAT_OCV[chem ?? 'liion'].map((v, k) => [k / 10, v]))}>Start from the {chemName} curve</button>
+            <button class="linkbtn" title={tr("Copy the chemistry's table into the editor to change it point by point")} onClick={() => setParam(part.id, 'ocv', BAT_OCV[chem ?? 'liion'].map((v, k) => [k / 10, v]))}>{tr('Start from the')} {chemName} {tr('curve')}</button>
           )}
         </>
       )}
@@ -244,10 +245,10 @@ function PwlTiming({ part }: { part: Part }) {
       <label class="insp-check">
         <input type="checkbox" checked={on} disabled={times.length < 2}
           onChange={e => setParam(part.id, 'r', (e.currentTarget as HTMLInputElement).checked ? (times[0] ?? 0) : undefined)} />
-        Repeat the points
+        {tr('Repeat the points')}
       </label>
       {on && <Num part={part} k="r" label="Repeat from (a time in the list)" unit="s" def={0} />}
-      {on && <div class="fg-sum">{bad ? `Repeat from must be a time before the last point (${eng(times[times.length - 1], 's')}). The points play once.` : `After the last point the points from ${eng(r as number, 's')} on repeat, every ${eng(times[times.length - 1] - (r as number), 's')}.`}</div>}
+      {on && <div class="fg-sum">{bad ? trf('Repeat from must be a time before the last point ({time}). The points play once.', { time: eng(times[times.length - 1], 's') }) : trf('After the last point the points from {start} on repeat, every {period}.', { start: eng(r as number, 's'), period: eng(times[times.length - 1] - (r as number), 's') })}</div>}
     </>
   );
 }
@@ -265,9 +266,9 @@ export function SourceFields({ part }: { part: Part }) {
       <WavePreview part={part} />
       {(part.type === 'vsin' || part.type === 'isin') && (
         <div class="insp-field wide">
-          <label class="insp-lab" for="f-wave">Waveform</label>
+          <label class="insp-lab" for="f-wave">{tr('Waveform')}</label>
           <select id="f-wave" class="input" value={wave} onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; setParam(part.id, 'wave', v === 'sin' ? undefined : v); }}>
-            <option value="sin">Sine (SIN)</option><option value="exp">Exponential (EXP)</option><option value="sffm">Frequency modulated (SFFM)</option><option value="am">Amplitude modulated (AM)</option>
+            <option value="sin">{tr('Sine (SIN)')}</option><option value="exp">{tr('Exponential (EXP)')}</option><option value="sffm">{tr('Frequency modulated (SFFM)')}</option><option value="am">{tr('Amplitude modulated (AM)')}</option>
           </select>
         </div>
       )}
@@ -298,8 +299,8 @@ function PulseDuty({ part }: { part: Part }) {
       </div>
       <ParamInput id="fg-duty" label="Duty cycle" def={d} value={String(v)} onChange={x => { if (isFinite(x)) setParam(part.id, 'width', width(Math.min(hi, Math.max(lo, x)))); }} hint="" />
       <div class="ps">
-        <input type="range" class="ps-range" min={lo} max={hi} step={Math.max(1e-6, (hi - lo) / 1000)} value={v} aria-label="Duty cycle slider"
-          title={`Duty cycle ${lo} % to ${hi} %: sets the pulse width`}
+        <input type="range" class="ps-range" min={lo} max={hi} step={Math.max(1e-6, (hi - lo) / 1000)} value={v} aria-label={tr('Duty cycle slider')}
+          title={trf('Duty cycle {low} % to {high} %: sets the pulse width', { low: lo, high: hi })}
           onPointerDown={() => { liveStart(`${part.id}.duty`); window.addEventListener('pointerup', liveEnd, { once: true }); }}
           onInput={e => livePush(part.id, 'width', width(Number((e.currentTarget as HTMLInputElement).value)))}
           onChange={() => liveEnd()} onKeyDown={e => e.stopPropagation()} />
@@ -313,11 +314,11 @@ function sourceAside(part: Part, group: string): string | undefined {
   const p = { ...(CATALOG[part.type]?.params ?? {}), ...(part.p ?? {}) } as Record<string, unknown>;
   const n = (k: string, d: number) => { const x = p[k]; const v = typeof x === 'number' ? x : x === undefined || x === '' ? d : parseEng(String(x)); return isFinite(v) ? v : d; };
   const unit = part.type.startsWith('i') ? 'A' : 'V';
-  const pct = (x: number) => `${Math.round(x * 1000) / 10} % duty`;
+  const pct = (x: number) => trf('{value} % duty', { value: Math.round(x * 1000) / 10 });
   if (group === 'Levels') {
     const [lo, hi] = part.type === 'vsquare' ? [n('vlo', 0), n('vhi', 5)] : part.type === 'vpulse' ? [n('v1', 0), n('v2', 5)]
       : [n('offset', 0) - Math.abs(n('amp', part.type === 'isin' ? 1e-3 : 5)), n('offset', 0) + Math.abs(n('amp', part.type === 'isin' ? 1e-3 : 5))];
-    return `${eng(Math.min(lo, hi), unit)} to ${eng(Math.max(lo, hi), unit)}`;
+    return trf('{low} to {high}', { low: eng(Math.min(lo, hi), unit), high: eng(Math.max(lo, hi), unit) });
   }
   if (group === 'Timing') {
     if (part.type === 'vpulse') { const per = n('period', 1e-5); return per > 0 ? `${eng(1 / per, 'Hz')}, ${pct(pulseDuty(p).duty)}` : undefined; }

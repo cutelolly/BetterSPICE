@@ -15,6 +15,7 @@ import { registeredSymbols } from '../editor/symbols/usersym';
 import { blankSymbol, fitBody, hitSymbol, icBox, kicadSymbols, moveGraphic, nextPinNumber, parsePinList, problemIndex, round, sideFor, type PinSpec, type Sel } from './model';
 import { SYMED_STYLE } from './style';
 import { focusBack } from '@/shell/focusBack';
+import { tr, trf } from '@/i18n/tr';
 
 export type SymbolEditorTarget =
   /** standalone symbol: new (no symbol) or edit; default save = the user library (.bssym) */
@@ -94,15 +95,15 @@ function OrientPreview({ sym }: { sym: SymbolDoc }) {
     });
   }, [sym]);
   return <div class="se-orient">
-    {Array.from({ length: 8 }, (_, k) => <figure key={k}><canvas ref={el => { refs.current[k] = el; }} aria-label={`Rotated ${(k & 3) * 90}°${k >= 4 ? ', mirrored' : ''}`} /><figcaption>{(k & 3) * 90}°{k >= 4 ? ' · M' : ''}</figcaption></figure>)}
+    {Array.from({ length: 8 }, (_, k) => <figure key={k}><canvas ref={el => { refs.current[k] = el; }} aria-label={trf('Rotated {angle}°{mirrored}', { angle: (k & 3) * 90, mirrored: k >= 4 ? tr(', mirrored') : '' })} /><figcaption>{(k & 3) * 90}°{k >= 4 ? ' · M' : ''}</figcaption></figure>)}
   </div>;
 }
 
 function NumIn({ label, value, step = 1, onChange }: { label: string; value: number | undefined; step?: number; onChange: (v: number) => void }) {
-  return <label class="se-f"><span>{label}</span><input class="input" type="number" step={step} value={value ?? ''} onChange={e => { const v = parseFloat((e.currentTarget as HTMLInputElement).value); if (isFinite(v)) onChange(v); }} /></label>;
+  return <label class="se-f"><span>{tr(label)}</span><input class="input" type="number" step={step} value={value ?? ''} aria-label={tr(label)} onChange={e => { const v = parseFloat((e.currentTarget as HTMLInputElement).value); if (isFinite(v)) onChange(v); }} /></label>;
 }
 function TextIn({ label, value, onChange, placeholder }: { label: string; value: string | undefined; onChange: (v: string) => void; placeholder?: string }) {
-  return <label class="se-f"><span>{label}</span><input class="input" value={value ?? ''} placeholder={placeholder} onInput={e => onChange((e.currentTarget as HTMLInputElement).value)} /></label>;
+  return <label class="se-f"><span>{tr(label)}</span><input class="input" value={value ?? ''} placeholder={placeholder ? tr(placeholder) : undefined} onInput={e => onChange((e.currentTarget as HTMLInputElement).value)} /></label>;
 }
 
 export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; onClose: () => void }) {
@@ -203,12 +204,12 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
   const addGraphic = (g: SymGraphic) => { const gs = ensureGraphics(sym); gs.push(g); setSym({ ...sym, graphics: gs }); setSel({ kind: 'g', i: gs.length - 1 }); };
   const genIcBox = () => {
     const specs: PinSpec[] = sym.pins.length ? sym.pins.map(p => ({ number: p.number, name: p.name, role: p.role, shape: p.shape })) : target.kind === 'pins' ? target.pins : [];
-    if (!specs.length) { setStatus('Add pins first (pin tool or the pin list), then generate the IC box.'); return; }
+    if (!specs.length) { setStatus(tr('Add pins first (pin tool or the pin list), then generate the IC box.')); return; }
     let g: ReturnType<typeof icBox>;
-    try { g = icBox(specs, sym.title || sym.name || ''); } catch (e) { setStatus(`Cannot lay out the IC box: ${e instanceof Error ? e.message : e}`); return; }
+    try { g = icBox(specs, sym.title || sym.name || ''); } catch (e) { setStatus(trf('Cannot lay out the IC box: {reason}', { reason: e instanceof Error ? e.message : String(e) })); return; }
     const next: SymbolDoc = { ...sym, ...g, graphics: undefined, titleAt: g.titleAt };
     setSym(next);
-    setSel(null); setStatus(`IC box: ${g.pins.length} pins, body ${g.body.join(', ')}`);
+    setSel(null); setStatus(trf('IC box: {count} pins, body {body}', { count: g.pins.length, body: g.body.join(', ') }));
     requestAnimationFrame(() => fitView(next));
   };
   /** Start from another symbol: its body, pins and drawing replace this one's (the id and name stay); one undo step. */
@@ -216,7 +217,7 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
     const { id: _id, name: _name, bssym: _v, ...rest } = structuredClone(src);
     const next = { ...rest, id: sym.id, name: sym.name || src.name || src.id, bssym: 1 } as SymbolDoc;
     setSym(next);
-    setSel(null); setStatus(`Started from ${what}: ${src.pins.length} pins. Ctrl+Z goes back.`);
+    setSel(null); setStatus(trf('Started from {what}: {count} pins. Ctrl+Z goes back.', { what, count: src.pins.length }));
     requestAnimationFrame(() => fitView(next));
   };
   /** a name picked from the list (or typed in full) */
@@ -228,32 +229,32 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
     if (k) { startFrom(k.sym, `KiCad symbol ${k.name}`); return; }
     const s = registeredSymbols().find(x => x.id.toLowerCase() === t || (x.name || '').toLowerCase() === t);
     if (s) startFrom(s, `symbol ${s.name || s.id}`);
-    else setStatus(`No symbol "${text.trim()}": type part of a name and pick one from the list.`);
+    else setStatus(trf('No symbol "{name}": type part of a name and pick one from the list.', { name: text.trim() }));
   };
   const importKicad = async () => {
     const f = await pickFile('.kicad_sym');
     if (!f) return;
     try {
       const list = kicadSymbols(await f.text());
-      if (!list.length) { setStatus(`${f.name} has no symbol with pins of its own.`); return; }
+      if (!list.length) { setStatus(trf('{file} has no symbol with pins of its own.', { file: f.name })); return; }
       setKicad(list);
       startFrom(list[0].sym, `KiCad symbol ${list[0].name}`);
-      if (list.length > 1) setStatus(`Read ${list.length} symbols from ${f.name} and started from ${list[0].name}. Pick another under "Start from" (they read "kicad: …").`);
-    } catch (e) { setStatus(`Cannot read ${f.name}: ${e instanceof Error ? e.message : e}`); }
+      if (list.length > 1) setStatus(trf('Read {count} symbols from {file} and started from {name}. Pick another under "Start from" (they read "kicad: …").', { count: list.length, file: f.name, name: list[0].name }));
+    } catch (e) { setStatus(trf('Cannot read {file}: {reason}', { file: f.name, reason: e instanceof Error ? e.message : String(e) })); }
   };
   const placeFromList = () => {
     const specs = parsePinList(listText);
-    if (!specs.length) { setStatus('The pin list is empty: one pin per line, "number name function" (e.g. "1 VIN in").'); return; }
+    if (!specs.length) { setStatus(tr('The pin list is empty: one pin per line, "number name function" (e.g. "1 VIN in").')); return; }
     // keep functions from the wizard's package table when the numbers match
     const fn = new Map((target.kind === 'pins' ? target.pins : []).map(p => [p.number, p.function]));
     // a pin that stays keeps the role and shape set for it (a no-connect pin came back as an input, a bubble was lost)
     const old = new Map(sym.pins.map(p => [p.number, p]));
     let g: ReturnType<typeof icBox>;
-    try { g = icBox(specs.map(s => ({ ...s, function: s.function || fn.get(s.number), role: s.function ? undefined : old.get(s.number)?.role, shape: old.get(s.number)?.shape })), sym.title || sym.name || '', true); } catch (e) { setStatus(`Cannot place the pins: ${e instanceof Error ? e.message : e}`); return; }
+    try { g = icBox(specs.map(s => ({ ...s, function: s.function || fn.get(s.number), role: s.function ? undefined : old.get(s.number)?.role, shape: old.get(s.number)?.shape })), sym.title || sym.name || '', true); } catch (e) { setStatus(trf('Cannot place the pins: {reason}', { reason: e instanceof Error ? e.message : String(e) })); return; }
     const next: SymbolDoc = { ...sym, ...g, graphics: undefined, titleAt: g.titleAt };
     listFromPins.current = listText; // what was typed is placed now: the list follows the pins again
     setSym(next);
-    setSel(null); setStatus(`Placed ${g.pins.length} pins from the list`);
+    setSel(null); setStatus(trf('Placed {count} pins from the list', { count: g.pins.length }));
     requestAnimationFrame(() => fitView(next));
   };
 
@@ -271,7 +272,7 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
     }
     if (tool === 'pin') {
       const x = Math.round(gx), y = Math.round(gy);
-      if (sym.pins.some(p => p.at[0] === x && p.at[1] === y)) { setStatus(`A pin already sits at [${x}, ${y}].`); return; }
+      if (sym.pins.some(p => p.at[0] === x && p.at[1] === y)) { setStatus(trf('A pin already sits at [{x}, {y}].', { x, y })); return; }
       const side = sideFor(sym.body, x, y);
       const n = nextPinNumber(sym);
       setSym({ ...sym, pins: [...sym.pins, { name: 'P' + n, number: n, at: [x, y], side, role: 'passive' }] });
@@ -379,21 +380,21 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
   const requestClose = () => {
     if (sym === saved.current || performance.now() - closeArmed.current < 4000) { onClose(); return; }
     closeArmed.current = performance.now();
-    setStatus('Unsaved changes: press Esc or click outside again to discard them (Cancel discards at once).');
+    setStatus(tr('Unsaved changes: press Esc or click outside again to discard them (Cancel discards at once).'));
   };
 
   /* ---------------------------------------------------------- save */
   const canSave = !audit.errors.length;
   /** the same words as the Part wizard's save: the status line goes with the editor when it closes, so a toast says it was kept (UX-19) */
-  const savedToast = (it: UserPart) => showToast(`Saved ${it.name} to My parts`, 6000, { kind: 'ok', action: { label: 'Place now', run: () => { void import('@/panels/library/MyParts').then(m => m.placeLibraryItem(it)); } } });
+  const savedToast = (it: UserPart) => showToast(trf('Saved {name} to My parts', { name: it.name }), 6000, { kind: 'ok', action: { label: tr('Place now'), run: () => { void import('@/panels/library/MyParts').then(m => m.placeLibraryItem(it)); } } });
   const doSave = async (mode: 'target' | 'library' | 'download') => {
-    if (!canSave) { setTried(true); setStatus(`Fix ${audit.errors.length} error${audit.errors.length > 1 ? 's' : ''} first: ${audit.errors[0]}`); return; }
+    if (!canSave) { setTried(true); setStatus(trf('Fix {count} errors first: {first}', { count: audit.errors.length, first: tr(audit.errors[0]) })); return; }
     const out: SymbolDoc = { bssym: 1, ...sym };
     try {
       if (mode === 'download') {
         const text = JSON.stringify(out, null, 2) + '\n';
         const p = await saveUserFile(`${out.id}.bssym`, text, { name: 'BetterSPICE symbol', extensions: ['bssym'] });
-        if (p) { saved.current = sym; setStatus(`Saved ${p}`); }
+        if (p) { saved.current = sym; setStatus(trf('Saved {path}', { path: p })); }
         return;
       }
       if (target.kind === 'pins') { target.onSave(out); onClose(); return; }
@@ -401,7 +402,7 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
         const { bssym: _v, ...section } = out;
         const bs = { ...target.bspart, symbol: section };
         if (target.onSave && mode === 'target') target.onSave(bs);
-        else { const it = await saveUserPart(bs); saved.current = sym; setStatus(`Saved ${it.file} to My parts`); savedToast(it); }
+        else { const it = await saveUserPart(bs); saved.current = sym; setStatus(trf('Saved {file} to My parts', { file: it.file })); savedToast(it); }
         if (mode === 'target') onClose();
         return;
       }
@@ -411,15 +412,15 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
       const other = userParts.peek().some(u => u.source === 'user' && u.kind === 'symbol' && u.symbol === out.id) && out.id !== openedId.current;
       if (other && !(replaceArmed.current.id === out.id && performance.now() - replaceArmed.current.t < 6000)) {
         replaceArmed.current = { id: out.id, t: performance.now() };
-        setStatus(`My parts already has a symbol "${out.id}". Press Save to My parts again to replace it, or change the Id to keep both.`);
+        setStatus(trf('My parts already has a symbol "{id}". Press Save to My parts again to replace it, or change the Id to keep both.', { id: out.id }));
         return;
       }
       const it = await saveUserSymbol(out);
       openedId.current = out.id;
       saved.current = sym;
-      setStatus(`Saved ${it.file} to My parts`); savedToast(it);
+      setStatus(trf('Saved {file} to My parts', { file: it.file })); savedToast(it);
       if (mode === 'target') onClose();
-    } catch (e) { setStatus(`Could not save: ${e instanceof Error ? e.message : String(e)}`); }
+    } catch (e) { setStatus(trf('Could not save: {reason}', { reason: e instanceof Error ? e.message : String(e) })); }
   };
   (window as any).__bsSymbolEditor = { sym, setSym: (s: SymbolDoc) => setSym(s), save: doSave, audit, genIcBox, placeFromList, setListText };
 
@@ -446,31 +447,31 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
     const r = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return <circle class="se-draft" cx={a[0]} cy={a[1]} r={r} />;
   })();
-  const title = target.kind === 'bspart' ? `Symbol of ${target.bspart?.identity?.mpn || 'part'}` : target.kind === 'pins' ? `Symbol for ${target.mpn || 'the new part'}` : target.symbol ? `Edit symbol ${target.symbol.id}` : 'New symbol';
-  const saveLabel = target.kind === 'pins' ? 'Use in part' : target.kind === 'bspart' ? (target.onSave ? 'Save to part' : 'Save part to My parts') : (target.onSave ? 'Save' : 'Save to My parts');
+  const title = target.kind === 'bspart' ? trf('Symbol of {mpn}', { mpn: target.bspart?.identity?.mpn || tr('part') }) : target.kind === 'pins' ? trf('Symbol for {mpn}', { mpn: target.mpn || tr('the new part') }) : target.symbol ? trf('Edit symbol {id}', { id: target.symbol.id }) : tr('New symbol');
+  const saveLabel = tr(target.kind === 'pins' ? 'Use in part' : target.kind === 'bspart' ? (target.onSave ? 'Save to part' : 'Save part to My parts') : (target.onSave ? 'Save' : 'Save to My parts'));
 
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) requestClose(); }}>
       <style>{SYMED_STYLE}</style>
-      <div class="dlg symed" role="dialog" aria-modal="true" aria-label="Symbol editor" tabIndex={-1} ref={dlgRef}>
+      <div class="dlg symed" role="dialog" aria-modal="true" aria-label={tr('Symbol editor')} tabIndex={-1} ref={dlgRef}>
         <div class="dlg-h">
           <h2>{title}</h2>
-          <label class="se-idf"><span>Id</span><input class="input" value={idText ?? sym.id} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setIdText(v); setSym({ ...sym, id: slugId(v) }, false); }} onBlur={() => setIdText(null)} /></label>
-          <label class="se-idf"><span>Title</span><input class="input" value={sym.title || ''} onInput={e => setSym({ ...sym, title: (e.currentTarget as HTMLInputElement).value }, false)} /></label>
-          <span class="pill">Pins <b>{sym.pins.length}</b></span>
-          <span class={'pill'}><i class={audit.errors.length ? (tried ? 'err' : 'off') : audit.warnings.length ? 'off' : ''} />{audit.errors.length ? (tried ? `${audit.errors.length} error${audit.errors.length > 1 ? 's' : ''}` : `${audit.errors.length} to do`) : audit.warnings.length ? `${audit.warnings.length} warning${audit.warnings.length > 1 ? 's' : ''}` : 'Audit clean'}</span>
-          <span class="x">Esc closes · Ctrl+Z undo · wheel zoom · right-drag pan</span>
+          <label class="se-idf"><span>{tr('Id')}</span><input class="input" value={idText ?? sym.id} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setIdText(v); setSym({ ...sym, id: slugId(v) }, false); }} onBlur={() => setIdText(null)} /></label>
+          <label class="se-idf"><span>{tr('Title')}</span><input class="input" value={sym.title || ''} onInput={e => setSym({ ...sym, title: (e.currentTarget as HTMLInputElement).value }, false)} /></label>
+          <span class="pill">{tr('Pins')} <b>{sym.pins.length}</b></span>
+          <span class={'pill'}><i class={audit.errors.length ? (tried ? 'err' : 'off') : audit.warnings.length ? 'off' : ''} />{audit.errors.length ? (tried ? trf('{count} errors', { count: audit.errors.length }) : trf('{count} to do', { count: audit.errors.length })) : audit.warnings.length ? trf('{count} warnings', { count: audit.warnings.length }) : tr('Audit clean')}</span>
+          <span class="x">{tr('Esc closes · Ctrl+Z undo · wheel zoom · right-drag pan')}</span>
         </div>
         <div class="se-body">
-          <div class="se-tools" role="toolbar" aria-label="Symbol tools">
-            {TOOLS.map(t => <button key={t.id} class={'se-tool' + (tool === t.id ? ' on' : '')} title={`${t.label} (${t.key})`} onClick={() => { setTool(t.id); setDraft(null); }}><span>{t.label}</span><kbd>{t.key}</kbd></button>)}
+          <div class="se-tools" role="toolbar" aria-label={tr('Symbol tools')}>
+            {TOOLS.map(t => <button key={t.id} class={'se-tool' + (tool === t.id ? ' on' : '')} title={trf('{label} ({key})', { label: tr(t.label), key: t.key })} aria-label={tr(t.label)} onClick={() => { setTool(t.id); setDraft(null); }}><span>{tr(t.label)}</span><kbd>{t.key}</kbd></button>)}
             <hr />
-            <button class="se-tool" onClick={genIcBox} title="Lay the pins out as an IC box: supplies on top, grounds at the bottom, outputs right, inputs left"><span>IC box</span></button>
-            <button class="se-tool" onClick={() => { setSym({ ...sym, body: fitBody(sym) }); }} title="Shrink / grow the body to the pins"><span>Fit body</span></button>
-            <button class="se-tool" onClick={() => fitView()} title="Zoom to the symbol (F)"><span>Zoom fit</span><kbd>F</kbd></button>
-            <button class="se-tool" disabled={!sel} onClick={del} title="Delete the selection (Del)"><span>Delete</span><kbd>Del</kbd></button>
-            <button class="se-tool" disabled={!hist.current.undo.length} onClick={undo} title="Undo (Ctrl+Z)"><span>Undo</span></button>
-            <button class="se-tool" disabled={!hist.current.redo.length} onClick={redo} title="Redo (Ctrl+Y, Ctrl+Shift+Z)"><span>Redo</span></button>
+            <button class="se-tool" onClick={genIcBox} title={tr('Lay the pins out as an IC box: supplies on top, grounds at the bottom, outputs right, inputs left')}><span>{tr('IC box')}</span></button>
+            <button class="se-tool" onClick={() => { setSym({ ...sym, body: fitBody(sym) }); }} title={tr('Shrink / grow the body to the pins')}><span>{tr('Fit body')}</span></button>
+            <button class="se-tool" onClick={() => fitView()} title={tr('Zoom to the symbol (F)')}><span>{tr('Zoom fit')}</span><kbd>F</kbd></button>
+            <button class="se-tool" disabled={!sel} onClick={del} title={tr('Delete the selection (Del)')}><span>{tr('Delete')}</span><kbd>Del</kbd></button>
+            <button class="se-tool" disabled={!hist.current.undo.length} onClick={undo} title={tr('Undo (Ctrl+Z)')}><span>{tr('Undo')}</span></button>
+            <button class="se-tool" disabled={!hist.current.redo.length} onClick={redo} title={tr('Redo (Ctrl+Y, Ctrl+Shift+Z)')}><span>{tr('Redo')}</span></button>
           </div>
           <div class="se-canvas" ref={wrapRef}>
             <svg ref={svgRef} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} width={size.w} height={size.h}
@@ -489,16 +490,16 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
             {status && <div class="se-status" role="status">{status}</div>}
           </div>
           <div class="se-side">
-            <div class="card"><h5>Start from <span>or IC box from the pins</span></h5>
+            <div class="card"><h5>{tr('Start from')} <span>{tr('or IC box from the pins')}</span></h5>
               <div class="se-row se-start">
-                <input class="input" list="se-syms" placeholder="Copy a symbol: type to search" aria-label="Start from a library symbol"
+                <input class="input" list="se-syms" placeholder={tr('Copy a symbol: type to search')} aria-label={tr('Start from a library symbol')}
                   onInput={e => { const el = e.currentTarget as HTMLInputElement; if (pickable(el.value)) { fromList(el.value); el.value = ''; } }}
                   onKeyDown={e => { if (e.key === 'Enter') { const el = e.currentTarget as HTMLInputElement; fromList(el.value); el.value = ''; } }} />
                 <datalist id="se-syms">
                   {kicad.map(k => <option key={'k' + k.name} value={`kicad: ${k.name}`} />)}
                   {registeredSymbols().map(s => <option key={s.id} value={s.id}>{s.name && s.name !== s.id ? s.name : ''}</option>)}
                 </datalist>
-                <button class="btn2 sm" onClick={importKicad} title="Read a KiCad symbol library and start from one of its symbols">Import .kicad_sym…</button>
+                <button class="btn2 sm" onClick={importKicad} title={tr('Read a KiCad symbol library and start from one of its symbols')}>{tr('Import .kicad_sym…')}</button>
               </div>
             </div>
             <div class="card"><h5>{selPin ? `Pin ${selPin.number}` : selG ? `Graphic · ${selG.kind}` : 'Body'} <span>{selPin || selG ? 'selected' : 'grid units'}</span></h5>
@@ -508,9 +509,9 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
                   <TextIn label="Number" value={selPin.number} onChange={v => updPin(sel.i, { number: v.trim() })} />
                   <NumIn label="X" value={selPin.at[0]} onChange={v => updPin(sel.i, { at: [Math.round(v), selPin.at[1]] })} />
                   <NumIn label="Y" value={selPin.at[1]} onChange={v => updPin(sel.i, { at: [selPin.at[0], Math.round(v)] })} />
-                  <label class="se-f"><span>Side</span><select class="input" value={selPin.side} onChange={e => updPin(sel.i, { side: (e.currentTarget as HTMLSelectElement).value as PinSide })}>{SIDES.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-                  <label class="se-f"><span>Role</span><select class="input" value={selPin.role || 'unspecified'} onChange={e => updPin(sel.i, { role: (e.currentTarget as HTMLSelectElement).value as any })}>{PIN_ROLES.map(r => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}</select></label>
-                  <label class="se-f"><span>Shape</span><select class="input" value={selPin.shape || 'line'} onChange={e => updPin(sel.i, { shape: (e.currentTarget as HTMLSelectElement).value as any })}>{PIN_SHAPES.map(r => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}</select></label>
+                  <label class="se-f"><span>{tr('Side')}</span><select class="input" value={selPin.side} onChange={e => updPin(sel.i, { side: (e.currentTarget as HTMLSelectElement).value as PinSide })}>{SIDES.map(s => <option key={s.id} value={s.id}>{tr(s.name)}</option>)}</select></label>
+                  <label class="se-f"><span>{tr('Role')}</span><select class="input" value={selPin.role || 'unspecified'} onChange={e => updPin(sel.i, { role: (e.currentTarget as HTMLSelectElement).value as any })}>{PIN_ROLES.map(r => <option key={r} value={r}>{tr(r.replace('_', ' '))}</option>)}</select></label>
+                  <label class="se-f"><span>{tr('Shape')}</span><select class="input" value={selPin.shape || 'line'} onChange={e => updPin(sel.i, { shape: (e.currentTarget as HTMLSelectElement).value as any })}>{PIN_SHAPES.map(r => <option key={r} value={r}>{tr(r.replace('_', ' '))}</option>)}</select></label>
                   <NumIn label="Length" value={selPin.length} step={0.5} onChange={v => updPin(sel.i, { length: Math.max(0, v) })} />
                 </>}
                 {selG && sel?.kind === 'g' && <>
@@ -519,38 +520,38 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
                   {'r' in selG && <NumIn label="Radius" step={0.1} value={(selG as any).r} onChange={v => updG(sel.i, { r: Math.max(0.05, v) } as any)} />}
                   {selG.kind === 'arc' && <><NumIn label="Start °" value={selG.start} step={15} onChange={v => updG(sel.i, { start: v } as any)} /><NumIn label="End °" value={selG.end} step={15} onChange={v => updG(sel.i, { end: v } as any)} /></>}
                   {selG.kind === 'text' && <><TextIn label="Text" value={selG.text} onChange={v => updG(sel.i, { text: v } as any)} /><NumIn label="Size" step={0.1} value={selG.size ?? 0.5} onChange={v => updG(sel.i, { size: Math.max(0.2, v) } as any)} /></>}
-                  {selG.kind === 'polyline' && <label class="se-f se-check"><input type="checkbox" checked={!!selG.closed} onChange={e => updG(sel.i, { closed: (e.currentTarget as HTMLInputElement).checked } as any)} /><span>Closed</span></label>}
+                  {selG.kind === 'polyline' && <label class="se-f se-check"><input type="checkbox" checked={!!selG.closed} onChange={e => updG(sel.i, { closed: (e.currentTarget as HTMLInputElement).checked } as any)} /><span>{tr('Closed')}</span></label>}
                   {selG.kind !== 'text' && <NumIn label="Width px" step={0.5} value={(selG as any).width ?? 2} onChange={v => updG(sel.i, { width: Math.max(0.5, Math.min(4, v)) } as any)} />}
                 </>}
                 {!sel && <>
                   {(['x0', 'y0', 'x1', 'y1'] as const).map((k, j) => <NumIn key={k} label={k} step={0.5} value={sym.body[j]} onChange={v => { const b = sym.body.slice() as [number, number, number, number]; b[j] = v; setSym({ ...sym, body: b }); }} />)}
-                  <TextIn label="Name" value={sym.name} placeholder="shown in the library" onChange={v => setSym({ ...sym, name: v }, false)} />
-                  <label class="se-f"><span>Pin names</span><select class="input" value={sym.pinNames || 'inside'} onChange={e => setSym({ ...sym, pinNames: (e.currentTarget as HTMLSelectElement).value as any })}><option value="inside">Inside</option><option value="hidden">Hidden</option></select></label>
-                  <label class="se-f"><span>Pin numbers</span><select class="input" value={sym.pinNumbers || 'outside'} onChange={e => setSym({ ...sym, pinNumbers: (e.currentTarget as HTMLSelectElement).value as any })}><option value="outside">Outside</option><option value="hidden">Hidden</option></select></label>
+                  <TextIn label="Name" value={sym.name} placeholder={tr('shown in the library')} onChange={v => setSym({ ...sym, name: v }, false)} />
+                  <label class="se-f"><span>{tr('Pin names')}</span><select class="input" value={sym.pinNames || 'inside'} onChange={e => setSym({ ...sym, pinNames: (e.currentTarget as HTMLSelectElement).value as any })}><option value="inside">{tr('Inside')}</option><option value="hidden">{tr('Hidden')}</option></select></label>
+                  <label class="se-f"><span>{tr('Pin numbers')}</span><select class="input" value={sym.pinNumbers || 'outside'} onChange={e => setSym({ ...sym, pinNumbers: (e.currentTarget as HTMLSelectElement).value as any })}><option value="outside">{tr('Outside')}</option><option value="hidden">{tr('Hidden')}</option></select></label>
                 </>}
               </div>
             </div>
-            <div class="card"><h5>Audit <span>live</span></h5>
+            <div class="card"><h5>{tr('Audit')} <span>{tr('live')}</span></h5>
               <ul class="se-audit">
-                {!audit.errors.length && !audit.warnings.length && <li class="ok">No drawing outside the body, no overlapping names, every pin on the grid.</li>}
-                {audit.errors.map((m, i) => <li key={'e' + i} class={tried ? 'e' : 'todo'}>{m}</li>)}
-                {audit.warnings.map((m, i) => <li key={'w' + i} class="w">{m}</li>)}
+                {!audit.errors.length && !audit.warnings.length && <li class="ok">{tr('No drawing outside the body, no overlapping names, every pin on the grid.')}</li>}
+                {audit.errors.map((m, i) => <li key={'e' + i} class={tried ? 'e' : 'todo'}>{tr(m)}</li>)}
+                {audit.warnings.map((m, i) => <li key={'w' + i} class="w">{tr(m)}</li>)}
               </ul>
             </div>
-            <div class="card"><h5>Orientations <span>as placed on the schematic</span></h5><OrientPreview sym={sym} /></div>
-            <div class="card"><h5>Pin list <span>number name function · one per line</span></h5>
-              <textarea class="input se-list" value={listText} spellcheck={false} onInput={e => setListText((e.currentTarget as HTMLTextAreaElement).value)} aria-label="Pin list" />
-              <div class="se-row"><button class="btn2 sm" onClick={placeFromList}>Auto-place pins</button><span>"VIN:t" forces a side</span></div>
+            <div class="card"><h5>{tr('Orientations')} <span>{tr('as placed on the schematic')}</span></h5><OrientPreview sym={sym} /></div>
+            <div class="card"><h5>{tr('Pin list')} <span>{tr('number name function · one per line')}</span></h5>
+              <textarea class="input se-list" value={listText} spellcheck={false} onInput={e => setListText((e.currentTarget as HTMLTextAreaElement).value)} aria-label={tr('Pin list')} />
+              <div class="se-row"><button class="btn2 sm" onClick={placeFromList}>{tr('Auto-place pins')}</button><span>{tr('"VIN:t" forces a side')}</span></div>
             </div>
           </div>
         </div>
         <div class="dlg-f">
-          <span class="se-hint">{tool === 'pin' ? 'Click a grid point outside the body to add a pin. Its side follows the body.' : tool === 'polyline' ? 'Click points. Double-click or Enter finishes.' : tool === 'select' ? 'Click to select, drag to move (Alt: fine steps). Pins snap to whole grid units.' : 'Drag to draw (Alt: fine steps). Symbols are outline only.'}</span>
+          <span class="se-hint">{tool === 'pin' ? tr('Click a grid point outside the body to add a pin. Its side follows the body.') : tool === 'polyline' ? tr('Click points. Double-click or Enter finishes.') : tool === 'select' ? tr('Click to select, drag to move (Alt: fine steps). Pins snap to whole grid units.') : tr('Drag to draw (Alt: fine steps). Symbols are outline only.')}</span>
           <span class="grow" />
-          <button class="btn2" onClick={onClose}>Cancel</button>
-          <button class="btn2" onClick={() => doSave('download')} disabled={!canSave}>Download .bssym</button>
-          {target.kind !== 'pins' && target.onSave && <button class="btn2" onClick={() => doSave('library')} disabled={!canSave}>Save to My parts</button>}
-          <button class="btn2 pri" onClick={() => doSave('target')} title={canSave ? '' : audit.errors[0]}>{saveLabel}</button>
+          <button class="btn2" onClick={onClose}>{tr('Cancel')}</button>
+          <button class="btn2" onClick={() => doSave('download')} disabled={!canSave}>{tr('Download .bssym')}</button>
+          {target.kind !== 'pins' && target.onSave && <button class="btn2" onClick={() => doSave('library')} disabled={!canSave}>{tr('Save to My parts')}</button>}
+          <button class="btn2 pri" onClick={() => doSave('target')} title={canSave ? '' : tr(audit.errors[0])}>{saveLabel}</button>
         </div>
       </div>
     </div>

@@ -6,6 +6,8 @@ import { saveCsv } from './AnalysisView';
 import { loopCsv } from './loopGain';
 import type { AnalysisResult, LoopData } from './types';
 import './noisepz.css';
+import { tr, trf } from '@/i18n/tr';
+import { locale } from '@/i18n';
 
 type LoopRes = Extract<AnalysisResult, { kind: 'loop' }>;
 
@@ -65,7 +67,7 @@ function draw(cv: HTMLCanvasElement, d: LoopData, hover: number | null) {
   }
   // panel names in the top right corner (the curves start top left)
   g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillStyle = muted;
-  g.fillText('|T|', PL + pw - 4, PT + 11); g.fillText('Phase of T', PL + pw - 4, pT + 11);
+  g.fillText('|T|', PL + pw - 4, PT + 11); g.fillText(tr('Phase of T'), PL + pw - 4, pT + 11);
   g.textAlign = 'left';
   // the stability references: 0 dB and -180 degrees (and -540 when the phase goes that far)
   g.strokeStyle = muted; g.setLineDash([4, 3]);
@@ -85,13 +87,13 @@ function draw(cv: HTMLCanvasElement, d: LoopData, hover: number | null) {
     const x = px(fc), pc = d.phaseMargin !== null ? d.phaseMargin - 180 : NaN;
     g.setLineDash([2, 3]); g.lineWidth = 1; g.beginPath(); g.moveTo(x, PT); g.lineTo(x, pT + ph); g.stroke(); g.setLineDash([]); g.lineWidth = 2;
     dot(x, my(0));
-    label(`Crossover ${eng(fc, 'Hz', 3)}`, x, my(0) - 6);
+    label(trf('Crossover {frequency}', { frequency: eng(fc, 'Hz', 3) }), x, my(0) - 6);
     if (isFinite(pc)) {
       // the phase margin: from the phase at the crossover down (or up) to the -180 degree line nearest it
       const ref = -180 + 360 * Math.round((pc + 180) / 360);
       g.beginPath(); g.moveTo(x, py(pc)); g.lineTo(x, py(ref)); g.stroke();
       dot(x, py(pc));
-      label(`Phase margin ${deg(d.phaseMargin)}`, x, (py(pc) + py(ref)) / 2 + 4);
+      label(trf('Phase margin {value}', { value: deg(d.phaseMargin) }), x, (py(pc) + py(ref)) / 2 + 4);
     }
   }
   const fg = d.gainMarginF;
@@ -101,7 +103,7 @@ function draw(cv: HTMLCanvasElement, d: LoopData, hover: number | null) {
     g.beginPath(); g.moveTo(x, my(m)); g.lineTo(x, my(0)); g.stroke();
     dot(x, my(m));
     dot(x, py(-180 + 360 * Math.round((d.phaseDeg[Math.max(0, Math.min(N - 1, nearest(f, fg)))] + 180) / 360)));
-    label(`Gain margin ${dB(d.gainMargin)}`, x, (my(m) + my(0)) / 2 + 4);
+    label(trf('Gain margin {value}', { value: dB(d.gainMargin) }), x, (my(m) + my(0)) / 2 + 4);
   }
   if (hover !== null) {
     const x = px(f[hover]);
@@ -130,7 +132,7 @@ export function LoopView({ r }: { r: LoopRes }) {
     const ro = new ResizeObserver(paint);
     ro.observe(c);
     return () => ro.disconnect();
-  }, [d, hover]);
+  }, [d, hover, locale.value]);
   const onMove = (e: MouseEvent) => {
     const c = cv.current; if (!c || N < 2) return;
     const b = c.getBoundingClientRect(), t = (e.clientX - b.left - PL) / (b.width - PL - PR);
@@ -141,45 +143,45 @@ export function LoopView({ r }: { r: LoopRes }) {
   const unstable = (d.phaseMargin !== null && d.phaseMargin <= 0) || (d.gainMargin !== null && d.gainMargin <= 0);
   const gains = d.crossings.filter(c => c.kind === 'gain').length;
   return (
-    <div class="nz" aria-label="Loop gain result">
+    <div class="nz" aria-label={tr('Loop gain result')}>
       <div class="nz-sum">
-        <span>Loop gain T, broken at <b>{d.breakDesc}</b>{d.engine === 'ngspice' ? ' (ngspice, vendor models)' : ''}</span>
-        <span>Crossover <b class="nz-big">{d.crossover !== null ? eng(d.crossover, 'Hz', 4) : 'none in the sweep'}</b></span>
-        <span>Phase margin <b class={'nz-big' + (pmLow ? ' warnfig' : '')}>{deg(d.phaseMargin)}</b></span>
+        <span>{tr('Loop gain T, broken at')} <b>{d.breakDesc}</b>{d.engine === 'ngspice' ? ` (${tr('ngspice, vendor models')})` : ''}</span>
+        <span>{tr('Crossover')} <b class="nz-big">{d.crossover !== null ? eng(d.crossover, 'Hz', 4) : tr('none in the sweep')}</b></span>
+        <span>{tr('Phase margin')} <b class={'nz-big' + (pmLow ? ' warnfig' : '')}>{deg(d.phaseMargin)}</b></span>
         {/* (a margin at or below zero says so where it is read: the loop is unstable at this gain, HX2-8) */}
-        <span>Gain margin <b class={d.gainMargin !== null && d.gainMargin <= 0 ? 'warnfig' : undefined}>{d.gainMargin !== null ? `${dB(d.gainMargin)} at ${eng(d.gainMarginF!, 'Hz', 4)}${d.gainMargin <= 0 ? ': at or below zero, the loop is unstable at this gain' : ''}` : d.crossover !== null ? 'none (the phase stays above -180°)' : 'none'}</b></span>
-        <span>Gain at {eng(d.f[0] ?? 0, 'Hz', 3)} <b>{dB(d.lowGainDb)}</b></span>
+        <span>{tr('Gain margin')} <b class={d.gainMargin !== null && d.gainMargin <= 0 ? 'warnfig' : undefined}>{d.gainMargin !== null ? trf('{margin} at {frequency}{warning}', { margin: dB(d.gainMargin), frequency: eng(d.gainMarginF!, 'Hz', 4), warning: d.gainMargin <= 0 ? tr(': at or below zero, the loop is unstable at this gain') : '' }) : d.crossover !== null ? tr('none (the phase stays above -180°)') : tr('none')}</b></span>
+        <span>{tr('Gain at')} {eng(d.f[0] ?? 0, 'Hz', 3)} <b>{dB(d.lowGainDb)}</b></span>
         <span class="grow" />
-        <button class="btn2 sm" onClick={() => saveCsv('loop-gain.csv', loopCsv(d))}>Export CSV</button>
+        <button class="btn2 sm" onClick={() => saveCsv('loop-gain.csv', loopCsv(d))}>{tr('Export CSV')}</button>
       </div>
       <div class="nz-tools">
-        {unstable && <b class="pz-unstable">The loop is unstable: a margin is at or below zero.</b>}
-        {!unstable && pmLow && <span>Below 45° of phase margin the step response rings.</span>}
-        {hover !== null && <span class="nz-read" role="status">At <b>{eng(d.f[hover], 'Hz', 4)}</b>: |T| <b>{dB(d.magDb[hover], 2)}</b>, phase <b>{deg(d.phaseDeg[hover], 2)}</b></span>}
+        {unstable && <b class="pz-unstable">{tr('The loop is unstable: a margin is at or below zero.')}</b>}
+        {!unstable && pmLow && <span>{tr('Below 45° of phase margin the step response rings.')}</span>}
+        {hover !== null && <span class="nz-read" role="status">{tr('At')} <b>{eng(d.f[hover], 'Hz', 4)}</b>{tr(': |T|')} <b>{dB(d.magDb[hover], 2)}</b>{tr(', phase')} <b>{deg(d.phaseDeg[hover], 2)}</b></span>}
       </div>
       <div class="nz-plot">
-        <canvas ref={cv} class="nz-cv" aria-label="Loop gain Bode plot" onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
+        <canvas ref={cv} class="nz-cv" aria-label={tr('Loop gain Bode plot')} onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
         <div class="nz-leg">
-          <span><i style={{ background: css('--tr1', '#5AA9FF') }} />|T| in dB</span>
-          <span><i style={{ background: css('--tr2', '#3FD18B') }} />Phase of T</span>
-          <span><i style={{ background: css('--accent', '#FF6B00') }} />Margins</span>
+          <span><i style={{ background: css('--tr1', '#5AA9FF') }} />{tr('|T| in dB')}</span>
+          <span><i style={{ background: css('--tr2', '#3FD18B') }} />{tr('Phase of T')}</span>
+          <span><i style={{ background: css('--accent', '#FF6B00') }} />{tr('Margins')}</span>
         </div>
       </div>
       <div class="nz-card">
-        <h3>Crossings{gains > 1 ? ` (|T| crosses 1 at ${gains} frequencies: the margin above is at the highest)` : ''}</h3>
+        <h3>{tr('Crossings')}{gains > 1 ? trf(' (|T| crosses 1 at {count} frequencies: the margin above is at the highest)', { count: gains }) : ''}</h3>
         <table class="nz-tab">
-          <thead><tr><th>Where</th><th>Frequency</th><th>|T|</th><th>Phase</th><th>Margin</th></tr></thead>
+          <thead><tr><th>{tr('Where')}</th><th>{tr('Frequency')}</th><th>{tr('|T|')}</th><th>{tr('Phase')}</th><th>{tr('Margin')}</th></tr></thead>
           <tbody>
             {d.crossings.map((c, i) => (
               <tr key={i}>
-                <td>{c.kind === 'gain' ? '|T| = 1 (0 dB)' : 'Phase -180°'}</td><td>{eng(c.f, 'Hz', 4)}</td><td>{dB(c.magDb, 2)}</td><td>{deg(c.phaseDeg, 2)}</td>
-                <td>{c.kind === 'gain' ? `phase margin ${deg(c.margin, 2)}` : `gain margin ${dB(c.margin, 2)}`}</td>
+                <td>{c.kind === 'gain' ? '|T| = 1 (0 dB)' : tr('Phase -180°')}</td><td>{eng(c.f, 'Hz', 4)}</td><td>{dB(c.magDb, 2)}</td><td>{deg(c.phaseDeg, 2)}</td>
+                <td>{c.kind === 'gain' ? trf('phase margin {value}', { value: deg(c.margin, 2) }) : trf('gain margin {value}', { value: dB(c.margin, 2) })}</td>
               </tr>
             ))}
-            {!d.crossings.length && <tr><td colSpan={5}>No crossing in the sweep.</td></tr>}
+            {!d.crossings.length && <tr><td colSpan={5}>{tr('No crossing in the sweep.')}</td></tr>}
           </tbody>
         </table>
-        <p class="nz-note">The loop is opened at {d.breakDesc}{d.addedSource ? ' for the analysis only (the circuit is not changed)' : ''}. The signal leaves the break into {d.enters || 'the loop'} and comes back from {d.returns || 'the loop'}. Double injection (Tian, Middlebrook): exact also where the parts at the break load each other.</p>
+        <p class="nz-note">{tr('The loop is opened at')} {d.breakDesc}{d.addedSource ? tr(' for the analysis only (the circuit is not changed)') : ''}{tr('. The signal leaves the break into')} {d.enters || tr('the loop')} {tr('and comes back from')} {d.returns || tr('the loop')}{tr('. Double injection (Tian, Middlebrook): exact also where the parts at the break load each other.')}</p>
         {r.note && <p class="nz-note">{r.note}</p>}
       </div>
     </div>

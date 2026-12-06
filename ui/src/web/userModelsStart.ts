@@ -4,6 +4,7 @@ import { showPane, showToast } from '@/state/ui';
 import { openCats } from '@/panels/library/Library';
 import { loadUserModels, checkFolders, pickModelFiles, openModelFolder, canPickFolder } from './userModels';
 import { addFiles } from './UserModelsUi';
+import { trf } from '@/i18n/tr';
 
 /** Open the library on My models. */
 function reveal() {
@@ -17,7 +18,7 @@ export function startUserModels() {
   if (canPickFolder()) {
     register('file.openModelFolder', 'Open a model folder…', undefined, () => {
       reveal();
-      void openModelFolder().then(m => { if (m) showToast(m, 5000, { kind: 'ok' }); }).catch(x => showToast(`The folder could not be opened: ${x instanceof Error ? x.message : x}`, 7000, { kind: 'warn' }));
+      void openModelFolder().then(m => { if (m) showToast(m, 5000, { kind: 'ok' }); }).catch(x => showToast(trf('The folder could not be opened: {error}', { error: x instanceof Error ? x.message : String(x) }), 7000, { kind: 'warn' }));
     }, 'File/Open a model folder', { group: 2 });
   }
 }

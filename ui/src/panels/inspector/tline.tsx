@@ -7,6 +7,7 @@ import { type Part } from '@/shell/adapters';
 import { eng } from '@/shell/format';
 import { wasmAvailable, loadWasmModule } from '@/engine/wasm';
 import type { ParamDef } from './params';
+import { tr, trf } from '@/i18n/tr';
 
 const P = (key: string, label: string, unit: string, def: number, extra: Partial<ParamDef> = {}): ParamDef => ({ key, label, unit, def, ...extra });
 const LEN = (def: number) => P('len', 'Length', 'm', def, { main: true });
@@ -60,7 +61,7 @@ interface Calc {
 }
 
 function Row({ k, v }: { k: string; v: string }) {
-  return <div class="insp-field tl-row"><span class="insp-lab">{k}</span><span class="tl-val">{v}</span></div>;
+  return <div class="insp-field tl-row"><span class="insp-lab">{tr(k)}</span><span class="tl-val">{v}</span></div>;
 }
 
 const num = (x: number, d = 3) => (isFinite(x) ? Number(x.toPrecision(d)).toString() : '–');
@@ -85,13 +86,13 @@ export function TlineGeo({ part }: { part: Part }) {
   return (
     <>
       <div class="insp-field tl-geo">
-        <label class="insp-lab" for="f-tl-geo">Cross section</label>
+        <label class="insp-lab" for="f-tl-geo">{tr('Cross section')}</label>
         <select id="f-tl-geo" class="input" value={v} onChange={e => setVariant((e.currentTarget as HTMLSelectElement).value)}>
-          {GEOMS[part.type].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          {GEOMS[part.type].map(([id, name]) => <option key={id} value={id}>{tr(name)}</option>)}
         </select>
       </div>
       {c?.ok && (
-        <div class="insp-read tl-sum" aria-label="Line summary">
+        <div class="insp-read tl-sum" aria-label={tr('Line summary')}>
           {diff ? stat('Zdiff', eng(c.zdiff ?? NaN, 'Ω')) : stat('Z₀', eng(c.z0, 'Ω'))}
           {diff ? stat('Zcm', eng(c.zcm ?? NaN, 'Ω')) : stat('Delay', eng(c.td, 's'))}
           {diff ? stat('Delay', eng(c.tdO ?? NaN, 's')) : stat('Loss', `${num(c.lossDb, 2)} dB`)}
@@ -119,34 +120,34 @@ export function TlineExtra({ part }: { part: Part }) {
     <div class="tl">
       {fields.has('t') && (
         <div class="insp-field">
-          <label class="insp-lab" for="f-tl-oz">Copper weight</label>
+          <label class="insp-lab" for="f-tl-oz">{tr('Copper weight')}</label>
           <select id="f-tl-oz" class="input" value="" onChange={e => { const oz = Number((e.currentTarget as HTMLSelectElement).value); if (oz > 0) set('t', Number((oz * 34.79e-6).toPrecision(4))); }}>
-            <option value="">Set from oz</option>
-            {[0.5, 1, 2, 3].map(oz => <option key={oz} value={oz}>{oz} oz ({Math.round(oz * 34.79)} µm)</option>)}
+            <option value="">{tr('Set from oz')}</option>
+            {[0.5, 1, 2, 3].map(oz => <option key={oz} value={oz}>{oz} {tr('oz (')}{Math.round(oz * 34.79)} {tr('µm)')}</option>)}
           </select>
         </div>
       )}
       {fields.has('d') && (
         <div class="insp-field">
-          <label class="insp-lab" for="f-tl-awg">Wire gauge</label>
+          <label class="insp-lab" for="f-tl-awg">{tr('Wire gauge')}</label>
           <select id="f-tl-awg" class="input" value="" onChange={e => { const n = Number((e.currentTarget as HTMLSelectElement).value); if (isFinite(n) && (e.currentTarget as HTMLSelectElement).value) set('d', Number((0.127e-3 * Math.pow(92, (36 - n) / 39)).toPrecision(4))); }}>
-            <option value="">Set from AWG</option>
-            {[10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30].map(n => <option key={n} value={n}>AWG {n}</option>)}
+            <option value="">{tr('Set from AWG')}</option>
+            {[10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30].map(n => <option key={n} value={n}>{tr('AWG')} {n}</option>)}
           </select>
         </div>
       )}
       {fields.has('d') && (
         <div class="insp-field">
-          <label class="insp-lab" for="f-tl-mm2">Wire size</label>
+          <label class="insp-lab" for="f-tl-mm2">{tr('Wire size')}</label>
           <select id="f-tl-mm2" class="input" value="" onChange={e => { const a = Number((e.currentTarget as HTMLSelectElement).value); if (a > 0) set('d', Number((2 * Math.sqrt(a * 1e-6 / Math.PI)).toPrecision(4))); }}>
-            <option value="">Set from mm²</option>
-            {[0.14, 0.25, 0.34, 0.5, 0.75, 1, 1.5, 2.5, 4, 6, 10, 16].map(a => <option key={a} value={a}>{a} mm² (⌀ {(2 * Math.sqrt(a / Math.PI)).toFixed(2)} mm)</option>)}
+            <option value="">{tr('Set from mm²')}</option>
+            {[0.14, 0.25, 0.34, 0.5, 0.75, 1, 1.5, 2.5, 4, 6, 10, 16].map(a => <option key={a} value={a}>{a} {tr('mm² (⌀')} {(2 * Math.sqrt(a / Math.PI)).toFixed(2)} {tr('mm)')}</option>)}
           </select>
         </div>
       )}
-      <div class="tl-res" aria-label="Computed line parameters">
-        <div class="insp-lab tl-head">Computed</div>
-        {!m && <div class="insp-note">Calculator loads with the engine.</div>}
+      <div class="tl-res" aria-label={tr('Computed line parameters')}>
+        <div class="insp-lab tl-head">{tr('Computed')}</div>
+        {!m && <div class="insp-note">{tr('Calculator loads with the engine.')}</div>}
         {c && !c.ok && <div class="insp-note tl-err">{c.error}</div>}
         {c && c.ok && (
           <>
@@ -171,7 +172,7 @@ export function TlineExtra({ part }: { part: Part }) {
               </>
             )}
             <Row k={diff ? 'R per conductor' : 'R (DC, loop)'} v={eng(c.rTotal, 'Ω')} />
-            <Row k={`Loss at ${eng(c.fLoss, 'Hz')}`} v={`${num(c.lossDb, 2)} dB`} />
+            <Row k={trf('Loss at {frequency}', { frequency: eng(c.fLoss, 'Hz') })} v={`${num(c.lossDb, 2)} dB`} />
             {c.warnings.map(w => <div key={w} class="insp-note">{w}</div>)}
           </>
         )}

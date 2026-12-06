@@ -7,14 +7,17 @@ import { showToast } from '@/state/ui';
 
 /** Why a command without its own hint cannot run (palette: Enter on a dimmed row closed it without a word). */
 function whyNot(id: string): string {
-  if (id === 'edit.undo') return 'Nothing to undo.';
-  if (id === 'edit.redo') return 'Nothing to redo.';
-  if (id === 'edit.paste') return 'Nothing to paste: copy or cut parts first.';
-  if (/^edit\.|^part\.|^scope\.addSelection/.test(id)) return 'Select a part first.';
-  return 'Not available now.';
+  if (id === 'edit.undo') return tr('Nothing to undo.');
+  if (id === 'edit.redo') return tr('Nothing to redo.');
+  if (id === 'edit.paste') return tr('Nothing to paste: copy or cut parts first.');
+  if (/^edit\.|^part\.|^scope\.addSelection/.test(id)) return tr('Select a part first.');
+  return tr('Not available now.');
 }
 import { searchPaletteExtras, type PaletteItem } from '@/panels/library/palette';
 import { models } from '@/panels/library/catalog';
+import { tr, trf } from '@/i18n/tr';
+import { locale } from '@/i18n/core';
+import { commandLabel, menuPathLabel } from '@/i18n/commands';
 
 /** Ids of the commands last run from the palette (newest first, 5), remembered per viewer. */
 const RECENT = 'bs.palRecent';
@@ -36,19 +39,19 @@ export function Palette() {
     const mIdx = (c: Command) => { const m = MENUS.indexOf((c.menuPath?.split('/')[0] ?? '') as typeof MENUS[number]); return m < 0 ? MENUS.length : m; };
     const cmds: PaletteItem[] = allCommands().filter(c => c.id !== 'escape' && c.id !== 'palette')
       .map((c, i) => ({ c, i })).sort((a, b) => mIdx(a.c) - mIdx(b.c) || (a.c.group ?? 0) - (b.c.group ?? 0) || a.i - b.i).map(x => x.c)
-      .map(c => ({ id: c.id, label: c.label, path: c.menuPath?.split('/')[0] ?? '', hotkey: c.hotkey?.split(' / ')[0], run: () => { if (c.enabled && !c.enabled() && !c.disabledHint) showToast(whyNot(c.id), 3500); else runCommand(c.id); }, disabled: !!c.enabled && !c.enabled() }));
+      .map(c => ({ id: c.id, label: commandLabel(c), path: menuPathLabel(c.menuPath), hotkey: c.hotkey?.split(' / ')[0], run: () => { if (c.enabled && !c.enabled() && !c.disabledHint) showToast(whyNot(c.id), 3500); else runCommand(c.id); }, disabled: !!c.enabled && !c.enabled() }));
     const all = [...cmds, ...searchPaletteExtras(q)];
     // empty query: the commands last run from here first
     // (commands that cannot run now go after the ones that can: a dimmed "Import report…" headed the list, selected)
     const usable = (c: PaletteItem) => !c.disabled;
     if (!q.trim()) {
       const rest = cmds.filter(c => !recent.includes(c.id));
-      return [...recent.map(id => cmds.find(c => c.id === id)).filter((c): c is PaletteItem => !!c).map(c => ({ ...c, path: 'Recent' })), ...rest.filter(usable), ...rest.filter(c => !usable(c))].slice(0, 60);
+      return [...recent.map(id => cmds.find(c => c.id === id)).filter((c): c is PaletteItem => !!c).map(c => ({ ...c, path: tr('Recent') })), ...rest.filter(usable), ...rest.filter(c => !usable(c))].slice(0, 60);
     }
     return all.map(i => ({ i, s: Math.max(fuzzyScore(q, i.label), fuzzyScore(q, i.path + ' ' + i.label) - 5) - (i.disabled ? 40 : 0) }))
       .filter(x => x.s >= 0).sort((a, b) => b.s - a.s).slice(0, 60).map(x => x.i);
   // models: the catalog loads while the palette is open (search asks for every shard): its results fill in as it does
-  }, [q, commandsVersion.value, models.value]);
+  }, [q, commandsVersion.value, models.value, locale.value]);
 
   useEffect(() => { setSel(0); }, [q]);
   useEffect(() => { list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
@@ -56,8 +59,8 @@ export function Palette() {
   const go = (i: number) => { const it = items[i]; closeDialog(); if (it && !it.id.includes(':')) remember(it.id); it?.run(); };
   return (
     <div class="backdrop pal-back" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
-      <div class="pal" role="dialog" aria-label="Command palette">
-        <input ref={input} placeholder="Search commands, parts, models" value={q} aria-label="Search commands"
+      <div class="pal" role="dialog" aria-label={tr('Command palette')}>
+        <input ref={input} placeholder={tr('Search commands, parts, models')} value={q} aria-label={tr('Search commands')}
           onInput={e => setQ((e.currentTarget as HTMLInputElement).value)}
           onKeyDown={e => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(items.length - 1, s + 1)); }
@@ -70,7 +73,7 @@ export function Palette() {
               <span class="lab">{it.label}</span><span class="path">{it.path}</span>{it.hotkey ? <kbd>{it.hotkey}</kbd> : <span />}
             </li>
           ))}
-          {items.length === 0 && <li class="none">Nothing matches “{q}”.</li>}
+          {items.length === 0 && <li class="none">{trf('Nothing matches “{q}”.', { q })}</li>}
         </ul>
       </div>
     </div>

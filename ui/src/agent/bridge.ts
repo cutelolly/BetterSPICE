@@ -25,6 +25,7 @@ import { evalAll, type MData, type MeasureDef } from '../panels/measure/measure'
 import { autoStepOf } from '../panels/analysis/autoStepDoc';
 import { LIMITS } from '../web/claude/shape';
 import { loopSummary, loopToJson } from '../panels/analysis/loopGain';
+import { trf } from '@/i18n/tr';
 
 type Json = any;
 export interface AgentRequest { rid: number; method: string; params: Json; author: string }
@@ -1008,7 +1009,7 @@ async function startTauri() {
     const open = C.filePath.peek();
     if (!open || !D.eventIsForFile(ev.payload.path, open, open)) return;
     C.markUnsaved();
-    try { U.showToast(`${open.split(/[\\/]/).pop()} was deleted or moved on disk. The circuit is still open here and is now unsaved: Save writes it back to ${open}, Save as puts it somewhere else.`, 12000, { kind: 'warn' }); } catch { /* ui.ts not loaded */ }
+    try { U.showToast(trf('{name} was deleted or moved on disk. The circuit is still open here and is now unsaved: Save writes it back to {path}, Save as puts it somewhere else.', { name: open.split(/[\\/]/).pop(), path: open }), 12000, { kind: 'warn' }); } catch { /* ui.ts not loaded */ }
   });
   await listen<AgentRequest>('agent://request', async ev => {
     const r = await handle(ev.payload);
@@ -1034,7 +1035,7 @@ async function startTauri() {
     // `mine`: a watch that finished starting after the file changed again must not replace the newer one's handle.
     // a late event of the file watched before (the watcher waits before it reads) must not land in the tab switched to
     D.watchFile(path, (text, evPath) => { if (D.eventIsForFile(evPath, path, C.filePath.peek())) C.diskChanged(text, path); }, msg => {
-      try { U.showToast(`${path} changed on disk but could not be reloaded: ${msg}`); } catch { /* ui.ts not loaded */ }
+      try { U.showToast(trf('{path} changed on disk but could not be reloaded: {message}', { path, message: msg })); } catch { /* ui.ts not loaded */ }
     }).then(u => {
       if (mine !== watchSeq) { u(); return; }
       unwatch = u;
@@ -1043,7 +1044,7 @@ async function startTauri() {
       D.readText(path).then(text => { if (mine === watchSeq && C.filePath.peek() === path) C.diskLookedAt(text, path); }).catch(() => { /* gone: Save says so */ });
     }).catch(e => {
       console.warn(`File watch for ${path} not started: ${e}`);
-      try { U.showToast(`Changes made to ${path} outside BetterSPICE will not reload automatically: ${e}`); } catch { /* ui.ts not loaded */ }
+      try { U.showToast(trf('Changes made to {path} outside BetterSPICE will not reload automatically: {error}', { path, error: String(e) })); } catch { /* ui.ts not loaded */ }
     });
   });
   window.addEventListener('beforeunload', () => emitFn('bridge.closed', {}));
@@ -1120,7 +1121,7 @@ export function startBridge() {
   if (D.isDesktop()) startTauri().catch(e => {
     console.error('agent bridge (desktop) failed to start', e);
     bridgeState.value = { ...bridgeState.peek(), transport: 'tauri', connected: false };
-    try { U.showToast(`The AI control API could not connect to this window: ${e?.message || e}`); } catch { /* ui.ts not loaded */ }
+    try { U.showToast(trf('The AI control API could not connect to this window: {error}', { error: e?.message || e })); } catch { /* ui.ts not loaded */ }
   });
   else startRelay();
 }

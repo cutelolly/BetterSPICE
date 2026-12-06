@@ -19,6 +19,7 @@ import { paramRefusal } from '@/engine/wasm';
 import { McuDebugBar, McuVars, breakpointsOf, toggleBreakpoint, shiftBreakpoints } from './McuDebug';
 import { dbgHalt, dbgStates } from '@/engine/mcuDebug';
 import { enginePartId } from '@/state/sim';
+import { tr, trf } from '@/i18n/tr';
 
 const QUICK: [string, string, string][] = [['fs', 'Update rate', 'Hz'], ['bits', 'ADC bits', ''], ['vref', 'ADC ref', 'V'], ['inputs', 'Inputs', ''], ['outputs', 'Outputs', '']];
 const QDEF: Record<string, number> = { fs: 1e5, bits: 12, vref: 3.3, inputs: 2, outputs: 2 };
@@ -205,7 +206,7 @@ export function CodeTab({ part }: { part: Part }) {
     else if ((call?.name === 'on' || call?.name === 'attachInterrupt') && call.arg >= 1) pool = COMPLETIONS.filter(c => ['RISING', 'FALLING', 'CHANGE'].includes(c.label));
     else if (call && call.arg === 0 && CALL_ROLES[call.name]) pool = pinItems;
     else if (call && call.arg >= 1 && call.name === 'digitalWrite') pool = COMPLETIONS.filter(c => ['HIGH', 'LOW'].includes(c.label));
-    else if (/^\s*pin\s+\S+\s+(=\s+\S+\s+)?\w*$/.test(before) && word) pool = ['out', 'in', 'analog', 'dac', 'pwm', 'complement'].map(l => ({ label: l, detail: 'pin kind', insert: l, kind: 'kw' as const }));
+    else if (/^\s*pin\s+\S+\s+(=\s+\S+\s+)?\w*$/.test(before) && word) pool = ['out', 'in', 'analog', 'dac', 'pwm', 'complement'].map(l => ({ label: l, detail: tr('pin kind'), insert: l, kind: 'kw' as const }));
     else if (/^\s*pin\s+\w*$/.test(before)) pool = chip.length && variant ? pinItems : [];
     else pool = [...pinItems, ...COMPLETIONS];
     const lw = word.toLowerCase();
@@ -270,7 +271,7 @@ export function CodeTab({ part }: { part: Part }) {
     const base = w.split('.')[0];
     const row2 = rows.find(r => r.name === base);
     if (row2 && w.endsWith('.counts')) return pinTip(row2);
-    return WORD_HELP[w] ?? null;
+    return WORD_HELP[w] ? tr(WORD_HELP[w]) : null;
   };
   const tip = lang === 'mcu' ? tipText() : null;
 
@@ -305,26 +306,26 @@ export function CodeTab({ part }: { part: Part }) {
       {(!isMcu || lang === 'mcu') && (
         <div class="code-quick">
           {quick.map(([k, l, u]) => (
-            <label key={k} class="cq"><span>{l}</span>
-              <EngInput class="input" label={l} unit={u} value={String(pp[k] ?? qdef[k])} validate={x => limitReason(hinted(part.type, { key: k, label: l, def: qdef[k] }).limit, x, u) ?? paramRefusal(part, k, x)} onChange={s => setParam(part.id, k, parseEng(s))} />
+            <label key={k} class="cq"><span>{tr(l)}</span>
+              <EngInput class="input" label={tr(l)} unit={u} value={String(pp[k] ?? qdef[k])} validate={x => limitReason(hinted(part.type, { key: k, label: l, def: qdef[k] }).limit, x, u) ?? paramRefusal(part, k, x)} onChange={s => setParam(part.id, k, parseEng(s))} />
             </label>
           ))}
         </div>
       )}
       {isMcu && (
         <div class="code-tools">
-          <select class="input" aria-label="Start from a template" value="" onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v !== '') pickTemplate(Number(v)); (e.currentTarget as HTMLSelectElement).value = ''; }}>
-            <option value="">Template…</option>
-            {TEMPLATES.map((t, k) => <option key={t.name} value={String(k)}>{t.name}</option>)}
+          <select class="input" aria-label={tr('Start from a template')} value="" onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v !== '') pickTemplate(Number(v)); (e.currentTarget as HTMLSelectElement).value = ''; }}>
+            <option value="">{tr('Template…')}</option>
+            {TEMPLATES.map((t, k) => <option key={t.name} value={String(k)}>{tr(t.name)}</option>)}
           </select>
-          <select class="input" aria-label="Language of the code" title="Auto picks the language from the code. Choose one to fix it." value={tag === 'mcu' || tag === 'rhai' ? tag : 'auto'}
+          <select class="input" aria-label={tr('Language of the code')} title={tr('Auto picks the language from the code. Choose one to fix it.')} value={tag === 'mcu' || tag === 'rhai' ? tag : 'auto'}
             onChange={e => setParam(part.id, 'lang', (e.currentTarget as HTMLSelectElement).value)}>
-            <option value="auto">Auto: {lang === 'mcu' ? 'MCU' : 'Rhai'}</option>
-            <option value="mcu">MCU language</option>
-            <option value="rhai">Rhai (ctrl API)</option>
+            <option value="auto">{tr('Auto:')} {lang === 'mcu' ? 'MCU' : 'Rhai'}</option>
+            <option value="mcu">{tr('MCU language')}</option>
+            <option value="rhai">{tr('Rhai (ctrl API)')}</option>
           </select>
           {lang === 'mcu' && (
-            <select class="input" aria-label="Export the program as firmware source" title="Save the program as an Arduino sketch or an STM32 HAL file with the same pin names" value=""
+            <select class="input" aria-label={tr('Export the program as firmware source')} title={tr('Save the program as an Arduino sketch or an STM32 HAL file with the same pin names')} value=""
               onChange={e => {
                 const el = e.currentTarget as HTMLSelectElement, kind = el.value as ExportKind;
                 el.value = '';
@@ -332,12 +333,12 @@ export function CodeTab({ part }: { part: Part }) {
                 const r = exportFirmware(text, kind, { variant: part.variant, vdd: Number(pp.vdd ?? 3.3) || 3.3, title: part.id });
                 if (r.ok) { setExportErr(''); downloadText(r.file, r.text, 'text/plain'); } else setExportErr(r.error);
               }}>
-              <option value="">Export…</option>
-              <option value="arduino">Arduino sketch (.ino)</option>
-              <option value="stm32">STM32 HAL (.c)</option>
+              <option value="">{tr('Export…')}</option>
+              <option value="arduino">{tr('Arduino sketch (.ino)')}</option>
+              <option value="stm32">{tr('STM32 HAL (.c)')}</option>
             </select>
           )}
-          <span class="code-hint">{lang === 'mcu' ? 'Pins are the names in your code. Type to complete, point at a name to see its value.' : 'Rhai program (old ctrl API, pins from pinmap).'}</span>
+          <span class="code-hint">{lang === 'mcu' ? tr('Pins are the names in your code. Type to complete, point at a name to see its value.') : tr('Rhai program (old ctrl API, pins from pinmap).')}</span>
         </div>
       )}
       {dbg && <McuDebugBar part={part} />}
@@ -347,12 +348,12 @@ export function CodeTab({ part }: { part: Part }) {
             const n = i + 1;
             if (!dbg) return <div key={i} class={errLines.has(n) ? 'err' : ''}>{n}</div>;
             const cls = [errLines.has(n) ? 'err' : '', bps.has(n) ? 'bp' : '', bps.has(n) && !hasStmt(n) ? 'none' : '', curLine === n ? 'cur' : ''].filter(Boolean).join(' ');
-            const title = bps.has(n) ? (hasStmt(n) ? `Breakpoint at line ${n}. Click to remove it.` : `Line ${n} holds no statement, so the program never stops here. Click to remove it.`) : `Click to stop the program at line ${n}`;
+            const title = bps.has(n) ? (hasStmt(n) ? trf('Breakpoint at line {line}. Click to remove it.', { line: n }) : trf('Line {line} holds no statement, so the program never stops here. Click to remove it.', { line: n })) : trf('Click to stop the program at line {line}', { line: n });
             return <div key={i} class={cls} title={title} onMouseDown={e => e.preventDefault()} onClick={() => toggleBreakpoint(part, n)}>{n}</div>;
           })}
         </div>
         <div class="code-area">
-          <span class="code-meas" ref={meas} aria-hidden="true">MMMMMMMMMMMMMMMMMMMM</span>
+          <span class="code-meas" ref={meas} aria-hidden="true">{tr('MMMMMMMMMMMMMMMMMMMM')}</span>
           <pre class="code-hl" ref={hl} aria-hidden="true">
             {lines.map((ln, i) => {
               const ec = errCol.get(i + 1);
@@ -369,7 +370,7 @@ export function CodeTab({ part }: { part: Part }) {
               return <div key={i} class={[errLines.has(i + 1) ? 'err' : '', curLine === i + 1 ? 'dbg-cur' : ''].filter(Boolean).join(' ')}>{spans}{'\n'}</div>;
             })}
           </pre>
-          <textarea class="code-in" ref={ta} spellcheck={false} value={text} aria-label={`${part.id} ${lang === 'mcu' ? 'MCU' : 'Rhai'} code`} wrap="off"
+          <textarea class="code-in" ref={ta} spellcheck={false} value={text} aria-label={trf('{id} {language} code', { id: part.id, language: lang === 'mcu' ? 'MCU' : 'Rhai' })} wrap="off"
             onInput={onInput}
             onBlur={() => { commit(); setComp(null); setHover(null); }}
             onMouseMove={onMove}
@@ -405,11 +406,11 @@ export function CodeTab({ part }: { part: Part }) {
               else if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); }
             }} />
           {comp && (
-            <ul class="code-comp" role="listbox" aria-label="Completions" style={{ left: Math.max(0, Math.min(comp.x, (ta.current?.clientWidth ?? 300) - 236)) + 'px', top: comp.y + 'px' }}>
+            <ul class="code-comp" role="listbox" aria-label={tr('Completions')} style={{ left: Math.max(0, Math.min(comp.x, (ta.current?.clientWidth ?? 300) - 236)) + 'px', top: comp.y + 'px' }}>
               {comp.items.map((it, k) => (
                 <li key={it.label} role="option" aria-selected={k === comp.sel} class={(k === comp.sel ? 'sel ' : '') + 'k-' + it.kind}
                   onMouseDown={e => { e.preventDefault(); accept(comp, k); }}>
-                  <b>{it.label}</b><span>{it.detail}</span>
+                  <b>{it.label}</b><span>{tr(it.detail)}</span>
                 </li>
               ))}
             </ul>
@@ -418,22 +419,22 @@ export function CodeTab({ part }: { part: Part }) {
         </div>
       </div>
       <div class="code-status">
-        {errs.length === 0 ? <span class="ok">{dirty ? 'Edited · applies when you leave the editor or press Ctrl+S' : 'No script errors'}</span> :
+        {errs.length === 0 ? <span class="ok">{dirty ? tr('Edited · applies when you leave the editor or press Ctrl+S') : tr('No script errors')}</span> :
           errs.map(({ d, pos }, i) => (
-            <button type="button" key={i} class="bad code-err" title="Go to the line" onClick={() => pos && jump(pos.line, pos.col)}>
-              {pos ? `Line ${pos.line}: ` : ''}{pos ? d.message.replace(/^.*?line \d+(?: col \d+)?: /, '').replace(/ Using the JS live engine.*$/, '') : d.message}
-              {pos && lang === 'mcu' ? ' The program did not start.' : ''}
+            <button type="button" key={i} class="bad code-err" title={tr('Go to the line')} onClick={() => pos && jump(pos.line, pos.col)}>
+              {pos ? trf('Line {line}: ', { line: pos.line }) : ''}{pos ? d.message.replace(/^.*?line \d+(?: col \d+)?: /, '').replace(/ Using the JS live engine.*$/, '') : d.message}
+              {pos && lang === 'mcu' ? tr(' The program did not start.') : ''}
             </button>
           ))}
-        {exportErr && <span class="bad">{exportErr}</span>}
+        {exportErr && <span class="bad">{tr(exportErr)}</span>}
         {warns.map((d, i) => <span key={'w' + i} class="warn">{d.message} {d.fix}</span>)}
       </div>
       {dbg && <McuVars part={part} code={text} />}
       {lang === 'mcu' && rows.length > 0 && (
         <details class="code-pins" open>
-          <summary>Pin map</summary>
+          <summary>{tr('Pin map')}</summary>
           <table>
-            <thead><tr><th>Pin</th><th>Chip</th><th>Role</th><th>Now</th><th></th></tr></thead>
+            <thead><tr><th>{tr('Pin')}</th><th>{tr('Chip')}</th><th>{tr('Role')}</th><th>{tr('Now')}</th><th></th></tr></thead>
             <tbody>
               {rows.map(r => {
                 const lbl = `${part.id}.${r.name}`;
@@ -441,13 +442,13 @@ export function CodeTab({ part }: { part: Part }) {
                 const at = r.idx >= 0 ? part.pins[r.idx] : null;
                 return (
                   <tr key={r.name}>
-                    <td><button type="button" class="linklike" title={`Go to line ${r.line}`} onClick={() => jump(r.line)}>{r.name}</button></td>
+                    <td><button type="button" class="linklike" title={trf('Go to line {line}', { line: r.line })} onClick={() => jump(r.line)}>{r.name}</button></td>
                     <td>{r.chip && r.chip !== r.name ? r.chip : ''}</td>
                     <td>{roleWord(r.role)}</td>
                     <td class={'st-' + (r.state || 'none')}>{r.text || '–'}</td>
                     <td class="acts">
-                      <button type="button" class="mini" disabled={!at || onScope} title="Plot the pin voltage in the scope" onClick={() => at && addProbe({ label: lbl, kind: 'v', at: [at[0], at[1]] })}>{onScope ? 'On scope' : 'Scope'}</button>
-                      <button type="button" class="mini" disabled={!at || onLogic} title="Show the pin as a digital trace in the logic analyzer" onClick={() => at && addLogicProbe([at[0], at[1]], lbl + ' (logic)', (frame?.extra?.[part.id]?.vdd ?? 3.3) / 2)}>{onLogic ? 'On analyzer' : 'Logic'}</button>
+                      <button type="button" class="mini" disabled={!at || onScope} title={tr('Plot the pin voltage in the scope')} onClick={() => at && addProbe({ label: lbl, kind: 'v', at: [at[0], at[1]] })}>{onScope ? tr('On scope') : tr('Scope')}</button>
+                      <button type="button" class="mini" disabled={!at || onLogic} title={tr('Show the pin as a digital trace in the logic analyzer')} onClick={() => at && addLogicProbe([at[0], at[1]], lbl + ' (logic)', (frame?.extra?.[part.id]?.vdd ?? 3.3) / 2)}>{onLogic ? tr('On analyzer') : tr('Logic')}</button>
                     </td>
                   </tr>
                 );
@@ -458,23 +459,23 @@ export function CodeTab({ part }: { part: Part }) {
       )}
       {lang === 'mcu' && (
         <details class="code-ref">
-          <summary>Reference</summary>
+          <summary>{tr('Reference')}</summary>
           <table class="cheat">
-            <thead><tr><th>Arduino</th><th>MicroPython</th><th>BetterSPICE</th></tr></thead>
+            <thead><tr><th>{tr('Arduino')}</th><th>{tr('MicroPython')}</th><th>{tr('BetterSPICE')}</th></tr></thead>
             <tbody>
               {CHEAT.map(([a, m, b]) => <tr key={a}><td><code>{a}</code></td><td><code>{m}</code></td><td><code>{b}</code></td></tr>)}
             </tbody>
           </table>
-          <p>Pins are the names in your code: <code>pin VOUT = PA0 analog 12bit</code> names the chip pin PA0 for the code and draws VOUT next to it. On a preset chip you can also write the board names (D13, A0). A pin gets its role from how you use it or from <code>pin</code> and <code>pinMode</code>.</p>
-          <p>Numbers take units: 10ms, 100us, 25kHz, 3.3V, 4k7, 50%. A bare number in <code>delay</code> is milliseconds. Comments start with // or #. <code>fn</code> helpers are copied in place at each call.</p>
+          <p>{tr('Pins are the names in your code:')} <code>pin VOUT = PA0 analog 12bit</code> {tr('names the chip pin PA0 for the code and draws VOUT next to it. On a preset chip you can also write the board names (D13, A0). A pin gets its role from how you use it or from')} <code>pin</code> {tr('and')} <code>pinMode</code>.</p>
+          <p>{tr('Numbers take units: 10ms, 100us, 25kHz, 3.3V, 4k7, 50%. A bare number in')} <code>delay</code> {tr('is milliseconds. Comments start with // or #.')} <code>fn</code> {tr('helpers are copied in place at each call.')}</p>
           <details>
-            <summary>Line style</summary>
+            <summary>{tr('Line style')}</summary>
             <table>
               <tbody>
-                {SYNTAX.map(([c, m]) => <tr key={c}><td><code>{c}</code></td><td>{m}</td></tr>)}
+                {SYNTAX.map(([c, m]) => <tr key={c}><td><code>{c}</code></td><td>{tr(m)}</td></tr>)}
               </tbody>
             </table>
-            <p>The line style stays valid: close every block with end.</p>
+            <p>{tr('The line style stays valid: close every block with end.')}</p>
           </details>
         </details>
       )}

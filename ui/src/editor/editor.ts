@@ -16,6 +16,7 @@ import { openFile, saveFile, isDesktop } from './file';
 import { readText } from '../agent/desktop';
 import { previewMove, wireId, labelId, isWireId, parseWireId, elementIds, groundDomains, freeDomain, isBlankSubckt, graphicId } from './docops';
 import { showToast } from '../state/ui';
+import { tr, trf } from '@/i18n/tr';
 import { layoutExtras, drawGraphics, drawConnectors, drawBuses, hitExtras, type ExtraTheme } from './extras';
 import { pathPrefix, viewDiags } from './flatten';
 import { CanvasPen, CATALOG, drawSymbol, ledRgb, placePartPins, useDocSymbols, type CanvasTheme } from './symbols/index';
@@ -2535,7 +2536,7 @@ export class Editor {
       if (have && have.value !== true) {
         C.applyOps({ op: 'set', id: 'p:' + have.label, key: 'value', value: true } as any, 'user', { summary: `${have.label}: value shown on the schematic` });
         C.select(['p:' + have.label]);
-        showToast(`${have.label} now shows its value on the schematic`, 3000);
+        showToast(trf('{label} now shows its value on the schematic', { label: have.label }), 3000);
         return true;
       }
       return placeProbe(Math.hypot(dx, dy) < 0.6 ? { ...pr, ...m } : { ...pr, ...m, tag: [q4(dx), q4(dy - 0.35)] });

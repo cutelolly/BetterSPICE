@@ -1,6 +1,7 @@
 // Presentation hints for parameter fields: standard values (E-series, supply voltages), linear steps and refused values
 // for the common part types. A ParamDef's own group / step / presets / limit win over these (params.ts may set them).
 import { engNum as eng } from '@/shell/format';
+import { tr, trf } from '@/i18n/tr';
 import type { ParamDef, ParamLimit } from './params';
 
 const E6 = [1.0, 1.5, 2.2, 3.3, 4.7, 6.8];
@@ -131,7 +132,7 @@ export function softRange(type: string, key: string): [number, number] | undefin
 /** The warning for a value outside the soft range of its field, or null (a non-number says nothing here). */
 export function rangeWarning(range: [number, number] | undefined, v: number, unit = ''): string | null {
   if (!range || !isFinite(v)) return null;
-  if (v > range[1] || v < range[0]) return `${eng(v, unit)} is far outside what a real part can be (${eng(range[0], unit)} to ${eng(range[1], unit)}). The simulation will run, but the result is not a circuit anyone can build.`;
+  if (v > range[1] || v < range[0]) return trf('{value} is far outside what a real part can be ({low} to {high}). The simulation will run, but the result is not a circuit anyone can build.', { value: eng(v, unit), low: eng(range[0], unit), high: eng(range[1], unit) });
   return null;
 }
 
@@ -156,17 +157,18 @@ export function presetValues(p: ParamDef['presets'], v: number): number[] {
 /** Why v is refused by the limit, or null. */
 export function limitReason(l: ParamLimit | undefined, v: number, unit = ''): string | null {
   if (!l) return null;
-  if (l.int && !Number.isInteger(v)) return 'must be a whole number';
-  if (l.gt !== undefined && !(v > l.gt)) return l.gt === 0 ? 'must be above zero' : `must be above ${eng(l.gt, unit)}`;
-  if (l.ge !== undefined && !(v >= l.ge)) return l.ge === 0 ? 'cannot be negative' : `must be at least ${eng(l.ge, unit)}`;
-  if (l.le !== undefined && !(v <= l.le)) return `must be at most ${eng(l.le, unit)}`;
+  if (l.int && !Number.isInteger(v)) return tr('must be a whole number');
+  if (l.gt !== undefined && !(v > l.gt)) return l.gt === 0 ? tr('must be above zero') : trf('must be above {limit}', { limit: eng(l.gt, unit) });
+  if (l.ge !== undefined && !(v >= l.ge)) return l.ge === 0 ? tr('cannot be negative') : trf('must be at least {limit}', { limit: eng(l.ge, unit) });
+  if (l.le !== undefined && !(v <= l.le)) return trf('must be at most {limit}', { limit: eng(l.le, unit) });
   return null;
 }
 
 /** What a field shows when its key is not set, for a field that can be left unset (else undefined): the def's own
  *  `unset` text, "∞" for an infinite default (no breakdown, no Early effect), "auto" for a derived one. */
 export function unsetText(d: ParamDef): string | undefined {
-  return d.unset ?? (d.def === Infinity ? '∞' : d.def === 'auto' ? 'auto' : undefined);
+  const text = d.unset ?? (d.def === Infinity ? '∞' : d.def === 'auto' ? 'auto' : undefined);
+  return text === undefined ? undefined : tr(text);
 }
 
 /** A part's raw value for a field that can be unset counts as unset: missing, empty, or the word auto. */

@@ -1,0 +1,802 @@
+{
+  "protection/tvs-standoff-voltage-versus-supply-tolerance.bsc": {
+    "name": "TVS 反向截止电压：12 V 器件在 14.4 V 电源轨上持续导通",
+    "description": "车辆电源轨在交流发电机充电时为 14.4 V，并在 20 ms 时到来 40 V 浪涌。截止电压为 12 V 的 TVS 击穿电压接近 13.3 V，因此在 14.4 V 时已通过 0.5 Ω 源电阻导通约 1 A 电流：器件会发热并拉低电源轨。截止电压为 16 V 的 TVS 不会影响电源轨，并在略高的电压下钳位浪涌。反向截止电压必须高于包括容差在内的最高正常电压。"
+  },
+  "protection/hot-swap-current-limit-sense-resistor-transistor.bsc": {
+    "name": "热插拔开关：软启动与采样电阻晶体管限流",
+    "description": "正电源轨中的 N-MOSFET 由栅极电阻和电容缓慢开通：470 µF 负载电容以低于 0.6 A 的电流充电。源极中的采样电阻与跨接在其上的 NPN 晶体管构成限流电路：当压降达到基极-发射极电压时，晶体管分走栅极驱动。150 ms 时出现 0.1 Ω 短路，电流被保持在 6.7 A，而不是短路原本会产生的 54 A。MOSFET 承受 12 V 乘以该电流的功耗，因此实际设计还需增加定时器。"
+  },
+  "protection/ptc-resettable-overcurrent-limiter.bsc": {
+    "name": "PTC 热敏电阻用作自恢复过流限制器",
+    "description": "2 Ω 陶瓷 PTC 热敏电阻与 10 Ω 负载串联，正常的 1 A 电流通过时几乎不发热。当负载在 5 s 时短路，电流跃升，PTC 在一秒内升温至超过其开关温度，电阻增大数个数量级，因此故障电流在一两秒内从 5.9 A 峰值降至 0.31 A，并保持该水平，直到短路移除且器件冷却。"
+  },
+  "protection/latching-electronic-fuse-12v-ocp-shunt.bsc": {
+    "name": "采用分流器和过流模块的 12 V 电源轨锁存式电子保险丝",
+    "description": "接地回流路径中的 20 mΩ 分流器和 N 沟道开关为 12 V 负载提供保护。过流模块将分流器电压与 0.1 V（对应 5 A）进行比较，在超过限值 50 µs 后关断开关，并保持关断直到重新上电。负载汲取 1 A 电流。20 ms 时，故障在负载两端增加一条 2 Ω 路径，电流跃升至 5 A 以上，保险丝断开并保持断开状态。"
+  },
+  "protection/usb-port-short-circuit-hiccup-ocp.bsc": {
+    "name": "每 5 ms 重试一次的 USB 端口短路保护（打嗝模式）",
+    "description": "5 V 端口通过 50 mΩ 分流器和 N 沟道开关为汲取 0.5 A 的 10 Ω 设备供电。过流模块在 2 A（分流器上为 0.1 V）时跳闸，延迟 20 µs，并每 5 ms 尝试重新开通。15 ms 至 42 ms 的短路期间，每 5 ms 仅出现约 20 µs 的电流脉冲；短路移除后，端口会在第一次重试时自行恢复。"
+  },
+  "protection/lamp-inrush-tolerant-overcurrent-trip-csa.bsc": {
+    "name": "容忍冷灯丝浪涌但在短路时跳闸的灯具保护电路",
+    "description": "21 W、12 V 灯具的冷灯丝在最初几毫秒内汲取的电流可达工作电流的十倍。10 mΩ 高边分流器上的电流检测放大器（增益 50）产生每安培 0.5 V 的电压，过流模块在 2.0 V（即 4 A）时跳闸，但前提是电流持续高于该值 25 ms。浪涌持续时间更短，因而可以通过；200 ms 时的短路会在 225 ms 时被切断。"
+  },
+  "protection/esd-array-usb-data-line-protection.bsc": {
+    "name": "采用带 VBUS 电源引脚的双通道 ESD 阵列保护 USB 数据线",
+    "description": "带电源引脚的双通道 TVS 阵列（USBLC6 类）位于 USB 连接器处，连接 D+、D- 和 VBUS。它通过导向二极管和钳位器件，将快速瞬态导向电源轨或地。D+ 上由 100 Ω 源产生的 15 V、100 ns 尖峰在受保护侧被限制在 5.8 V，即 5 V VBUS 电源轨加上一个导向二极管的压降。"
+  },
+  "protection/mov-24v-dc-input-surge-clamp-with-fuse.bsc": {
+    "name": "保险丝和压敏电阻保护 24 V DC 输入免受电压尖峰影响",
+    "description": "24 V 工业输入端装有 5 A 快速保险丝，以及跨接在线路间的压敏电阻（1 mA 时 47 V，额定 38 V DC）。150 V、200 µs 的开关尖峰经 2 Ω 线路阻抗到来。压敏电阻将电源轨钳位在 91 V，并承受 25 A 峰值电流；10 µF 输入电容和 24 Ω 负载只看到被钳位后的尖峰。没有压敏电阻时，电源轨将达到 138 V。"
+  },
+  "protection/usb-port-polyfuse-short-circuit-fault-lamp.bsc": {
+    "name": "电缆短路时采用可恢复聚合物保险丝和故障指示灯的 USB 主机端口",
+    "description": "5 V USB 主机端口通过聚合物 PTC 保险丝（0.5 A 保持电流、1 A 跳闸电流）为设备（12 Ω、0.42 A）和 100 µF 电容供电。10 ms 时，电缆短路将输出拉至地。保险丝承受 17 A 峰值电流，随后随升温而下降，40 ms 后降至 0.4 A，并在短路持续期间最终降至 55 mA。当 VBUS 低于 4 V 时，比较器点亮故障指示灯。"
+  },
+  "protection/telecom-line-gdt-pptc-tvs-lightning-surge.bsc": {
+    "name": "采用气体放电管、聚合物保险丝和 TVS 阵列保护的电话线路",
+    "description": "1000 V 雷击浪涌（1.2 µs 上升、50 µs 衰减）以 40 Ω 源阻抗击中电话线路的尖端（tip）导线。两个聚合物保险丝（各 8 Ω）隔离线路卡，TVS 阵列在那里将浪涌的第一部分钳位在 10 V。1.5 µs 后，尖端电压达到 208 V，三电极气体放电管（90 V DC 击穿）触发，将 22 A 电流泄放到地，尖端电压降至 26 V。随后线路卡只看到 6.8 V。"
+  },
+  "protection/usb-data-lines-common-mode-choke-esd-array.bsc": {
+    "name": "采用 ESD 阵列和共模扼流圈抑制放电与噪声的 USB 数据线",
+    "description": "USB 电缆的 D+ 和 D- 差分对在 1 V、20 MHz 共模噪声之上承载 0.6 V 差分信号（10 Mbit/s）。连接器处的 USBLC6 ESD 阵列后接共模扼流圈（每个绕组 10 µH），它让数据通过并阻挡噪声：在 45 Ω 接收器终端处，噪声仅为 60 mV，而每条线上的数据仍保持 0.2 V。2 ns 时，通过 330 Ω 向 D+ 施加 8 kV 放电：阵列将 D+ 钳位至 6.0 V，扼流圈使 3.3 V 电压到达接收器并持续 60 ns。"
+  },
+  "protection/mains-emi-filter-x2-cmc-y-capacitor-conducted-noise.bsc": {
+    "name": "采用 X2 电容、共模扼流圈和第二只电容抑制 150 kHz 噪声的市电 EMI 滤波器",
+    "description": "230 V、50 Hz 输入端带有来自线路上其他设备的 10 V、150 kHz 噪声，线路阻抗为 20 Ω。1 A 保险丝、跨接在线路间的 100 nF X2 电容、10 mH 共模扼流圈和 470 nF 电容在 IRM-05-5 类 5 V、5 W 模块之前构成低通滤波器。扼流圈的漏感（100 µH，为绕组电感的 1%）充当滤波器的串联电感，转折频率为 23 kHz。噪声在保险丝处从 10 V 降至 5 V，在模块输入端降至 0.06 V，而市电和 4.98 V 输出保持不受影响。"
+  },
+  "protection/mosfet-gate-protection-zener-series-resistor-pulldown.bsc": {
+    "name": "MOSFET 栅极保护：串联电阻、齐纳二极管和下拉电阻抑制电压尖峰",
+    "description": "功率 MOSFET 由存在过冲的驱动器驱动 12 Ω 负载：10 V 栅极驱动的边沿带有 28 V 尖峰，而功率 MOSFET 栅极额定电压约为 20 V。22 Ω 串联电阻限制电流，栅源之间的 15 V 齐纳二极管以 0.54 A 电流将尖峰钳位在 16.2 V，10 kΩ 下拉电阻在驱动器关闭时保持栅极为低。没有齐纳二极管时，栅极将承受完整的 27.9 V。"
+  },
+  "protection/op-amp-input-protection-series-resistor-schottky-clamps.bsc": {
+    "name": "采用串联电阻和两个肖特基钳位二极管的运算放大器输入保护",
+    "description": "5 V 运算放大器缓冲器看到从 -20 V 摆至 +20 V 的输入信号。10 kΩ 串联电阻和两个连接至电源轨的肖特基二极管（BAT54 类）将运算放大器引脚保持在 -0.32 V 至 5.31 V 之间，二极管电流最大为 1.5 mA。输出在 0 至 5 V 范围内跟随信号，在此范围之外保持 0 V 或 5 V，因此运算放大器输入绝不会超出其绝对最大额定值。"
+  },
+  "protection/electronic-fuse-adjustable-current-limit-resistor-short-test.bsc": {
+    "name": "具有可调限流并能切断短路负载的电子保险丝",
+    "description": "电子保险丝（TPS2595 类）向汲取 1 A 电流的 12 Ω 负载输送 12 V。其限流值为 100 000 / R(ILIM)，采用 40 kΩ 电阻时为 2.5 A。20 ms 时，负载两端增加 1 Ω 短路，该短路原本会汲取超过 11 A 电流。电子保险丝将电流保持在 2.5 A，因此输出降至 2.3 V，并在约 2 ms 后关断输出。"
+  },
+  "protection/polarity-insensitive-dc-input-bridge-rectifier-reverse-plug.bsc": {
+    "name": "无极性 DC 输入：可接受任意插接方向的桥式整流器",
+    "description": "DC 插座后的桥式整流器使电路板无论电源插头以何种方向连接都能工作。前 20 ms 正常连接 12 V 电源，随后反接。两种情况下输出均为 10.23 V：12 V 减去 85 mA 时两个各为 0.89 V 的二极管压降。使用 100 µF 电容时，在插头换向期间输出仅跌至 10.18 V；使用 1 µF 电容时则跌至 6.4 V。"
+  },
+  "protection/industrial-24v-digital-input-divider-zener-clamp-3v3.bsc": {
+    "name": "用于 3.3 V 微控制器的 24 V 数字输入：分压器、齐纳钳位和滤波器",
+    "description": "工业传感器和开关以 24 V 工作，接线会拾取浪涌。22 kΩ 和 2.2 kΩ 分压器将 24 V 缩放至 2.18 V，这对 3.3 V 微控制器而言是有效的逻辑高电平。3.6 V 齐纳二极管钳位浪涌，1 nF 电容对其滤波。3 ms 时的 60 V 浪涌到达引脚时仅为 3.56 V，齐纳二极管中有 0.95 mA 电流；若只有分压器，则会产生 5.45 V。"
+  },
+  "protection/ideal-diode-reverse-battery-protection-versus-schottky.bsc": {
+    "name": "理想二极管开关与肖特基二极管的反接电池保护对比",
+    "description": "一个随后反接的 12 V 电源（20 ms 起为 -12 V）为两个 12 Ω 负载供电，其中一个通过理想二极管负载开关（30 mΩ），另一个通过 1 A 肖特基二极管。两者都阻断反向电压，输出降至零。正向导通时，理想二极管在 1 A 下压降为 0.03 V，而肖特基二极管为 0.36 V，因此输出分别为 11.97 V 和 11.64 V。负载为 3 Ω（4 A）时，压降分别为 0.12 V 和 0.48 V。1 A 时理想二极管损耗 0.03 W，肖特基二极管损耗 0.36 W。"
+  },
+  "interface/rs485-link.bsc": {
+    "name": "RS-485 半双工链路",
+    "description": "U1 以 DE 为高驱动总线，发送 500 kbit/s 测试图案。U2 监听（nRE 为低）。驱动器（向 54 Ω 负载输出 2 V；此处其 25 Ω 输出阻抗驱动 60 Ω 终端）在 A/B 上产生约 ±1.1 V 差分信号，U2 的接收器在 RX 将其还原为逻辑信号。观察 A − B 围绕 2.5 V 共模对称摆幅，同时 RX 在约 0.11 µs 后复制 TX（在 50% 点测量；3.3 V 收发器的数据表指标为数十 ns）。"
+  },
+  "interface/can-bus-link.bsc": {
+    "name": "两个收发器之间的 CAN 总线",
+    "description": "U1 在 TXD 上发送位图案。隐性位使 CANH 和 CANL 均保持在 2.5 V。显性位（TXD 为低）推高 CANH 并拉低 CANL，使两个 120 Ω 终端之间相差约 1.1 V（收发器的 25 Ω 驱动器驱动 60 Ω 负载）。两个接收器都能看到该信号：RX1 回显本节点自己的位（CAN 仲裁的工作方式），RX2 在另一端复制这些位。"
+  },
+  "interface/i2c-level-shifter-txs0102.bsc": {
+    "name": "I2C 3.3 V ↔ 5 V 电平转换器（TXS0102）",
+    "description": "3.3 V 主机（M1 接 SDA，M2 接 SCL，开漏）通过 TXS0102 与 5 V 设备通信。每条线都是双向的：当主机将 A 侧的 SDA 或 SCL 拉低时，B 侧跟随至 0 V；当 5 V 设备应答时（M3 在 25 µs 将 SDA_5V 拉低），3.3 V 侧也跟随拉低。释放的线路通过转换器内部上拉电阻升至各自电源轨。"
+  },
+  "interface/digital-isolator-ground-shift.bsc": {
+    "name": "跨越 50 V 地电位差的数字隔离器",
+    "description": "隔离器侧 2 的地比侧 1 的地高 50 V（VSHIFT），如同电机驱动或电池组中的情况。两路逻辑信号仍能穿过隔离层：以各自的地 GND2 为参考测量时，OUTA 和 OUTB 在 10 ns 后复制 INA 和 INB；以侧 1 的地为参考时，它们叠加在 50 至 53.3 V 上。没有电流流过隔离屏障。"
+  },
+  "interface/analog-switch-4066-gate.bsc": {
+    "name": "4066 模拟开关对信号进行选通",
+    "description": "C0 为高时，CD4066 的一个开关将 1 kHz 正弦波（2.5 V ± 2 V）从 Y0 传至 Z0；C0 为低时断开，将信号切成 200 Hz、持续 2.5 ms 的脉冲串。导通状态下，约 100 Ω 的开关与 10 kΩ 负载构成分压器，因此 V out 比 V in 小约 1%。另外三个开关断开（控制端接低）。"
+  },
+  "interface/i2c-bus-pull-ups-rise-time.bsc": {
+    "name": "I2C 总线：开漏线路、上拉电阻与上升时间",
+    "description": "I2C 线路为开漏结构：器件只能将导线拉低，由 4.7 kΩ 上拉电阻将其拉高，因此上升沿是由总线电容决定的缓慢 RC 曲线（此处为 100 pF：10–90% 上升时间约 1 µs）。从机在第九个时钟期间将 SDA 拉低以应答。两个驱动器的线与连接会显示这一过程。SCL 以 100 kHz 运行。"
+  },
+  "interface/i2c-master-write-byte.bsc": {
+    "name": "I2C 主机写入一个字节（软件模拟时序）",
+    "description": "控制器通过软件模拟一次 I2C 写操作：START（SCL 为高时 SDA 下降）、地址字节 0x90（设备 0x48，写）、数据字节 0x5A，以及 STOP；每个字节后都有第九个时钟，从机在该时钟将 SDA 拉低以应答。两条线路均经过带 4.7 kΩ 上拉电阻的开漏驱动器。逻辑分析仪会显示完整帧结构。"
+  },
+  "interface/spi-master-mode0-byte.bsc": {
+    "name": "SPI 主机以模式 0 发送一个字节",
+    "description": "控制器通过 SPI 模式 0 发送 0xA5：片选拉低，MOSI 在 SCK 为低时变化，从机在每个 SCK 上升沿采样，最高位优先。74HC164 移位寄存器充当从机：八个时钟后，其并行输出保持 10100101。"
+  },
+  "interface/uart-transmit-8n1-ctrl.bsc": {
+    "name": "UART 发送器（9600 baud、8N1、字母 A）",
+    "description": "控制器将 ASCII 字母“A”（0x41）作为 UART 帧移出：空闲为高，起始位为低，八个数据位按最低位优先排列（1、0、0、0、0、0、1、0），停止位为高；9600 baud 时每位 104 µs。该帧重复发送。逻辑分析仪将其解码为 0x41。"
+  },
+  "interface/rs232-level-shifter-max3232.bsc": {
+    "name": "采用 MAX3232 的 RS-232 电平转换",
+    "description": "RS-232 使用 ±3 至 ±15 V 和反相逻辑。MAX3232 利用四个 100 nF 泵电容从 3.3 V 产生负压和升压正压电源轨（观察 V+ 和 V− 稳定在约 ±5.5 V），驱动器将 3.3 V 逻辑反相并转换为 ±5 V。同一封装内的接收器通过回环电缆再次反相：R1OUT 重复 TX。"
+  },
+  "interface/optocoupler-24v-plc-input.bsc": {
+    "name": "光耦 24 V 数字输入（PLC 风格）",
+    "description": "工业输入为 24 V，并且必须与逻辑电路隔离。当 24 V 现场信号有效时，4.7 kΩ 电阻将光耦的 LED 电流限制在约 5 mA。晶体管侧将 5 V 逻辑线拉低。因此逻辑输出是输入经过反相和隔离后的副本。1 MΩ 电阻表示隔离屏障，并为现场侧提供参考。"
+  },
+  "interface/optocoupler-6n137-high-speed.bsc": {
+    "name": "高速逻辑光耦（6N137）",
+    "description": "6N137 是面向快速串行链路的逻辑输出光耦：330 Ω 电阻产生的 11 mA LED 电流驱动其开集输出，1 kΩ 上拉电阻将输出转换为逻辑电平。OUT 是 200 kHz 输入经过反相和隔离后的副本，并带有光耦延迟：LED 滤波为 25 ns、传播延迟为 48 ns 时，OUT 在 IN 上升后 0.74 µs 下降，在 IN 下降后 0.38 µs 上升（该模型的输出级慢于真实 6N137，后者数据手册给出约 50 ns；为光电晶体管设置的默认 4 µs LED 滤波会产生 1.4 µs 延迟）。"
+  },
+  "interface/isolated-grounds-transformer-opto.bsc": {
+    "name": "隔离地：变压器与光耦",
+    "description": "一个主地和两个隔离地。T1 将 1 kHz 信号传至 ISO1 侧，D1 和 C1 在那里相对 ISO1 构成约 4 V（纹波 0.4 V）的隔离电源轨 VISO1。U1 将 2 kHz 逻辑信号传至 ISO2 侧，该侧自己的 5 V 电源和 RC 在 OUT 处产生反相副本。每个隔离地（空心三角形）的名称显示在检查器中。同名符号属于同一网络，仅通过其隔离屏障（1 GΩ 和 10 pF）与主地相连。探头以各自的地为参考读取每一侧。"
+  },
+  "interface/manchester-encoder-xor.bsc": {
+    "name": "由单个 XOR 门构成的曼彻斯特编码器",
+    "description": "曼彻斯特编码发送数据与时钟的异或：每位中间都有一次跳变，因此接收器可从数据流本身恢复时钟。将 10 kHz 时钟与 NRZ 数据送入一个 XOR 门即可完成编码。在本电路中，0 对应位中间由低到高的跳变，1 对应由高到低的跳变（与另一种常见约定相反）。"
+  },
+  "interface/pwm-to-0-10v-converter.bsc": {
+    "name": "PWM 至 0-10 V 模拟输出转换器",
+    "description": "工业控制器通常要求 0 至 10 V。PWM 信号（此处由调制器对缓慢变化的 0 至 1 V 斜坡进行调制产生）经两级 RC 滤波平均，增益为 2 的运算放大器级将 0 至 5 V 平均值缩放为 0 至 10 V。输出跟随占空比，并滞后数毫秒。"
+  },
+  "interface/one-wire-reset-presence-pulse.bsc": {
+    "name": "1-Wire 总线复位与存在脉冲",
+    "description": "1-Wire 总线是一条带 4.7 kΩ 上拉电阻的开漏数据线。主机将线路拉低 480 µs（复位）以开始一次事务，然后释放线路；从机在 70 µs 后将其拉低约 150 µs 作为应答，即存在脉冲。该线路是两个驱动器的线与连接。"
+  },
+  "interface/level-shifter-74lvc1t45.bsc": {
+    "name": "双电源电平转换器（74LVC1T45）",
+    "description": "74LVC1T45 在两个电源域之间转换：A 侧由 3.3 V 供电，B 侧由 5 V 供电；DIR 为高时，A 侧的 3.3 V 逻辑以完整的 5 V 电平出现在 B 侧。每侧都有独立电源引脚，因此该器件适用于 1.65 V 至 5.5 V 之间的任意电压组合。"
+  },
+  "interface/i2c-pull-up-resistor-window-rise-time-and-low-level.bsc": {
+    "name": "I2C 上拉电阻：上升时间与总线电容及低电平的关系",
+    "description": "同一个 200 pF 总线在 3.3 V 下采用三种上拉阻值，开漏驱动器导通电阻为 30 Ω。30% 至 70% 的上升时间为 0.85 R C。1 kΩ 上拉给出 170 ns，足够快地满足 400 kHz 快速模式（300 ns），但驱动器必须吸收 3.3 mA，且低电平会升高。4.7 kΩ 给出约 800 ns，适用于 100 kHz 标准模式（1000 ns），对快速模式则太慢。33 kΩ 可节省电流，但产生 5.6 µs 上升时间，任何 I2C 模式都不接受。最大值与最小值之间的可用范围很窄。"
+  },
+  "interface/mosfet-level-shifter-missing-pull-up.bsc": {
+    "name": "BSS138 电平转换器：3.3 V 侧缺少上拉导致高电平仅为 2 V",
+    "description": "3.3 V 与 5 V 之间的单 MOSFET 双向转换器需要每侧都有上拉电阻。两个上拉都存在时，空闲电平分别为 3.3 V 和 5 V，任一侧都可通过晶体管或其体二极管将线路拉低。若省略 3.3 V 侧上拉，该侧高电平只能达到栅源电压接近阈值前沟道所通过的电平：约 2 V，低于 3.3 V 器件的输入高电平。此时 5 V 侧发出的高电平无法被 3.3 V 侧识别。随后依次将两侧拉低，以展示两个方向。"
+  },
+  "interface/rs485-idle-bus-failsafe-bias-resistors.bsc": {
+    "name": "RS-485 空闲总线：没有偏置电阻时接收器输出不确定",
+    "description": "没有驱动器活动时，带终端的差分对处于零伏，具有 50 mV 迟滞的接收器会因任何噪声而抖动：在本例空闲的前 100 µs 内出现 40 个跳变，足以被误认为数据。偏置电阻（A 通过 680 Ω 接 5 V，B 通过 680 Ω 接地）与 120 Ω 终端共同将空闲差分电平设置为平均 0.37 V，接收器输出保持为高。0.1 ms 时的数据突发仍能被接收。干扰为 200 kHz、0.16 V 差分信号。"
+  },
+  "interface/touch-toggle-lamp-ttp223-npn.bsc": {
+    "name": "触摸开关：TTP223 以切换模式控制 12 V 灯具",
+    "description": "TOG 为高时，TTP223 以切换模式工作：每次触摸都会翻转 Q，因此手指移开后灯仍保持点亮，下一次触摸则将其关闭。Q 通过电阻驱动 NPN 晶体管基极，晶体管开关 12 V、6 W 灯具。本例从一开始施加一次触摸，因此 Q 在 60 ms 响应时间后变高，灯具开始点亮。"
+  },
+  "interface/rnet-bus8-pull-up-network-dip-switch-port.bsc": {
+    "name": "8 位 DIP 开关端口的上拉网络：一个总线电阻封装驱动八条线",
+    "description": "8 位地址或配置端口读取八个 DIP 开关。每条线都需要一个至电源的上拉电阻，以便开关断开时为高电平。总线式电阻网络（八个 10 kΩ 电阻共用一个引脚）在一个封装内完成八个上拉，只需一个电源连接。闭合的开关将对应线拉至 0 V，断开的开关使其保持 5 V。开关设置为图案 10100101：第 1、3、6、8 条线为低。"
+  },
+  "interface/isolated-i2c-temperature-sensor-ground-shift.bsc": {
+    "name": "隔离式 I2C 温度传感器：传感器侧比控制器地高 50 V",
+    "description": "微控制器通过 I2C 隔离器读取 TMP102 类温度传感器。传感器侧有自己的 3.3 V 电源和地，此处其地比控制器地高 50 V，如同浮置或高压测量点可能出现的情况。隔离器双向传输 SDA 和 SCL，不提供任何电流通路。微控制器读取温度寄存器（每度 16 个计数），并在温度超过 30 度时拉高 HOT，同时传感器点亮自己的报警灯。"
+  },
+  "interface/rs232-max232-5v-uart-loopback-with-handshake-line.bsc": {
+    "name": "5 V 板上的 MAX232：UART 与握手线经 RS-232 电平回环",
+    "description": "MAX232 使用四个 1 µF 电荷泵电容，从单 5 V 电源产生 RS-232 所需的正负 10 V。微控制器在 TX 上发送一个字节，并在握手输出上发送一个电平；两者经两个驱动器进入 RS-232 侧，直接接回两个接收器，再经两次反相返回，因此微控制器读到的内容与发送的完全相同。当字节和握手电平都正确返回时，指示灯点亮。"
+  },
+  "interface/rs232-max3232-pc-link-with-rts-cts-flow-control.bsc": {
+    "name": "3.3 V 微控制器与 PC 之间的 MAX3232：仅在 CTS 允许时回显",
+    "description": "3.3 V 微控制器通过 MAX3232 与 PC 通信。PC 侧由其信号电平建模：TXD 在正负 8 V 之间摆幅，CTS 是普通电平，PC 输入以 3 kΩ 负载加载线路。微控制器回显收到的每个字节，但仅在 PC 保持 CTS 有效时进行，因此 CTS 到来之前到达的第一个字节被忽略，第二个字节被返回。其自身 RTS 输出从一开始就通过第二个驱动器保持有效。"
+  },
+  "interface/can-bus-silent-mode-switch-listen-only-node.bsc": {
+    "name": "带静默模式开关的 CAN 节点：通过 S 引脚启用或关闭发送器",
+    "description": "两个 CAN 收发器共享一条总线，两端各有一个 120 Ω 终端。节点 1 在 TXD 上每 5 µs 发送一个显性脉冲。其 S 引脚由 10 kΩ 电阻保持为低，因此发送器启用；将开关接至 5 V 会使节点进入静默模式，发送器关闭，节点仅监听。开关断开时，总线承载约 1 V 差分信号，节点 2 在 RXD 上复制脉冲；开关闭合时，总线保持 2.5 V 隐性状态。"
+  },
+  "interface/rs485-multidrop-three-nodes-termination-and-bias.bsc": {
+    "name": "RS-485 多点总线：一个驱动器、两个监听节点、终端与偏置",
+    "description": "三个 RS-485 收发器共享一对双绞线。节点 1 驱动 500 kbit/s 测试图案，另外两个节点仅监听。总线两端均以 120 Ω 终端，并由接至 5 V 和地的 680 Ω 偏置电阻在无人驱动时保持 A 高于 B，因此空闲总线读为干净的逻辑 1，而不是噪声。每个节点都位于两条总线之间，使其 A、B 引脚接到正确线路而不交叉。"
+  },
+  "interface/isolated-rs485-transmitter-iso7721-ground-shift.bsc": {
+    "name": "隔离式 RS-485 发送器：隔离器跨越 40 V 地电位差传输数据和驱动器使能",
+    "description": "3.3 V 控制器通过双通道数字隔离器向 RS-485 收发器发送数据和驱动器使能信号；该收发器有自己的 5 V 电源和地，此处其地比控制器地高 40 V。收发器驱动带终端的双绞线，连接同一隔离地上的远程监听节点。隔离器没有电流通路，因此控制器永远不会看到这 40 V；总线信号是数据的干净差分副本。"
+  },
+  "interface/ir-remote-nec-receiver-indicator.bsc": {
+    "name": "红外接收模块将 NEC 遥控器的 38 kHz 载波转换为脉冲",
+    "description": "TSOP 类红外接收模块包含带通滤波器、解调器和开集输出。不存在 38 kHz 载波时其输出为高，存在载波时为低，因此遥控器的脉冲串会变成干净的脉冲。本例中模块重放一帧 NEC 数据（9 ms 引导脉冲、4.5 ms 间隙和 32 个位时隙，从 10 ms 开始），接在电源与输出之间的 LED 随之闪烁。"
+  },
+  "interface/ir-burst-counter-nec-frame.bsc": {
+    "name": "用 4 位计数器统计 NEC 遥控帧的脉冲串",
+    "description": "一帧 NEC 数据包括一个引导脉冲串、32 个数据脉冲串和一个结束脉冲串，共 34 个脉冲串。红外接收模块将每个脉冲串转换为低脉冲，反相器和 4 位计数器对其计数，每个脉冲串计一次。计数器每 16 次溢出，因此完整帧结束后读数为 34 mod 16 = 2。解码器通常会测量脉冲串之间的间隙，但计数已能区分完整帧与偶然闪光。"
+  },
+  "interface/ir-receiver-3v3-level-shifter-5v-lamp.bsc": {
+    "name": "3.3 V 红外接收模块通过电平转换器驱动 5 V 指示灯",
+    "description": "接收模块由 3.3 V 供电，因此其开集输出只摆幅至 3.3 V。一位电平转换器将信号移至指示灯侧的 5 V 电源轨：其 A 侧为 3.3 V，B 侧为 5 V，DIR 接高，使数据从 A 流向 B。接收到遥控载波时，5 V 侧的绿色指示灯通过电阻和 5 V 电源点亮。"
+  },
+  "interface/ir-link-555-38khz-transmitter-receiver.bsc": {
+    "name": "红外链路：555 以 38 kHz 键控红外 LED，接收模块作出响应",
+    "description": "发射器是工作在 38 kHz 的 555 多谐振荡器（10 kΩ、14 kΩ 和 1 nF），其 RESET 引脚作为数据输入：仅当 DATA 为高时才有载波。NPN 晶体管和 100 Ω 电阻驱动红外 LED。接收模块与该 LED 耦合，因此只要接收到足够的 38 kHz 光，其输出就变低，数据线的短脉冲串以反相形式输出。"
+  },
+  "interface/ir-remote-toggle-lamp-tff.bsc": {
+    "name": "红外切换开关：每次遥控脉冲串通过 T 触发器切换灯具",
+    "description": "按下一次遥控器按键会发送一个 38 kHz 载波脉冲串。接收模块在 OUT 上将其转换为低脉冲，由脉冲结束时的上升沿提供时钟的 T 触发器翻转输出，因此第一次按下点亮灯具，第二次按下将其关闭。555 发射器和红外 LED 绘制在同一图纸上，接收模块与该 LED 耦合。"
+  },
+  "interface/touch-lamp-ttp223-direct-mode.bsc": {
+    "name": "采用 TTP223 的触摸开关：输出跟随手指",
+    "description": "TTP223 是单键电容触摸控制器：它检测焊盘引脚上的手指并驱动 Q。TOG 引脚为低时工作在直接模式，仅当焊盘被触摸时 Q 才为高（实时视图中芯片需要 60 ms 响应）；AHLB 为低使输出高电平有效。Q 上的电阻和 LED 显示状态。焊盘绘制为对地 5 pF 电容。图纸按焊盘已被触摸的状态绘制。"
+  },
+  "interface/touch-lamp-ttp223-npn-driver.bsc": {
+    "name": "触摸台灯：TTP223 通过 NPN 晶体管驱动 12 V 灯具",
+    "description": "TTP223 只能驱动数毫安，因此 12 V、6 W 灯具（0.5 A）需要晶体管。Q 通过 220 Ω 电阻驱动 NPN 基极：触摸焊盘时 Q 为高，晶体管饱和，灯具点亮。图纸按焊盘已被触摸的状态绘制。"
+  },
+  "interface/touch-high-side-pmos-active-low.bsc": {
+    "name": "触摸控制负载开关：TTP223 低有效输出导通 PMOS",
+    "description": "AHLB 接电源时，TTP223 输出低有效：无人触摸焊盘时 Q 为高，触摸时 Q 下降。这正好符合电源高边 P 沟道 MOSFET 的需求，因此 Q 直接从同一 5 V 电源轨驱动其栅极。触摸焊盘时 PMOS 导通，100 Ω 负载获得完整 5 V（4.997 V）。未触摸时栅极保持 5 V，负载无电。"
+  },
+  "timing/crystal-oscillator-pierce.bsc": {
+    "name": "采用 74HC04 缓冲器的 4 MHz 晶体振荡器（Pierce）",
+    "description": "Q1 是经典 Pierce 放大器：RB 提供自偏置，Y1 与 C1、C2 构成选频 π 网络，电路稳定在晶体的 4 MHz（Y1 以小激励 i0 起步，而不是等待数毫秒让噪声积累）。C3 和 R1/R2 分压器将一个 74HC04 反相器偏置在电源中点，使其将正弦波整形为 CLK。逻辑门采用数字建模，因此此处反相器本身不能作为线性 Pierce 放大器。"
+  },
+  "timing/555-pwm-dimmer.bsc": {
+    "name": "555 PWM LED 调光器",
+    "description": "555 以约 1.3 kHz 无稳态运行。D1 和 D2 引导充电、放电电流通过电位器的两半，因此频率保持恒定，而占空比随滑动端变化：此处为 25%（pos = 0.25）。M1 按该占空比开关 LED 灯串，因此其平均电流和亮度跟随电位器。在 0 与 1 之间移动滑动端（pos）。"
+  },
+  "timing/cd4060-rc-oscillator-divider.bsc": {
+    "name": "CD4060 RC 振荡器与纹波分频器",
+    "description": "4060 内置反相器与 RT（10 kΩ）、CT（2.2 nF）和 RS（100 kΩ）构成约 1/(2.3·RT·CT) ≈ 20 kHz 的 RC 振荡器。14 级纹波计数器对其分频。Q4 以 f/16 运行，Q5 以 f/32 运行，依此类推：每个输出的频率都是前一个的一半。若使用 32.768 kHz 晶体代替 RC，Q14 可给出经典的 2 Hz 时钟滴答。"
+  },
+  "timing/xo-clock-divider-74hc74.bsc": {
+    "name": "采用 74HC74 对振荡器模块分频",
+    "description": "X1 是 8 MHz 振荡器模块，在上电 10 µs 后启动（其启动时间）并输出方波。74HC74 的两个触发器均接成翻转模式（D = /Q）：第一个将时钟二分频（Q1 为 4 MHz），第二个四分频（Q2 为 2 MHz）。每个输出在前一级输出的上升沿后数 ns 改变。"
+  },
+  "timing/crystal-load-capacitors-set-the-frequency.bsc": {
+    "name": "晶体负载电容：错误取值会使 4 MHz 振荡器偏离频率",
+    "description": "三个 Pierce 振荡器使用相同的 4 MHz 晶体，晶体规定负载电容为 16 pF。晶体看到 C1 与 C2 串联，再加上约 3 pF 的电路板杂散电容。27 pF 电容提供规定负载，振荡器运行频率与晶体频率相差在 7 ppm 以内。10 pF 电容呈现 8 pF，使频率偏高 74 ppm；100 pF 电容呈现 53 pF，使频率偏低 141 ppm，远高于优质晶体的容差。"
+  },
+  "timing/555-astable-duty-below-50-percent-steering-diode.bsc": {
+    "name": "555 无稳态电路：教科书电路无法低于 50% 占空比，在 RB 两端加二极管即可",
+    "description": "标准无稳态电路中，电容通过 RA 和 RB 充电，仅通过 RB 放电，因此输出高电平持续 0.693 (RA + RB) C，低电平持续 0.693 RB C：占空比始终高于 50%。当 RA = 2.2 k、RB = 10 k、C = 10 nF 时为 55%。在 RB 两端加二极管后，电容仅通过 RA 充电：高电平时间约为 0.693 RA C，低电平时间为 0.693 RB C，占空比降至 23%（二极管压降会延长充电时间，因此高于纯公式给出的 18%）。"
+  },
+  "displays/seven-segment-counter.bsc": {
+    "name": "7 段十进制计数器（74HC161 + 4511）",
+    "description": "100 Hz 时钟驱动 74HC161 步进。计数达到 9 时（QA 和 QD 为高），NAND 加载 0，因此计数范围为 0–9。CD4511 将 BCD 码解码为 a–g 段，并通过 330 Ω 电阻驱动共阴显示器。在逻辑分析仪中观察 QA–QD 计数，并看到显示数字每 10 ms 变化一次。"
+  },
+  "displays/595-shift-register-led-bar.bsc": {
+    "name": "74HC595 移位寄存器驱动 LED 光柱流动",
+    "description": "SER 上的单个 1 被时钟送入 74HC595，并在每个上升时钟沿（1 kHz）移动一位。RCLK 与 SRCLK 相连，因此输出锁存器比移位寄存器晚一个时钟显示。点亮的 LED 沿 8 段光柱移动，并每 8 ms 重新开始。改变 SER 脉冲宽度可移入两个或更多个 1。"
+  },
+  "displays/rgb-led-pwm-mixing.bsc": {
+    "name": "采用 PWM 的 RGB LED 混色",
+    "description": "三路 1 kHz PWM 信号分别以 80%、30% 和 10% 占空比驱动共阴 RGB LED 的红、绿、蓝芯片：人眼将其平均为橙色。由于正向电压不同（红色约 2 V，绿色和蓝色约 3 V），每个芯片都有独立电阻。改变信号源脉宽可混合其他颜色。I R / I G / I B 显示各芯片的电流脉冲。"
+  },
+  "displays/charlieplexing-3-pins-6-leds.bsc": {
+    "name": "Charlieplexing：3 个引脚驱动 6 个 LED",
+    "description": "Charlieplexing 使用三态输出，以 n 个引脚点亮 n(n−1) 个 LED：三条线连接六个 LED，每对线路之间的两个方向各有一个。每一步将一条线驱动为高、一条为低，第三条由其三态缓冲器切换为高阻，因此恰好一个 LED 导通。线路有意使用 3.3 V 摆幅：释放的线路会浮空，经由该线路串联的两个 LED（每个约 2 V）可能从 5 V 产生 0.5 至 0.9 mA 寄生电流，而从 3.3 V 不会（此处约 1 µA）。控制器以 6 kHz 依次扫描全部六个 LED（人眼看到全部点亮）。"
+  },
+  "displays/led-matrix-8x8-row-scan.bsc": {
+    "name": "采用行扫描的 8x8 LED 矩阵（心形）",
+    "description": "矩阵只需 16 个引脚而不是 64 个：控制器每次拉高一行，同时经 330 Ω 限流的各列吸收该行中应点亮像素的电流，并以每秒 1000 次扫描全部八行，利用视觉暂留形成心形图案。探头显示独热行扫描和列驱动图案（像素点亮时对应列为低）。"
+  },
+  "displays/seven-segment-4-digit-multiplex.bsc": {
+    "name": "采用动态扫描的 4 位 7 段显示器",
+    "description": "四位数字共用一组段线：控制器将某一位的段图案送到 a–g，拉低该位的共阴极，250 µs 后切换到下一位，以每秒 1000 次刷新全部四位，因此用 12 个引脚显示“1234”，而不是 32 个。每个位选线有 25% 的时间为低。"
+  },
+  "displays/keypad-4x4-matrix-scan.bsc": {
+    "name": "4x4 矩阵键盘扫描",
+    "description": "十六个按键只需八个引脚：控制器依次驱动四条列线为高，并读取四条行线（由 10 kΩ 电阻保持为低）。按下的按键将其列与行连接。本例第 1 行、第 2 列的按键保持按下，因此扫描找到它，并在四个代码 LED 上显示其编号 6。"
+  },
+  "displays/led-bar-graph-level-meter.bsc": {
+    "name": "LED 光柱电平表（LM3914 类）",
+    "description": "由九个等值电阻构成的梯形网络产生八个参考电平，八个比较器将输入与各参考电平比较，并通过 330 Ω 电阻驱动光柱中的一个 LED：输入电压每增加 0.56 V，光柱就多点亮一个 LED。输入从 0 至 5 V 扫描再返回。这就是 LM3914 和 VU 表的点/条显示原理。"
+  },
+  "displays/ws2812-chain-ctrl.bsc": {
+    "name": "由控制器驱动的 WS2812 可寻址 LED 链",
+    "description": "每个 WS2812 从其数据输入端接收前 24 位（绿、红、蓝），然后以重新生成的时序将后续所有数据传给下一个 LED。控制器的一个数据引脚设置三个 LED（红、绿、蓝）：0 位是在 1.25 µs 时隙内 0.375 µs 的高脉冲，1 位为 0.875 µs 高电平；75 µs 低电平（8 MHz 下 600 个控制器时钟，长于 50 µs 复位时间；150 µs 运行画面显示其前 60 µs）锁存该帧。DOUT1 承载 48 个脉冲，DOUT2 承载 24 个脉冲。"
+  },
+  "displays/mcu-hd44780-lcd-4bit-hello.bsc": {
+    "name": "微控制器通过 4 位总线在字符 LCD 上显示文本",
+    "description": "微控制器执行 HD44780 启动序列（三个 0x3 半字节，然后发送 0x2 切换到 4 位总线，接着进行功能设置、显示开启、输入模式设置和清屏），随后在第一行写入 HELLO。每个字节以两个半字节经 D4 至 D7 输出，RS 选择命令或字符，E 上的脉冲锁存每个半字节。由于程序从不读取，RW 接地；对比度引脚接地以获得最大对比度，背光串联 150 Ω 电阻。"
+  },
+  "displays/mcu-spi-oled-text-with-dc-and-reset-pins.bsc": {
+    "name": "微控制器驱动 SPI OLED：复位脉冲、命令，然后显示文本",
+    "description": "4 线 SPI OLED 除 SPI 总线外还需要两条线：RES 用于启动时的复位脉冲，DC 告诉控制器下一字节是命令（低）还是显示数据（高）。微控制器给 RES 一个脉冲，在 DC 为低时发送 SSD1306 启动命令（启用电荷泵、水平寻址、开启显示），然后将 DC 拉高并发送文本 SPI OK 的 5×7 字体列数据。一次传输的每个字节都共用片选。"
+  },
+  "displays/ws2812-three-led-chain-3v3-level-shifter-bulk-capacitor.bsc": {
+    "name": "3.3 V 控制器通过电平转换器驱动 5 V 供电的三个 WS2812 LED",
+    "description": "WS2812 要求数据高电平至少为其 5 V 电源的 0.7 倍，3.3 V 控制器无法满足。由 3.3 V 和 5 V 供电的电平转换器将数据提升至 5 V，330 Ω 电阻抑制线路振铃，5 V 电源轨上的 470 µF 电容承受电流阶跃。一帧数据设置三个 LED，分别为橙色、白色和紫色，电源电流随颜色变化。"
+  },
+  "displays/ws2812-status-led-3v3-data-through-a-diode-dropped-supply.bsc": {
+    "name": "3.3 V 引脚直接驱动的单只 WS2812 状态 LED，采用二极管降压供电",
+    "description": "WS2812 需要相当于电源电压 0.7 倍的数据高电平。LED 通过一个压降为 0.7 V 的二极管由 5 V 供电，因此工作在 4.3 V，DIN 需要 3.0 V，3.3 V 控制器引脚无需电平转换器即可驱动。控制器在 2 µs 时发送红色帧，在 92 µs 时发送蓝色帧。数据电阻为 330 Ω，LED 电源端有 100 nF 电容。"
+  },
+  "displays/mcu-four-digit-counter-multiplexed-seven-segment.bsc": {
+    "name": "采用动态扫描数字位和 ULN2003 位驱动器的四位七段计数器",
+    "description": "十二个微控制器引脚驱动 4 位共阴显示器：八条段线通过 330 Ω 网络连接，四条位线由 ULN2003 转换为各位阴极的电流吸收端。程序每毫秒点亮一位，因此每位以 250 Hz 工作、占空比为四分之一。显示值从 12.34 开始，每 100 ms 递增，小数点位于第二位之后。"
+  },
+  "displays/mcu-digital-voltmeter-four-digit-seven-segment-readout.bsc": {
+    "name": "读取模拟输入并在四位显示器上显示毫伏的数字电压表",
+    "description": "微控制器每 100 ms 在其模拟输入端测量一次分压器，并在计数器也会使用的同一种动态扫描四位显示器上以三位小数显示电压：小数点位于第一位之后，每毫秒点亮一位，ULN2003 吸收各位电流。分压器在 3.3 V 下由 10 kΩ 和 12 kΩ 组成，因此读数为 1.800。"
+  },
+  "displays/mcu-beating-heart-8x8-led-matrix-row-scan.bsc": {
+    "name": "微控制器行扫描的 8x8 LED 矩阵跳动爱心",
+    "description": "共阳行 8x8 矩阵需要十六个引脚：八行和八列。微控制器每次将一行拉高 1 ms，对于该行中应点亮的像素，通过 330 Ω 网络将八个列引脚中的对应引脚置低，然后切换到下一行，因此整幅画面以 125 Hz 刷新。大爱心和小爱心两帧每 200 ms 交替一次。"
+  },
+  "displays/mcu-arrow-animation-8x8-matrix-with-uln2803-row-sinks.bsc": {
+    "name": "采用 ULN2803 作为行电流吸收器的行阴极 8x8 LED 矩阵箭头动画",
+    "description": "本矩阵中行为阴极。对于应点亮的像素，微控制器通过 330 Ω 网络将八条列线驱动为高，并通过 ULN2803 每次导通一行，吸收整行电流（最多八个像素），这是微控制器引脚无法直接承受的。每行导通 1 ms，因此画面以 125 Hz 刷新。向右箭头和向左箭头每 150 ms 交替一次。"
+  },
+  "audio/lm386-audio-amp.bsc": {
+    "name": "LM386 音频放大器驱动 8 Ω 扬声器",
+    "description": "15 mV、1 kHz 信号通过 C1 进入 LM386。增益引脚之间的 CG（10 µF）将增益从 20 提高到 200，因此（在 8 Ω 扬声器上测得增益约 180）扬声器在 9 V 电源中点附近摆幅约 ±2.7 V。COUT 阻止该直流电压进入 8 Ω 扬声器。RZ/CZ（Zobel 网络）保持放大器稳定。移除 CG 可看到增益降至 20。AC 扫描显示增益和 COUT 形成的低频截止。"
+  },
+  "audio/active-buzzer-driver.bsc": {
+    "name": "由晶体管开关的有源蜂鸣器驱动器",
+    "description": "有源蜂鸣器自带振荡器，只需要直流供电。5 V 逻辑引脚无法提供其 30 mA 电流，因此 BEEP 变高时 Q1 从 12 V 电源轨开关蜂鸣器（三次 100 ms 蜂鸣）。D1 保护 Q1 免受蜂鸣器线圈关断尖峰影响。观察蜂鸣器电流随 BEEP 开通和关断。"
+  },
+  "audio/jfet-guitar-input-buffer.bsc": {
+    "name": "吉他用 JFET 源极跟随器输入缓冲器",
+    "description": "吉他拾音器需要非常高的输入阻抗。JFET 源极跟随器（1 MΩ 栅极电阻、4.7 kΩ 源极电阻）以 1 MΩ 负载加载拾音器，同时仍能以低阻抗驱动下一级。增益略低于 1（约 0.83），该级不产生反相。输入为 440 Hz、0.5 V 音频。"
+  },
+  "audio/class-d-amplifier-half-bridge.bsc": {
+    "name": "D 类音频放大器（比较器 + 半桥 + LC）",
+    "description": "比较器将 1 kHz 音频与 100 kHz 三角波比较，产生占空比跟随音频的 PWM 信号。CMOS 半桥据此开关 12 V 电源（开关几乎不损耗功率），LC 低通滤波器去除 100 kHz 载波，在 8 Ω 负载上留下放大后的音频副本。输出相对于输入反相。"
+  },
+  "audio/audio-mixer-three-inputs.bsc": {
+    "name": "三输入音频混音器（反相求和放大器）",
+    "description": "运算放大器反相输入端的虚地使三个信号源不会相互加载：每个 10 kΩ 输入电阻将各自电流加入求和节点，10 kΩ 反馈电阻将总电流转换为电压；电阻相等时 OUT = −(IN1 + IN2 + IN3)。改变一个输入电阻只会改变该通道的电平。"
+  },
+  "audio/tremolo-lfo-multiplier.bsc": {
+    "name": "颤音：音频与低频振荡器相乘",
+    "description": "颤音属于幅度调制：模拟乘法器（AD633 类）将 1 kHz 音频与以 8 Hz 在 1 V 至 9 V 之间摆幅的控制电压相乘，因此输出电平每秒八次在输入的 10% 至 90% 之间升降。LFO 通常由振荡器产生，此处采用叠加在直流电平上的正弦源。"
+  },
+  "audio/overdrive-diode-clipping-stage.bsc": {
+    "name": "过载：带二极管削波的运算放大器增益级",
+    "description": "Tube Screamer 的原理：增益为 22 的同相运算放大器级放大吉他信号，直到反馈电阻两端的两个反并联硅二极管开始导通并钳位信号。强音被修整为边缘柔和的近似方波（谐波失真），弱音则几乎保持干净。0.3 V、1 kHz 输入已经会被严重削波。"
+  },
+  "audio/speaker-crossover-lc-2way.bsc": {
+    "name": "二分频扬声器分频器（3 kHz、12 dB/octave）",
+    "description": "二阶 Butterworth 分频器在 3 kHz 处分频：L-C 低通（串联 0.6 mH、并联 4.7 µF）馈送 8 Ω 低音单元，C-L 高通（串联 4.7 µF、并联 0.6 mH）馈送 8 Ω 高音单元（两者均满足 Q = R / (ω0 L) = 0.707：L = 1.414 R / ω0，C = 1 / (ω0² L)）。在分频频率处，两者均衰减 3 dB，且相对输入相移 90°，因此彼此相差 180°（12 dB/octave 高音单元通常反接）。运行 AC 分析可看到两条响应曲线相交。"
+  },
+  "audio/headphone-amplifier-buffer.bsc": {
+    "name": "耳机放大器：带输出电阻的运算放大器缓冲器",
+    "description": "单位增益运算放大器缓冲器通过 47 Ω 串联电阻驱动 32 Ω 耳机，该电阻将运算放大器与电缆电容隔离并限制电流。电阻与耳机构成分压器，因此耳机电压为缓冲器输出的 32 / (47 + 32) = 0.41：1 V 峰值输入产生 0.41 V 峰值，每只耳机的峰值功率约为 5 mW（平均 2.6 mW）。"
+  },
+  "audio/audio-envelope-follower.bsc": {
+    "name": "音频包络跟随器",
+    "description": "包络跟随器将音频信号转换为表示其响度的缓慢变化电压，用作压缩器、自动哇音和噪声门的控制信号。电平以 10 Hz 扫描（由模拟乘法器实现）的 2 kHz 音频经过 RC 为 10 ms 的二极管峰值检波器：ENV 跟随音频电平，而不是音频本身。"
+  },
+  "audio/diode-soft-limiter.bsc": {
+    "name": "保护音频输入的二极管限幅器",
+    "description": "1 kΩ 串联电阻后两个对地反并联的硅二极管将任何信号限制在约 ±0.66 V：低于该值时二极管几乎不导通，信号无变化通过；高于该值时，二极管将多余信号分流到地。输入端 2 V 音频被削波至 ±0.66 V。同样的方法使用 LED 或肖特基二极管，也可保护 ADC 和麦克风输入。"
+  },
+  "audio/ota-voltage-controlled-amplifier.bsc": {
+    "name": "采用 LM13700 类 OTA 的压控放大器",
+    "description": "跨导运算放大器将输入电压转换为电流 Iabc × tanh(Vin / 52 mV)，因此其增益由 Iabc 引脚的偏置电流设定。5 V 控制电压通过 10 kΩ 电阻产生约 1.9 mA 电流；5 mV、1 kHz 输入在 10 kΩ 负载上产生约 1.8 V 峰值电流电压。改变控制电压，增益随之变化。"
+  },
+  "audio/ota-voltage-controlled-low-pass-filter.bsc": {
+    "name": "采用 OTA、电容和缓冲器的压控低通滤波器",
+    "description": "OTA（LM13700 类）用与输入和缓冲输出之差成正比的电流为 1 nF 电容充电，从而构成单极点低通滤波器。其跨导由控制电流 Iabc 设定，56 kΩ 电阻产生 514 µA，因此截止频率为 gm / (2π × 101 × C) = 15 kHz。101:1 的分压器使信号保持在 OTA 的线性范围内。AC 扫描显示 10 kHz 时为 -1.5 dB，100 kHz 时为 -16 dB。"
+  },
+  "audio/ota-tremolo-amplitude-modulation.bsc": {
+    "name": "颤音效果：OTA 偏置电流以 4 Hz 改变 1 kHz 音频的电平",
+    "description": "OTA 的增益等于其跨导，而跨导与控制电流 Iabc 成正比。控制电阻上的 4 Hz 正弦波使 Iabc 在 103 µA 与 389 µA 之间变化，从而改变通过 OTA 进入 10 kΩ 负载的 1 kHz 音频幅度。这就是吉他放大器的颤音效果。输出幅度在 0.19 V 与 0.72 V 之间摆动，深度为 58%。"
+  },
+  "audio/pot-dual-log-stereo-volume-control.bsc": {
+    "name": "采用双联对数电位器的立体声音量控制",
+    "description": "立体声音量控制必须以相同幅度改变左右声道。双联电位器通过一根转轴实现：两个滑动端同步移动。对数（音频）变化规律使电平符合人耳对响度的感知，因此控制位置居中时电平约为六分之一，而不是一半。左声道为 1 V 振幅的 1 kHz 音频，右声道为 0.5 V 的 1.5 kHz 音频，各送入 10 kΩ，控制器位于中间位置。"
+  },
+  "audio/pot-dual-pan-control-mono-to-stereo.bsc": {
+    "name": "将单声道信号分配到左右声道之间的声像控制",
+    "description": "声像电位器将单声道信号源从左扬声器移动到右扬声器。双联电位器的两组按相反方向接线：第一组从其 a 端向左声道馈送信号，第二组从其 b 端向右声道馈送信号。两个滑动端同步移动时，一个声道升高，另一个声道降低。1 V、1 kHz 信号源位于中间位置：每个声道获得一半信号。"
+  },
+  "audio/class-d-btl-speaker-amplifier-li-ion-powered.bsc": {
+    "name": "由锂离子电池供电的 D 类桥接式扬声器放大器",
+    "description": "D 类桥接负载（BTL）放大器模块由 3.7 V 锂离子电池为 8 Ω 扬声器供电。该模块增益为 12 V/V（21.6 dB），因此 100 mV 峰值的 1 kHz 音频在扬声器两端产生 1.2 V 峰值。桥接驱动使扬声器两端反向摆幅，因此其两端电压可接近同一电池供电的单端放大器的两倍。输入为 500 mV 时，放大器在电源电压处削波。"
+  },
+  "audio/headphone-amplifier-single-ended-output-coupling-capacitor.bsc": {
+    "name": "带输出耦合电容及其低音转折频率的单端耳机放大器",
+    "description": "增益为 4 的单端音频放大器模块由 5 V 供电，驱动 32 Ω 耳机。其输出静态电压为电源中点，因此 220 µF 电容阻止该直流电压进入耳机。电容与 32 Ω 负载构成转折频率为 22.6 Hz 的高通滤波器，而 1 µF 输入电容与模块 20 kΩ 输入电阻又形成一个 8 Hz 的转折。5 Hz 至 100 kHz 的 AC 扫描可显示这两个转折，以及它们之上 12 dB 的平坦增益。"
+  },
+  "audio/p-channel-jfet-voltage-controlled-attenuator-volume.bsc": {
+    "name": "P 沟道 JFET 用作压控电阻：电子音量控制",
+    "description": "源极接地的 P 沟道 JFET 相当于从信号线到地的电阻，栅极电压设定该阻值：从 0 V 时约 250 Ω 到 2 V 以上时的开路。它与 10 kΩ 串联电阻构成受控制电压调节的衰减器，用于音频设备的音量和压缩器电路。100 mV 的 1 kHz 音频以及 100 ms 内从 0 V 升至 3 V 的栅极斜坡，使输出从 2.5 mV（衰减 32 dB）变化到栅极达到 2.1 V 及以上时的完整 100 mV。"
+  },
+  "audio/baxandall-bass-treble-tone-control-op-amp.bsc": {
+    "name": "基于单个运算放大器的 Baxandall 低音与高音音调控制",
+    "description": "经典高保真音调控制：一个反相运算放大器级，其输入臂和反馈臂各含一个低音电位器（两半部分均并联电容）以及一个与两个电容串联的高音电位器。两个电位器都居中时，响应在 20 Hz 至 20 kHz 内平坦于 0 dB。低音电位器在 20 Hz 处提供 +20.1 dB 或 -20.1 dB，高音电位器在 10 kHz 处提供 +9.5 dB 或 -9.4 dB，而 1 kHz 仅变化约 1 dB。"
+  },
+  "audio/twin-t-notch-filter-50-hz-hum-remover.bsc": {
+    "name": "用于去除音频信号中 50 Hz 哼声的双 T 陷波滤波器",
+    "description": "双 T 网络（两个 31.6 kΩ 电阻与一个对地 200 nF 电容，两个 100 nF 电容与一个对地 15.8 kΩ 电阻）后接单位增益运算放大器，可去除一窄段频率。它调谐至 50.4 Hz，在 50 Hz 处产生 -49 dB 衰减，而 1 kHz 音频仅衰减 -0.2 dB。信号源由 0.5 V 的 1 kHz 音频与 0.5 V 的 50 Hz 市电哼声混合而成，输出为干净音频。"
+  },
+  "audio/class-ab-complementary-emitter-follower-diode-bias.bsc": {
+    "name": "采用二极管偏置的 AB 类互补射极跟随器输出级",
+    "description": "两个互补晶体管共享负载：NPN 跟随信号正半周，PNP 跟随负半周。其基极之间的两个二极管将偏置电压保持在两个结压降，使两管始终略微导通（此处各约 10 mA），从而消除普通 B 类级的交越死区。1 V、1 kHz 信号在 8 Ω 负载两端产生 0.88 V 峰值。使用 10 kΩ 偏置电阻时，静态电流降至 1.2 mA，每个晶体管在过零点附近关断。"
+  },
+  "audio/balanced-line-receiver-difference-amplifier-hum-rejection.bsc": {
+    "name": "平衡线路接收器：消除电缆拾取哼声的差分放大器",
+    "description": "平衡音频电缆以两个相反电压承载信号（此处为 1 kHz 的 +0.5 V 和 -0.5 V），而周围环境的哼声（50 Hz、1 V）等量出现在两根导线上。采用四个 10 kΩ 电阻的差分放大器将两根导线相减，因此信号以增益 1 出现（输出 1 V 峰值），哼声被抵消。电阻精确匹配时，残余哼声低于 1 µV；若 R2 仅偏高 1%，残余哼声为 5 mV。"
+  },
+  "audio/zobel-network-flattens-loudspeaker-impedance.bsc": {
+    "name": "使扬声器音圈对放大器呈现的阻抗平坦化的 Zobel 网络",
+    "description": "扬声器不是纯电阻：音圈电感使阻抗在高频升高，纸盆共振在 50 Hz 处形成峰值。此处音圈为 6.5 Ω 串联 0.5 mH，共振由并联 RLC 表示，放大器输出阻抗为 4 Ω。扬声器两端的 6.8 Ω 与 10 µF Zobel 网络使 300 Hz 以上的负载接近 7 Ω，因此从 300 Hz 到 20 kHz，扬声器上的电平变化保持在 0.25 dB 以内，而不是升高 3.7 dB。"
+  },
+  "audio/all-pass-phase-shifter-op-amp-90-degrees.bsc": {
+    "name": "单运算放大器全通移相器，在 1.59 kHz 处将音频延迟 90°",
+    "description": "由一个运算放大器和四个元件构成的一阶全通滤波器：反相路径中有两个 10 kΩ 电阻，同相路径中有一个 10 kΩ 电阻和一个 10 nF 电容。增益在每个频率上都严格为 1，但相位从低频的 0° 经 1.59 kHz 处的 -90° 降至高频的 -180°。相位器效果和移相网络使用多个这样的级。"
+  },
+  "audio/guitar-pickup-volume-tone-controls-resonance-sweep.bsc": {
+    "name": "带电吉他拾音器、音量和音调控制：共振峰与音调衰减",
+    "description": "吉他拾音器是一个 6 kΩ、2.5 H 线圈，电缆电容（500 pF）与其并联，因此在接近 4 kHz 处共振。音量电位器（500 kΩ）为该共振增加负载，音调电位器（250 kΩ 串联 22 nF）将高频泄放到地。音调控制完全打开时，AC 扫描显示 4.2 kHz 处有 +3.9 dB 峰值；音调设置为 0.1 时，响应从 1 kHz 开始衰减，共振峰消失。"
+  },
+  "audio/linkwitz-riley-4th-order-active-low-pass-subwoofer-80hz.bsc": {
+    "name": "用于 80 Hz 超低音扬声器的 Linkwitz-Riley 四阶有源低通滤波器",
+    "description": "两个串联的单位增益 Sallen-Key 级均为二阶 Butterworth 低通，采用 14 kΩ 电阻以及 100 nF、200 nF 电容，构成 80 Hz Linkwitz-Riley 四阶滤波器。每级在 80 Hz 处衰减 3.0 dB，两级合计 5.9 dB（LR4 的 6 dB 值）。响应在 40 Hz 以内平坦于 0.5 dB，并以每倍频程 24 dB 下降：160 Hz 处为 -24.5 dB，320 Hz 处为 -48 dB，640 Hz 处为 -72 dB。"
+  },
+  "rf/l-match-50-to-200-ohm.bsc": {
+    "name": "L 型阻抗匹配网络，在 10 MHz 下将 50 Ω 匹配至 200 Ω",
+    "description": "串联电感（1.38 µH）和并联电容（138 pF）将 200 Ω 负载变换为源端看到的 50 Ω（Q = 1.73）。上方电路直接连接源和负载，向负载交付 1.6 V 峰值。匹配网络交付 2 V：负载获得最大可用功率（与直接连接相比，电压高 25%，功率高 56%）。"
+  },
+  "rf/pi-and-t-attenuator-10db.bsc": {
+    "name": "π 型和 T 型电阻衰减器，50 Ω 系统中衰减 10 dB",
+    "description": "位于 50 Ω 源与负载之间的经典 10 dB 衰减垫：π 型（96 Ω、71 Ω、96 Ω）和 T 型（26 Ω、35 Ω、26 Ω）。两者在输入和输出端均保持 50 Ω 匹配，并精确衰减 3.16 倍；在寄生参数开始产生影响之前，1 V 输入在每个频率上都产生 0.316 V 输出。"
+  },
+  "rf/am-modulator-multiplier-with-detector.bsc": {
+    "name": "采用模拟乘法器和二极管检波的 AM 调制",
+    "description": "W = X·Y/10 + Z：将 100 kHz 载波加到 Y 和 Z，将 2 kHz、5 V 调制信号加到 X，输出为载波 × (1 + X/10)，实现 50% 幅度调制。二极管、1 nF 电容和 20 kΩ 电阻（τ = 20 µs，介于载波周期与调制信号周期之间）恢复 2 kHz 包络。"
+  },
+  "rf/crystal-radio-am-receiver.bsc": {
+    "name": "矿石收音机式 AM 接收机（调谐 LC、二极管检波）",
+    "description": "“天线”是带有两个 5 kHz 边带的 200 kHz 载波（共同构成 50% 调制的 AM 波，由三个串联信号源产生）。L1 = 1 mH、C1 = 586 pF（加上 47 pF 天线电容）调谐至 200 kHz。D1 和 C2 整流并滤除载波，在 R2 上留下 5 kHz 音频，耦合电容将其传至耳机电阻。"
+  },
+  "rf/multiplier-mixer-downconversion.bsc": {
+    "name": "混频器：乘法器下变频（110 kHz RF 与 100 kHz LO）",
+    "description": "模拟乘法器计算 RF 输入（110 kHz）与本地振荡器（100 kHz）的乘积，产生差频（10 kHz）与和频（210 kHz）。其后的 RC 低通滤波器（转折频率 16 kHz）通过 10 kHz 中频，并将和频衰减约 22 dB。"
+  },
+  "rf/single-diode-mixer.bsc": {
+    "name": "单二极管混频器",
+    "description": "1 MHz 本地振荡器（2 V）与 1.1 MHz 信号（0.5 V）相加后施加到二极管。其非线性产生和频与差频（以及谐波）。输出端的 RC 低通滤波器保留 100 kHz 差频。"
+  },
+  "rf/tuned-if-amplifier-10p7mhz.bsc": {
+    "name": "10.7 MHz 调谐中频放大器",
+    "description": "共发射极级以并联 LC 谐振回路（2.2 µH、100 pF）为负载，谐振于 10.7 MHz：增益在该频率达到峰值，并向两侧下降（频率响应图显示通带：10.33 至 10.88 MHz 内为 -3 dB，带宽 0.55 MHz；峰值位于 10.57 MHz，增益为 340）。5 mV 振幅的 10.7 MHz 输入在输出端产生约 1.3 V（增益约 270）。"
+  },
+  "rf/bias-tee.bsc": {
+    "name": "偏置三通：合并 DC 与 RF",
+    "description": "RF 扼流圈（100 µH）将 5 V DC 馈送到线路上，1 nF 电容让 10 MHz 信号通过并阻挡来自信号源的 DC。50 Ω 负载同时看到两者：5 V DC 上叠加 1 V RF，两个信号源互不干扰。"
+  },
+  "rf/crystal-resonance-sweep.bsc": {
+    "name": "石英晶体：串联谐振与并联谐振",
+    "description": "10 MHz 晶体（Butterworth-Van Dyke 模型：动态支路加并联电容）与 50 Ω 及 50 Ω 负载串联。频率响应在串联谐振处显示极窄通带，并在略高的并联谐振处显示陷波。品质因数达数万。串联谐振位于 9.9985 MHz，陷波位于 10.010 MHz。20 µs 瞬态几乎不能建立振荡（晶体需要约 0.5 ms），因此 AC 扫描才是主要分析内容。"
+  },
+  "rf/lumped-wilkinson-power-divider.bsc": {
+    "name": "10 MHz 集总参数 Wilkinson 功率分配器",
+    "description": "每个 λ/4 段都由其 π 型等效网络替代（1.13 µH，两端各有 225 pF），两个输出通过 100 Ω 隔离电阻相连。输入平均分配：输入电压的 0.707 到达每个 50 Ω 端口；两个端口负载相同时，隔离电阻无电流。"
+  },
+  "rf/lumped-quarter-wave-transformer.bsc": {
+    "name": "集总参数四分之一波长阻抗变换器，50 Ω 至 100 Ω",
+    "description": "Z = 70.7 Ω（√(50 × 100)）的 λ/4 线路将 100 Ω 负载匹配至 50 Ω 源。此处它在 10 MHz 下由集总 π 型等效网络（1.125 µH，每端 225 pF）替代：对于 2 V 源，负载电压升至 1.41 V，即匹配值；直接连接时为 1.33 V。"
+  },
+  "rf/fm-vco-and-frequency-to-voltage.bsc": {
+    "name": "采用 VCO 的 FM 生成与二极管泵频率解调",
+    "description": "1 kHz 调制信号（2.5 V ± 1 V）调谐 VCO 模块（中心频率 100 kHz，20 kHz/V，因此频偏为 ±20 kHz）。电容-二极管泵将每个周期转换为固定电荷包，因此滤波后的平均电压与瞬时频率成正比，从而恢复调制信号。"
+  },
+  "rf/saw-filter-lna-receiver-chain.bsc": {
+    "name": "433 MHz 接收机前端：SAW 滤波器、低噪声放大器和衰减器",
+    "description": "天线信号（建模为 50 Ω 源）通过插入损耗为 2.5 dB 的 433.92 MHz SAW 滤波器、15 dB 增益放大器模块和一个 6 dB 衰减垫，后者用于设定电平及输出匹配。428 至 440 MHz 扫描显示窄通带和中心频率处的净增益。"
+  },
+  "rf/rf-transmitter-pa-pad-dipole.bsc": {
+    "name": "RF 发射链：功率增益模块、衰减垫、巴伦和偶极天线",
+    "description": "来自 50 Ω 源的 433.92 MHz 载波驱动 20 dB 增益模块，随后经过用于隔离天线的 3 dB 衰减垫、1:1 巴伦和 73 Ω 半波偶极天线（辐射电阻负载）。巴伦将不平衡电缆转换为偶极天线所需的平衡馈电，1 MΩ 电阻为浮置馈电提供到地的直流通路，以泄放静电荷。"
+  },
+  "rf/balun-1-4-folded-dipole-match.bsc": {
+    "name": "将 50 Ω 同轴电缆匹配至 200 Ω 折叠偶极天线的 1:4 巴伦",
+    "description": "折叠偶极天线的辐射电阻约为 200 Ω，是电缆 50 Ω 的四倍，并且它是平衡式天线。1:4 巴伦同时完成两项任务：将阻抗升高四倍（匝数比为 2），并转换为平衡馈电。匹配后，信号源交付其全部可用功率。从一条馈线到地的 1 MΩ 电阻用于泄放静电荷。"
+  },
+  "rf/ceramic-resonator-8mhz-impedance-sweep-series-parallel.bsc": {
+    "name": "8 MHz 陶瓷谐振器的阻抗：串联谐振与并联谐振",
+    "description": "陶瓷谐振器有两个相距很近的谐振点：串联谐振时阻抗最小（仅为 10 Ω 动态电阻），略高处的并联谐振时阻抗最大。与谐振器串联的 100 Ω 电阻将其阻抗转换为可供 AC 扫描显示的分压器：输出在串联谐振点 7.72 MHz 处下降 17 dB，在并联谐振点 8.16 MHz 处回到 0 dB。振荡电路工作在两个频率之间，因此器件标称的 8 MHz 位于二者之间。"
+  },
+  "rf/ceramic-resonator-3-pin-8mhz-band-pass-sweep.bsc": {
+    "name": "三引脚陶瓷谐振器用作 8 MHz 窄带通滤波器",
+    "description": "三引脚陶瓷谐振器内置两个 15 pF 负载电容，分别从输入、输出引脚连接到中心接地引脚。它在两个 1 kΩ 电阻之间构成具有谐振形状的带通滤波器：AC 扫描显示 7.90 MHz 处峰值为 -6.3 dB，而在略高的 8.1 MHz 处抑制为 -35 dB。这就是谐振器无需额外元件即可用作窄带中频或参考滤波器的方式。"
+  },
+  "rf/saw-433-mhz-transmitter-harmonic-filter-chip-antenna.bsc": {
+    "name": "433.92 MHz 发射器：增益模块、3 dB 衰减垫、SAW 滤波器和芯片天线",
+    "description": "钥匙扣发射器的 433.92 MHz 载波离开增益模块（12 dB、50 Ω）后，经过 3 dB 衰减垫和 SAW 带通滤波器（带宽 1.5 MHz、损耗 2.5 dB），进入芯片天线。滤波器通过载波并去除 867.84 MHz 的二次谐波。衰减垫使滤波器始终看到干净的 50 Ω 负载。300 MHz 至 1.5 GHz 的 AC 扫描显示通带和谐波抑制。"
+  },
+  "rf/ferrite-feedthrough-clean-supply-for-433-mhz-receiver-lna.bsc": {
+    "name": "磁珠和穿心电容使 433 MHz LNA 电源免受开关噪声影响",
+    "description": "小型无线电板的 3.3 V 电源轨带有来自开关转换器的 2 MHz、200 mV 峰峰值噪声。电源轨与低噪声放大器电源引脚之间的 600 Ω 磁珠和 100 nF 穿心电容构成转折频率为 0.5 MHz 的二阶低通滤波器。放大器输入为 50 Ω 天线，输出为 50 Ω 负载。AC 扫描显示滤波器特性，瞬态分析显示电源引脚上的噪声。"
+  },
+  "rf/balun-1-1-half-wave-dipole-868-mhz-saw-pad-return-loss.bsc": {
+    "name": "通过 1:1 巴伦、SAW 滤波器和 3 dB 衰减垫馈电的 868 MHz 半波偶极天线",
+    "description": "来自 868 MHz 发射器的同轴电缆是不平衡的，半波偶极天线是平衡的，1:1 巴伦将两者连接起来。偶极天线的辐射电阻为 73 Ω，因此与 50 Ω 线路略有失配。SAW 滤波器（带宽 2 MHz、损耗 2.5 dB）之前的 3 dB 衰减垫使发射器看到的反射（以分贝计）减半。AC 扫描显示通带和输入端反射电平。"
+  },
+  "rf/balun-1-2-twisted-pair-100-ohm-balanced-antenna-feed.bsc": {
+    "name": "1:2 巴伦通过 5 m 双绞线为平衡 100 Ω 天线馈电",
+    "description": "50 Ω 发射器通过 5 m 双绞线为 100 Ω 平衡天线馈电。1:2 巴伦将不平衡 50 Ω 转换为平衡 100 Ω，这正是双绞线承载的阻抗（其差分阻抗约为 100 Ω），也是天线呈现的阻抗。所有部分均为 100 Ω 时，线路匹配，发射器处电压不随频率变化。若使用 200 Ω 天线，线路会出现驻波。"
+  },
+  "rf/differential-microstrip-pair-100-ohm-termination-reflections.bsc": {
+    "name": "FR-4 上的 100 Ω 差分微带对：匹配及移除终端后的情况",
+    "description": "两个 10 Ω CMOS 驱动器沿 FR-4 上 20 cm 边耦合微带对发送 1 V 差分边沿（线宽 0.15 mm、间距 0.2 mm、距平面 0.1 mm）。该线对的差分阻抗约为 100 Ω，跨接在两条走线上的 100 Ω 电阻构成终端，因此边沿在 1.15 ns 后到达且没有反射。移除电阻后，远端过冲至最终电平的两倍以上，线对产生振铃。"
+  },
+  "rf/vcxo-pull-against-reference-xor-phase-detector.bsc": {
+    "name": "压控晶体振荡器相对参考源的频率牵引与 XOR 鉴相器",
+    "description": "1 MHz 参考振荡器和 1 MHz 压控晶体振荡器（VCXO，牵引范围 400 ppm）接入 XOR 门和 RC 滤波器。控制电压处于电源中点时，两者频率相同，滤波器输出保持不变。1 ms 时控制电压跃升至 5 V，VCXO 频率加快 400 Hz，两者相位发生漂移，滤波器输出以 400 Hz 差频呈三角形升降。这是晶体锁相环的前端。"
+  },
+  "rf/colpitts-lc-oscillator-10mhz-bjt.bsc": {
+    "name": "采用双极晶体管的 10 MHz Colpitts LC 振荡器",
+    "description": "晶体管与由 L1（2.2 µH）和两个串联 220 pF 电容（110 pF）构成的谐振回路一起，以 1 / (2 pi sqrt(L C)) = 10.2 MHz 振荡。C1、C2 电容分压器将部分发射极信号反馈到基极。t = 0 施加 9 V 电源后，振荡自行启动，增长约 15 µs 后稳定，输出峰峰值为 6.4 V，频率为 10.17 MHz。"
+  },
+  "rf/am-envelope-detector-diode-rc-455khz.bsc": {
+    "name": "采用二极管和 RC 滤波器的 AM 包络检波器，载波 455 kHz",
+    "description": "AM 信号由载波和两个边带组成。本例中，1 V 的 455 kHz 载波以及 454 kHz、456 kHz 处两个 0.2 V 边带（三个串联源）构成由 1 kHz 音频 40% 调制的载波。肖特基二极管与 10 kΩ、2.2 nF 滤波器跟随峰值，使 DET 在 0.31 V 至 1.12 V 之间移动；1 µF 电容去除直流，留下峰峰值 0.83 V 的 1 kHz 音频。"
+  },
+  "rf/butterworth-lc-low-pass-7th-order-100mhz-50-ohm.bsc": {
+    "name": "用于 50 Ω 系统中 100 MHz 的七阶 Butterworth LC 低通滤波器",
+    "description": "在 50 Ω 源与 50 Ω 负载之间，由四个电容（15、56、56、15 pF）和三个电感（100、160、100 nH）构成的梯形网络形成七阶 Butterworth 低通滤波器，其 -3 dB 点为 100 MHz。通带在 80 MHz 以内平坦于 0.2 dB；相对于通带，响应在 120 MHz 处下降 10.6 dB，200 MHz 处下降 42 dB，300 MHz 处下降 67 dB。负载上的 6.02 dB 电平来自两个 50 Ω 电阻的分压。"
+  },
+  "rf/pi-matching-network-10-to-50-ohm-13-56-mhz.bsc": {
+    "name": "在 13.56 MHz 将 10 Ω 放大器输出匹配至 50 Ω 负载的 π 型匹配网络",
+    "description": "最佳负载为 10 Ω 的功率放大器级必须在 13.56 MHz 驱动 50 Ω 天线。由 2.4 nF、159 nH 和 1.17 nF 构成、按有载 Q = 5 设计的 π 型网络将 50 Ω 变换为 10 Ω。在 13.56 MHz，信号源交付全部可用功率，表现为负载上比分压电平高 +0.97 dB。该网络也是低通滤波器：27.12 MHz 的二次谐波降低 25 dB，40.68 MHz 的三次谐波降低 37 dB。"
+  },
+  "rf/schottky-diode-rf-limiter-protects-receiver-input.bsc": {
+    "name": "保护接收机输入免受强信号影响的肖特基二极管 RF 限幅器",
+    "description": "跨接在 50 Ω 线路上的两个反并联肖特基二极管将接收机输入端的电压限制在约 0.45 V 峰值（即 3 dBm），无论信号多强。50 Ω 后 5 V 峰值的 10 MHz 信号（极强的 24 dBm）在 LNA 处被削波至 0.45 V。0.2 V 弱信号以 0.1 V 无变化通过，而 1 V 信号已被限制在 0.35 V。"
+  },
+  "rf/varactor-tuned-lc-tank-voltage-controlled-resonance.bsc": {
+    "name": "变容二极管调谐 LC 回路：直流电压使谐振频率在 26 至 46 MHz 间移动",
+    "description": "1 µH 电感与变容二极管（0 V 时 40 pF）并联，其谐振频率由 1 / (2 pi sqrt(L C)) 决定。调谐电压通过 100 kΩ 电阻向变容二极管提供反向偏置，并通过 1 nF 电容耦合到谐振回路，因此调谐电压改变其电容，进而改变谐振频率。AC 扫描显示：0 V 时峰值位于 25.7 MHz，2 V 时为 33.5 MHz，5 V 时为 39.8 MHz，10 V 时为 46.0 MHz。"
+  },
+  "rf/transmission-line-open-stub-notch-filter-900mhz.bsc": {
+    "name": "开路线段用作 900 MHz 陷波滤波器",
+    "description": "跨接在 50 Ω 线路上的四分之一波长开路线段在其谐振频率处表现为短路，因此可从信号中去除该频率。此处 55 mm 理想线路（50 Ω，速度因子 0.66）在 900 MHz 时为四分之一波长。AC 扫描显示 900 MHz 处陷波深度超过 69 dB，800 MHz 和 1.0 GHz 处衰减为 9.6 dB；2.7 GHz 处出现第二个陷波，此时线段为四分之三波长。其他频率的电平为两个 50 Ω 电阻产生的 -6.02 dB。"
+  },
+  "combinational-logic/all-gates-truth-table.bsc": {
+    "name": "所有基本门并列演示",
+    "description": "两个方波（A 为 1 kHz，B 为 500 Hz）遍历全部四种输入组合。AND、OR、NAND、NOR、XOR 和 XNOR 各自通过 LED 显示真值表：打开逻辑分析仪可比较各路波形。"
+  },
+  "combinational-logic/nand-universal.bsc": {
+    "name": "NAND 的通用性：用 NAND 门实现 NOT、AND、OR",
+    "description": "任何逻辑函数都可仅用 NAND 门构建。输入相连的 NAND 门构成 NOT。NAND 后接该 NOT 构成 AND。将 NAND 的两个输入分别反相可得到 OR。A 和 B 遍历全部四种组合。"
+  },
+  "combinational-logic/half-adder.bsc": {
+    "name": "半加器",
+    "description": "XOR 门产生和位，AND 门产生进位：二进制中 1 + 1 = 10。A、B 依次经历 00、01、10、11，LED 显示 SUM 和 CARRY。"
+  },
+  "combinational-logic/full-adder.bsc": {
+    "name": "全加器",
+    "description": "两个半加器和一个 OR 门实现 A + B + 进位输入。全部八种输入组合依次运行。和与进位输出 LED 显示二进制结果，从 0 + 0 + 0 = 00 到 1 + 1 + 1 = 11。"
+  },
+  "combinational-logic/ripple-carry-adder-4bit.bsc": {
+    "name": "4 位行波进位加法器",
+    "description": "四个全加器按进位串联，将常量 A = 0110（6）与从 0 计到 15 的计数器 B 相加。S3..S0 和进位输出以二进制显示 6 + B。进位必须逐级传播，因此长加法器速度较慢。"
+  },
+  "combinational-logic/adder-subtractor-4bit.bsc": {
+    "name": "4 位加法器/减法器",
+    "description": "加法器一组输入端前的 XOR 门在 M = 1 时翻转 B，M 同时送入进位输入：这会加上二进制补码，因此 S = A - B。A 固定为 0101（5），B 两次从 0 计到 15。M 是初始为高的方波，因此前 16 ms 执行 A - B，后 16 ms 执行 A + B。"
+  },
+  "combinational-logic/comparator-2bit.bsc": {
+    "name": "2 位数值比较器",
+    "description": "门电路比较 A1A0 与 B1B0，并点亮三个 LED 之一：A > B、A = B 或 A < B。相等判断使用 XNOR 门。A > B 首先由最高位决定，仅当高位相等时才查看下一位。全部 16 种输入组合依次运行。"
+  },
+  "combinational-logic/comparator-4bit.bsc": {
+    "name": "4 位数值比较器（7485 类）",
+    "description": "计数器提供 A（0 至 15），B 固定为 1001（9）。XNOR 门找出相等的位对。A > B 是“本位更大且所有更高位均相等”各项的 OR，与 7485 的工作方式相同。A=B 在一个计数期间点亮，A>B 在高于它的六个计数期间点亮。"
+  },
+  "combinational-logic/mux-2to1-gates.bsc": {
+    "name": "由门电路构成的 2 选 1 数据选择器",
+    "description": "AND 门用选择线分别选通每个数据输入（其中一个经过反相器），OR 门将它们合并：S 为高时 Y = D1，S 为低时 Y = D0。D0 和 D1 是频率不同的快速方波，S 每 4 ms 切换一次，因此输出会明显改变信号源。"
+  },
+  "combinational-logic/mux-4to1.bsc": {
+    "name": "4 选 1 数据选择器",
+    "description": "两条选择线 S1 S0 依次计数 3、2、1、0（方波源初始为高，因此代码递减计数），从四个数据输入中选择一个；此处固定图案为 D0..D3 = 1、0、1、1。四个 AND 门解码选择信号，OR 门将其合并，因此 Y 逐位读出数据字 D3 D2 D1 D0 = 1、1、0、1。"
+  },
+  "combinational-logic/mux-8to1-74hc151.bsc": {
+    "name": "8 选 1 数据选择器（74HC151）",
+    "description": "74HC151 在 A、B、C 选择下将八个数据输入之一传至 Y。数据字固定为 D7..D0 = 1011 0010，选择线按 7、6、…、0 计数（方波源初始为高，因此代码递减），所以 Y 从 D7 到 D0 逐位回放 1011 0010，W 为其反码。"
+  },
+  "combinational-logic/demux-1to4-gates.bsc": {
+    "name": "1 分 4 数据分配器",
+    "description": "数据输入 DIN 被导向由 S1 S0 选择的四个输出之一：每个输出都是 DIN 与解码后选择信号的 AND。只有被寻址的输出承载 2 kHz 数据脉冲串，其他输出保持低电平。"
+  },
+  "combinational-logic/decoder-3to8-74hc138.bsc": {
+    "name": "3 线至 8 线译码器（74HC138）",
+    "description": "A、B、C 从 7 递减到 0（方波源初始为高），74HC138 将其八个低有效输出中的恰好一个拉低。LED 位于 VCC 与输出之间，因此随着输入代码递减，点亮的 LED 从 Y7 沿行移动到 Y0。使能引脚 G1、nG2A、nG2B 接为有效状态。"
+  },
+  "combinational-logic/priority-encoder-4to2.bsc": {
+    "name": "4 线至 2 线优先编码器",
+    "description": "四个请求线 I0..I3 被编码为 2 位数字，最高有效请求优先：A1 = I3 + I2，A0 = I3 + I1 且非 I2。V 表示任一请求有效。全部 16 种请求图案依次运行。"
+  },
+  "combinational-logic/bcd-to-7segment-4511.bsc": {
+    "name": "BCD 计数器至 7 段显示器（4511）",
+    "description": "4 位计数器向 CD4511 BCD 至七段译码器馈送数据，该译码器通过 330 Ω 电阻驱动共阴显示器。数字从 0 计到 9。对于计数 10 至 15，4511 使显示器熄灭。"
+  },
+  "combinational-logic/parity-generator-checker.bsc": {
+    "name": "偶校验位发生器与校验器",
+    "description": "XOR 树为三个数据位生成校验位 P，使 D0 D1 D2 P 始终包含偶数个 1。接收侧的第二个 XOR 树在 1 的数量为奇数时拉高 FLAG。ERR 在运行前半段翻转传输中的数据位 D1（125 Hz 方波 VERR 与所有 vsquare 源一样初始为高；D0 D1 D2 也从 111 开始递减计数）：ERR 为高期间，校验器对每个字都标记错误。"
+  },
+  "combinational-logic/majority-voter.bsc": {
+    "name": "多数表决器（3 取 2）电路",
+    "description": "当 A、B、C 中至少两个为高时 Y 为高：Y = AB + BC + AC，由三个 AND 门接入一个 OR 门构成。表决器可屏蔽任何单个错误输入，这是三模冗余的原理。"
+  },
+  "combinational-logic/binary-to-gray.bsc": {
+    "name": "二进制码至 Gray 码转换器",
+    "description": "每个 Gray 位都是两个相邻二进制位的 XOR（G3 = B3，G2 = B3 xor B2，……）。计数器依次遍历二进制 0 至 15，LED 显示相邻两次计数之间只有一个 Gray 位发生变化。"
+  },
+  "combinational-logic/gray-to-binary.bsc": {
+    "name": "Gray 码至二进制码转换器",
+    "description": "计数器和二进制至 Gray 级生成 Gray 码。右侧转换器通过 XOR 链将其还原：R3 = G3，R2 = R3 xor G2，R1 = R2 xor G1，R0 = R1 xor G0。恢复出的二进制字 R 跟随原始计数器。"
+  },
+  "combinational-logic/alu-slice-1bit.bsc": {
+    "name": "1 位 ALU 位片（AND、OR、XOR、ADD）",
+    "description": "一个算术逻辑位片：AND、OR、XOR 和全加器都接收 A、B，由 S1 S0 控制的 4 选 1 选择器将其中一个结果传至 F（00 为 AND，01 为 OR，10 为 XOR，11 为带进位输入的 ADD）。五个输入遍历全部 32 种组合。COUT 仅在 ADD 模式下有意义。"
+  },
+  "combinational-logic/tri-state-bus.bsc": {
+    "name": "三态共享总线",
+    "description": "两个三态缓冲器驱动同一根导线。选择线每次只启用一个缓冲器（另一个切换为高阻），因此 SEL 为低时共享总线承载 D1，SEL 为高时承载 D2。切勿同时启用两者：它们会相互争用。"
+  },
+  "combinational-logic/multiplier-2x2.bsc": {
+    "name": "2 位乘 2 位乘法器",
+    "description": "A1A0 乘以 B1B0 得到 4 位乘积 P3..P0。四个 AND 门形成部分积，两个半加器将其相加，与手算竖式乘法完全相同。全部 16 种操作数组合依次运行。"
+  },
+  "combinational-logic/press-safety-interlock-and.bsc": {
+    "name": "压力机安全联锁：防护罩关闭 AND 双手按钮均按下",
+    "description": "冲压机仅在防护罩关闭且双手按钮均保持按下时才能完成工作循环，从而确保操作者的双手远离模具。两个 AND 门组合三个条件，一个 LED 显示压力机使能状态。输入遍历全部八种组合，其中恰好一种使能压力机。"
+  },
+  "combinational-logic/nor-zero-detector-counter.bsc": {
+    "name": "由两个 NOR 门和一个 AND 门构成的 4 位计数器零检测器",
+    "description": "4 位二进制计数器对时钟脉冲计数，零检测器在十六个计数中标记四个位全部为低的那个计数：一个 NOR 查看位 0 和 1，另一个查看位 2 和 3，AND 门合并二者输出。ZERO 脉冲持续一个时钟周期，实际设计可用作终值计数或回绕标志。"
+  },
+  "combinational-logic/majority-voter-2-of-3.bsc": {
+    "name": "由三个 AND 门和两个 OR 门构成的三取二表决器",
+    "description": "三个冗余传感器报告同一量，表决器输出跟随多数意见，因此一个故障传感器会被多数票否决。Y = A·B + B·C + A·C：三个 AND 门查看输入对，两个 OR 门将其合并。输入遍历全部八种组合，Y 恰好其中四种为高，即两个或三个输入为高的组合。"
+  },
+  "combinational-logic/even-parity-generator-xor-tree.bsc": {
+    "name": "由三个 XOR 门构成的 4 位字偶校验位发生器",
+    "description": "校验位使接收方能够发现单个位翻转。XOR 树中的三个 XOR 门对四个数据位进行模 2 相加：当奇数个数据位为高时，校验位 P 为高，因此五位合在一起始终包含偶数个 1。四个数据输入遍历全部十六个字，指示灯显示 P。"
+  },
+  "combinational-logic/xor-true-complement-selector.bsc": {
+    "name": "原码或反码：XOR 门按命令翻转两个计数器位",
+    "description": "XOR 门在另一个输入为低时原样通过其输入，在另一个输入为高时将其反相，因此一条 INVERT 线可将整条总线转换为反码（此处画出两位）。这是加法器/减法器以及可编程极性输出的第一步。计数器以 10 kHz 计数，INVERT 在运行中途变高。"
+  },
+  "latches-and-flip-flops/sr-latch-nor.bsc": {
+    "name": "由两个 NOR 门构成的 SR 锁存器",
+    "description": "两个交叉耦合的 NOR 门记忆一位。S 上的脉冲将 Q 置高，R 上的脉冲将其复位；两个输入均为低时，锁存器保持状态。S = R = 1 是禁止输入（两个输出均为低），本次运行未包含该组合。"
+  },
+  "latches-and-flip-flops/gated-d-latch.bsc": {
+    "name": "由 NAND 门构成的门控 D 锁存器",
+    "description": "EN 为高时锁存器透明，Q 跟随 D。EN 变低时，无论 D 如何变化，锁存器都保持最后的值。电路使用四个 NAND 门和一个反相器：第一对门的 D 导向交叉耦合输出对。"
+  },
+  "latches-and-flip-flops/master-slave-d-flip-flop.bsc": {
+    "name": "由门电路构成的主从 D 触发器",
+    "description": "两个处于相反时钟相位的门控 D 锁存器构成边沿触发触发器：CLK 为低时主锁存器跟随 D，CLK 为高时从锁存器复制主锁存器，因此 Q 仅在时钟上升沿改变，并显示该边沿之前 D 的值。"
+  },
+  "latches-and-flip-flops/dff-74hc74.bsc": {
+    "name": "带预置和清零的 74HC74 D 触发器",
+    "description": "一个 74HC74 双 D 触发器。FF1 在每个时钟上升沿捕获 D，并由 nCLR 上的脉冲强制变低。FF2 的 D 固定为低，nPRE 上的脉冲将其异步置高，下一个时钟沿再使其回到 0。异步输入优先于时钟。"
+  },
+  "latches-and-flip-flops/jk-flip-flop.bsc": {
+    "name": "由 D 触发器和门电路构成的 JK 触发器",
+    "description": "D = J·Q′ + K′·Q 将 D 触发器转换为 JK 触发器：J=K=0 保持，J=1 K=0 置位，J=0 K=1 复位，J=K=1 翻转。J 和 K 是缓慢方波，在时钟运行时遍历全部四种组合。"
+  },
+  "latches-and-flip-flops/t-flip-flop-enable.bsc": {
+    "name": "带使能的 T 触发器",
+    "description": "XOR 门将 Q 反馈至 D：T 为高时，触发器在每个时钟沿翻转（二分频）；T 为低时保持。T 是缓慢方波，因此可看到由保持状态分隔的连续翻转脉冲串。"
+  },
+  "latches-and-flip-flops/divide-by-3-counter.bsc": {
+    "name": "三分频计数器",
+    "description": "两个带反馈的触发器形成三状态循环 00、01、10：D0 = NOR(Q0, Q1)，D1 = Q0。Q1 每三个时钟中有一个时钟为高，因此 3 kHz 时钟产生 1 kHz 输出。任意 N 分频都采用相同思路，只需不同反馈。"
+  },
+  "latches-and-flip-flops/synchronizer-two-flip-flops.bsc": {
+    "name": "双触发器同步器",
+    "description": "异步输入可在相对于时钟的任意时刻变化。两个触发器串联，使第一个触发器在进入亚稳态时有一个完整时钟周期恢复，因此第二个输出 SYNC 仅在时钟沿变化，比 ASYNC 晚一到两个周期。"
+  },
+  "latches-and-flip-flops/monostable-74hc123.bsc": {
+    "name": "采用 74HC123 的单稳态触发器",
+    "description": "可重触发单稳态触发器 74HC123 将 B 上的每个上升沿转换为约 0.45·R·C = 1 ms 的输出脉冲（REXT/CEXT 引脚使用 22 kΩ 和 100 nF），与触发宽度无关。脉冲期间 Q 为高、nQ 为低。"
+  },
+  "latches-and-flip-flops/octal-register-74hc574.bsc": {
+    "name": "74HC574 八 D 寄存器",
+    "description": "每个 CLK 上升沿，74HC574 将八个输入复制到输出并保持。D1..D4 来自快速自由运行计数器，D5..D8 固定为 0101：输出 Q 每个时钟只改变一次，构成计数器的快照。"
+  },
+  "latches-and-flip-flops/octal-latch-74hc573.bsc": {
+    "name": "74HC573 八透明锁存器",
+    "description": "LE 为高时 74HC573 透明，Q1..Q4 跟随 D1..D4 上的快速计数器。LE 下降时输出冻结。因此输出在每个 LE 脉冲期间成组更新，在两次脉冲之间保持不变。"
+  },
+  "latches-and-flip-flops/toggle-button-debounced.bsc": {
+    "name": "带消抖的按通/再按断按钮",
+    "description": "按钮会抖动数毫秒，可能使翻转触发器多次时钟触发。RC 滤波器和施密特触发反相器净化触点信号，将反相输出反馈到输入的触发器使每次按下改变一次灯的状态：按一次点亮，再按一次熄灭。BTN 源重放两次带触点抖动的按下过程。"
+  },
+  "latches-and-flip-flops/clock-gating-glitch-free.bsc": {
+    "name": "利用锁存器实现无毛刺时钟门控",
+    "description": "若仅用普通 AND 门关闭时钟，当 EN 在 CLK 为高时变化，会把时钟切成窄脉冲（GCLK_BAD）。让 EN 经过仅在 CLK 为低时透明的锁存器（GCLK_OK），可保持每个被选通的脉冲完整。"
+  },
+  "latches-and-flip-flops/ripple-counter-decode-glitch.bsc": {
+    "name": "纹波计数器译码毛刺",
+    "description": "纹波计数器中各位依次变化，因此计数器会经过错误的中间状态，对其输出进行译码会产生毛刺。计数 0（所有输出为低）的译码在纹波计数器从 1 到 2 跳变时出现尖峰（DEC_RIPPLE），因为 Q0 先于 Q1 下降。同步计数器上的同一译码（DEC_SYNC）保持干净。"
+  },
+  "latches-and-flip-flops/jk-ripple-counter.bsc": {
+    "name": "带清零的 JK 触发器纹波计数器",
+    "description": "J、K 接高的四个 JK 触发器在各自收到的每个时钟沿翻转。每个触发器由前一级的反相输出提供时钟，因此 Q3 Q2 Q1 Q0 按二进制从 0 递增到 15，然后回绕到 0。CLR 上的短脉冲连接到每一级的异步复位，无需等待时钟沿即可立即清零计数。"
+  },
+  "latches-and-flip-flops/sr-latch-switch-debouncer.bsc": {
+    "name": "用 SR 锁存器和转换触点为按钮消抖",
+    "description": "转换（SPDT）开关的每个位置各有一个触点，每个触点闭合时都会抖动约 1 ms。两个触点驱动锁存器的 S 和 R：第一次接触将其置位或复位，随后的抖动无法改变状态，因此 Q 产生一个干净边沿。这是将机械开关接入计数器或时钟输入的标准方法。"
+  },
+  "latches-and-flip-flops/alarm-zone-latch-or-srlatch.bsc": {
+    "name": "报警面板：两个传感器区域的 OR 置位锁存器，直到按下 RESET",
+    "description": "两个门磁传感器经 OR 门组合并置位 SR 锁存器，因此即使门重新关闭，短暂开启仍会使报警灯保持点亮。RESET 按钮将其清除。区域 1 在 1 ms 时触发 0.4 ms，区域 2 在 3 ms 时触发 0.4 ms，复位在 6 ms 时按下。"
+  },
+  "latches-and-flip-flops/dlatch-bus-hold-port.bsc": {
+    "name": "保持计数总线的输出端口：两个 D 锁存器",
+    "description": "计数器不断变化，但其后的两个 D 锁存器仅在 STROBE 为高时跟随。STROBE 下降时锁存器保持，因此端口上的两个灯显示选通时刻的总线值，并在计数器继续运行时保持不变。计算机输出端口就是这样在两次写入之间保持引脚上的值。"
+  },
+  "latches-and-flip-flops/master-slave-flip-flop-two-dlatch.bsc": {
+    "name": "由两个 D 锁存器构成的边沿触发触发器",
+    "description": "处于相反时钟相位的两个 D 锁存器构成边沿触发触发器。第一个在 CLK 为低时透明，第二个在 CLK 为高时透明，因此 Q 仅在上升沿变化，并取得该边沿之前 D 的值。数据输入在无关时刻变化，Q 从不显示时钟沿之间的毛刺。"
+  },
+  "latches-and-flip-flops/nand-latch-start-stop-station.bsc": {
+    "name": "启动/停止控制站：两个 NAND 门记忆电机接触器状态",
+    "description": "电机启动器有 START 和 STOP 两个按钮，均为低有效（按下时将线路拉至地）。两个交叉耦合 NAND 门构成锁存器：按下 START 点亮接触器指示灯，松开后仍保持；按下 STOP 将其关闭。同时按下两个按钮是锁存器无法保持的唯一情况，本次运行未包含。开始时按下 STOP 使锁存器进入已知状态。"
+  },
+  "counters-and-registers/ripple-counter-4bit-up.bsc": {
+    "name": "4 位纹波加法计数器",
+    "description": "四个 D 触发器均二分频（反相输出反馈至 D）。每一级的反相输出为下一级提供时钟，因此各级纹波式翻转：Q0 每个时钟翻转，Q1 每两个时钟翻转，依此类推，LED 以二进制从 0 计到 15。"
+  },
+  "counters-and-registers/ripple-counter-4bit-down.bsc": {
+    "name": "4 位纹波减法计数器",
+    "description": "同样使用四个翻转触发器，但每一级由前一级的同相输出 Q 而非反相输出提供时钟：计数从 15 递减到 0 并回绕。只需交换 Q 与 Q-bar 即可改变计数方向。"
+  },
+  "counters-and-registers/sync-counter-3bit.bsc": {
+    "name": "3 位同步计数器",
+    "description": "所有触发器共用时钟，因此每个输出同时变化，对计数译码不会出现纹波毛刺。每一级在所有低位均为 1 时翻转：D0 = Q0′，D1 = Q1 ⊕ Q0，D2 = Q2 ⊕ (Q1·Q0)。"
+  },
+  "counters-and-registers/sync-up-down-counter.bsc": {
+    "name": "同步加/减计数器",
+    "description": "方向输入控制 3 位同步计数器的翻转逻辑：T1 = Q0 ⊕ DOWN，T2 = T1 · (Q1 ⊕ DOWN)。DOWN 为低时加法计数，为高时减法计数。DOWN 每 8 个时钟翻转一次，因此可看到一次完整加法计数和一次完整减法计数。"
+  },
+  "counters-and-registers/bcd-decade-counter-74hc161.bsc": {
+    "name": "BCD 十进制计数器（74HC161）",
+    "description": "74HC161 二进制计数器在计数到 9 后的时钟沿加载 0000，从而成为十进制计数器：nLOAD = NAND(Q3, Q0) 检测 9。输出从 0 运行到 9 并重复，不会出现计数 10 至 15。"
+  },
+  "counters-and-registers/divide-by-n-preset-counter.bsc": {
+    "name": "可编程 N 分频计数器",
+    "description": "74HC161 的进位输出 RCO 在下一个时钟将预置值重新加载到计数器。预置 6（0110）使其从 6 计到 15，共十个状态，因此 RCO 每十个时钟产生一个脉冲：输入频率除以 10。改变 A..D 的接固定电平可获得另一个分频比 N = 16 - preset。"
+  },
+  "counters-and-registers/gray-code-counter-3bit.bsc": {
+    "name": "3 位 Gray 码计数器",
+    "description": "该同步计数器的输出序列为 000、001、011、010、110、111、101、100，每步恰好改变一位，因此译码器或轴编码器绝不会看到错误的中间值。下一状态逻辑：D0 = XNOR(Q1, Q2)，D1 = Q0·Q2′ + Q1·Q0′，D2 = Q1·Q0′ + Q2·Q0。"
+  },
+  "counters-and-registers/johnson-counter-4stage.bsc": {
+    "name": "4 级 Johnson（扭环形）计数器",
+    "description": "移位寄存器将最后一级的反相输出反馈到第一级输入：0000、0001、0011、0111、1111、1110、1100、1000，然后返回，因此四个触发器构成模 8 计数器，每步仅改变一位。"
+  },
+  "counters-and-registers/johnson-counter-decoded.bsc": {
+    "name": "带译码输出的 Johnson 计数器",
+    "description": "八个 Johnson 状态各由一个相邻位的二输入 AND 门识别，因此八个 LED 一次点亮一个，形成干净、无毛刺的流动效果：仅用四个触发器和八个 AND 门实现“行走”的 LED 序列。"
+  },
+  "counters-and-registers/ring-counter-self-start.bsc": {
+    "name": "自启动环形计数器",
+    "description": "独热环形计数器让单个 1 在四个触发器之间循环。将 D0 由 NOR(Q0, Q1, Q2) 而非 Q3 馈送，可使其自校正：从 0000 或任何非法图案出发，它会在数个时钟内进入单 1 序列。"
+  },
+  "counters-and-registers/shift-register-74hc164.bsc": {
+    "name": "74HC164 串入并出移位寄存器",
+    "description": "74HC164 在每个时钟沿将串行输入向右移动一位。A 上三个时钟宽的脉冲序列穿过 QA..QH，因此 LED 显示由三个点亮 LED 组成的光柱沿行移动。B 接高，因此仅由 A 控制输入。"
+  },
+  "counters-and-registers/shift-register-74hc165.bsc": {
+    "name": "74HC165 并入串出移位寄存器",
+    "description": "SH/nLD 为低时并行加载八个数据位 A..H（此处为 10110010），随后在 QH 上逐位移出，最高位优先，每个时钟移出一位。SH/nLD 每 12 个时钟产生一个低脉冲以重新加载该字，因此同一字节被反复发送。"
+  },
+  "counters-and-registers/lfsr-4bit.bsc": {
+    "name": "4 位 LFSR 伪随机发生器",
+    "description": "线性反馈移位寄存器：四个触发器右移，并将 XNOR(Q3, Q2) 反馈到第一级。它以固定伪随机顺序遍历 15 个不同状态后重复，可用作廉价噪声源或代码发生器。XNOR 反馈使全零状态合法，因此可从复位状态启动。"
+  },
+  "counters-and-registers/lfsr-8bit-74hc164.bsc": {
+    "name": "8 位最长序列 LFSR 噪声源",
+    "description": "74HC164 移位寄存器采用来自抽头 8、6、5、4 的 XNOR 反馈（多项式 x^8 + x^6 + x^5 + x^4 + 1），在重复前遍历全部 255 个非锁定状态。串行输出 QH 是频谱平坦的伪随机位流，用作测试设备和扩频链路中的数字噪声源。"
+  },
+  "counters-and-registers/counter-4040-divider-chain.bsc": {
+    "name": "12 级纹波计数器 CD4040 分频链",
+    "description": "CD4040 在 Q1 将时钟二分频、Q2 四分频，直到 Q12 的 4096 分频。4 kHz 时钟在连续输出端产生 2 kHz、1 kHz、500 Hz、250 Hz……Q3 至 Q8 上的 LED 以 500 Hz 至 15.6 Hz 闪烁。复位端（RST）保持低电平。"
+  },
+  "counters-and-registers/shift-register-74hc595-leds.bsc": {
+    "name": "采用 74HC595 的 8 LED 显示驱动器",
+    "description": "74HC595 在 SRCLK 上移入串行数据，并在 RCLK 上将其复制到输出锁存器，因此 LED 每个字节只更新一次，不会在移位过程中显示数据。SER 每四位含一个 1。RCLK 每八个时钟选通一次。"
+  },
+  "counters-and-registers/frequency-counter-gated.bsc": {
+    "name": "带闸门时间的频率计数器",
+    "description": "1 ms 闸门脉冲 G 使未知信号能够到达 74HC161 计数器，该计数器在每个窗口即将开始前清零。G 下降时，八 D 寄存器捕获计数值：Q1..Q4 保持窗口内到达的 SIG 边沿数（7.4 kHz 产生 7 或 8 个计数），这就是所有频率计数器的原理。"
+  },
+  "counters-and-registers/clock-divider-chain-74hc74.bsc": {
+    "name": "由两个 74HC74 构成的时钟分频链",
+    "description": "四个 D 触发器（两个 74HC74 封装）均接成二分频，从 16 kHz 时钟得到 f/2、f/4、f/8 和 f/16。每级的 LED 和逻辑分析仪探头显示频率沿分频链逐半降低。"
+  },
+  "counters-and-registers/digital-pwm-generator-counter.bsc": {
+    "name": "由计数器构成的数字 PWM 发生器",
+    "description": "自由运行的 4 位计数器在回绕到 0 时置位 SR 锁存器，当计数达到占空比值 N = 5 时，由四个 XNOR 构成的相等检测器将其复位。因此输出 PWM 在每 16 个时钟中有 5 个时钟为高（占空比 31%）。改变 N 的接固定电平可获得其他占空比。"
+  }
+}

@@ -5,6 +5,7 @@ import { bypassOf, canBypass, canShort, type BypassMode } from '@/editor/bypass'
 import { setBypass } from '@/editor/bypassCmd';
 import type { BscPart } from '@/engine/types';
 import { hotkeyParen } from '@/shell/commands';
+import { tr, trf } from '@/i18n/tr';
 
 export function BypassToggle({ part }: { part: BscPart }) {
   if (!canBypass(part)) return null;
@@ -22,13 +23,13 @@ export function BypassToggle({ part }: { part: BscPart }) {
   );
   return (
     <div class="insp-field insp-bypass">
-      <span class="insp-lab" id="lab-bypass">Simulation</span>
+      <span class="insp-lab" id="lab-bypass">{tr('Simulation')}</span>
       <div class="seg" role="group" aria-labelledby="lab-bypass">
-        {btn(null, 'In circuit', `${many ? 'The selected parts are' : `${part.id} is`} simulated`)}
-        {btn('open', 'Bypassed: open', `Leave ${many ? 'them' : part.id} out of the simulation, as if not fitted. The nets only ${many ? 'they' : 'it'} held float${hotkeyParen('part.bypass')}`)}
-        {btn('short', 'Bypassed: short', shortOk ? `Replace ${many ? 'them' : part.id} with a wire between ${many ? 'their' : 'its'} two pins in the simulation` : 'Only a two-pin part can be bypassed as a short', shortOk)}
+        {btn(null, tr('In circuit'), many ? tr('The selected parts are simulated') : trf('{id} is simulated', { id: part.id }))}
+        {btn('open', tr('Bypassed: open'), many ? trf('Leave them out of the simulation, as if not fitted. The nets only they held float{keys}', { keys: hotkeyParen('part.bypass') }) : trf('Leave {id} out of the simulation, as if not fitted. The nets only it held float{keys}', { id: part.id, keys: hotkeyParen('part.bypass') }))}
+        {btn('short', tr('Bypassed: short'), shortOk ? (many ? tr('Replace them with a wire between their two pins in the simulation') : trf('Replace {id} with a wire between its two pins in the simulation', { id: part.id })) : tr('Only a two-pin part can be bypassed as a short'), shortOk)}
       </div>
-      {now !== null && <span class="insp-note" data-bypass-note>{now === 'mixed' ? 'The selected parts differ: a choice here sets them all.' : `${many ? 'They stay' : 'It stays'} in the drawing, the file and the parts list, but the live view, Simulate, the SPICE export and the report leave ${many ? 'them' : 'it'} out${now === 'short' ? ' and join the two pins' : ''}.`}</span>}
+      {now !== null && <span class="insp-note" data-bypass-note>{now === 'mixed' ? tr('The selected parts differ: a choice here sets them all.') : many ? trf('They stay in the drawing, the file and the parts list, but the live view, Simulate, the SPICE export and the report leave them out{join}.', { join: now === 'short' ? tr(' and join the two pins') : '' }) : trf('It stays in the drawing, the file and the parts list, but the live view, Simulate, the SPICE export and the report leave it out{join}.', { join: now === 'short' ? tr(' and join the two pins') : '' })}</span>}
     </div>
   );
 }

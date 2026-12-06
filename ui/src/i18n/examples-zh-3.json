@@ -1,0 +1,802 @@
+{
+  "sensors/hall-switch-and-linear.bsc": {
+    "name": "霍尔开关与线性霍尔传感器",
+    "description": "两个传感器都受到 15 mT 磁场（参数 b）作用。U1 是单极霍尔开关，在高于 10 mT 的动作点导通：其漏极开路输出将 OUT 拉低并点亮 LED，直到磁场低于 7 mT 才释放。U2 是线性传感器（14 mV/mT），输出 2.5 V + 0.21 V = 2.71 V。改变两个器件的 b 可移动磁铁。"
+  },
+  "sensors/ldr-night-light.bsc": {
+    "name": "LDR 夜间灯",
+    "description": "LDR（10 lux 时为 15 kΩ，γ 为 0.7）与 R1 对 5 V 分压。夜间（lux = 2）时，LDR 约为 44 kΩ（幂律计算为 46 kΩ，再并联 1 MΩ 暗电阻后略低），V light 降至 0.92 V，低于 2 V 基准，因此比较器输出变高，LED 点亮。将 LDR 的 lux 设为 100（日光，约 3 kΩ）：V light 升至 3.8 V，灯熄灭。"
+  },
+  "sensors/thermocouple-k-amplifier.bsc": {
+    "name": "K 型热电偶与 ×101 放大器",
+    "description": "TC1 是 K 型热电偶，热端为 200 °C，冷端（参考端）为 25 °C：产生约 41 µV/K × 175 K ≈ 7.1 mV。同相放大器（1 + 100 k / 1 k = 101）将其放大到约 0.72 V。改变 t_hot 可看到输出每 10 °C 变化 41 mV。实际设计还需针对 t_cold 增加冷端补偿。"
+  },
+  "sensors/slot-interrupter-schmitt.bsc": {
+    "name": "带施密特触发器的槽型光电断续器",
+    "description": "槽型断续器 U1 的红外 LED 跨过槽隙照射光电晶体管，使其将集电极拉低（CTR 为 20 %）。施密特反相器 U2 将该信号整形为 OUT 上的干净高电平。点击 U1 或设置 blocked = 1，将遮光片放入槽中：光电晶体管关断，集电极通过 RC 升高，OUT 变低，如同轴编码器或纸张检测传感器中的情形。"
+  },
+  "sensors/lm35-temperature-gain-stage.bsc": {
+    "name": "带增益级的线性温度传感器",
+    "description": "LM35 类传感器每摄氏度输出 10 mV。40 度时仅为 0.4 V，因此增益为 1 + 40 k / 10 k = 5 的同相运放将其缩放为每度 50 mV，供 ADC 输入：40 度时 OUT = 2.0 V。在检查器中改变传感器温度，可看到输出随之变化。"
+  },
+  "sensors/ntc-bridge-amplifier.bsc": {
+    "name": "NTC 热敏电阻电桥与差分放大器",
+    "description": "由三个 10 kΩ 电阻和一个 10 kΩ NTC 热敏电阻构成的惠斯通电桥在 25 度时平衡。40 度时 NTC 降至约 5.3 kΩ，电桥失衡，增益为 3 的仪表放大器将差值转换为 2.3 V 单端输出。电桥使输出在参考温度时为零。该放大器为轨到轨型（输出距电源轨在 0.05 V 以内，而不是默认的 1.2 V；默认值会使约 31 度以下的所有温度都把输出钳在 1.2 V）。"
+  },
+  "sensors/current-loop-4-20ma-transmitter.bsc": {
+    "name": "4–20 mA 电流环发送器与接收器",
+    "description": "工业传感器以电流发送测量值：零值对应 4 mA，满量程对应 20 mA，因此可检测断线（0 mA），且线路电阻不影响结果。运放和晶体管通过 50 Ω 采样电阻将环路电流调节为 4 mA + 16 mA × VIN，接收器再通过 250 Ω 将其还原为 1 至 5 V。VIN 从 0 V 斜坡升至 1 V。"
+  },
+  "sensors/load-cell-instrumentation-amplifier.bsc": {
+    "name": "称重传感器与仪表放大器",
+    "description": "称重传感器是由应变片构成的电桥，满量程时每伏激励仅产生 2 mV。半载、5 V 激励时，信号为叠加在 2.5 V 共模电压上的 5 mV；Rg = 100 Ω 的仪表放大器（增益 1 + 2·24.7 k / Rg = 495）抑制共模，并将信号抬升至约 2.5 V。满载时（10 mV），495 × 10 mV 本应为 4.95 V，但输出停在 3.8 V（5 V 电源减去 1.2 V 裕量）。"
+  },
+  "sensors/microphone-preamp-envelope-detector.bsc": {
+    "name": "驻极体麦克风前置放大器与包络检波器",
+    "description": "驻极体麦克风需要一个接至电源的偏置电阻。耦合电容将其几毫伏的 1 kHz 声音送入以 2.5 V 为中心、增益为 470 的反相运放级，二极管峰值检波器再把放大后的音调转换为直流包络；当电平超过阈值时，比较器用它点亮 SOUND 灯。"
+  },
+  "sensors/ultrasonic-distance-echo-timer.bsc": {
+    "name": "带回波计时器的超声波距离传感器",
+    "description": "TRIG 上的 10 µs 脉冲使 HC-SR04 模块发出一串超声波，并将 ECHO 拉高一段往返时间：目标距离 0.5 m 时为 2.9 ms（2 × 0.5 m / 343 m/s）。ECHO 为高期间，门控让 100 kHz 时钟脉冲进入 CD4040 计数器，因此计数器保存约 291 个计数，每计数 10 µs，即每计数约对应 1.7 mm。每次测量前计数器清零。"
+  },
+  "sensors/hall-current-sensor-acs712.bsc": {
+    "name": "霍尔效应电流传感器（ACS712 类）",
+    "description": "霍尔传感器无需接触导体即可测量电流：初级电流流经封装内部 1.2 mΩ 的路径，电气隔离的输出为 2.5 V 加上每安培 185 mV（5 A 型号）。±5 A 的 50 Hz 交流电产生 2.5 V ± 0.93 V 的输出摆幅，ADC 可直接读取。"
+  },
+  "sensors/log-amplifier-photodiode-decades.bsc": {
+    "name": "用于宽范围光测量的对数放大器",
+    "description": "运放反馈路径中的二极管使输出与输入电流的对数成正比：约每十倍程 −60 mV。此处光电流扫描四个数量级，从 100 pA 到 1 µA（通过 10 MΩ 的电压斜坡代表光电二极管），但输出仅变化 0.24 V，且每个十倍程等步长变化：这是无需切换量程、可覆盖月光到阳光的照度计。"
+  },
+  "sensors/thermistor-linearisation-lut.bsc": {
+    "name": "用查找表使热敏电阻分压器线性化",
+    "description": "NTC 分压器会产生很强的非线性电压。查找表（如同微控制器中使用的那样）在 −10 至 100 度范围内，将分压器电压映射为每度 10 mV 的直线刻度。40 度时分压器读数约为 1.7 V，表输出为 0.40 V。"
+  },
+  "sensors/solar-cell-iv-curve.bsc": {
+    "name": "太阳能电池 I-V 曲线",
+    "description": "单二极管太阳能电池模型（Isc 100 mA，Voc 0.6 V）由电压斜坡从短路扫描到开路：电流先保持在 100 mA 附近，然后在 0.5 V 左右（拐点）急剧向下弯曲，并在 Voc 处达到零。功率峰值（最大功率点）就在拐点之前，MPPT 转换器会跟踪该点。"
+  },
+  "sensors/photodiode-tia-feedback-capacitor-peaking.bsc": {
+    "name": "光电二极管放大器：反馈电容决定振铃与速度",
+    "description": "结电容为 100 pF 的光电二极管为跨阻放大器提供输入，该放大器采用 100 k 反馈电阻和 1 MHz 运放。无反馈电容时，输入电容给噪声增益引入一个零点，电流阶跃的过冲为 82 %。约为 sqrt(Cin / (2 pi Rf GBW)) 的 12 pF 电容可将过冲降至 16 %，上升时间为 2.2 µs。100 pF 电容可消除过冲，但上升速度慢十倍，达到 21.6 µs。"
+  },
+  "sensors/ratiometric-pot-reading-supply-sag.bsc": {
+    "name": "电位器位置：比率式读数可忽略电源变化，固定基准则不能",
+    "description": "处于中间位置的电位器由电池电源供电，随着电池电量耗尽，电源从 5.0 V 跌至 4.0 V。滑动端电压随电源变化。采用固定 3.3 V 基准的 ADC 报告滑动端电压除以 3.3 V，因此旋钮未动时，位置读数仍从 256 个计数中的 194 漂移到 155。采用同一电源作为基准的 ADC 报告滑动端与电源之比，无论电源如何变化都为 256 个计数中的 128。编码由波形计算得出。"
+  },
+  "sensors/ground-loop-single-ended-versus-differential-measurement.bsc": {
+    "name": "接地环路：单端读数会拾取电缆接地压降，差分读数不会",
+    "description": "距转换器 10 m 的传感器相对于自身地输出 1.000 V。电缆屏蔽层和安全地承载其他电流，因此传感器地比转换器地高 0.3 V，并叠加 0.3 V 的 50 Hz 哼声。以转换器地为参考读取信号会把这些全部加入：读数在 1.0 V 至 1.6 V 之间变化。对信号导线和传感器地导线使用差分放大器可扣除这些影响，输出为 1.000 V，哼声不足 1 µV。"
+  },
+  "sensors/current-transformer-burden-resistor-open-secondary.bsc": {
+    "name": "电流互感器：负载电阻形成信号，次级开路产生危险电压",
+    "description": "1:100 电流互感器测量 10 A 峰值、50 Hz 的线路电流。次级是一个电流源：接 10 Ω 负载电阻时，输出 0.1 A 电流和 1 V 峰值信号。同一互感器次级开路时，电流无处可去，励磁电感承受该电流，次级电压升至 313 V 峰值。CT 次级必须始终接负载或短接；在负载两端加钳位器件才是安全设计。"
+  },
+  "sensors/difference-amplifier-current-sense-resistor-matching.bsc": {
+    "name": "采用差分放大器的高边电流检测：1 % 电阻会把母线电压变成电流误差",
+    "description": "24 V 母线中的 0.1 Ω 分流器由三个增益为 10 的差分放大器读取（采用 100 k 和 1 M 电阻）。理想情况下，1 A 对应 1.00 V。一个电阻偏差 1 % 时，共模抑制比仅约 60 dB，因此即使没有负载电流，仅母线电压变化就会使输出移动到与信号相当的程度。采用 0.1 % 电阻时，误差小十倍。集成电流检测放大器因此使用激光修调电阻，并具有包含电源轨的共模范围。"
+  },
+  "sensors/instrumentation-amplifier-rfi-filter-capacitor-matching.bsc": {
+    "name": "仪表放大器输入滤波器：电容失配会把射频共模变成信号",
+    "description": "传感器线路上带有 1 V、1 MHz 的共模干扰，以及 10 mV、1 kHz 信号。每个输入都有 1 k 保护电阻和一个对地 1 nF 电容。若两个电容相差 5 %，两个输入受到的延迟不同，干扰就会变成差分信号并被放大器放大。两输入之间的 10 nF 电容对差分电压的滤波作用约为对共模的二十倍，可使该转换很小。放大器为理想增益 10 模块，因此只需考虑滤波器的影响。"
+  },
+  "sensors/quarter-bridge-nonlinearity-half-bridge.bsc": {
+    "name": "电阻电桥：四分之一桥非线性，半桥则不然",
+    "description": "350 Ω 电桥采用 5 V 激励，读取 10 % 的电阻变化；选择这一大信号是为了让误差可见（应变片实际变化为 0.1 % 至 0.5 %）。只有一个有源桥臂时（四分之一桥），输出为 V x / (4 + 2x)，比通常用于计算增益的小信号值 V x / 4 低 4.8 %。两个有源桥臂符号相反时（半桥），输出精确为 V x / 2，且灵敏度加倍。两个电桥都驱动增益为 10 的理想差分放大器。"
+  },
+  "sensors/thermistor-divider-linearising-parallel-resistor.bsc": {
+    "name": "NTC 热敏电阻分压器：并联电阻使响应变直",
+    "description": "10 k NTC（B = 3950）与 10 k 电阻组成接 3.3 V 的分压器时，电压随温度呈 S 形。将 33.2 k 与 NTC 并联，并把串联电阻降至 9.76 k，可使 0 至 50 度范围内的响应接近直线。每个电路都用三个处于不同环境温度的热敏电阻副本在 0、25 和 50 度下评估。中点相对于两端点连线的偏差占总跨度的比例：普通分压器为 3.6 %，线性化后为 0.006 %。"
+  },
+  "sensors/pir-night-light-ldr.bsc": {
+    "name": "采用 PIR 模块和光敏电阻的人体感应夜间灯",
+    "description": "PIR 模块检测到移动时将输出升至 3.3 V。只有光敏电阻分压器判定为黑暗时，与门才允许信号通过，功率 MOSFET 随之开关 12 V、5 W 灯具。黑暗且有移动时，灯具汲取 0.42 A。日光下，与门阻断 PIR 信号，灯具保持关闭。"
+  },
+  "sensors/rtd-pt100-bridge-inamp.bsc": {
+    "name": "电桥和仪表放大器中的 Pt100 温度传感器",
+    "description": "Pt100 铂传感器（0 度时 100 Ω，100 度时 138.5 Ω）位于电桥的一个桥臂，另一桥臂为固定 100 Ω，两个桥臂各通过 1 kΩ 由 5 V 供电。电桥在 0 度时平衡。Rg = 5.49 kΩ 的仪表放大器（增益 10）将微小差值转换为 100 度时约 1.5 V 的输出。"
+  },
+  "sensors/strain-gauge-cantilever-full-bridge.bsc": {
+    "name": "悬臂梁称重传感器：四个应变片组成全桥",
+    "description": "四个 350 Ω 应变片粘贴在弯曲梁上：上方两个受拉伸，下方两个受压缩，因此电桥输出是单个应变片的四倍。应变系数为 2、应变为 500 µε 时，电桥输出为 5 V × 2 × 500 µε = 5 mV；Rg = 100 Ω 的仪表放大器（增益 495）将其抬升至约 2.5 V。"
+  },
+  "sensors/mq2-smoke-gas-alarm.bsc": {
+    "name": "采用比较器的 MQ-2 烟雾与可燃气体报警器",
+    "description": "MQ-2 传感器的 33 Ω 加热器需要 5 V，其敏感元件电阻随气体出现而下降：LPG 浓度为 574 ppm 时为 10 kΩ。配合 10 kΩ 负载电阻，分压器输出随气体浓度升高。比较器将其与 2.0 V 阈值比较，当浓度超过约 230 ppm 时点亮报警 LED。"
+  },
+  "sensors/photodiode-lux-meter-tia.bsc": {
+    "name": "采用跨阻放大器的光电二极管照度计",
+    "description": "零偏置的 BPW34 类光电二极管每 lux 输出 50 nA。反馈电阻为 100 kΩ 的跨阻放大器将其转换为每 lux 5 mV，因此 400 lux 时读数为 2.0 V。与电阻并联的 10 pF 电容可针对二极管电容保持该级稳定。"
+  },
+  "sensors/phototransistor-light-switch.bsc": {
+    "name": "用于灯具的光电晶体管暗通开关",
+    "description": "光电晶体管向一个对地 22 kΩ 电阻馈电：有光时电流流过并抬高节点，黑暗时节点降至零。施密特触发反相器整理缓慢的边沿，NPN 晶体管在周围变暗时点亮 5 V 灯具。20 lux 时传感器节点约为 0.4 V，灯具点亮。"
+  },
+  "sensors/peltier-tec-pwm-drive.bsc": {
+    "name": "由 12 V 降压级驱动的珀尔帖制冷器",
+    "description": "2 Ω 热电（珀尔帖）模块由小型降压转换器供电：高边 P 沟道 MOSFET 以 20 kHz、50 % 占空比开关 12 V，肖特基二极管续流，100 µH 电感和 47 µF 电容将其平滑为约 6 V。模块随后承载稳定的 3 A 电流，相比直接施加 PWM 电流，对 PN 结更温和。"
+  },
+  "sensors/thermocouple-type-j-inamp-single-supply.bsc": {
+    "name": "由仪表放大器从 5 V 读取的 J 型热电偶",
+    "description": "J 型热电偶在热端与电路板冷端之间每度产生约 51 µV。热端为 200 度、电路板为 25 度时，差值为 9.5 mV；增益为 100 的仪表放大器将其转换为 0.95 V。冷端温度是另一项误差，实际设计必须测量并加上该温度。"
+  },
+  "sensors/hall-switch-door-sensor-led.bsc": {
+    "name": "用作门磁传感器并带指示 LED 的霍尔开关",
+    "description": "单极霍尔开关（A3144 类）的漏极开路输出在存在高于 10 mT 的磁场时被拉低。门上的磁铁靠近传感器时，输出变低，LED 经其电阻点亮。10 kΩ 上拉电阻为控制器提供干净的逻辑电平。"
+  },
+  "sensors/acs712-overcurrent-comparator.bsc": {
+    "name": "带过流比较器的霍尔电流传感器",
+    "description": "ACS712-5B 类传感器输出 2.5 V 加上每安培 185 mV。当输出超过 3.2 V，即电流超过 3.8 A 时，比较器触发报警 LED。3 A 负载时输出为 3.05 V，报警关闭；5 A 时输出为 3.43 V，报警点亮。"
+  },
+  "sensors/cccs-current-transformer-burden-rectifier.bsc": {
+    "name": "市电导线上的电流互感器：1000:1 电流源、负载电阻与整流器",
+    "description": "夹在市电导线上的开合式电流互感器使次级电流为初级电流的千分之一，由增益为 0.001 的电流控制电流源建模。330 Ω 负载电阻将次级电流转换为电压，桥式整流器和 10 µF 电容再将其转换为控制器可读取的直流电平。50 Hz、10 A rms 负载电流在次级产生 14.1 mA 峰值电流，负载电阻上为 4.3 V 峰值，直流约为 2.8 V。"
+  },
+  "sensors/mq135-air-quality-ventilation-fan.bsc": {
+    "name": "MQ-135 空气质量传感器以迟滞方式开关通风风扇",
+    "description": "MQ-135 传感器对 CO2、氨及其他室内空气污染物有响应，其 33 Ω 加热器使用 5 V，敏感元件电阻随浓度升高而下降。配合 10 kΩ 负载电阻，分压器输出随浓度升高。带迟滞的比较器在传感器电压超过 0.7 V（约 225 ppm）时，通过晶体管开关 12 V 风扇。400 ppm 时传感器电压为 0.88 V，风扇运行。"
+  },
+  "sensors/mq7-co-alarm-heater-cycle-sample-window.bsc": {
+    "name": "MQ-7 一氧化碳报警器：在低热阶段结束时读取传感器",
+    "description": "MQ-7 传感器在较低加热器温度下测量一氧化碳，因此加热器在 5 V 和 1.4 V 之间循环：60 s 高温清洁敏感元件，90 s 低温测量。此处周期缩短为原来的千分之一，即 60 ms 和 90 ms。传感器电压 SIG 与 0.8 V 比较，报警 LED 只能在低温阶段结束时的短窗口内点亮，因为此时读数有效。400 ppm 时窗口内 SIG 为 1.06 V，报警点亮；100 ppm 时为 0.49 V，不报警。"
+  },
+  "sensors/tmp36-thermostat-fan-hysteresis.bsc": {
+    "name": "TMP36 温度传感器温控器以迟滞方式开关 12 V 风扇",
+    "description": "TMP36 类模拟温度传感器（0.5 V 加上每度 10 mV）通过 10 kΩ 接入比较器。分压器将基准设为 0.80 V，1 MΩ 正反馈提供约 5 度迟滞。比较器驱动 N 沟道 MOSFET：传感器读数高于 31 度时 12 V 风扇开启，低于 26 度时再次关闭。35 度时风扇运行，汲取额定 50 mA 电流。"
+  },
+  "sensors/pressure-sensor-window-detector-two-alarms.bsc": {
+    "name": "带窗口检测器的压力传感器：低压和高压报警灯",
+    "description": "MPX5010 类压力传感器（0.2 V 加上每千帕 0.45 V，与 5 V 电源成比率）监视储罐。两个比较器将其输出分别与 1.53 V 低基准和 3.80 V 高基准比较，对应 3 kPa 和 8 kPa。两者之间时两灯均灭；高于 8 kPa 时红灯亮，低于 3 kPa 时黄灯亮。9 kPa 时传感器读数为 4.25 V，红灯点亮。"
+  },
+  "sensors/load-cell-scale-instrumentation-amp-overload-alarm.bsc": {
+    "name": "称重传感器秤：仪表放大器与过载报警",
+    "description": "额定 2 mV/V 的 350 Ω 称重传感器采用 5 V 激励，因此满量程输出为 10 mV。增益电阻为 124 Ω 的仪表放大器（增益 400）将其转换为 0 至 4 V。基准为 3.59 V 的比较器在略低于额定负载 90 % 时点亮过载灯。75 % 负载时电桥输出 7.5 mV，输出为 3.0 V，灯不亮。"
+  },
+  "sensors/pressure-bridge-sensor-offset-trim-0-5-to-4-5-v.bsc": {
+    "name": "带失调微调的压力电桥传感器，输出为 0.5 至 4.5 V",
+    "description": "3.5 kΩ 压力电桥（满量程 4 mV/V，零压力时失调 0.4 mV/V）由增益为 200 的仪表放大器放大。98 mV 基准经运放缓冲后加到 REF 引脚，抵消传感器失调，使零压力时输出为 0.50 V，满量程时为 4.49 V。输出端的 1 kΩ 和 100 nF 滤波器适合 ADC 输入。满量程 60 % 时输出为 2.90 V。"
+  },
+  "sensors/linear-hall-magnet-polarity-and-strength-indicator.bsc": {
+    "name": "线性霍尔传感器用作磁铁极性与强度指示器",
+    "description": "线性霍尔传感器（SS49E 类）在无磁场时输出 2.5 V，每毫特斯拉变化 14 mV。窗口检测器的基准为 2.77 V 和 2.23 V，对应正负 19 mT：北极强于 19 mT 时点亮绿灯，南极强于 19 mT 时点亮红灯。北向磁场为 35 mT 时，传感器输出 2.99 V，绿灯点亮。"
+  },
+  "sensors/acs712-motor-stall-detector-delayed-alarm.bsc": {
+    "name": "采用 ACS712 霍尔电流传感器和延迟报警的电机堵转检测器",
+    "description": "12 V 有刷电机（堵转电流 3 A）的供电线路穿过 ACS712-5B 类霍尔传感器初级，该传感器输出 2.5 V 加上每安培 185 mV。100 kΩ 和 2.2 µF 滤波器以约 0.2 s 的时间对读数取平均，比较器在 2.77 V，即 1.5 A 时触发。电机自由启动的电流峰值持续时间太短，不会触发；轴卡住会使电流保持在 3 A，并在约 0.15 s 后点亮报警。"
+  },
+  "sensors/ldr-sun-tracker-direction-indicator.bsc": {
+    "name": "两个光敏电阻构成告知转向的太阳跟踪器",
+    "description": "两个光敏电阻（CdS 光敏单元，10 lux 时为 15 kΩ）在 5 V 与地之间构成分压器，一个朝左、一个朝右。两者接收相同光照时，中点为 2.5 V。限值为 2.86 V 和 2.14 V 的窗口检测器在左侧单元明显更亮时点亮绿灯，在右侧更亮时点亮黄灯，从而让跟踪器知道应向哪个方向转动。左侧 200 lux、右侧 100 lux 时，中点为 3.1 V，绿灯点亮。"
+  },
+  "sensors/mems-microphone-sound-level-alarm-peak-detector.bsc": {
+    "name": "带放大器和峰值检波器的 MEMS 麦克风声级报警器",
+    "description": "3.3 V 供电的模拟 MEMS 麦克风（灵敏度 −38 dBV/Pa，输出偏置 0.9 V）经交流耦合接入以 1.65 V 电源中点为中心、增益为 21 的反相放大器。肖特基峰值检波器和比较器在 1 kHz 声音高于约 97 dB SPL 时点亮报警灯。94 dB 时峰值检波器达到 1.86 V，报警关闭；100 dB 时达到 2.20 V，报警点亮。"
+  },
+  "sensors/electret-microphone-1khz-tone-detector-band-pass.bsc": {
+    "name": "带 1 kHz 带通滤波器的驻极体麦克风音调检测器",
+    "description": "通过 2.2 kΩ 偏置的驻极体麦克风监听 1 kHz 蜂鸣音。多重反馈带通滤波器（中心频率 1 kHz，Q 为 8，增益约 36）选出该音调，峰值检波器和比较器点亮灯具。94 dB SPL 时，1 kHz 音调在滤波器输出端产生 0.40 V 峰值，灯点亮；同样的声音若为 3 kHz，会衰减 22 dB，灯保持关闭。"
+  },
+  "sensors/photodiode-light-beam-intruder-alarm-schmitt-trigger.bsc": {
+    "name": "采用光电二极管、跨阻放大器和施密特触发器的光束入侵报警器",
+    "description": "红外光束照射光电二极管（50 nA/lux，800 lux 光束产生 40 µA）。22 kΩ 跨阻放大器将其转换为 0.88 V；在光束存在时，低于 0.52 V 触发、高于 0.71 V 释放的比较器使报警灯保持熄灭。有人遮断光束后，只剩 50 lux 的室内光，放大器输出 55 mV，灯点亮。"
+  },
+  "sensors/photodiode-logarithmic-light-meter-diode-feedback.bsc": {
+    "name": "具有四个数量级对数响应的光电二极管照度计",
+    "description": "硅光电二极管（50 nA/lux）向反馈元件为二极管的运放馈电，因此输出电压随光的对数变化：在 1 lux 至 10 000 lux 范围内，照度每十倍程约变化 60 mV，1 nF 电容保持该级稳定。同一输出可覆盖昏暗房间和充足阳光，适合采用 1.1 V 基准的 MCU ADC。100 lux 时输出为 0.52 V。"
+  },
+  "sensors/phototransistor-dusk-switch-relay-lamp.bsc": {
+    "name": "光电晶体管黄昏开关：闭合继电器点亮 12 V 灯具",
+    "description": "带 10 MΩ 基极-发射极电阻的光电晶体管位于 470 kΩ 上拉电阻下方。日光下（200 lux），它承载 200 µA 电流并将节点拉至约 0.2 V，MOSFET 保持关闭，继电器断开。基极电阻使光电晶体管在 30 至 50 lux 之间急剧导通。低于约 45 lux 时，节点升至 12 V，MOSFET 导通，继电器切换 12 V 灯具。"
+  },
+  "sensors/phototransistor-light-to-frequency-converter.bsc": {
+    "name": "采用施密特触发器的光电晶体管光频转换器",
+    "description": "光电晶体管的光电流（1 µA/lux）对 10 nF 电容线性充电。每当电容电压达到上阈值时，施密特触发缓冲器使 MOSFET 导通并对电容放电，因此输出频率与光照成正比：100 lux 时约为 3.5 kHz，200 lux 时约为 7 kHz。微控制器可对脉冲输出计数。"
+  },
+  "sensors/pir-intruder-alarm-arming-switch-latched-buzzer.bsc": {
+    "name": "带布防输入、锁存器和蜂鸣器的 PIR 入侵报警器",
+    "description": "PIR 模块（3.3 V 逻辑输出）由 ARM 信号选通，并置位 SR 锁存器；锁存器通过晶体管切换有源蜂鸣器。移动消失后报警仍持续，直到 RESET 脉冲清除锁存器。若一开始就已布防且存在移动，蜂鸣器立即鸣响。0.3 s 时撤除 ARM，0.35 s 时出现 RESET 脉冲，报警停止并保持关闭，即使 PIR 输出仍为高。"
+  },
+  "sensors/pir-motion-toggle-light-flip-flop-mosfet.bsc": {
+    "name": "PIR 移动双稳灯：每次新检测都切换灯具开关",
+    "description": "PIR 模块（3.3 V 输出）由与门使能，并为 T 触发器提供时钟，因此每次新检测都会翻转由晶体管驱动的 12 V 灯具状态。使能输入（例如黑暗信号）在 10 ms 时随移动出现而升高，触发器翻转一次，灯具点亮。模块保持时间在此设为 10 ms（实际模块会让输出保持高电平数秒）。移开后再次移动会将灯具关闭。"
+  },
+  "sensors/kty81-silicon-temperature-sensor-overtemperature-alarm.bsc": {
+    "name": "带超温报警的 KTY81 硅温度传感器",
+    "description": "硅温度传感器（KTY81 类，25 度时 1 kΩ，每度 +0.79 %）与 2.7 kΩ 电阻组成由 5 V 供电的分压器，25 度时为 1.35 V。比较器采用对应 80 度的 1.78 V 基准和少量正反馈，在约 81 度以上点亮报警灯。100 度时传感器为 1.7 kΩ，分压器输出 1.93 V，报警点亮。"
+  },
+  "sensors/ptc-self-regulating-heater-switch-fuse.bsc": {
+    "name": "带开关和保险丝的 12 V 自调节 PTC 加热器",
+    "description": "陶瓷 PTC 加热元件（冷态 25 Ω，80 度时切换）由 2 A 保险丝保护，并由 MOSFET 开关。0.5 s 栅极变高时，冷态元件汲取 0.48 A。随着升温，其电阻先略有下降，电流在 1.3 s 达到 0.76 A 峰值；随后电阻急剧上升，电流在 2.5 s 后稳定为 0.24 A（2.9 W），此时发热量与散热量相等，无需任何恒温器。本例将热时间常数设为 2 s，使升温过程能在 12 s 内完成。"
+  },
+  "sensors/pt100-four-wire-measurement-lead-resistance.bsc": {
+    "name": "忽略引线电阻的四线制 Pt100 测量",
+    "description": "长电缆末端的 Pt100 传感器由 1 mA 电流源通过两根激励引线驱动，另外两根独立检测引线将传感器自身两端的电压送到增益为 20 的仪表放大器。检测引线不承载电流，因此每根引线的 5 Ω 电阻没有影响。100 度时传感器为 138.5 Ω，放大器读数为 2.76 V；即使引线为 50 Ω，也能得到相同读数。"
+  },
+  "sensors/ni1000-room-thermostat-bridge-comparator-relay.bsc": {
+    "name": "采用 Ni1000 传感器、电桥、比较器和继电器的室内温控器",
+    "description": "Ni1000 镍传感器（0 度时 1000 Ω，每度 +0.55 %）与 10 kΩ 组成分压器，固定 1.12 kΩ 电阻和另一个 10 kΩ 将目标设为约 20.4 度。带 2 MΩ 正反馈的比较器在室温低于目标时闭合继电器，为 12 V 加热灯供电，并在高于目标约 1 度时断开。18 度时传感器为 1.10 kΩ，加热器开启；23 度时关闭。"
+  },
+  "sensors/strain-gauge-dummy-gauge-temperature-compensation-inamp.bsc": {
+    "name": "采用补偿片进行温度补偿的应变片与仪表放大器",
+    "description": "一个有源 350 Ω 应变片和一个同类型、不受应变的补偿片共用分压器的一条支路，两个固定 350 Ω 电阻构成另一条支路。补偿片靠近有源片，因此温度变化使两者产生相同变化并相互抵消。应变系数为 2、应变为 1000 µε 时，电桥输出为 5 V × 2 × 1000 µε / 4 = 2.5 mV；Rg = 124 Ω 的仪表放大器（增益 400）将其抬升至 1.0 V。"
+  },
+  "sensors/strain-gauge-half-bridge-difference-amplifier.bsc": {
+    "name": "弯曲梁上的半桥应变片与分立差分放大器",
+    "description": "两个应变片粘贴在弯曲梁的相对两面：一个受拉伸，另一个受到等量压缩，因此半桥输出是单片应变片的两倍。应变系数为 2、应变为 500 µε 时，中点相对 2.5 V 移动 2.5 mV。运放差分放大器（10 kΩ 和 2 MΩ 电阻）将中点与固定 2.5 V 基准之间的差值放大约 200 倍（计入电桥源电阻后为 197 倍），因此输出为 0.49 V。"
+  },
+  "sensors/type-k-thermocouple-cold-junction-compensation-lm35.bsc": {
+    "name": "采用温度传感器进行冷端补偿的 K 型热电偶放大器",
+    "description": "K 型热电偶在热端与电路板端子之间每度产生 41 µV。板上的 LM35 类传感器（每度 10 mV）接入 410 Ω 和 100 kΩ 分压器，使每度板温在热电偶上串联增加 40.8 µV，因此总和仅跟随热端温度。增益为 244 的放大器产生约每度 10 mV：300 度时读数为 2.98 V，无论板温为 25 度还是 40 度都一样。"
+  },
+  "sensors/peltier-h-bridge-reversible-heat-and-cool.bsc": {
+    "name": "H 桥中的珀尔帖模块通过反转电流实现加热、断电滑行和制冷",
+    "description": "2 Ω 珀尔帖模块接在 12 V H 桥驱动器的两个输出之间。IN1 为高时电流沿一个方向流动，冷面制冷；IN2 为高时电流反向，同一面加热。程序先沿一个方向运行 0.45 s，暂停 0.2 s，再沿另一个方向运行 0.5 s。初始电流为 5.45 A；随着温差建立起与电源相反的塞贝克电压，电流降至 5.36 A。"
+  },
+  "sensors/peltier-constant-current-driver-op-amp-mosfet.bsc": {
+    "name": "由运放和 MOSFET 构成的恒流调节器驱动珀尔帖模块",
+    "description": "运放将 0.1 Ω 采样电阻两端的电压与 0.25 V 设定值比较，并驱动与珀尔帖模块串联的 N 沟道 MOSFET 栅极，因此无论模块电压如何变化，其电流都为 2.5 A。模块升温以及电阻和塞贝克电压变化时，电流保持不变。MOSFET 承受 12 V 的其余部分，2.5 A 时约为 6.7 V，因此需要散热器。设定值为 0.1 V 时，电流为 1.0 A。"
+  },
+  "sensors/ultrasonic-proximity-switch-pulse-width-comparison.bsc": {
+    "name": "将回波脉冲宽度与 RC 延迟比较的超声波接近开关",
+    "description": "HC-SR04 类测距仪每 30 ms 接收一次 10 µs 触发，返回的回波脉冲宽度等于 2 倍距离除以声速（每米 5.8 ms）。回波对 25 kΩ 和 100 nF 充电，比较器监视该 RC 电压，D 触发器在回波结束时对结果采样。如果回波持续时间长于 1.7 ms 延迟，则物体距离大于 0.30 m；否则红灯点亮。0.2 m 时灯亮，0.5 m 时灯灭。"
+  },
+  "sensors/ultrasonic-parking-assistant-echo-averaging-window.bsc": {
+    "name": "超声波泊车辅助：平均回波宽度与窗口检测器",
+    "description": "HC-SR04 类测距仪每 30 ms 触发一次，返回的回波宽度与距离成正比。330 kΩ 和 1 µF 滤波器将 5 V 回波平均为与距离成正比的电压，每 0.3 m 为 0.29 V。窗口检测器在低于 0.30 m（过近）时点亮红灯，在高于 1.0 m（安全距离）时点亮绿灯。0.2 m 时平均值为 0.19 V，红灯亮；0.6 m 时无灯点亮；1.5 m 时绿灯亮。"
+  },
+  "sensors/water-level-detector-darlington-probes-led.bsc": {
+    "name": "水位检测器：两个探头、达林顿对管和 LED",
+    "description": "两个金属探头浸入水箱。当水同时接触两者时，小电流从 5 V 电源经水（此处为 100 kΩ）和 1 kΩ 电阻流入达林顿对管基极，使 LED 经 330 Ω 点亮。水在 10 ms 到达，LED 电流从 0.7 nA 升至 9.5 mA。探头干燥时，100 kΩ 电阻将基极保持为低电平，并将动作限值设为约 280 kΩ 的水电阻。"
+  },
+  "sensors/mains-zero-crossing-detector-bridge-optocoupler.bsc": {
+    "name": "市电过零检测器：二极管桥、一个电阻和光耦",
+    "description": "68 kΩ 电阻将 230 V 市电（325 V 峰值，50 Hz）经二极管桥送入光耦的 LED。除每个过零点附近的短暂时间外，LED 始终导通，因此逻辑侧输出几乎一直为低，而在每个过零点变高约 0.38 ms，每秒产生 100 个脉冲。调光器和过零开关将该脉冲用作时序基准。"
+  },
+  "sensors/voltage-to-current-converter-0-10v-to-4-20ma-loop.bsc": {
+    "name": "采用运放和 MOSFET 的 0–10 V 至 4–20 mA 转换器",
+    "description": "运放强制 250 Ω 采样电阻两端的电压跟随 1 V + 0.4 × VIN。10 kΩ、20 kΩ 和 10 kΩ 电阻对输入进行缩放，并混入 5 V 基准以产生 1 V 偏移。MOSFET 提供所需的任意电流，因此无论负载如何，只要 24 V 电源仍有足够余量，环路在输入 0 V 时为 4.00 mA，在输入 10 V 时为 20.00 mA。负载高达 900 Ω 时电流保持 20.00 mA，负载为 1 kΩ 时降至 19.2 mA。"
+  },
+  "sensors/capacitive-humidity-sensor-555-frequency-output.bsc": {
+    "name": "由电容式湿度传感器设定 555 振荡器频率",
+    "description": "电容式湿度传感器（55 %RH 时为 180 pF，每 %RH 约增加 0.34 pF）作为 NE555 多谐振荡器的定时电容，配套电阻为 10 kΩ 和 330 kΩ。输出频率为 1.44 / ((R1 + 2 R2) C)，55 %RH 时为 11.93 kHz；90 %RH 时电容为 191.9 pF，频率降至 11.19 kHz。计数器或频率-电压转换器可据此读取湿度。"
+  },
+  "sensors/ntc-temperature-to-frequency-converter-555.bsc": {
+    "name": "采用 555 定时器的 NTC 热敏电阻温度-频率转换器",
+    "description": "10 kΩ NTC 热敏电阻（B = 3950）作为 NE555 多谐振荡器的第二个电阻，第一个电阻为 1 kΩ，电容为 10 nF。输出频率在 25 °C 时为 6.79 kHz，50 °C 时为 17.4 kHz，0 °C 时为 2.09 kHz，因此微控制器无需模数转换器，只需对脉冲计数即可测量温度。"
+  },
+  "sensors/thermocouple-amplifier-open-circuit-burnout-detection.bsc": {
+    "name": "可标记传感器引线断开的 K 型热电偶放大器",
+    "description": "K 型热电偶（约 41 µV/K）由单 5 V 供电、增益为 100 的同相放大器读取。10 MΩ 电阻将输入拉向 5 V，因此断线会使输出升至电源正端。热端为 250 °C、冷端为 25 °C 时，输出为 0.915 V，约每 °C 4.1 mV。30 ms 引线断开时，输出变为 5.0 V，实际读数不可能达到该电平。"
+  },
+  "sensors/capacitive-proximity-touch-plate-555-frequency-shift.bsc": {
+    "name": "电容式接近与触摸传感器：金属板改变 555 频率",
+    "description": "约 10 pF 的铜板作为 NE555 多谐振荡器的定时电容，配套电阻为 10 kΩ 和 1 MΩ，自由振荡频率为 71.0 kHz。手靠近金属板会增加几皮法电容，使频率下降：15 pF 时为 47.5 kHz。微控制器可对频率计数，并与自由空间值比较，以检测手或触摸；无活动部件，且可隔着一层塑料工作。"
+  },
+  "transmission-lines/tline-matched.bsc": {
+    "name": "匹配的 50 Ω 线路：无反射",
+    "description": "十个 LC 节（每节 25 nH、10 pF）构成延迟 5 ns 的 50 Ω 线路。两端均接 50 Ω 时，阶跃只传播一次：近端跳至 1 V（2 V 的一半），远端在 5 ns 后跟随，且没有任何反射返回。"
+  },
+  "transmission-lines/tline-open-end.bsc": {
+    "name": "开路终端：阶跃加倍",
+    "description": "同样的 50 Ω 线路，远端开路。1 V 波以相同符号反射，因此远端直接跳至 2 V；反射在 10 ns 后到达近端，将近端从 1 V 抬升至 2 V。进入 CMOS 输入的长 PCB 走线就会表现出这种行为。"
+  },
+  "transmission-lines/tline-shorted-end.bsc": {
+    "name": "短路终端：反射抵消入射波",
+    "description": "远端短路时，反射波反相：近端在 10 ns 往返时间内保持 1 V，随后降至接近 0 V，同时电流加倍。短路线段只在这段往返时间内表现得像开路。"
+  },
+  "transmission-lines/tline-series-termination.bsc": {
+    "name": "快速驱动器的串联端接",
+    "description": "输出电阻为 10 Ω 的驱动器驱动一条未端接的 50 Ω 线路，末端为 5 pF 输入。无端接时（R1 = 0.1 Ω，可自行修改），远端振铃远超 3.3 V。R1 = 39 Ω 时，源端看起来为 49 Ω，半幅波在开路端加倍至恰好 3.3 V，且没有振铃。"
+  },
+  "transmission-lines/tline-unmatched-loads.bsc": {
+    "name": "不匹配负载：开路、短路、25 Ω 和 100 Ω",
+    "description": "四条 50 Ω 线路（5 ns）均通过 50 Ω 驱动。1 V 入射波按 Γ = (ZL − Z0)/(ZL + Z0) 反射：开路为 +1（远端 2 V），短路为 −1，25 Ω 为 −1/3（0.67 V），100 Ω 为 +1/3（1.33 V）。近端在 10 ns 往返后显示反射。修改 RL2 / RL3 或线路 Z0，可观察 Γ 变化。"
+  },
+  "transmission-lines/tline-terminations.bsc": {
+    "name": "串联与并联端接",
+    "description": "10 Ω 驱动器将 3.3 V、0.5 ns 边沿送入一条 50 Ω、3 ns 线路，末端为 5 pF 输入。未端接时（上方），输入过冲至约 5.7 V（2 × 3.3 × 50 / 60 = 5.5 V，再加 5 pF 的影响）并振铃。串联端接时（中间：RS1 = 49 Ω，即 10 Ω 驱动器电阻加 39 Ω 电阻），半幅波在开路端加倍为干净的 3.3 V。并联端接时（负载处 50 Ω，下方），边沿立即干净到达，但驱动器需提供直流电流，且电平仅为 2.75 V。"
+  },
+  "transmission-lines/pcb-trace-cmos-ringing.bsc": {
+    "name": "进入 CMOS 输入的 PCB 走线：振铃",
+    "description": "3.3 V 逻辑输出（15 Ω，0.5 ns 边沿）驱动 15 cm 微带线：0.2 mm FR4 半固化片上的 0.3 mm 走线（Z0 ≈ 55 Ω，由几何参数得出 0.9 ns 延迟），末端为带 ESD 钳位二极管的 4 pF CMOS 输入。远端过冲并以往返频率振铃，直到钳位器件将其抑制。选择 T1 可查看 Z0 和延迟，然后可在运行时改变长度或宽度，或在驱动器处增加 39 Ω 串联电阻。"
+  },
+  "transmission-lines/long-coax-cable.bsc": {
+    "name": "长电缆：50 m RG-58 同轴电缆",
+    "description": "50 m RG-58（0.81 mm 内导体，2.95 mm PE 介质：Z0 ≈ 52 Ω，传播速度因子 0.67，延迟 250 ns）。5 V、2 ns 边沿通过 50 Ω 驱动：远端匹配时（上方），阶跃在 250 ns 后到达，因趋肤效应损耗而幅度减小、边沿变圆。远端开路时（下方），电压加倍并在 500 ns 后返回。末端直流电平准确（考虑导体电阻后）。"
+  },
+  "transmission-lines/lvds-diff-pair.bsc": {
+    "name": "LVDS 100 Ω 差分对：正确与错误端接",
+    "description": "差分驱动器（每侧 20 Ω，在 1.2 V 附近输出 ±0.2 V，100 Ω 上约为 ±0.29 V）驱动 15 cm 边耦合微带线（0.15 mm 走线、0.2 mm 间距，位于 0.1 mm FR4 上：Zdiff ≈ 100 Ω，Zcm ≈ 29 Ω）。上方：接收器两端跨接 100 Ω，差分边沿只到达一次并保持干净。下方：无端接（10 kΩ 输入），波在接收器处加倍，并在开路端与低阻驱动器之间来回反射。探测两个接收器处的差分电压（V diff）。"
+  },
+  "transmission-lines/quarter-wave-stub.bsc": {
+    "name": "四分之一波长短截线：100 MHz 陷波",
+    "description": "一段延迟 2.5 ns 的开路 50 Ω 短截线挂在 50 Ω 路径上。100 MHz 时其长度为四分之一波长，因此开路端在连接处表现为短路，100 MHz 正弦波在该处几乎消失。运行 AC（波特图）可看到 100、300 和 500 MHz 处的陷波。将 V1 设为 200 MHz：此时短截线为半波长，开路端再次表现为开路，正弦波无衰减通过。"
+  },
+  "transmission-lines/tline-low-impedance-driver-open-end.bsc": {
+    "name": "低阻驱动器驱动开路线路：反射阶梯",
+    "description": "10 Ω 驱动器将 2 V 阶跃送入 50 Ω、5 ns 的开路线路。远端使每个到达的波加倍，近端以 Γ = (10 − 50)/(10 + 50) = −0.67 再次反射，远端电压按 10 ns 往返周期逐级爬升（3.3 V，随后降回 1.1 V，再升至 2.6 V……），并振铃趋近最终的 2 V。"
+  },
+  "transmission-lines/tline-capacitive-discontinuity-tdr.bsc": {
+    "name": "电容不连续点的 TDR（线路中的并联 C）",
+    "description": "50 Ω 源向两条串联的 3 ns 线路发射 2 ps 边沿阶跃，连接处有 10 pF 并联电容（过孔或连接器焊盘），末端为 50 Ω 端接。在源端，凹陷出现在边沿后 6 ns：电容瞬间近似短路，随后凹陷以时间常数 (Z0/2)·C = 0.25 ns 恢复。"
+  },
+  "transmission-lines/tline-inductive-discontinuity-tdr.bsc": {
+    "name": "电感不连续点的 TDR（线路中的串联 L）",
+    "description": "同样的两段线路，但在连接处串联 10 nH 电感（较长的过孔或键合线）。源端 TDR 波形在边沿后 6 ns 出现向上凸起：电感最初表现为开路，随后以时间常数 L/(2·Z0) = 0.1 ns 弛豫恢复。"
+  },
+  "transmission-lines/tline-impedance-step-50-to-75.bsc": {
+    "name": "两条线路之间的阻抗阶跃（50 Ω 至 75 Ω）",
+    "description": "50 Ω 线路（3 ns）向以 75 Ω 端接的 75 Ω 线路（3 ns）馈电。连接处 Γ = (75 − 50)/(75 + 50) = +0.2，因此源端 TDR 在边沿后 6 ns 显示为 1 V 入射波上的 0.2 V 阶跃，负载接收到 1 + Γ……即透射波 T = 1.2 倍入射波。"
+  },
+  "transmission-lines/tline-quarter-wave-transformer.bsc": {
+    "name": "四分之一波长变换器：100 MHz 下从 50 Ω 源到 100 Ω 负载",
+    "description": "Z0 = √(50 × 100) = 70.7 Ω、延迟 2.5 ns 的线路（100 MHz 时为四分之一波长）使 100 Ω 负载与 50 Ω 源匹配：对于 2 V 源，负载获得 1.41 V（最大功率），输入端无反射。在其他频率下匹配变差。"
+  },
+  "transmission-lines/tline-lc-ladder-vs-ideal-delay-line.bsc": {
+    "name": "集总 LC 延迟线与理想传输线对比",
+    "description": "八个 LC 节（每节 25 nH 和 10 pF，Z0 = 50 Ω，每节 0.5 ns）模拟 4 ns 线路。梯形网络（上方）和理想线路（下方）都延迟 0.2 ns 边沿，并以 50 Ω 端接；但梯形网络带宽有限：其边沿变圆并产生吉布斯式振铃，而理想线路仍保持陡峭。"
+  },
+  "transmission-lines/tline-lossy-microstrip-edge-degradation.bsc": {
+    "name": "有耗 FR4 微带线：1.5 m 上的边沿退化",
+    "description": "FR4 上的 1.5 m 微带线（tan δ = 0.02，介质厚 0.2 mm，走线宽 0.35 mm，Z0 约 55 Ω，延迟约 9 ns）将 3.3 V、0.1 ns 边沿传送到 50 Ω 负载。趋肤效应和介质损耗衰减高频分量，因此远端阶跃幅度低于下方无耗线路（后者立即达到 2.47 V），先到 2.1 V，再缓慢爬向 2.4 V。"
+  },
+  "transmission-lines/tline-ac-termination.bsc": {
+    "name": "时钟线的 AC（RC）端接",
+    "description": "50 Ω、3 ns 线路上的 3.3 V 时钟在远端采用 50 Ω 电阻与 470 pF 电容串联端接。电容阻断直流，因此没有静态电流（不同于对地并联端接），而边沿看到 50 Ω 阻抗并被吸收，不会反射。"
+  },
+  "transmission-lines/tline-thevenin-termination.bsc": {
+    "name": "接至 3.3 V 和地的戴维南（分裂）端接",
+    "description": "远端分别通过两个 100 Ω 电阻接至 3.3 V 和地，对线路呈现 50 Ω，并将空闲电平偏置在 1.65 V。边沿被吸收（接收器处无振铃），代价是 3.3 V 电源产生静态电流：10 Ω 驱动器将线路拉低时为 30 mA，拉高时为 2.8 mA（平均 17 mA）。"
+  },
+  "transmission-lines/tline-diode-clamp-termination.bsc": {
+    "name": "肖特基二极管钳位端接",
+    "description": "该方案不进行线路阻抗匹配，而是在接收器处用两个肖特基二极管将远端钳位至电源轨：未端接线路的过冲被限制在高于 3.3 V 一个二极管压降以内（并低于地一个二极管压降），振铃在几个往返周期内衰减，稳定后无静态电流（钳位在第一个平台通过约 40 mA，随后缓慢恢复：25 ns 时为 3.40 V）。"
+  },
+  "batteries-and-charging/battery-internal-resistance.bsc": {
+    "name": "脉冲负载下的电池内阻",
+    "description": "锂离子电芯（3.7 V，内阻 50 mΩ）为 10 Ω 待机负载供电。每 50 ms 接入一个 1 Ω 负载，持续 20 ms。脉冲期间端电压下降 I·R ≈ 0.2 V，这就是手机发射信号时看到的电压跌落。"
+  },
+  "batteries-and-charging/linear-cccv-charger.bsc": {
+    "name": "锂离子电芯的线性 CC/CV 充电器",
+    "description": "带限流的 4.2 V 稳压器是最简单的 CC/CV 充电器：电芯电压较低时，0.5 A 限值设定电流（CC）。随着电芯电压接近 4.2 V，电流逐渐减小（CV）。图中电芯模型为 3.6 V 电池串联 0.15 Ω 内阻。提高其电压可观察电流逐渐减小。"
+  },
+  "batteries-and-charging/diode-or-power-path.bsc": {
+    "name": "二极管或门电源路径：USB 或电池",
+    "description": "D1 和 D2 将较高的一路电源送至 3.3 V LDO。USB（5 V）存在时，电池不供电。20 ms 时 USB 消失，电池（3.9 V）无间断接管，3.3 V 电源轨始终不跌落。"
+  },
+  "batteries-and-charging/solar-blocking-diode.bsc": {
+    "name": "太阳能板通过防反充二极管充电",
+    "description": "“太阳能板”是 20 V 源串联 15 Ω 内阻，其输出随昼夜变化：夜间为 0 V，正午为满值。只有当太阳能板电压高于电池电压加一个二极管压降时，D1 才允许其为 12.6 V 电池充电；夜间 D1 阻止电池反向放电回太阳能板。"
+  },
+  "batteries-and-charging/low-battery-monitor.bsc": {
+    "name": "采用比较器的低电量监视器",
+    "description": "R1/R2 将电池电压除以 3。比较器将其与 1.2 V 基准比较，当电池降至约 3.6 V 以下时点亮警告 LED（经 R3 接地）。高于该值时比较器输出为低，LED 保持熄灭。V1 模拟放电电芯从 4.2 V 降至 3.0 V。"
+  },
+  "batteries-and-charging/powerbank-boost.bsc": {
+    "name": "充电宝：锂离子电芯经升压模块输出 5 V",
+    "description": "效率为 92 % 的行为级升压模块从 3.7 V 电芯为 1 A USB 负载生成 5 V。电芯提供 P_out / (η·V_cell) ≈ 1.5 A，因此电芯电流比负载电流高 50 %。可同时观察两者。"
+  },
+  "batteries-and-charging/tp4056-liion-charger.bsc": {
+    "name": "TP4056 单节锂离子电池充电器",
+    "description": "TP4056 类线性充电器：R_PROG = 1.2 kΩ 设定 1 A（I = 1200/R）。已放电电芯（荷电状态 10 %，1 A 电流时端电压为 3.62 V）先恒流充电，再在 4.2 V 下恒压充电；0.395 s 时电流降至编程值的 10 % 以下，CHRG 输出变高（3.9 V）（本例未连接 STDBY）。电芯采用 0.1 mAh 的极小模型，使完整充电只需不到一秒的仿真时间。"
+  },
+  "batteries-and-charging/lm317-nimh-constant-current-charger.bsc": {
+    "name": "LM317 恒流 NiMH 充电器",
+    "description": "R1 = 12.5 Ω 的 LM317 向 2 节 NiMH 电池组（标称 2.4 V）强制注入 100 mA，且与电池电压无关。随着 200 mAh 电池组充电，电芯电压上升（采用 0.05 mAh 模型，因此约一秒即可充满），电流保持恒定。电源关闭时，二极管阻断反向电流。"
+  },
+  "batteries-and-charging/solar-cell-iv-power-curve.bsc": {
+    "name": "太阳能板 I-V 与功率曲线",
+    "description": "36 片电池组成的太阳能板（Isc 1 A，Voc 21.6 V）由斜坡电子负载加载：在接近 17 V 的拐点之前，电流保持平坦（电流源区），随后在 Voc 处降至零。沿扫描将 V 与 I 相乘可得功率曲线，其峰值位于最大功率点：17.9 V、0.90 A 时为 16.2 W（填充因子 0.75 × 21.6 V × 1 A = 16.2 W）。"
+  },
+  "batteries-and-charging/li-ion-discharge-curve.bsc": {
+    "name": "恒定负载下的锂离子电芯放电曲线",
+    "description": "1 mAh 微型锂离子电芯（满电 4.2 V）为 100 Ω 负载供电：端电压遵循电池化学体系的开路曲线（3.7 V 附近的平台，随后在 3.4 V 以下出现拐点，88 s 到达拐点；100 s 运行结束时为 2.99 V），再减去 I·R 压降。荷电状态由电流积分得到。为便于观察，仿真时间经过压缩。"
+  },
+  "batteries-and-charging/supercap-backup-ride-through.bsc": {
+    "name": "采用二极管或门的超级电容备用（掉电穿越）",
+    "description": "10 F 级超级电容（此处缩放为 1 F）通过 10 Ω 电阻和二极管 D3 由 5 V 电源充电（D3 防止电阻将其放空至失电电源轨）；当电源在 40 ms 消失时，超级电容通过第二个二极管为负载供电：负载电压仅按 I/C 的放电斜率和二极管压降下降，而不会直接掉电。"
+  },
+  "batteries-and-charging/two-cell-shunt-balancing.bsc": {
+    "name": "采用齐纳分流均衡的两节串联充电器",
+    "description": "两个荷电状态不同的锂离子电芯（50 % 和 95 %）由限流电源串联充电。每个电芯都有 4.1 V 齐纳分流器：当较满的电芯达到 4.1 V 时，其齐纳二极管转移充电电流，而另一个电芯继续充电至相同电平。"
+  },
+  "batteries-and-charging/liion-undervoltage-cutoff-versus-unprotected.bsc": {
+    "name": "锂离子过放：切断开关在 3.2 V 停止，未保护电芯继续放电",
+    "description": "两个相同的小锂离子电芯（初始电量 30 %）为相同的 10 Ω 负载供电。其中一个配有比较器，阈值为 3.25 V、迟滞为 100 mV：电芯降至 3.2 V 时断开开关，且只有到 3.3 V 才会再次闭合；负载移除后电芯电压回升也达不到该值。另一个没有保护，一直运行到放电曲线末端的 2.96 V。受保护电芯在 3.2 V 停止，静置在 3.23 V 并保留剩余电量。"
+  },
+  "batteries-and-charging/dw01a-liion-protection-short-circuit.bsc": {
+    "name": "DW01A 与两个 MOSFET 实现锂离子电芯保护及负载短路保护",
+    "description": "DW01A 保护 IC 监视单节锂离子电芯。负极引线中的两个串联 N 沟道 MOSFET 是其开关：Q1（OD 栅极）切断放电，Q2（OC 栅极）切断充电。IC 通过 CS 检测 MOSFET 两端电压。10 Ω 负载只产生几十毫伏压降，但 30 ms 时的短路使 CS 高于 0.15 V，IC 在 10 ms 后关断 Q1，使电芯与短路隔离。"
+  },
+  "batteries-and-charging/dw01a-overcharge-cutoff-wrong-charger.bsc": {
+    "name": "充电器输出过高时 DW01A 切断锂离子过充",
+    "description": "接近满电的锂离子电芯连接到错误的充电器：5.6 V 源串联 1 Ω 电阻，且没有限流。充电电流升至 1 A 以上，电芯端电压超过 4.25 V。DW01A 等待 80 ms 过充延迟，然后通过 OC 关断充电 MOSFET Q2，使电芯停止接受电流并保持在自身开路电压。"
+  },
+  "batteries-and-charging/dw01a-overdischarge-cutoff-and-charger-release.bsc": {
+    "name": "DW01A 切断锂离子过放并在接入充电器后恢复",
+    "description": "锂离子电芯通过 DW01A 保护开关为 10 Ω 负载供电。当电芯电压低于过放阈值（此处设为 3.0 V）时，IC 在 40 ms 后关断放电开关 Q1，断开负载。随后电芯保持自身电压，直到 1 s 时接入充电器。充电电流流过 Q1 的体二极管，电芯电压超过 3.1 V，IC 再次开通 Q1。"
+  },
+  "batteries-and-charging/mcp73831-liion-charger-usb-status-led.bsc": {
+    "name": "采用 MCP73831 的 USB 锂离子充电器与状态 LED",
+    "description": "MCP73831 线性充电器从 USB 端口取 5 V 为单节锂离子电芯充电。编程电阻设定快充电流：1000 / 2 kΩ = 500 mA。电芯先恒流充电至 4.2 V，随后恒压充电且电流逐渐减小。充电进行时，STAT 引脚将其 LED 拉低。小电芯模型可在几秒内完成充电。"
+  },
+  "batteries-and-charging/offline-flyback-variant-bridge-lead-acid-charger.bsc": {
+    "name": "带桥式整流器的离线开关 IC，用作 12 V 铅酸电池 125 mA 充电器",
+    "description": "VIPer22A 类离线开关 IC（电源引脚为 VDD，10 V）由全波整流后的 230 V 市电供电，以限流模式工作，为 12 V 铅酸电池提供恒定 125 mA；这种涓流充电无需市电变压器。反馈引脚接至源极。电池电压上升时电流保持 125 mA。该 IC 采用平均模型：输入电流等于输出电流。"
+  },
+  "batteries-and-charging/tp4056-li-ion-charger-ntc-temperature-window.bsc": {
+    "name": "TP4056 锂离子充电器在 NTC 设定的温度窗口之外暂停",
+    "description": "TP4056 类线性充电器以 1 A 为锂离子电芯充电（PROG 接 1.2 kΩ）。TEMP 引脚分压器中的 10 kΩ NTC 热敏电阻只允许该引脚处于电源的 45 % 至 80 % 之间时充电，此处对应约 8 至 46 度。25 度时电芯以 1 A 充电，CHRG 灯亮。NTC 读数为 50 度时，充电器停止，电流降至零。"
+  },
+  "batteries-and-charging/constant-current-battery-discharge-tester-op-amp-mosfet.bsc": {
+    "name": "采用运放、MOSFET 和分流器的电池恒流放电测试仪",
+    "description": "运放驱动 N 沟道 MOSFET 栅极，将 0.5 Ω 分流器两端电压保持在 0.25 V，因此无论电池电压如何，都以 0.500 A 放电。2 mAh 小型锂离子模型（使整个放电过程能在 13 s 仿真内完成）从 95 % 电量开始。其电压从初始 4.06 V 降至 3 s 时的 3.86 V、9 s 时的 3.63 V 和 12 s 时的 3.39 V，随后在 13 s 快速跌至 3.09 V；测试在略高于电芯 3.0 V 切断电压处停止。电流乘以时间即可得到容量。"
+  },
+  "batteries-and-charging/coin-cell-pulse-load-voltage-sag-bulk-capacitor.bsc": {
+    "name": "脉冲负载下的纽扣电池：小型无线电为何需要大容量电容",
+    "description": "CR2032 类纽扣电池有 15 Ω 内阻，因此无线电 29 mA 的突发电流会将其电压拉低 0.4 V：每 100 ms 出现一次、持续 1 ms 的 29 mA 脉冲使电源从 3.0 V 降至 2.61 V，低于许多芯片的最低工作电压。电芯两端并联 220 µF 电容可提供大部分突发电流，将电压跌落降至 0.12 V（脉冲结束时为 2.88 V）。随后电芯在两次突发之间缓慢为电容充电。"
+  },
+  "batteries-and-charging/lifepo4-cc-cv-linear-charger-chgctl-pass-fet.bsc": {
+    "name": "带充电控制器的 LiFePO4 电芯充电器：先恒流、后恒压",
+    "description": "LiFePO4 电芯（标称 3.2 V，满电 3.6 V）由充电控制器和外部 P 沟道调整开关从 5 V 充电。控制器通过 0.1 Ω 采样电阻将电流保持在 0.5 A，直到电芯达到 3.60 V；随后保持 3.60 V，并在电流低于 50 mA 时结束充电。0.6 mAh 小电芯模型从 5 % 电量开始：电压在 1 s 内从 2.81 V 升至 3.30 V，在 3.3 至 3.4 V 的平坦平台保持到 3.5 s，4.0 s 达到 3.59 V，充电在 4.2 s 结束。"
+  },
+  "batteries-and-charging/li-ion-fuel-gauge-four-led-comparator-ladder.bsc": {
+    "name": "采用四个 LED 和比较器梯形网络的锂离子电量计",
+    "description": "跨电芯电压的电阻梯形网络提供四个抽头，四个比较器分别将各抽头与 1.8 V 基准比较。随着电芯电压下降，四个 LED 依次熄灭：D4 在低于 3.98 V 时熄灭，D3 低于 3.78 V，D2 低于 3.58 V，D1 低于 3.29 V。此处电芯电压在 100 ms 内从 4.2 V 降至 3.0 V，LED 分别在 18.5、35.0、51.3 和 76.0 ms 熄灭。每个点亮的 LED 承载 8.4 mA。"
+  },
+  "batteries-and-charging/battery-voltage-measurement-switched-divider-zero-standby-drain.bsc": {
+    "name": "采用开关分压器的电池电压测量，待机时不消耗电流",
+    "description": "两个 470 kΩ 电阻组成的分压器将电芯电压减半以供 ADC 使用，但它会一直汲取 4.3 µA，对于休眠的电池供电传感器而言过大。串联的 P 沟道 MOSFET 仅在微控制器将其栅极拉低时接入分压器，每 100 ms 接通 2 ms。ADC 节点上的 1 nF 电容在脉冲结束时达到 2.03 V，即 4.07 V 电芯电压的一半；电芯平均电流为 0.09 µA。"
+  },
+  "batteries-and-charging/lead-acid-float-charger-chgctl-12v.bsc": {
+    "name": "采用充电控制器的 12 V 铅酸电池浮充充电器",
+    "description": "充电控制器的浮充版本通过外部 P 沟道开关，由 15 V 电源为 12 V 铅酸电池（六个单体）充电。它将电流限制在 1 A，随后把电池保持在 13.0 V，且从不终止：电池充满后，约 0.16 A 的涓流仍持续流动，其大小由浮充电压和电池内阻决定。"
+  },
+  "batteries-and-charging/li-ion-cc-cv-linear-charger-chgctl-pass-fet.bsc": {
+    "name": "带充电控制器、P 沟道调整开关和采样电阻的锂离子线性充电器",
+    "description": "充电控制器（chgctl，先恒流后恒压）由 5 V 输入驱动外部 P 沟道开关的栅极，并监视与电芯串联的 0.1 Ω 采样电阻。深度放电的电芯在低于 3.3 V 时先只获得 50 mA（预充），随后以 0.5 A 充电至 4.2 V，再在 4.2 V 下让电流逐渐减小；电流低于 50 mA 时停止充电。0.3 mAh 小电芯模型使整个周期可在 3.5 s 内完成。"
+  },
+  "batteries-and-charging/solar-lead-acid-float-charger-chgctl.bsc": {
+    "name": "采用充电控制器的 12 V 铅酸电池太阳能板浮充充电器",
+    "description": "36 片电池组成的太阳能板（开路 21.6 V，充足阳光下短路电流 0.6 A）通过防反充二极管、浮充模式充电控制器和 P 沟道开关为 12 V 铅酸电池充电。弱光下（600 W/m²），太阳能板仅提供 0.35 A，开关完全导通。充足阳光下，控制器将电流限制在 0.4 A。电池达到 13.0 V 后保持该电压，电流降至约 0.18 A。"
+  },
+  "electromechanical/relay-driver-flyback.bsc": {
+    "name": "带续流二极管的继电器驱动器",
+    "description": "Q1 由 0/5 V 逻辑信号开关 5 V 继电器线圈（导通 20 ms、关断 20 ms）。线圈电流上升约 5 ms 后触点动作：NO 上的绿色 LED 点亮，NC 上的红色 LED 熄灭。关断时 D1 为线圈电流提供通路，因此集电极仅升至约 5.7 V，而不会出现千伏尖峰。删除 D1 可了解其作用。"
+  },
+  "electromechanical/latching-relay-set-reset.bsc": {
+    "name": "磁保持继电器：置位与复位按钮",
+    "description": "双线圈磁保持继电器无需线圈通电即可保持触点位置。按下 SET（SW1），触点切换至 NO：绿色 LED 点亮，松开按钮后仍保持点亮，线圈电源不消耗电流。按下 RESET（SW2）将其切回 NC（红色 LED）。观察 I set / I reset：仅在按住按钮时有电流。"
+  },
+  "electromechanical/dpdt-motor-reversing.bsc": {
+    "name": "DPDT 继电器实现直流电机反转",
+    "description": "K1 的两组转换触点在 +12 V 与地之间交换电机引线。Q1 每 0.4 s 给线圈通电一次，使电机反向运行：可观察电机电流跃升至很大的负值（反接制动，反电动势与电源叠加），转速过零反转。D1 在关断时钳位线圈。RS + CS 在触点切换期间吸收电机电感电流（删除它们可看到 170 V 尖峰）。"
+  },
+  "electromechanical/mux-scanner-4051.bsc": {
+    "name": "4051 模拟多路复用器扫描 8 路输入",
+    "description": "74HC161 计数器以 1 kHz 时钟步进 4051 8:1 模拟多路复用器的选择线 S0–S2。多路复用器每次将电阻梯形网络的 1 个抽头接至 Z，因此 V Z 沿 8 级阶梯从 4.4 V 降至 0.56 V，并每 8 ms 重新开始，如同微控制器用 1 个 ADC 引脚扫描 8 个传感器。"
+  },
+  "electromechanical/optocoupler-isolated-switch.bsc": {
+    "name": "光耦隔离 MOSFET 开关",
+    "description": "5 V 逻辑脉冲通过 R1 驱动 PC817 的 LED（约 11 mA）。12 V 侧的光电晶体管通过其发射极电阻 RE 抬高 MOSFET 栅极，12 V LED 负载点亮；除仿真所需的公共地外，两侧之间没有导线。观察 V gate 跟随 V in，并带有光耦数微秒的延迟。"
+  },
+  "electromechanical/ntc-thermal-shutdown.bsc": {
+    "name": "采用继电器的 NTC 热关断",
+    "description": "RT1（10 kΩ NTC，β 3950）与 RB1 对 12 V 分压。当 V sense 升至 6 V 基准以上时比较器触发，这发生在热敏电阻自身达到 49.9 °C 时（手动计算：3600 Ω = 10 kΩ · exp(3950 · (1/T − 1/298.15))，得 323.1 K）。模型自热（约 10 mW，+5 K）使对应环境温度 t_amb 为 45 °C。RT1 设为 60 °C，因此比较器输出为低，Q1 和继电器关闭，加热器负载 RH 被切断。将 RT1 的环境温度（t_amb）拖至约 44 °C 以下，继电器会再次吸合（V sense 有 0.2 V 迟滞：5.9 V）。"
+  },
+  "electromechanical/pptc-short-circuit.bsc": {
+    "name": "可恢复 PTC 保险丝在短路时跳闸",
+    "description": "F1（PPTC，0.5 A 保持电流，1 A 跳闸电流）由 12 V 向 47 Ω 负载供电。2 s 时故障开关 S1 将输出短路：约 42 A 峰值持续数毫秒（高于 5 A 的时间约 2 ms），直到聚合物升温越过切换点；随后 F1 变为高阻，仅靠很小的漏电流维持发热。短路在 4 s 移除，但与真实的聚合物自恢复保险丝一样，F1 仍保持锁存状态：仅负载电流就足以使其保持高温（V load 约 1.2 V）。只有关闭电源（5 至 6.5 s）使其冷却复位，负载才能重新获得 12 V。"
+  },
+  "electromechanical/dip-switch-decoder-138.bsc": {
+    "name": "DIP 开关地址输入 74HC138 解码器",
+    "description": "DIP 开关的第 1–3 位设置地址 A、B、C（断开时由 R1–R3 下拉）。74HC138 将对应的输出拉低，该 LED 点亮。图示开关设为 1 + 4 = 地址 5，因此 LED Y5 亮。点击开关可改变地址。第 4 位驱动 G2A 并禁用解码器（所有 LED 灭）。"
+  },
+  "electromechanical/ssr-zero-cross-lamp.bsc": {
+    "name": "过零型固态继电器开关市电灯具",
+    "description": "5 V 逻辑信号在 9 ms 时通过 R1 驱动 SSR 的输入 LED，此时处于 230 V 半周期的下降侧（+100 V，峰值在 5 ms）；但过零 SSR 要等到下一个过零点（10 ms）才让三端双向可控硅导通，因此 60 W 灯具启动时不会产生开关电流尖峰。冷灯丝在最初几个周期仍会汲取数倍于工作电流的浪涌。50 ms 时输入变低，可控硅在下一个电流过零点关断。"
+  },
+  "electromechanical/rotary-encoder-direction.bsc": {
+    "name": "带方向触发器的旋转编码器",
+    "description": "编码器以 60 rpm（参数 rpm）连续旋转，A、B 触点相对公共引脚交替通断，相位相差 90°。RA/RB 将其上拉至 5 V。D 触发器在 B 的每个上升沿采样 A：顺时针旋转时 A 超前，因此 DIR 保持高电平。将 rpm 设为 −60 反向旋转，DIR 变低。对 B 边沿计数可得到位置。"
+  },
+  "electromechanical/relay-self-hold-start-stop.bsc": {
+    "name": "继电器自锁电路（启动/停止）",
+    "description": "经典电机启动器电路：短暂的 START 脉冲通过二极管给继电器线圈通电，随后其自身触点经常闭 STOP 按钮由电源继续为线圈供电，因此松开 START 后仍保持吸合。断开 STOP（电源瞬间跌至 0）使继电器释放，并保持关闭，直到再次按下 START。"
+  },
+  "electromechanical/two-relay-interlock.bsc": {
+    "name": "双继电器电气互锁（正转/反转）",
+    "description": "正转和反转接触器绝不能同时通电，否则电源会经电机反转触点短路。每个线圈都通过另一个继电器的常闭触点供电，因此一旦 K1（正转）吸合，在松开 FWD 之前按下 REV 无效。随后 K2 才能接管。FWD 保持 5 至 40 ms，REV 为 20 至 70 ms。"
+  },
+  "electromechanical/relay-timer-555-monostable.bsc": {
+    "name": "采用 555 单稳态电路的定时继电器",
+    "description": "单稳态模式的 555 将 1 ms 低电平有效触发脉冲转换为 30 ms 输出脉冲（1.1 × 27 kΩ × 1 µF），使继电器保持吸合。继电器触点在恰好这段时间内开关灯具。线圈两端的二极管吸收关断尖峰。同一电路改用更大的电容可构成数分钟的定时器。"
+  },
+  "electromechanical/relay-buzzer-self-interrupting.bsc": {
+    "name": "继电器蜂鸣器（线圈自断续）",
+    "description": "线圈电流经过继电器自身的常闭触点：继电器吸合时触点断开并切断电流，衔铁回落，触点再次闭合，如此循环。这是一种机电振荡器，其周期等于继电器动作时间加释放时间（5 ms + 3 ms，本模型中约为 120 Hz）。早期电门铃就是这样鸣响的。"
+  },
+  "electromechanical/relay-logic-gates-and-or-not.bsc": {
+    "name": "继电器逻辑：与、或、非",
+    "description": "在晶体管出现之前，逻辑由继电器构建。串联触点仅在两个继电器都吸合时通过电流（与），并联触点在任一继电器吸合时通过电流（或），常闭触点实现反相（非）。输入 A 和 B 为 12 V 电平，遍历四种组合，灯具显示三种结果。"
+  },
+  "electromechanical/high-side-pmos-load-switch.bsc": {
+    "name": "采用逻辑电平控制的高边 P 沟道负载开关",
+    "description": "要开关 12 V 负载的正端，PMOS 由接至电源的电阻保持关断，并通过拉低栅极导通。小型 NPN 使 3.3 V 逻辑信号能够完成该操作：EN 为高时 NPN 饱和，栅极降至接近地电位，PMOS 将 12 V 电源轨接至负载。3.3 V 信号不能直接驱动 PMOS 栅极，因为关断时栅极处于 12 V。"
+  },
+  "electromechanical/low-side-nmos-load-switch.bsc": {
+    "name": "带续流二极管的低边 N 沟道负载开关",
+    "description": "逻辑电平 NMOS 开关 12 V 继电器线圈的接地端：3.3 V 使能信号通过 100 Ω 驱动栅极，驱动器关闭时 100 kΩ 电阻将栅极保持为低，线圈两端的二极管在 MOSFET 关断时吸收电感尖峰。导通时漏极降至几毫伏。"
+  },
+  "electromechanical/uln2003-relay-bank.bsc": {
+    "name": "由 ULN2003 达林顿阵列驱动的继电器组",
+    "description": "ULN2003 具有七个集电极开路达林顿输出，并内置续流二极管（COM 引脚接继电器电源），因此七路逻辑信号可直接开关七个 12 V 继电器。图中显示三个继电器，由三个不同频率的方波驱动。每个继电器吸合时，其对应 LED 点亮。"
+  },
+  "electromechanical/relay-release-time-diode-versus-diode-zener.bsc": {
+    "name": "继电器线圈钳位：普通续流二极管释放慢，二极管串联齐纳或电阻释放快",
+    "description": "三个相同的 12 V 继电器由同一 MOSFET 栅极开关。线圈两端的续流二极管是教科书式保护，但会维持线圈电流，使触点保持闭合数毫秒。二极管串联电阻或齐纳二极管可让漏极升至 37 V（齐纳）或 43 V（电阻），使电流在短得多的时间内下降。释放时间从栅极边沿测至触点断开。"
+  },
+  "electromechanical/cable-voltage-drop-wireseg.bsc": {
+    "name": "通往 12 V 灯具负载的 10 m 电缆压降",
+    "description": "12 V 电源通过往返各 1 根、每根长 10 m、截面积 0.5 mm2 的铜导线为 24 Ω 负载（0.5 A）供电，使用 wire 元件建模：20 °C 附近 R = rho L / A，每根引线为 0.34 Ω，因此往返为 0.69 Ω；0.49 A 负载电流产生 0.34 V 损耗，负载得到 11.66 V，比电源低 2.8 %。两端的螺钉端子以及电源、负载和回流端的测试点显示测量位置。"
+  },
+  "electromechanical/solenoid-low-side-switch-flyback.bsc": {
+    "name": "低边 MOSFET 驱动的拉动式电磁铁与续流二极管",
+    "description": "12 V 拉动式电磁铁（线圈 24 Ω）由 5 V 逻辑驱动的 N 沟道 MOSFET 接通至地。电流在第 1 个毫秒内快速升至 0.35 A，随后随着柱塞吸入、线圈电感增大而较缓慢上升，最终稳定在 0.5 A。栅极关断时，线圈两端的续流二极管承载电流，并将漏极钳位在约高于电源一个二极管压降的位置。"
+  },
+  "electromechanical/solenoid-valve-peak-and-hold.bsc": {
+    "name": "由与门和或门实现峰值-保持驱动的电磁阀",
+    "description": "电磁阀只在吸入柱塞时需要全电压，之后只需一小部分电流保持，其余都会转化为热量。指令经过与门，其后还有一个或门：最初 30 ms，或门让峰值定时器的稳定高电平通过；之后让 1 kHz、40 % 占空比的 PWM 波通过。吸入阶段线圈电流为 0.5 A，保持阶段平均约为 0.18 A，略高于线圈 0.15 A 的释放电流。"
+  },
+  "electromechanical/latching-relay-single-coil-driven-by-h-bridge.bsc": {
+    "name": "由 H 桥驱动器置位和复位的单线圈磁保持继电器",
+    "description": "单线圈磁保持继电器需要一种极性的脉冲置位、相反极性的脉冲复位，保持位置时完全不需要电流。5 V H 桥驱动器可提供两种极性：IN2 为高持续 20 ms，沿一个方向驱动线圈，常开触点上的 12 V 灯点亮；IN1 为高持续 20 ms，反向驱动线圈，常闭触点上的灯接管。两次脉冲之间线圈不通电。"
+  },
+  "electromechanical/mcu-toggle-latching-relay-with-contact-feedback.bsc": {
+    "name": "读取自身触点反馈的双线圈磁保持继电器一键切换",
+    "description": "磁保持继电器无需供电即可保持位置，因此微控制器唤醒后不知道负载是否开启。此处继电器的第二组触点将位置报告到 FB 引脚。每次按下按钮，程序先读取 FB；若继电器已复位，就通过 ULN2003 驱动器给置位线圈发 25 ms 脉冲；若已置位，则给复位线圈发脉冲。灯随按钮切换，按一次开，再按一次关。"
+  },
+  "mixed-signal/pll-lock.bsc": {
+    "name": "PLL 将 VCO 锁定在参考频率的 10 倍",
+    "description": "鉴相鉴频器比较 10 kHz 参考与 10 分频后的 VCO，并输出 UP 或 DN 脉冲。运放 PI 环路滤波器将 UP − DN 积分成 V ctrl。V ctrl 过冲（3.6 V）、振铃，然后稳定在 1 V（约 14 ms 后误差在 20 mV 以内），此时 VCO 精确为 100 kHz（由 f0 = 80 kHz 得 20 kHz/V）。FOUT 在约 1 ms 后进入 100 kHz 的 1 % 范围内。锁定后，UP 和 DN 缩小为微小的校正脉冲。"
+  },
+  "mixed-signal/sar-adc-dac-round-trip.bsc": {
+    "name": "SAR ADC 至 DAC 往返转换（8 位）",
+    "description": "8 位 SAR ADC 在 2 kHz 时钟的每个上升沿对 50 Hz 正弦波采样，并将编码输出到 D0–D7（打开逻辑分析仪可查看各位计数）。8 位 DAC 将编码还原为电压：V DAC 是输入的 40 级阶梯式复现，最多延迟一个时钟周期；RF-CF 低通滤波器（160 Hz）再将其平滑回正弦波。"
+  },
+  "mixed-signal/fsm-traffic-light.bsc": {
+    "name": "带行人按钮的状态机交通灯",
+    "description": "FSM 模块循环经历红灯（30 ms）、绿灯、黄灯（10 ms）、红灯。绿灯持续 80 ms，但若行人按钮（in0）在最短绿灯时间 20 ms 之后按下，则会提前结束：100 ms 时的按下缩短本次绿灯，因此第二个绿灯阶段（无按钮按下）完整运行 80 ms。可在检查器中编辑状态和转移，创建自己的序列。"
+  },
+  "mixed-signal/digital-pid-motor-speed.bsc": {
+    "name": "数字 PID 模块保持电机转速",
+    "description": "无需代码：PID 模块以 1 kHz 采样 TACH（速度 / 4）和设定值，并设置 PWM 调制器占空比（0 V 至 5 V = 0–100 %）。电机采用电气模型（RA、LA、反电动势 E1，E2 + RM-CM 给出 0.1 s 机械时间常数，SPEED 伏特 = rad/s ÷ 100）。设定值在 0.5 s 从 400 rad/s 阶跃至 800 rad/s，并在 1 s 回落。观察 SPEED 从静止上升，并在约 0.3 s 内跟随每次阶跃，同时 PID 输出（占空比）稳定。"
+  },
+  "mixed-signal/deadtime-half-bridge.bsc": {
+    "name": "驱动半桥的死区时间发生器",
+    "description": "死区模块将一路 100 kHz PWM 分成互补的 HIN / LIN，两路之间有 200 ns 间隔。E1（浮地，以 SW 为参考）和 E2 分别代表高边和低边栅极驱动器。每个间隔内两个 MOSFET 都关断，电感电流流经 M2 的体二极管，因此在 M2 开通前 SW 降至约 −0.8 V：可放大观察某个边沿。该桥作为 24 V 转约 11.5 V 的同步降压转换器，为 6 Ω 负载供电。"
+  },
+  "mixed-signal/softstart-uvlo-sequencing.bsc": {
+    "name": "UVLO 与软启动电源时序",
+    "description": "VIN 在 10 ms 内升至 12 V，并在 30 ms 至 40 ms 回落。UVLO1 仅在高于 9 V 时使能软启动 SS1。SS1 通过 4 ms 斜坡建立 5 V 电源轨基准（运放 + Q1 跟随器）。UVLO2 监视 RAIL1，在其超过 4.5 V 时释放 SS2，因此 3.3 V 电源轨严格在 5 V 之后启动。VIN 低于 8 V 时（34 ms），UVLO1 撤销 EN1，RAIL1 坍塌，UVLO2 随即将 3.3 V 电源轨一起关闭。"
+  },
+  "mixed-signal/star-ground-return-net-tie.bsc": {
+    "name": "星形接地：模拟和数字回流在单个 3 引脚网络连接点汇合",
+    "description": "传感器电路（1 mA）和数字负载（200 mA）共用一路 9 V 电源。两者各有 1 根 1 m 长、0.14 mm2 导线的独立回流引线，2 根引线与电源回流在单个 3 引脚网络连接点（星形点）汇合。数字电流沿自身引线产生约 25 mV 压降，且不流过模拟引线，因此模拟地相对星形点保持在约 0.1 mV 以内。"
+  },
+  "power-management/ams1117-from-usb.bsc": {
+    "name": "由 USB-C 端口供电的 AMS1117-3.3",
+    "description": "VUSB 代表电缆另一端的主机。CC1/CC2 上的两个 5.1 kΩ 电阻向主机表明这是受电设备，因此主机开启 5 V VBUS。AMS1117-3.3（压差 1.1 V）配合 10 µF / 22 µF 电容产生 3.3 V。5 ms 时 S1 增加第二个负载（从 100 mA 到 320 mA）：3.3 V 电源轨仅阶跃 4 mV（3.298 V 至 3.294 V，等于模型输出电阻乘以 0.22 A）；VUSB 是理想 5 V 源，CC 电阻不会对其进行门控。"
+  },
+  "power-management/buck-ic-12v-to-3v3-load-step.bsc": {
+    "name": "12 V 转 3.3 V 降压 IC 与负载阶跃",
+    "description": "U1（MP1584 类带内部开关的降压转换器）将 FB 调节至 0.8 V，因此 R1/R2 设定 0.8 × (1 + 31.6k/10k) = 3.33 V。D1 在开关关断时为电感电流续流，CBST 为高边驱动器供电。4 ms 时 S1 使负载从 0.5 A 阶跃至 0.8 A：电感电流上升至新负载期间 V out 下探，调节器在约 0.5 ms 内将其恢复至 3.3 V（最低 3.09 V，出现在阶跃后 0.1 ms）。仿真从已稳压的直流状态开始，因此看不到 U1 的 1 ms 软启动。"
+  },
+  "power-management/load-switch-soft-start.bsc": {
+    "name": "具有受控开通功能的负载开关",
+    "description": "2 ms 时 ON 信号开通 U1（TPS22918 类负载开关）。它不会将 5 V 突然加到 100 µF 负载电容上而产生数安培浪涌，而是在 1 ms 上升时间内使 V out 斜坡上升，因此浪涌仅为 C·dV/dt = 100 µF × 5 V / 1 ms = 0.5 A，再加上负载电流（仿真峰值为 0.75 A）。6 ms 时 ON 变低，V out 通过 10 Ω 负载下降（τ = RL × COUT = 1 ms：2.5 ms 内从 4.99 V 降至 0.37 V）。图中没有单独的快速放电路径。"
+  },
+  "power-management/ideal-diode-oring.bsc": {
+    "name": "理想二极管或门：适配器与电池",
+    "description": "U1 和 U2（LM66100 类理想二极管）在各自电源电压较高时将其接至输出，压降仅几毫伏，而不是肖特基二极管的 0.4 V，并阻断反向电流。12 V 适配器为负载供电，直到 10 ms 被拔出。11.1 V 电池立即接管（U2 开通，U1 阻断，因此电池不会反向馈入适配器）。20 ms 时适配器恢复。"
+  },
+  "power-management/ldo-power-good-sequencing.bsc": {
+    "name": "LDO 电源就绪时序（先 3.3 V，后 1.8 V）",
+    "description": "EN1 在 1 ms 时开通 U1。其 3.3 V 输出上升（受 0.5 A 限流给 C1 充电的限制）；当输出超过 3.3 V 的 92 % 后，漏极开路的 PG1 释放并由 RPG1 上拉。PG1 是 U2 的使能，因此 1.8 V 电源轨只在 3.3 V 正常后才启动（先 I/O、后内核的上电时序）。随后 PG2 报告两路电源均已就绪。"
+  },
+  "power-management/uc3843-boost-12v-to-24v.bsc": {
+    "name": "UC3843 电流模式 12 V 转 24 V 升压转换器",
+    "description": "U1（UC3843 类峰值电流模式控制器，100 kHz）在每个时钟节拍开通 M1，当 RS 上的电流检测电压达到 (COMP − 1.4 V) / 3 时关断。斜率补偿（30 mV/µs）使内环在 50 % 占空比下保持稳定，150 ns 前沿消隐隐藏开通尖峰。误差放大器将 FB 与 2.5 V 比较：R1/R2 设定 2.5 × (1 + 86.4k/10k) = 24 V。RC/CC/CP 补偿外环。观察 I L1 每周期升降，以及 V out 在 2 ms 软启动后稳定于 24 V。默认 0.5 A 负载下，电感电流在每个时钟前降至零（断续模式：开通 4.4 µs、下降 4.2 µs、空闲 1.4 µs），因此占空比为 44 %，不是 1 − 12 / 24 的 50 %。"
+  },
+  "power-management/tl494-buck-12v-to-5v.bsc": {
+    "name": "TL494 电压模式 12 V 转 5 V 降压转换器",
+    "description": "U1（TL494 类电压模式 PWM，100 kHz）将 COMP 与 2 V 锯齿波比较：占空比为 (COMP − 0.5 V) / 2 V。S1（由其驱动的开关）斩波 12 V，D1 续流，L1/C1 为 5 Ω 负载将其平均为 5 V。误差放大器在 CC 上对 FB − 0.8 V 积分（680 nF，慢环路，保持在 2.3 kHz LC 谐振以下）。基准在 1 ms 内斜坡上升（软启动）。V out 约 6 ms 达到 5.0 V，且无过冲。"
+  },
+  "power-management/tps40200-buck-bootstrap-driver.bsc": {
+    "name": "采用自举高边 NMOS 的降压控制器",
+    "description": "TPS40200 类电压模式控制器（U1，200 kHz，0.7 V 基准）通过高边栅极驱动器 U2（high_boot）驱动 N 沟道高边开关：HO 在 HS（即 SW）与 VB 之间摆动；每当 SW 低于地、D1 续流时，U2 内部自举二极管由 VDD 为 CB 充电。R1/R2 在 1 A 时设定 0.7 × (1 + 37.4k/10k) = 3.32 V。比较 V(HO) 与 V(SW)：栅极比开关节点高 11 V。"
+  },
+  "power-management/pfc-transition-mode-boost.bsc": {
+    "name": "临界导通模式 PFC：线路电流跟随正弦电压",
+    "description": "L6562 类临界导通模式 PFC（U1）将整流后的 120 V 市电升压至 400 V 母线（VO 代表由后级保持的母线电容）。COMP 保持在 1.5 V，因此每次开通时间持续 5 µs。电感电流回到零时下一周期开始（RSH 经 E1 到 RT 上的 ZCD）。此时电感峰值电流为 Vin(t) · ton / L，其平均值 Vin(t) · ton / (2 L) 跟随线路电压：输入电流为正弦波，功率因数约为 1。开关频率在线路电压峰值附近降低，在过零点附近升高。"
+  },
+  "power-management/llc-half-bridge-resonance.bsc": {
+    "name": "谐振状态下的 LLC 半桥",
+    "description": "U1（pwmctl llc，13 引脚形式）以 50 % 占空比和 100 ns 死区驱动半桥（S1 为高边，S2 为低边，D1/D2 为体二极管）。SW 上的方波馈入串联谐振槽 Lr（50 µH）/ Cr（50 nF），其谐振频率为 1/(2π√(Lr·Cr)) = 100.7 kHz；Lm（250 µH）与 100 Ω 负载并联。谐振运行时，谐振槽电流为干净正弦波，负载看到接近基波的 2·Vbus/π = 64 V 峰值（考虑死区和体二极管后此处约为 59 V）。将 fmin/fmax（U1 的频率范围）改到 100 kHz 以下或以上，可观察 LLC 增益曲线：低于谐振时增益更大，高于谐振时增益更小。"
+  },
+  "power-management/power-or-ing-schottky-ideal-diode-direct-connection.bsc": {
+    "name": "两路电源接入同一负载：直连、肖特基或门以及一路电源失效时的理想二极管",
+    "description": "12 V 电源和 11.5 V 备用电源各有 0.1 Ω 源电阻，共同为 12 Ω 负载供电。5 ms 时主电源失效至 0 V。若直接连接，备用电源会向失效电源灌入 57 A，负载仅看到 5.7 V。经肖特基二极管隔离时，负载保持 11.1 V 供电，但始终承担二极管压降（两路电源均正常时为 11.58 V）。理想二极管（由比较器开关的 P-MOSFET）在两路均正常时输出 11.85 V，失效后为 11.36 V，并阻断反向电流。"
+  },
+  "power-management/ic-supply-bounce-trace-inductance-local-decoupling.bsc": {
+    "name": "去耦布局：同一个 100 nF 电容放在引脚处有效，放在走线末端则失效",
+    "description": "逻辑 IC 从经 10 nH 走线到达的电源汲取边沿为 2 ns 的 100 mA 电流脉冲。引脚处无电容时，IC 电源反弹峰峰值为 1.1 V。引脚处放置 100 nF 电容时，由电容提供脉冲电流，反弹为 0.2 V。同一个电容放在距引脚 15 nH 走线之外时，脉冲电流仍需流过该段走线，反弹达到 1.6 V，比完全没有电容时更大。"
+  },
+  "power-management/decoupling-parallel-capacitors-anti-resonance.bsc": {
+    "name": "并联去耦电容：不同容值会产生阻抗峰",
+    "description": "以 1 Ω 源的分压电路表示，每个电容均建模其 ESR 和 1 nH 安装电感，观察 IC 所看到的电源节点阻抗。单个 100 nF 电容在其 16 MHz 自谐振以上呈感性。并联 10 nF 并不总能改善高频端：呈感性的 100 nF 与呈容性的 10 nF 在 37 MHz 附近形成并联谐振，该处阻抗比仅用 100 nF 时高 5 dB。两个相同的 100 nF 电容则会在所有频率下降低阻抗。"
+  },
+  "power-management/hlk-pm01-mains-supply-fuse-mov.bsc": {
+    "name": "采用 HLK-PM01 模块、保险丝和压敏电阻的市电转 5 V 电源",
+    "description": "230 V、50 Hz 市电输入（325 V 峰值）经快速保险丝为 HLK-PM01 AC-DC 模块供电。跨接在线路间的压敏电阻钳位浪涌：60 ms 时，线路阻抗为 20 Ω 的 1.5 kV 尖峰被 MOV 削减至约 655 V；MOV 承受 42 A 峰值电流，吸收其 20 J 额定能量中的 1.4 J，保险丝保持完好。模块在 10 Ω 负载下提供稳定的 4.98 V。"
+  },
+  "power-management/b0505s-isolated-rs485-supply-ferrite.bsc": {
+    "name": "采用 B0505S 模块和磁珠滤波的 RS-485 端口隔离 5 V 电源",
+    "description": "B0505S 1 W 隔离 DC-DC 模块为 RS-485 接口的总线侧提供独立 5 V 电源轨，与控制器电气隔离。磁珠和穿心电容滤除模块输入端的开关噪声，隔离输出拥有自己的地。收发器汲取 25 mA 时，输出保持接近 5 V。"
+  },
+  "power-management/csa-low-side-shunt-monitor-gain-50.bsc": {
+    "name": "用于 10 mΩ 分流器、增益为 50 的电流检测放大器",
+    "description": "INA180 类电流检测放大器测量 12 V 负载供电线路中 10 mΩ 分流器两端的电压。电流为 2 A 时，分流器压降为 20 mV；增益为 50 的放大器输出 0.99 V，即每安培 0.5 V，可供 ADC 使用。该器件可轻松承受 12 V 共模电压。"
+  },
+  "power-management/triac-diac-lamp-dimmer.bsc": {
+    "name": "采用三端双向可控硅和双向触发二极管的 RC 相位调光器",
+    "description": "100 W、230 V 灯具由三端双向可控硅在每个半周期的中途触发调光。100 kΩ 电阻和 100 nF 电容延迟到达双向触发二极管的电压：当其超过约 32 V 时，双向触发二极管转折，向可控硅栅极发出脉冲，可控硅在该半周期的剩余时间导通。电阻越大，触发越晚，灯具越暗。"
+  },
+  "power-management/mcu-reset-supervisor-brown-out-pushbutton.bsc": {
+    "name": "具有欠压跌落监测和按键的微控制器复位监控器",
+    "description": "复位监控器（MAX809R 类，阈值 2.93 V）将 3.3 V 微控制器的 RESET 线保持为低，直到电源正常持续 100 ms。漏极开路输出带 10 kΩ 上拉，因此按键也可将其拉低。250 ms 时电源出现持续 10 ms、跌至 2.2 V 的跌落，会立即触发复位；电源恢复 100 ms 后该线才再次释放。"
+  },
+  "power-management/window-supervisor-5v-rail-load-switch.bsc": {
+    "name": "仅在 5 V 电源轨处于 4.5 至 5.5 V 内时连接负载的窗口监控器",
+    "description": "窗口监控器监视 5 V 电源轨，当电源轨超出 4.5 V 至 5.5 V 范围时输出高电平。该输出驱动源极接电源轨的 P 沟道负载开关栅极，因此只有电源正常时才连接负载。电源轨先阶跃至 6.2 V，再降至 4.0 V：两种情况下开关都会断开，50 Ω 负载失去供电。"
+  },
+  "power-management/battery-undervoltage-lockout-supervisor-switch.bsc": {
+    "name": "采用监控器和低边开关的电池欠压锁定",
+    "description": "单节锂离子电芯通过 N 沟道开关为 10 Ω 负载供电。电芯上的 UVLO 监控器在电压低于 3.0 V 时关断开关，只有高于 3.2 V 时才重新开通，以免电芯因过放而损坏，并避免负载在阈值附近反复通断。此处电芯在 100 ms 内从 4.2 V 降至 2.6 V，随后重新充电。"
+  },
+  "power-management/cccs-smart-high-side-switch-current-sense-output.bsc": {
+    "name": "带电流检测输出的智能高边开关，检测电流为负载电流的 1/2000",
+    "description": "智能功率开关有一个引脚，可输出与负载电流成固定比例的小电流，例如 1 / 2000。增益为 1 / 2000 的电流控制电流源对开关中的这种镜像建模。检测引脚上的 1 kΩ 电阻和 100 nF 电容将镜像电流转换为负载电流每安培 0.5 V。负载为 10 Hz、0 至 8 A 的三角波，检测电压随之在 0 至 4 V 之间变化。"
+  },
+  "power-management/csa-bidirectional-battery-current-monitor.bsc": {
+    "name": "双向电池电流监视器：以 1.65 V 为基准的电流检测放大器",
+    "description": "电池引线中的 5 mΩ 分流器承载两个方向的电流：向负载放电和接受充电器充电。增益为 50、REF 引脚接 1.65 V 的双向电流检测放大器在零电流时输出 1.65 V；放电时每安培使输出增加 0.25 V，充电时每安培使输出减少相应数值。10 Hz、−6 A 至 +6 A 的负载电流三角波使输出在 0.15 V 至 3.15 V 之间摆动。"
+  },
+  "power-management/igbt-capacitor-discharge-pulse-switch.bsc": {
+    "name": "IGBT 以 200 µs 脉冲将 470 µF 电容放电至线圈",
+    "description": "充至 100 V 的 470 µF 电容组储存 2.4 J 能量。IGBT 将其接入 2 Ω、20 µH 线圈，持续 200 µs，产生峰值 46 A 的脉冲，可用于闪光灯管、电磁发射或点焊。IGBT 是适合此处的开关：它能以 15 V 栅极驱动承受 100 V 和数十安培。IGBT 关断时，线圈两端的续流二极管承接线圈电流。脉冲期间电容损失 18 V。"
+  },
+  "power-management/igbt-low-side-solenoid-driver.bsc": {
+    "name": "用于 24 V 电磁铁的 IGBT 低边开关",
+    "description": "IGBT 由 15 V 栅极驱动开关 24 V 电磁铁（48 Ω，0.5 A）。IGBT 关断时，电磁铁两端的续流二极管承载电流。栅极为高时，IGBT 饱和压降为 0.92 V，电磁铁获得 23.1 V 和 0.48 A。100 Hz、50 % 占空比的驱动重复该脉冲。"
+  },
+  "power-management/offline-buck-mains-led-lamp-driver-constant-current.bsc": {
+    "name": "离线开关 IC 用作市电 LED 灯驱动器，在限流模式下保持 125 mA",
+    "description": "LNK304 类离线开关 IC 用作四只白色 LED 的恒流驱动器，由半波整流后的 230 V 市电供电。反馈引脚接源极时，IC 始终工作在限流状态，因此无论线路电压及其纹波如何，平均电流均为 0.25 A 限值的一半，即 125 mA。L1 和续流二极管 D2 对电流进行平滑。该 IC 采用平均模型：输入电流等于输出电流，因此不体现真实开关转换器的效率。"
+  },
+  "power-management/offline-buck-constant-current-over-line-voltage-sweep.bsc": {
+    "name": "离线开关 IC 电流源：输出电流不随母线电压变化",
+    "description": "整流市电的母线电压从 100 V（低线路）变化到 375 V（高线路加纹波）。处于限流模式的离线开关 IC 在整个范围内将输出电流保持在 125 mA，因此可直接驱动 20 V 负载，此处为 160 Ω。母线在 50 ms 内从 100 V 扫描至 375 V。该 IC 采用平均模型：输入电流等于输出电流，因此不体现真实开关转换器的效率。"
+  },
+  "power-management/softstart-led-strip-fade-in-pwm.bsc": {
+    "name": "平滑渐亮的 LED 灯带：软启动斜坡与三角波比较",
+    "description": "使能输入在 50 ms 上升时，软启动模块将其输出从 0 V 斜坡升至 4 V，并在 0.45 s 到达。比较器将该斜坡与 0 至 5 V、500 Hz 三角波比较，因此 N 沟道 MOSFET 的 PWM 占空比从 0 线性增至 80 %，由三只白色 LED 组成的 12 V 灯带渐亮，而不是突然接通。LED 平均电流从 0 增至 16 mA。"
+  },
+  "power-management/battery-fan-uvlo-cutoff-soft-start-ramp.bsc": {
+    "name": "带软启动和欠压切断的电池供电风扇",
+    "description": "12 V 有刷电机风扇由电池经低边 N 沟道 MOSFET 供电。软启动模块在 0.6 s 内将栅极电压从 0 斜坡升至 10 V，使启动电流平滑上升，而不会达到 3 A 堵转值。欠压锁定模块监视电池：高于 10.5 V 时使能软启动，低于 10.0 V 时撤销。电池在 1.0 s 至 1.6 s 之间从 12.4 V 跌至 9 V，锁定模块在 1.4 s 停止风扇。"
+  },
+  "power-management/supercapacitor-energy-harvester-uvlo-burst-load.bsc": {
+    "name": "能量收集器为电容充电并通过 UVLO 以突发方式运行负载",
+    "description": "弱电源（经 100 Ω 的 5 V）为 4.7 mF 储能电容充电。欠压锁定模块在电容达到 4.2 V 时开通 N 沟道 MOSFET，低于 3.0 V 时关断，因此 10 Ω 负载（无线电发射器，0.4 A）每 0.44 s 获得持续 16 ms 的短脉冲，而不会将弱电源拖垮。该模块提供单阈值所没有的迟滞。"
+  },
+  "power-management/lm317-adjustable-regulator-protection-diodes-load-step.bsc": {
+    "name": "带保护二极管和负载阶跃的 LM317 可调稳压器",
+    "description": "LM317 类可调稳压器（基准 1.25 V）在 R1 = 240 Ω、R2 = 1.2 kΩ 时由 15 V 产生 7.55 V，因为 Vout = 1.25 (1 + R2 / R1) + Iadj R2。D1 从输出接至输入，D2 跨接 R1，在输入或输出短路时保护稳压器；其他时候不起作用。20 ms 时负载从 125 mA 增至三倍的 375 mA，输出仅被拉低 30 mV，即 0.4 %。"
+  },
+  "power-management/ldo-3v3-dropout-li-ion-discharge-sweep.bsc": {
+    "name": "由放电锂离子电芯供电的 3.3 V LDO：压差区",
+    "description": "3.3 V 低压差稳压器（额定 0.6 A 时压差 0.3 V，因此 0.3 A 时为 0.13 V）由在 1 s 内从 4.2 V 降至 3.0 V 的锂离子电芯为 11 Ω、0.3 A 负载供电。电芯高于 3.44 V 时，输出保持 3.294 V。低于该值后稳压器进入压差区，输出跟随电芯并低 0.13 V：电芯 3.35 V 时输出 3.21 V，3.23 V 时为 3.09 V，3.0 V 时为 2.87 V，同时负载电流从 0.30 A 降至 0.26 A。"
+  },
+  "power-management/capacitance-multiplier-ripple-filter-bjt-emitter-follower.bsc": {
+    "name": "电容倍增器：晶体管与 470 µF 电容构成纹波滤波器",
+    "description": "射极跟随器基极上的 470 µF 电容在输出端等效为大 100 倍的电容，而串联电阻只需承载基极电流。12 V 电源上 2 V 峰峰值、100 Hz 的纹波，在 100 Ω 负载处变为 10.28 V，纹波仅 8 mV 峰峰值，降低至原来的 1/250。若改用 4.7 µF 电容，输出纹波为 0.63 V 峰峰值。"
+  },
+  "power-management/series-pass-transistor-zener-regulator-12v-load-step.bsc": {
+    "name": "串联调整管与齐纳稳压器在负载阶跃下保持 11.3 V",
+    "description": "射极跟随器基极上的 12 V 齐纳二极管由 15 V 电源产生稳定的 11.29 V，即齐纳电压减去 0.71 V 基极-发射极压降。齐纳二极管只承载晶体管的小基极电流，因此输出可提供的电流比齐纳二极管自身所能承载的大 100 倍。20 ms 接入第二个负载时，电流从 113 mA 升至 300 mA，输出仅下降 43 mV，即 0.4 %。"
+  },
+  "power-management/rtc-battery-backup-schottky-or-coin-cell-power-failure.bsc": {
+    "name": "实时时钟备用电源：两个肖特基二极管对主电源和纽扣电池进行或操作",
+    "description": "主 3.3 V 消失时，纽扣电池维持实时时钟运行。两个肖特基二极管将主电源和电池或接到时钟电源轨。主电源存在时，电源轨为 3.00 V，电池仅提供 1.5 nA 漏电电流。50 ms 主电源失效时，电源轨降至 2.69 V，电池为负载供电，此处为 0.82 mA。主电源在 101 ms 恢复。采用 3.3 kΩ 负载使电流可见，实际时钟仅消耗约 1 µA。"
+  },
+  "power-management/zener-shunt-regulator-line-regulation-ramp-5v1.bsc": {
+    "name": "输入电压斜坡变化的 5.1 V 齐纳并联稳压器",
+    "description": "5.1 V 齐纳二极管与 1 kΩ 负载并联，并通过 220 Ω 供电：输入为 8 V 时将负载保持在 5.13 V，12 V 时为 5.19 V，16 V 时为 5.24 V。齐纳电流从 8.1 mA 增至 43 mA 以吸收差值，因此输入变化 8 V 仅使输出移动 0.11 V，即输出的 1.4 %。"
+  },
+  "power-management/ldo-enable-pin-undervoltage-lockout-divider-li-ion.bsc": {
+    "name": "利用 LDO 使能引脚分压器实现锂离子电池欠压锁定",
+    "description": "3.0 V LDO 使能引脚上的电阻分压器（100 kΩ 和 51 kΩ）在电芯降至 3.05 V、EN 越过 1.0 V 使能阈值时关闭输出。EN 约为电芯电压的 0.33 倍。输出在电芯从 4.2 V 降至 3.05 V 的过程中保持 3.00 V，在 72 ms 降至零；当恢复中的电芯在 128 ms 再次越过同一 3.05 V 时恢复。若 R2 为 75 kΩ，输出会一直保持到 2.6 V。"
+  },
+  "power-management/bridge-rectifier-smoothing-capacitor.bsc": {
+    "name": "12 V 变压器供电的桥式整流器与平滑电容",
+    "description": "12 V RMS 变压器次级（峰值 17 V，50 Hz）浮接在两个 AC 引脚之间，为桥式整流模块和 2200 µF 电容供电。每次有两个二极管导通，因此输出峰值比 17 V 峰值低约 2 V，为 15.0 V；充电脉冲之间由电容为 100 Ω 负载供电：输出平均为 14.7 V，100 Hz 纹波峰峰值为 0.56 V。"
+  },
+  "protection/tvs-surge-clamp.bsc": {
+    "name": "TVS 二极管钳位 24 V 线路上的浪涌",
+    "description": "500 V、8/20 µs 波形的浪涌（VS）经 2 Ω 线路阻抗叠加在 24 V 电源线上。D1 为 SMBJ24A 类 TVS（击穿电压约 27 V），在 24 V 时保持关断；当它在数微秒内导通超过 200 A 时，将负载处的浪涌钳位在 45 V 以下。删除 D1 可看到完整 500 V 到达负载。"
+  },
+  "protection/reverse-polarity-nmos.bsc": {
+    "name": "采用低边 NMOS 的反接极性保护",
+    "description": "M1 位于接地回流路径中，其体二极管方向正确。正常供电时，栅极通过 RG 获得电池电压，M1 完全开通（仅损失几毫伏，不同于串联二极管）。10 ms 至 20 ms 电池反接：栅极变负，M1 保持关断，其体二极管阻断，负载无供电。DZ 保护栅极免受瞬态影响。"
+  },
+  "protection/fuse-blow-on-short.bsc": {
+    "name": "快速保险丝在短路时熔断",
+    "description": "F1 是 1 A 快速熔断保险丝，可长期承载 0.5 A 负载电流。20 ms 时 S1 将输出短路：约 19 A 电流流动（12 V 受 0.5 Ω 源电阻以及保险丝和开关电阻限制），熔体在约 3 ms 内达到 0.7 A²s 的熔断 I²t 并永久断开（控制台显示 W_FUSE_BLOWN）。点击 F1 可更换。"
+  },
+  "protection/fuse-families.bsc": {
+    "name": "同一过载下的特快、快速和延时保险丝",
+    "description": "三个不同速度的 1 A 保险丝分别由 12 V 为各自的 4.26 Ω 负载供电：电流为额定值的 2.75 倍。特快保险丝（FF）约 27 ms 后断开，快速保险丝（F）约 0.14 s 后断开，延时保险丝（T）约 1.75 s 后断开，均处于其标准（IEC 60127-2）限值内。每个熔断的保险丝都显示开路并标注 BLOWN。点击它（或在检查器中选择 Replace fuse）可装入新保险丝。"
+  },
+  "protection/mov-mains-surge.bsc": {
+    "name": "压敏电阻钳位市电浪涌",
+    "description": "2 kV、1.2/50 µs 波形的浪涌（VS）在 5 ms 经 10 Ω 线路阻抗叠加到 230 V 市电峰值上。MOV（1 mA 时 430 V，S14K275 类）在 325 V 峰值下不动作，但在浪涌期间导通数十安培，将负载电压保持在约 700 V，而不是 2.3 kV。吸收能量会被积分（W_RATING 高于其额定值）。"
+  },
+  "protection/scr-crowbar.bsc": {
+    "name": "SCR 撬棍式过压保护",
+    "description": "电源从 5 V 缓慢升至 8 V（模拟稳压器失效）。高于约 6.3 V 时，DZ（5.6 V）导通，RG2 形成 SCR 的栅极电压，SCR1 触发并短路电源轨。短路电流在数毫秒内熔断 F1，因此 5 V 负载看到的电压不会超过约 6.3 V。SCR 一旦触发就保持导通，这正是撬棍保护所需要的特性。"
+  },
+  "protection/ntc-inrush-current-limiter.bsc": {
+    "name": "NTC 热敏电阻浪涌电流限制器",
+    "description": "170 V DC 母线被接入 470 µF 储能电容。上方支路：串联 10 Ω NTC 将峰值电流限制在约 17 A（在随后几秒内，热敏电阻自热并使电阻降至零点几欧姆；本次短时间仿真未达到该过程）。下方支路：仅有 0.1 Ω 线路电阻，因此峰值电流为 1531 A（按仿真中源的 10 µs 边沿，170 V 除以 0.1 Ω）。"
+  },
+  "protection/mosfet-soft-start-inrush-limiter.bsc": {
+    "name": "P-MOSFET 软启动（栅极缓慢开通）",
+    "description": "12 V 电源在 1 ms 阶跃接通。串联 P-MOSFET 的栅极通过 C1 跟随源极，随后由 R1 下拉，因此 V_SG 在约 20 ms 内上升：晶体管逐渐开通，1000 µF 负载电容以受限电流充电，而不是产生浪涌。"
+  },
+  "protection/overvoltage-disconnect-pmos.bsc": {
+    "name": "过压断开电路（齐纳触发的 P-MOSFET 开关）",
+    "description": "R2 和 15 V 齐纳二极管将基准保持在 15 V，Q2 基极通过 R3（1 kΩ）跟随该电压。输入超过 15.9 V（15 V + 0.7 V + 9 mA × R3，其中 9 mA 为 R3 中的基极电流）时，PNP 导通，将串联 P-MOSFET 的栅极上拉至输入并使其关断；25 V 时吸收约 9 mA 基极电流（由 R3 限制；没有 R3 时该结会承载 1.8 A）。输入从 5 V 斜坡升至 25 V 再返回：负载在达到 15.9 V 前看到输入，随后被切断；下降途中在 15.5 V 重新接通。"
+  },
+  "protection/efuse-current-limit-and-shutdown.bsc": {
+    "name": "电子保险丝（eFuse）：限流与热关断",
+    "description": "TPS2595 类 eFuse 将 12 V 输送至 10 Ω 负载（1.2 A），R_ILIM = 50 kΩ 设定 2 A 限值。6 ms 时接入 1 Ω 故障：输出电流被钳位在 2 A，电压坍塌；故障定时器（1 ms）结束后，器件锁存关断。与保险丝不同，它可以重新使能。"
+  },
+  "protection/esd-array-surge-clamp.bsc": {
+    "name": "数据线上的 ESD 保护阵列",
+    "description": "1.5 kV、100 ns 的类 ESD 脉冲（330 Ω 源，约 4.5 A）到达由 2 通道 ESD 阵列（工作电压 5 V）保护的 I/O 引脚。导向二极管和 TVS 将该引脚钳位在约 8 V 至 12 V，而另 1 通道上的 3.3 V 信号在正常工作时不受干扰。"
+  },
+  "protection/uvlo-comparator-load-disconnect.bsc": {
+    "name": "带迟滞的欠压锁定（负载断开）",
+    "description": "比较器通过分压器和反馈电阻 Rh 监视电池：负载开关仅在约 9.2 V 以上闭合，在约 8.8 V 以下再次断开，因此电池电压跌落不会使负载反复通断。电源从 6 V 扫描至 12 V 再返回。"
+  },
+  "protection/three-stage-surge-protection.bsc": {
+    "name": "协调配合的三级浪涌保护（GDT、电感、TVS）",
+    "description": "4 kV、1.2/50 µs 波形的浪涌袭击 24 V 线路。气体放电管（直流击穿电压 90 V；在这种快速浪涌下，其导通前线路达到约 420 V，如同真实管子的冲击击穿电压）分流大部分能量，10 µH 电感将其与快速钳位级解耦，33 V TVS 吸收剩余尖峰。受保护节点保持在约 48 V 以下，而未受保护的线路会看到数千伏。"
+  },
+  "protection/inductive-kickback-clamp-comparison.bsc": {
+    "name": "电感反冲：无钳位、二极管钳位和齐纳钳位对比",
+    "description": "三个相同的 10 mH / 20 Ω 线圈由同一脉冲开关。无钳位时，漏极尖峰达到数千伏（实际由晶体管雪崩限制，图中超出范围）。普通二极管将尖峰限制在 0.7 V，但会减慢电流衰减。二极管串联 24 V 齐纳二极管可更快释放线圈，代价是产生约 39 V 的反冲脉冲。"
+  },
+  "protection/automotive-load-dump-clamp.bsc": {
+    "name": "汽车抛负载瞬态与 TVS",
+    "description": "12 V 汽车电源发生抛负载：交流发电机输出在 4 Ω 源电阻后跃升至 80 V 并持续 200 ms（处于 ISO 7637-2 / ISO 16750-2 抛负载脉冲 0.5 至 4 Ω 范围的高端）。33 V 截止电压 TVS（SM8S33A 类：击穿电压 36.7 至 40.6 V，124 A 时钳位电压 53.3 V）将模块电源钳位在约 40 V（击穿电压加 0.12 Ω 动态电阻上的压降，约 9.6 A、380 W，持续 200 ms，处于该器件降额后的脉冲额定范围内），使下游额定 60 V 的转换器得以幸存。100 Ω 负载代表静态模块。在该范围的低阻端（0.5 Ω），TVS 将承载约 70 A、持续 200 ms，约为其 6.6 kW、1 ms 脉冲能量的一百倍，此时应改用中央抑制器。"
+  },
+  "protection/reverse-polarity-pmos-orientation-and-diode-loss.bsc": {
+    "name": "反接极性保护：二极管损耗、P-MOSFET 以及装反的 P-MOSFET",
+    "description": "12 V 电池为 4 Ω 负载（3 A）供电，并在 20 ms 时反接。串联肖特基二极管可阻断反接，但始终承受其正向压降乘以 3 A 的损耗。栅极接地、漏极接电池的 P-MOSFET 可几乎无损耗地阻断反接，因为其体二极管反偏。同一 P-MOSFET 以另一种方向安装（源极接电池）时，正向可正常工作，但其体二极管会以错误方向导通，使反接电池直接加到负载两端。"
+  },
+  "protection/usb-vbus-hot-plug-overshoot-ceramic-damping.bsc": {
+    "name": "USB VBUS 热插拔：电缆电感使陶瓷电容振铃至接近电源电压的两倍",
+    "description": "将带电 USB 电缆插入电路板，相当于经电缆电感（1.5 µH，50 mΩ）向输入电容施加 5 V 阶跃。使用 22 µF 陶瓷电容时，LC 以约 27 kHz 振铃，电路板看到 8.5 V，高于大多数 5 V 器件的绝对最大额定值。TVS 二极管将峰值钳位在 7.9 V，为此必须承受 4 A 电流。并联一只 ESR 为 0.5 Ω 的 100 µF 电解电容可将振铃阻尼至 6.3 V 峰值，且不存在会失效的器件。"
+  }
+}

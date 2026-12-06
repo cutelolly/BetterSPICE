@@ -5,6 +5,7 @@ import { readoutFrame } from '@/state/sim';
 import { eng } from '@/shell/format';
 import type { BscPart } from '@/engine/types';
 import { replaceFuse, resetAction, runBlownAt, openWord } from '@/editor/fuseState';
+import { tr, trf } from '@/i18n/tr';
 
 export function FuseBox({ part }: { part: BscPart }) {
   const f = readoutFrame.value;
@@ -17,17 +18,17 @@ export function FuseBox({ part }: { part: BscPart }) {
   const word = openWord(part).toLowerCase();
   let text: string;
   if (open) {
-    text = pptc ? 'Tripped. It resets by itself once the fault is removed and it cools.'
-      : part.variant === 'thermostat' ? 'Open. It closes again once it cools below its closing temperature.'
-        : part.variant === 'breaker' ? 'Tripped. It stays open until you reset it.' : `${word[0].toUpperCase()}${word.slice(1)}. It stays open until you replace it.`;
-  } else if (runAt !== undefined) text = `${pptc ? 'Tripped' : word[0].toUpperCase() + word.slice(1)} in the last Simulate run at ${isFinite(runAt) ? eng(runAt, 's') : 'some time'}.`;
-  else if (startsBlown) text = 'Starts blown.';
-  else text = f ? (pptc ? 'Conducting.' : 'Intact.') : (pptc ? 'Resets by itself after a trip.' : 'Intact.');
+    text = pptc ? tr('Tripped. It resets by itself once the fault is removed and it cools.')
+      : part.variant === 'thermostat' ? tr('Open. It closes again once it cools below its closing temperature.')
+        : part.variant === 'breaker' ? tr('Tripped. It stays open until you reset it.') : trf('{state}. It stays open until you replace it.', { state: tr(word[0].toUpperCase() + word.slice(1)) });
+  } else if (runAt !== undefined) text = trf('{state} in the last Simulate run at {time}.', { state: pptc ? tr('Tripped') : tr(word[0].toUpperCase() + word.slice(1)), time: isFinite(runAt) ? eng(runAt, 's') : tr('some time') });
+  else if (startsBlown) text = tr('Starts blown.');
+  else text = f ? (pptc ? tr('Conducting.') : tr('Intact.')) : (pptc ? tr('Resets by itself after a trip.') : tr('Intact.'));
   const hot = open || startsBlown || runAt !== undefined;
   return (
     <div class={`insp-fuse${hot ? ' open' : ''}`} data-fuse-state={open ? 'open' : runAt !== undefined ? 'run' : startsBlown ? 'starts-blown' : 'ok'}>
       <span class="insp-fuse-t" role="status">{text}</span>
-      {act && <button type="button" class={`insp-btn sm${hot ? ' insp-fuse-go' : ''}`} onClick={() => replaceFuse(part.id)} title={act === 'Reset breaker' ? 'Close the breaker again (cold)' : 'Put in a new fuse of the same rating'}>{act}</button>}
+      {act && <button type="button" class={`insp-btn sm${hot ? ' insp-fuse-go' : ''}`} onClick={() => replaceFuse(part.id)} title={act === 'Reset breaker' ? tr('Close the breaker again (cold)') : tr('Put in a new fuse of the same rating')}>{tr(act)}</button>}
     </div>
   );
 }

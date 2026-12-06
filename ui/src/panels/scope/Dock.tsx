@@ -43,6 +43,7 @@ import { guideMode } from '@/guide/state';
 import { ProbeSuggest } from './ProbeSuggest';
 import { bandOn, bandStatus, bandTick, bandOf, setBand } from '@/state/band';
 import './band.css';
+import { tr, trf } from '@/i18n/tr';
 
 /** The scope header's "+" list: every net (voltage) and every two-pin part (current) of the circuit, searchable. A
  *  click adds it to this scope; an entry the scope already shows (✓) is removed by a click. */
@@ -56,9 +57,9 @@ function ScopePicker({ scope, at, doc, onClose }: { scope: number; at: { x: numb
   const row = (it: PickItem): PickRow => {
     const have = existingProbe(it.probe);
     const where = have ? Math.floor(Number(have.scope) || 0) : -1;
-    return { on: !!have, label: have?.label ?? it.probe.label, hint: have && where !== scope ? `scope ${where + 1}` : '', title: have ? `Remove ${have.label} from the scope` : `Add ${it.probe.label} to scope ${scope + 1}` };
+    return { on: !!have, label: have?.label ?? it.probe.label, hint: have && where !== scope ? trf('scope {n}', { n: where + 1 }) : '', title: have ? trf('Remove {name} from the scope', { name: have.label }) : trf('Add {name} to scope {n}', { name: it.probe.label, n: scope + 1 }) };
   };
-  return <TracePicker heading={`Scope ${scope + 1}: click to add, click a ticked one to remove`} label={`Add traces to scope ${scope + 1}`} at={at} doc={doc} row={row} onToggle={toggle} onClose={onClose} />;
+  return <TracePicker heading={trf('Scope {n}: click to add, click a ticked one to remove', { n: scope + 1 })} label={trf('Add traces to scope {n}', { n: scope + 1 })} at={at} doc={doc} row={row} onToggle={toggle} onClose={onClose} />;
 }
 
 function lastFinite(v: ArrayLike<number>) { for (let i = v.length - 1; i >= 0; i--) if (isFinite(v[i])) return v[i]; return NaN; }
@@ -113,8 +114,8 @@ function ScopeStack({ home = 0 }: { home?: number }) {
   const here = Array.from({ length: n }, (_, i) => i).filter(i => homeOf(i) === home);
   if (!here.length) {
     return home === 0
-      ? <div class="empty pad">All scopes are in their own windows. <button class="linkbtn" onClick={() => { for (const p of popouts.peek()) if (p.kind === 'scopes') dockBack(p.id); }}>Bring them back</button> or <button class="linkbtn" onClick={() => { activeScope.value = addScope(); }}>add a scope here</button>.</div>
-      : <div class="empty pad">No scopes in this window. <button class="linkbtn" onClick={() => { const k = addScope(); sendScope(k, home); activeScope.value = k; }}>Add a scope</button></div>;
+      ? <div class="empty pad">{tr('All scopes are in their own windows.')} <button class="linkbtn" onClick={() => { for (const p of popouts.peek()) if (p.kind === 'scopes') dockBack(p.id); }}>{tr('Bring them back')}</button> {tr('or')} <button class="linkbtn" onClick={() => { activeScope.value = addScope(); }}>{tr('add a scope here')}</button>.</div>
+      : <div class="empty pad">{tr('No scopes in this window.')} <button class="linkbtn" onClick={() => { const k = addScope(); sendScope(k, home); activeScope.value = k; }}>{tr('Add a scope')}</button></div>;
   }
   return <div class="scope-stack">{here.map(i => <ScopePane key={i} i={i} n={n} home={home} />)}{!running.value && <MasterScrub />}</div>;
 }
@@ -142,8 +143,8 @@ function MasterScrub() {
   };
   return (
     <div class="wave-scrub scope-scrub">
-      <label for="scope-goto">Go to</label>
-      <input id="scope-goto" class="ws-t" spellcheck={false} placeholder="time, e.g. 65.5m" title="Type a time and press Enter: the playhead goes there on every scope"
+      <label for="scope-goto">{tr('Go to')}</label>
+      <input id="scope-goto" class="ws-t" spellcheck={false} placeholder={tr('time, e.g. 65.5m')} title={tr('Type a time and press Enter: the playhead goes there on every scope')}
         value={text ?? (ph !== null ? eng(ph + sc.tEnd, 's', digits).replace(/\u2060/g, '') : '')}
         onInput={e => setText((e.target as HTMLInputElement).value)}
         onKeyDown={e => {
@@ -152,10 +153,10 @@ function MasterScrub() {
         }}
         onBlur={() => setText(null)} />
       <span class="ws-end">{eng(x0 + sc.tEnd, 's', 4)}</span>
-      <ScrubTrack lo={x0} hi={x1} value={ph} label="Scrub through the scope history" onChange={goTo} win={scopeLink.value ? scopeLinkedRange.value : null}
+      <ScrubTrack lo={x0} hi={x1} value={ph} label={tr('Scrub through the scope history')} onChange={goTo} win={scopeLink.value ? scopeLinkedRange.value : null}
         span={scopeLink.value && scopeLinkedRange.value ? scopeLinkedRange.value[1] - scopeLinkedRange.value[0] : span} />
       <span class="ws-end">{eng(x1 + sc.tEnd, 's', 4)}</span>
-      {ph !== null && <button class="ws-x" title="Remove the playhead" aria-label="Remove the playhead" onClick={() => { scopePlayhead.value = null; }}>×</button>}
+      {ph !== null && <button class="ws-x" title={tr('Remove the playhead')} aria-label={tr('Remove the playhead')} onClick={() => { scopePlayhead.value = null; }}>×</button>}
     </div>
   );
 }
@@ -262,11 +263,14 @@ function ScopePane({ i, n, home }: { i: number; n: number; home: number }) {
     <div class={'sp' + (active ? ' active' : '') + (dropOver ? ' drop-target' : '')} onMouseDownCapture={() => { if (activeScope.peek() !== i) activeScope.value = i; }}
       onDragOver={e => { if (e.dataTransfer?.types.includes('application/x-bs-trace')) { e.preventDefault(); setDropOver(true); } }} onDragLeave={() => setDropOver(false)} onDrop={onDrop as any}>
       <div class="sp-head">
-        <span class="sp-name" title={active ? 'New probes go to this scope' : 'Click to send new probes to this scope'}>{paneGroup(i) ? <>Scope {i + 1} · <b>{paneGroup(i)}</b></> : <>Scope {i + 1}</>}</span>
+        <span class="sp-name" title={active ? tr('New probes go to this scope') : tr('Click to send new probes to this scope')}>{paneGroup(i) ? <>{tr('Scope')} {i + 1} · <b>{paneGroup(i)}</b></> : <>{tr('Scope')} {i + 1}</>}</span>
         <div class="sp-legend">
           {data.series.map(t => (
             <TraceChip key={t.name} label={t.shown ?? t.name} color={t.color} off={o.hidden.includes(t.name)} value={readVal(floored(lastFinite(t.values), t.unit), t.unit, 3)}
-              title={`${t.shown ?? t.name}${t.shown && t.shown !== t.name ? ` (automatic name ${t.name})` : ''}: click to hide or show, double-click to name it, right-click for options (remove, move, colour), drag onto another scope to move it`} removeTitle={`Remove ${t.shown ?? t.name} from the scope`}
+              title={t.shown && t.shown !== t.name
+                ? trf('{name} (automatic name {auto}): click to hide or show, double-click to name it, right-click for options (remove, move, colour), drag onto another scope to move it', { name: t.shown, auto: t.name })
+                : trf('{name}: click to hide or show, double-click to name it, right-click for options (remove, move, colour), drag onto another scope to move it', { name: t.shown ?? t.name })}
+              removeTitle={trf('Remove {name} from the scope', { name: t.shown ?? t.name })}
               onRename={e => renameProbeInline(((e.target as Node).ownerDocument ?? document).body, e.clientX, e.clientY, t.name)}
               drag={{ type: 'application/x-bs-trace', data: t.name }}
               onMenu={e => setMenu({ x: e.clientX, y: e.clientY, doc: (e.target as Node).ownerDocument ?? document, only: t.name })}
@@ -275,39 +279,43 @@ function ScopePane({ i, n, home }: { i: number; n: number; home: number }) {
           ))}
         </div>
         {bOn && (
-          <span class={'sp-band' + (bst.state === 'on' ? '' : ' sp-band-off')} role="status" title={bst.text + (bst.state === 'on' ? '. The shaded band is the lowest and highest value of the corners. Click to turn the band off.' : '. Click to turn the band off.')}
+          <span class={'sp-band' + (bst.state === 'on' ? '' : ' sp-band-off')} role="status" title={bst.state === 'on'
+            ? trf('{status}. The shaded band is the lowest and highest value of the corners. Click to turn the band off.', { status: tr(bst.text) })
+            : trf('{status}. Click to turn the band off.', { status: tr(bst.text) })}
             onClick={() => setBand(false)}>
-            <i />{bst.state === 'on' ? `Band ${bst.corners} of ${bst.total} corners${bst.behind > data.window * 0.05 ? ', catching up' : ''}` : bst.state === 'starting' ? 'Band starting' : `Band off: ${bst.text}`}
+            <i />{bst.state === 'on'
+              ? trf('Band {corners} of {total} corners', { corners: bst.corners, total: bst.total }) + (bst.behind > data.window * 0.05 ? tr(', catching up') : '')
+              : bst.state === 'starting' ? tr('Band starting') : trf('Band off: {reason}', { reason: tr(bst.text) })}
           </span>
         )}
         {units.includes('V') && units.includes('A') && !o.stacked && (
-          <span class="sp-seg" role="group" aria-label={`Currents in scope ${i + 1}`}>
-            <span class="sp-seg-l">Current:</span>
-            <button aria-pressed={!overlay} title="Currents in their own chart below the voltages" onClick={() => setOpts(i, { currents: 'own' })}>Own chart</button>
-            <button aria-pressed={overlay} title="Currents on the voltage chart, with their own scale on the right" onClick={() => setOpts(i, { currents: 'overlay' })}>On V chart</button>
+          <span class="sp-seg" role="group" aria-label={trf('Currents in scope {n}', { n: i + 1 })}>
+            <span class="sp-seg-l">{tr('Current:')}</span>
+            <button aria-pressed={!overlay} title={tr('Currents in their own chart below the voltages')} onClick={() => setOpts(i, { currents: 'own' })}>{tr('Own chart')}</button>
+            <button aria-pressed={overlay} title={tr('Currents on the voltage chart, with their own scale on the right')} onClick={() => setOpts(i, { currents: 'overlay' })}>{tr('On V chart')}</button>
           </span>
         )}
         {/* the readout digits, beside the trace values they set (one setting for every scope and the Analysis) */}
         <DigitsControl />
-        <button class="sp-btn" title={`Add or remove traces in scope ${i + 1}: nets and parts`} aria-label={`Add or remove traces in scope ${i + 1}`} aria-haspopup="menu"
+        <button class="sp-btn" title={trf('Add or remove traces in scope {n}: nets and parts', { n: i + 1 })} aria-label={trf('Add or remove traces in scope {n}', { n: i + 1 })} aria-haspopup="menu"
           onClick={e => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setPicker(picker ? null : { x: r.left, y: r.bottom + 4, doc: (e.currentTarget as Node).ownerDocument ?? document }); }}><Icon name="plus" size={14} /></button>
-        <button class="sp-btn" title={`Add a probe to scope ${i + 1} (probe tool)`} aria-label={`Add a probe to scope ${i + 1}`} onClick={() => { activeScope.value = i; C.setTool('probe'); }}><Icon name="probe" size={14} /></button>
+        <button class="sp-btn" title={trf('Add a probe to scope {n} (probe tool)', { n: i + 1 })} aria-label={trf('Add a probe to scope {n}', { n: i + 1 })} onClick={() => { activeScope.value = i; C.setTool('probe'); }}><Icon name="probe" size={14} /></button>
         {home === 0
-          ? <button class="sp-btn" title={`Pop scope ${i + 1} out into its own window`} aria-label={`Pop out scope ${i + 1}`} onClick={() => sendScope(i, 'new')}><Icon name="popout" size={14} /></button>
-          : <button class="sp-btn" title={`Put scope ${i + 1} back in the main window`} aria-label={`Dock scope ${i + 1}`} onClick={() => sendScope(i, 0)}><Icon name="dockin" size={14} /></button>}
-        {n > 1 && <button class="sp-btn" title={`Remove scope ${i + 1}`} aria-label={`Remove scope ${i + 1}`} onClick={() => removeScope(i)}><Icon name="close" size={14} /></button>}
+          ? <button class="sp-btn" title={trf('Pop scope {n} out into its own window', { n: i + 1 })} aria-label={trf('Pop out scope {n}', { n: i + 1 })} onClick={() => sendScope(i, 'new')}><Icon name="popout" size={14} /></button>
+          : <button class="sp-btn" title={trf('Put scope {n} back in the main window', { n: i + 1 })} aria-label={trf('Dock scope {n}', { n: i + 1 })} onClick={() => sendScope(i, 0)}><Icon name="dockin" size={14} /></button>}
+        {n > 1 && <button class="sp-btn" title={trf('Remove scope {n}', { n: i + 1 })} aria-label={trf('Remove scope {n}', { n: i + 1 })} onClick={() => removeScope(i)}><Icon name="close" size={14} /></button>}
       </div>
       <div class="sp-plot scope-live">
         {/* no probes: say how to add one, with no axes of a plot that has nothing to show */}
         {data.series.length ? <WaveView x={data.x} xOffset={data.tEnd} xUnit="s" live nameOf={n => data.series.find(q => q.name === n)?.shown ?? n} playhead={running.value ? null : scopePlayhead.value} onPlayhead={t => { scopePlayhead.value = t; }} panes={panes} cursors={scopeCursors.value} readout={scopeCursors.value} resetKey={scopeReset.value} zoomCmd={scopeZoom.value} onRangeChange={onRange} xRange={xRange} fullRange={fullRange} scrolling={!o.trigger.on} filling={!!fullRange && fullRange[0] > -data.window} onContextMenu={e => setMenu({ x: e.clientX, y: e.clientY, doc: (e.target as Node).ownerDocument ?? document })} />
-          : <div class="sp-empty" role="status"><span>{i === 0 && n === 1 ? 'No probes yet.' : 'Empty scope.'} Select a part and press Add to scope in the Inspector, drag a trace name here, or</span>
-            <button class="btn2 sm" onClick={() => { activeScope.value = i; C.setTool('probe'); }}><Icon name="probe" size={14} />Probe tool (P)</button>{i === 0 && <ProbeSuggest scope={i} />}</div>}
+          : <div class="sp-empty" role="status"><span>{i === 0 && n === 1 ? tr('No probes yet.') : tr('Empty scope.')} {tr('Select a part and press Add to scope in the Inspector, drag a trace name here, or')}</span>
+            <button class="btn2 sm" onClick={() => { activeScope.value = i; C.setTool('probe'); }}><Icon name="probe" size={14} />{tr('Probe tool (P)')}</button>{i === 0 && <ProbeSuggest scope={i} />}</div>}
         {(o.hold || o.trigger.on || o.scale !== 'auto') && (
-          <div class="scope-flags">{o.hold && <span>Hold</span>}{o.trigger.on && <span>Trig {o.trigger.edge === 'rise' ? '↑' : '↓'}</span>}{o.scale === 'max' && <span>Max</span>}{o.scale === 'fixed' && <span>Fixed</span>}{o.scale === 'manual' && <span>Manual</span>}</div>
+          <div class="scope-flags">{o.hold && <span>{tr('Hold')}</span>}{o.trigger.on && <span>{tr('Trig')} {o.trigger.edge === 'rise' ? '↑' : '↓'}</span>}{o.scale === 'max' && <span>{tr('Max')}</span>}{o.scale === 'fixed' && <span>{tr('Fixed')}</span>}{o.scale === 'manual' && <span>{tr('Manual')}</span>}</div>
         )}
         {o.stats && visible.length > 0 && (
           <table class="scope-stats">
-            <thead><tr><th /><th>Max</th><th>Min</th><th>Avg</th><th>RMS</th><th>P-P</th><th>Freq</th><th>Duty</th></tr></thead>
+            <thead><tr><th /><th>{tr('Max')}</th><th>{tr('Min')}</th><th>{tr('Avg')}</th><th>{tr('RMS')}</th><th>{tr('P-P')}</th><th>{tr('Freq')}</th><th>{tr('Duty')}</th></tr></thead>
             <tbody>{visible.map(t => { const s = statsOf(t); return (
               <tr key={t.name}><td><i style={{ background: t.color }} />{t.shown ?? t.name}</td><td>{readVal(s.max, t.unit, 3)}</td><td>{readVal(s.min, t.unit, 3)}</td><td>{readVal(s.avg, t.unit, 3)}</td><td>{readVal(s.rms, t.unit, 3)}</td><td>{readVal(s.pp, t.unit, 3)}</td><td>{isFinite(s.freq) ? eng(s.freq, 'Hz') : '–'}</td><td>{isFinite(s.duty) ? (s.duty * 100).toFixed(1) + ' %' : '–'}</td></tr>
             ); })}</tbody>
@@ -324,9 +332,9 @@ function ScopePane({ i, n, home }: { i: number; n: number; home: number }) {
 const bodeResult = () => { const cur = analysisResult.value; return cur?.kind === 'ac' ? cur : analysisResults.value.ac?.result ?? null; };
 function BodeBody() {
   const r = bodeResult();
-  if (r?.kind !== 'ac') return <div class="empty pad">No AC result yet. <button class="linkbtn" onClick={() => runCommand('analysis.ac')}>{`Set up an AC sweep${hotkeyParen('analysis.ac')}`}</button> to see gain and phase here.</div>;
+  if (r?.kind !== 'ac') return <div class="empty pad">{tr('No AC result yet.')} <button class="linkbtn" onClick={() => runCommand('analysis.ac')}>{tr('Set up an AC sweep')}{hotkeyParen('analysis.ac')}</button> {tr('to see gain and phase here.')}</div>;
   // the Bode plot shows the probes, like the Analysis view
-  if (!r.bode.series.length) return <div class="empty pad">{NO_PROBES_HINT}{r.missing?.length ? ` (the AC run has no signal for ${r.missing.join(', ')})` : ''}.</div>;
+  if (!r.bode.series.length) return <div class="empty pad">{tr(NO_PROBES_HINT)}{r.missing?.length ? trf(' (the AC run has no signal for {names})', { names: r.missing.join(', ') }) : ''}.</div>;
   return <WaveView x={r.bode.f} xUnit="Hz" xLog panes={bodePanes(r.bode)} nameOf={prettyName} cursors={scopeCursors.value} readout={scopeCursors.value} resetKey={scopeReset.value} zoomCmd={scopeZoom.value} />;
 }
 
@@ -355,19 +363,19 @@ function PopScopes({ id }: { id: number }) {
   const count = scopesShown.value;
   const mine = Array.from({ length: count }, (_, i) => i).filter(i => homeOf(i) === id);
   return (
-    <section class="scope pop-scopes" aria-label="Scopes window">
+    <section class="scope pop-scopes" aria-label={tr('Scopes window')}>
       <div class="scope-h">
-        <div class="stabs"><button class="on" role="tab" aria-selected>{mine.length > 1 ? `Scopes ${mine.map(s => s + 1).join(', ')}` : mine.length ? `Scope ${mine[0] + 1}` : 'Scopes'}</button></div>
+        <div class="stabs"><button class="on" role="tab" aria-selected>{mine.length > 1 ? trf('Scopes {list}', { list: mine.map(s => s + 1).join(', ') }) : mine.length ? trf('Scope {n}', { n: mine[0] + 1 }) : tr('Scopes')}</button></div>
         <span class="legend" />
         <div class="r">
-          <button class="tb wide-tb" title="Add another scope to this window" aria-label="Add scope" onClick={() => { const k = addScope(); sendScope(k, id); activeScope.value = k; }}><Icon name="plus" size={14} />Scope</button>
-          <button class="tb" title="Zoom in" aria-label="Zoom in" onClick={() => { scopeZoom.value = { n: scopeZoom.value.n + 1, dir: 1 }; }}><Icon name="zin" /></button>
-          <button class="tb" title="Zoom out" aria-label="Zoom out" onClick={() => { scopeZoom.value = { n: scopeZoom.value.n + 1, dir: -1 }; }}><Icon name="zout" /></button>
-          <button class={'tb' + (scopeCursors.value ? ' on' : '')} title="Cursors" aria-label="Cursors" aria-pressed={scopeCursors.value} onClick={() => { scopeCursors.value = !scopeCursors.value; }}><Icon name="cursor" /></button>
-          <button class="tb" title="Fit" aria-label="Fit" onClick={() => { scopeReset.value++; clearAutoRanges(); }}><Icon name="fit" /></button>
-          <button class={'tb' + (scopeLink.value ? ' on' : '')} title={scopeLink.value ? 'Time axes linked: zoom and pan move every scope together (click to zoom each on its own)' : 'Time axes separate (click to link: zoom and pan move every scope together)'} aria-label="Link scope time axes" aria-pressed={scopeLink.value} onClick={() => { scopeLink.value = !scopeLink.value; }}><Icon name="link" /></button>
-          <button class="tb wide-tb" title="Clear the scope history (all scopes) and restart the auto scale" aria-label="Clear scope" onClick={() => { clearTraces(); clearAutoRanges(); clearHeldRanges(); }}><Icon name="erase" size={14} />Clear history</button>
-          <button class="tb wide-tb" title="Put these scopes back in the main window and close this window" aria-label="Dock back" onClick={() => dockBack(id)}><Icon name="dockin" size={14} />Dock back</button>
+          <button class="tb wide-tb" title={tr('Add another scope to this window')} aria-label={tr('Add scope')} onClick={() => { const k = addScope(); sendScope(k, id); activeScope.value = k; }}><Icon name="plus" size={14} />{tr('Scope')}</button>
+          <button class="tb" title={tr('Zoom in')} aria-label={tr('Zoom in')} onClick={() => { scopeZoom.value = { n: scopeZoom.value.n + 1, dir: 1 }; }}><Icon name="zin" /></button>
+          <button class="tb" title={tr('Zoom out')} aria-label={tr('Zoom out')} onClick={() => { scopeZoom.value = { n: scopeZoom.value.n + 1, dir: -1 }; }}><Icon name="zout" /></button>
+          <button class={'tb' + (scopeCursors.value ? ' on' : '')} title={tr('Cursors')} aria-label={tr('Cursors')} aria-pressed={scopeCursors.value} onClick={() => { scopeCursors.value = !scopeCursors.value; }}><Icon name="cursor" /></button>
+          <button class="tb" title={tr('Fit')} aria-label={tr('Fit')} onClick={() => { scopeReset.value++; clearAutoRanges(); }}><Icon name="fit" /></button>
+          <button class={'tb' + (scopeLink.value ? ' on' : '')} title={scopeLink.value ? tr('Time axes linked: zoom and pan move every scope together (click to zoom each on its own)') : tr('Time axes separate (click to link: zoom and pan move every scope together)')} aria-label={tr('Link scope time axes')} aria-pressed={scopeLink.value} onClick={() => { scopeLink.value = !scopeLink.value; }}><Icon name="link" /></button>
+          <button class="tb wide-tb" title={tr('Clear the scope history (all scopes) and restart the auto scale')} aria-label={tr('Clear scope')} onClick={() => { clearTraces(); clearAutoRanges(); clearHeldRanges(); }}><Icon name="erase" size={14} />{tr('Clear history')}</button>
+          <button class="tb wide-tb" title={tr('Put these scopes back in the main window and close this window')} aria-label={tr('Dock back')} onClick={() => dockBack(id)}><Icon name="dockin" size={14} />{tr('Dock back')}</button>
         </div>
       </div>
       <div class="dock-body"><ScopeStack home={id} /></div>
@@ -397,45 +405,45 @@ export function Dock({ popout }: { popout?: number } = {}) {
     <button class={extra === id ? 'on' : ''} role="tab" aria-selected={extra === id} title={key(id)} onClick={() => { dockExtra.value = id; }}>{label}{badge}</button>
   );
   return (
-    <section class="scope" aria-label="Scope and panels">
-      {!popout && <Resizer v="--dock-h" edge="top" min={90} max={() => window.innerHeight - 260} label="the scope dock" />}
+    <section class="scope" aria-label={tr('Scope and panels')}>
+      {!popout && <Resizer v="--dock-h" edge="top" min={90} max={() => window.innerHeight - 260} label={tr('the scope dock')} />}
       <div class="scope-h">
-        <ScrollTabs label="Dock tabs">
-          {tabBtn('scope', scopesShown.value > 1 ? `Scopes (${scopesShown.value})` : 'Scope')}{tabBtn('bode', 'Bode')}{tabBtn('fft', 'FFT')}{extraBtn('logic', 'Logic', null)}
+        <ScrollTabs label={tr('Dock tabs')}>
+          {tabBtn('scope', scopesShown.value > 1 ? trf('Scopes ({count})', { count: scopesShown.value }) : tr('Scope'))}{tabBtn('bode', tr('Bode'))}{tabBtn('fft', 'FFT')}{extraBtn('logic', tr('Logic'), null)}
           <span class="sep" />
-          {extraBtn('console', 'Console', consoleLog.value.some(c => c.level === 'error') ? <span class="count">{consoleLog.value.filter(c => c.level === 'error').length}</span> : null)}
-          {extraBtn('diagnostics', 'Diagnostics', errCount.value ? <span class={'count' + (errOnly.value ? '' : ' warn')}>{errCount.value}</span> : null)}
-          {extraBtn('activity', 'Activity', null)}
-          {extraBtn('modules', 'Modules', null)}
-          {(guideMode.value === 'dock' || extra === 'guide') && extraBtn('guide', 'Guide', null)}
+          {extraBtn('console', tr('Console'), consoleLog.value.some(c => c.level === 'error') ? <span class="count">{consoleLog.value.filter(c => c.level === 'error').length}</span> : null)}
+          {extraBtn('diagnostics', tr('Diagnostics'), errCount.value ? <span class={'count' + (errOnly.value ? '' : ' warn')}>{errCount.value}</span> : null)}
+          {extraBtn('activity', tr('Activity'), null)}
+          {extraBtn('modules', tr('Modules'), null)}
+          {(guideMode.value === 'dock' || extra === 'guide') && extraBtn('guide', tr('Guide'), null)}
         </ScrollTabs>
         <span class="legend" />
         {isWave && (
           <div class="r">
-            {tab === 'scope' && <button class="tb wide-tb" title="Add another scope below (traces can be dragged between scopes)" aria-label="Add scope" onClick={() => { activeScope.value = addScope(); }}><Icon name="plus" size={14} />Scope</button>}
-            <button class="tb" title="Zoom in" aria-label="Zoom in" disabled={!hasData} onClick={() => { scopeZoom.value = { n: scopeZoom.value.n + 1, dir: 1 }; }}><Icon name="zin" /></button>
-            <button class="tb" title="Zoom out" aria-label="Zoom out" disabled={!hasData} onClick={() => { scopeZoom.value = { n: scopeZoom.value.n + 1, dir: -1 }; }}><Icon name="zout" /></button>
-            <button class={'tb' + (scopeCursors.value ? ' on' : '')} title="Cursors" aria-label="Cursors" aria-pressed={scopeCursors.value} disabled={!hasData} onClick={() => { scopeCursors.value = !scopeCursors.value; }}><Icon name="cursor" /></button>
-            {tab === 'scope' && <button class={'tb wide-tb keep-label' + (fitViewOn() ? ' on' : '')} title="Paused and zoomed in time: fit the vertical axis to the voltages and currents in view, as the Analysis plot does. Off keeps the axis of the whole record." aria-label="Fit Y to view" aria-pressed={fitViewOn()} onClick={() => setFitView(!fitViewOn())}>Fit Y</button>}
-            <button class="tb" title="Fit" aria-label="Fit" disabled={!hasData} onClick={() => { scopeReset.value++; clearAutoRanges(); }}><Icon name="fit" /></button>
-          <button class={'tb' + (scopeLink.value ? ' on' : '')} title={scopeLink.value ? 'Time axes linked: zoom and pan move every scope together (click to zoom each on its own)' : 'Time axes separate (click to link: zoom and pan move every scope together)'} aria-label="Link scope time axes" aria-pressed={scopeLink.value} onClick={() => { scopeLink.value = !scopeLink.value; }}><Icon name="link" /></button>
-            {tab === 'scope' && <button class="tb wide-tb" title="Clear the scope history (all scopes) and restart the auto scale" aria-label="Clear scope" onClick={() => { clearTraces(); clearAutoRanges(); clearHeldRanges(); }}><Icon name="erase" size={14} />Clear history</button>}
+            {tab === 'scope' && <button class="tb wide-tb" title={tr('Add another scope below (traces can be dragged between scopes)')} aria-label={tr('Add scope')} onClick={() => { activeScope.value = addScope(); }}><Icon name="plus" size={14} />{tr('Scope')}</button>}
+            <button class="tb" title={tr('Zoom in')} aria-label={tr('Zoom in')} disabled={!hasData} onClick={() => { scopeZoom.value = { n: scopeZoom.value.n + 1, dir: 1 }; }}><Icon name="zin" /></button>
+            <button class="tb" title={tr('Zoom out')} aria-label={tr('Zoom out')} disabled={!hasData} onClick={() => { scopeZoom.value = { n: scopeZoom.value.n + 1, dir: -1 }; }}><Icon name="zout" /></button>
+            <button class={'tb' + (scopeCursors.value ? ' on' : '')} title={tr('Cursors')} aria-label={tr('Cursors')} aria-pressed={scopeCursors.value} disabled={!hasData} onClick={() => { scopeCursors.value = !scopeCursors.value; }}><Icon name="cursor" /></button>
+            {tab === 'scope' && <button class={'tb wide-tb keep-label' + (fitViewOn() ? ' on' : '')} title={tr('Paused and zoomed in time: fit the vertical axis to the voltages and currents in view, as the Analysis plot does. Off keeps the axis of the whole record.')} aria-label={tr('Fit Y to view')} aria-pressed={fitViewOn()} onClick={() => setFitView(!fitViewOn())}>{tr('Fit Y')}</button>}
+            <button class="tb" title={tr('Fit')} aria-label={tr('Fit')} disabled={!hasData} onClick={() => { scopeReset.value++; clearAutoRanges(); }}><Icon name="fit" /></button>
+          <button class={'tb' + (scopeLink.value ? ' on' : '')} title={scopeLink.value ? tr('Time axes linked: zoom and pan move every scope together (click to zoom each on its own)') : tr('Time axes separate (click to link: zoom and pan move every scope together)')} aria-label={tr('Link scope time axes')} aria-pressed={scopeLink.value} onClick={() => { scopeLink.value = !scopeLink.value; }}><Icon name="link" /></button>
+            {tab === 'scope' && <button class="tb wide-tb" title={tr('Clear the scope history (all scopes) and restart the auto scale')} aria-label={tr('Clear scope')} onClick={() => { clearTraces(); clearAutoRanges(); clearHeldRanges(); }}><Icon name="erase" size={14} />{tr('Clear history')}</button>}
           </div>
         )}
         {extra === 'logic' && (
           <div class="r">
-            <button class="tb" title="Zoom in" aria-label="Zoom in" disabled={!logicHasData()} onClick={logicZoomIn}><Icon name="zin" /></button>
-            <button class="tb" title="Zoom out" aria-label="Zoom out" disabled={!logicHasData()} onClick={logicZoomOut}><Icon name="zout" /></button>
-            <button class={'tb' + (logicCursors.value.a !== null || logicCursors.value.b !== null ? ' on' : '')} title="Cursors: A and B, drag them along the time axis" aria-label="Cursors" aria-pressed={logicCursors.value.a !== null || logicCursors.value.b !== null} disabled={!logicHasData()} onClick={logicToggleCursors}><Icon name="cursor" /></button>
-            <button class="tb" title="Fit: the whole recording (paused) or the live window (running)" aria-label="Fit" disabled={!logicHasData()} onClick={logicFit}><Icon name="fit" /></button>
+            <button class="tb" title={tr('Zoom in')} aria-label={tr('Zoom in')} disabled={!logicHasData()} onClick={logicZoomIn}><Icon name="zin" /></button>
+            <button class="tb" title={tr('Zoom out')} aria-label={tr('Zoom out')} disabled={!logicHasData()} onClick={logicZoomOut}><Icon name="zout" /></button>
+            <button class={'tb' + (logicCursors.value.a !== null || logicCursors.value.b !== null ? ' on' : '')} title={tr('Cursors: A and B, drag them along the time axis')} aria-label={tr('Cursors')} aria-pressed={logicCursors.value.a !== null || logicCursors.value.b !== null} disabled={!logicHasData()} onClick={logicToggleCursors}><Icon name="cursor" /></button>
+            <button class="tb" title={tr('Fit: the whole recording (paused) or the live window (running)')} aria-label={tr('Fit')} disabled={!logicHasData()} onClick={logicFit}><Icon name="fit" /></button>
           </div>
         )}
         <div class="r pop-r">
           {popout
-            ? <button class="tb wide-tb" title="Put the dock back in the main window and close this window" aria-label="Dock back" onClick={() => dockBack(popout)}><Icon name="dockin" size={14} />Dock back</button>
-            : <button class="tb" title="Pop the whole dock (scopes, Bode, FFT, logic, console...) out into its own window" aria-label="Pop out the dock" onClick={() => popOut('dock')}><Icon name="popout" /></button>}
+            ? <button class="tb wide-tb" title={tr('Put the dock back in the main window and close this window')} aria-label={tr('Dock back')} onClick={() => dockBack(popout)}><Icon name="dockin" size={14} />{tr('Dock back')}</button>
+            : <button class="tb" title={tr('Pop the whole dock (scopes, Bode, FFT, logic, console...) out into its own window')} aria-label={tr('Pop out the dock')} onClick={() => popOut('dock')}><Icon name="popout" /></button>}
         </div>
-        {extra === 'activity' && <span class="r dock-meta">{activity.value.length} {activity.value.length === 1 ? 'entry' : 'entries'}</span>}
+        {extra === 'activity' && <span class="r dock-meta">{activity.value.length === 1 ? trf('{count} activity entry', { count: 1 }) : trf('{count} activity entries', { count: activity.value.length })}</span>}
       </div>
       <div class="dock-body">
         {extra === 'logic' ? <div class="logic-host"><LogicAnalyzer /></div> : extra === 'diagnostics' ? <Diagnostics /> : extra === 'activity' ? <Activity /> : extra === 'modules' ? <ModulePins /> : extra === 'guide' ? <GuideLazy place="dock" onClose={() => { dockExtra.value = 'none'; }} /> : extra === 'console' ? <Console /> :

@@ -3,6 +3,7 @@
 import { isDesktop } from '@/agent/desktop';
 import { isBrowserMode } from '@/shell/browserMode';
 import { showToast } from '@/state/ui';
+import { trf } from '@/i18n/tr';
 
 /** The BetterSPICE website. */
 export const WEBSITE_URL = 'https://bspicesim.com';
@@ -15,9 +16,9 @@ export async function openWebsite() {
   if (isDesktop() && !isBrowserMode()) {
     try {
       await (await import('@/agent/desktop')).tauriInvoke('open_website');
-      showToast(`Opening ${WEBSITE_URL} in your web browser.`, 5000);
+      showToast(trf('Opening {url} in your web browser.', { url: WEBSITE_URL }), 5000);
     } catch (e) {
-      showToast(`Could not open the browser: ${e}. The website is ${WEBSITE_URL}.`, 10000);
+      showToast(trf('Could not open the browser: {error}. The website is {url}.', { error: String(e), url: WEBSITE_URL }), 10000);
     }
     return;
   }

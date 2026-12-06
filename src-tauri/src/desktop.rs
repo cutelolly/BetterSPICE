@@ -36,6 +36,8 @@ pub struct DesktopState {
     /// `app://open-files`. Before that they queue in `pending` (an event sent while the page still loads is lost).
     ui_ready: Mutex<bool>,
     dirty: Mutex<(bool, Vec<String>)>,
+    /// 原生关闭对话框的显示语言；由 Web 界面通过 set_ui_language 同步，缺省英文。
+    language: Mutex<String>,
     /// Set once the user confirmed closing (or there was nothing to save): the next close goes through.
     closing: Mutex<bool>,
     /// The unsaved-changes question is on screen: a second close click (the box is not modal to the window) must not
@@ -327,6 +329,31 @@ pub fn set_dirty(state: tauri::State<'_, DesktopState>, dirty: bool, titles: Opt
     *lock(&state.dirty) = (dirty, titles.unwrap_or_default());
 }
 
+/// 同步 Web 界面语言到原生桌面对话框。
+///
+/// 用途：让关闭确认框及保存失败提示与当前界面保持一致。
+/// 背景：Rust 层不能直接导入 TypeScript 词典；只接受 zh/en，未知值回退英文，避免外部调用注入任意对话框文案。
+/// 参数：state 为桌面共享状态；language 为界面语言代码。
+/// 返回值：无；命令始终成功，非法语言按英文处理。
+/// 异常：互斥锁中毒时由 lock 恢复，不向 Web 界面抛出异常。
+/// 示例：invoke('set_ui_language', { language: 'zh' })。
+#[tauri::command]
+pub fn set_ui_language(state: tauri::State<'_, DesktopState>, language: String) {
+    *lock(&state.language) = if language == "zh" { "zh".to_string() } else { "en".to_string() };
+}
+
+/// 判断当前原生文件/消息对话框是否使用中文。
+///
+/// 用途：供 commands、import、update 和 CSV 导出等模块选择默认对话框标题。
+/// 背景：这些模块不应各自保存语言；桌面状态由 Web 端统一同步，测试和缺省状态均为英文。
+/// 参数：app 为 Tauri 应用句柄。
+/// 返回值：已同步为 zh 返回 true；状态不存在、尚未同步或英文返回 false。
+/// 异常：锁中毒由 lock 恢复，不 panic 到对话框调用方。
+/// 示例：if chinese_dialogs(&app) { "保存 CSV" } else { "Save CSV" }。
+pub fn chinese_dialogs<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    app.try_state::<DesktopState>().map(|st| lock(&st.language).as_str() == "zh").unwrap_or(false)
+}
+
 /* ------------------------------------------------------------ autosave after "Don't save" */
 
 /// The UI keeps a copy of unsaved circuits (WebView storage) and reopens it on the next start (crash recovery).
@@ -471,10 +498,14 @@ pub fn close_prompt(st: &DesktopState) -> Option<String> {
     if !dirty {
         return None;
     }
-    Some(match titles.len() {
-        0 => "The circuit has unsaved changes.".to_string(),
-        1 => format!("{} has unsaved changes.", titles[0]),
-        n => format!("{n} circuits have unsaved changes: {}.", titles.join(", ")),
+    let zh = lock(&st.language).as_str() == "zh";
+    Some(match (zh, titles.len()) {
+        (true, 0) => "当前电路有未保存的更改。".to_string(),
+        (true, 1) => format!("{} 有未保存的更改。", titles[0]),
+        (true, n) => format!("{n} 个电路有未保存的更改：{}。", titles.join(", ")),
+        (false, 0) => "The circuit has unsaved changes.".to_string(),
+        (false, 1) => format!("{} has unsaved changes.", titles[0]),
+        (false, n) => format!("{n} circuits have unsaved changes: {}.", titles.join(", ")),
     })
 }
 
@@ -511,24 +542,31 @@ pub fn on_window_event<R: Runtime>(w: &tauri::Window<R>, ev: &tauri::WindowEvent
         }
         *asking = true;
     }
+    // 在启动线程前读取语言：State 借用 app，不能随闭包移入 'static 线程。
+    let zh = lock(&st.language).as_str() == "zh";
     std::thread::spawn(move || {
-        let message = format!("{what}\n\nSave before closing BetterSPICE?");
-        // test builds (feature test-dialogs) with BSPICE_TEST_MESSAGE_FILE set: a queue file presses the button
+        let (title, question, save, dont_save, cancel) = if zh {
+            ("未保存的更改", "关闭 BetterSPICE 前要保存吗？", "保存", "不保存", "取消")
+        } else {
+            ("Unsaved changes", "Save before closing BetterSPICE?", "Save", "Don't save", "Cancel")
+        };
+        let message = format!("{what}\n\n{question}");
+        // 自动化队列始终使用英文标题和按钮 id；只有真实原生对话框使用当前语言的显示文案。
         let r = match crate::testdialog::answer("Unsaved changes", &message, &["Save", "Don't save", "Cancel"]) {
             Some(button) => MessageDialogResult::Custom(button),
             None => app
                 .dialog()
                 .message(message)
-                .title("Unsaved changes")
+                .title(title)
                 .kind(MessageDialogKind::Warning)
-                .buttons(MessageDialogButtons::YesNoCancelCustom("Save".into(), "Don't save".into(), "Cancel".into()))
+                .buttons(MessageDialogButtons::YesNoCancelCustom(save.into(), dont_save.into(), cancel.into()))
                 .blocking_show_with_result(),
         };
         let st = app.state::<DesktopState>();
         *lock(&st.asking) = false;
         match r {
-            MessageDialogResult::Yes => save_and_close(&app),
-            MessageDialogResult::Custom(ref s) if s == "Save" => save_and_close(&app),
+            MessageDialogResult::Yes => save_and_close(&app, zh),
+            MessageDialogResult::Custom(ref s) if s == "Save" => save_and_close(&app, zh),
             MessageDialogResult::No => { mark_autosave_discarded(&config_dir()); close_now(app.clone(), st) }
             MessageDialogResult::Custom(ref s) if s == "Don't save" => { mark_autosave_discarded(&config_dir()); close_now(app.clone(), st) }
             // Cancel: also a restart for an update stays off, until it is asked for again
@@ -539,11 +577,16 @@ pub fn on_window_event<R: Runtime>(w: &tauri::Window<R>, ev: &tauri::WindowEvent
 
 /// Ask the window to save its dirty tabs and close. When the window cannot be reached (its page crashed), say
 /// so instead of leaving the user with a window that ignores Save.
-fn save_and_close<R: Runtime>(app: &tauri::AppHandle<R>) {
+fn save_and_close<R: Runtime>(app: &tauri::AppHandle<R>, zh: bool) {
     if let Err(e) = app.emit("app://save-and-close", ()) {
+        let (title, message) = if zh {
+            ("保存失败", format!("BetterSPICE 无法请求窗口保存（{e}）。你的更改尚未保存。请再次关闭并选择“不保存”以直接退出。"))
+        } else {
+            ("Save failed", format!("BetterSPICE could not ask the window to save ({e}). Your changes were NOT saved. Close again and choose Don't save to quit anyway."))
+        };
         app.dialog()
-            .message(format!("BetterSPICE could not ask the window to save ({e}). Your changes were NOT saved. Close again and choose Don't save to quit anyway."))
-            .title("Save failed")
+            .message(message)
+            .title(title)
             .kind(MessageDialogKind::Error)
             .show(|_| {});
     }

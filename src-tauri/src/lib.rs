@@ -237,6 +237,7 @@ pub fn run() {
             desktop::autosave_discard_done,
             desktop::take_unclean_exit,
             desktop::set_dirty,
+            desktop::set_ui_language,
             desktop::close_now,
             desktop::quit_app,
             desktop::open_log_folder,

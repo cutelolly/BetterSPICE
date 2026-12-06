@@ -6,6 +6,7 @@ import { Resizer } from '@/shell/Resizer';
 import { popouts } from '@/panels/scope/popout';
 import { guideFloat, guideHost, guideOut, closeGuide, type GuidePlace } from './state';
 import './host.css';
+import { tr } from '@/i18n/tr';
 
 export const GuideLazy = lazyComponent<{ place: GuidePlace; onClose?: () => void }>(() => import('./Guide').then(m => m.GuideView));
 
@@ -14,7 +15,7 @@ export function GuideFloat() {
   if (!guideFloat.value || guideOut.value) return null;
   const host = guideHost.value ? popouts.value.find(p => p.id === guideHost.value) : null;
   const panel = (
-    <aside class="guide-float" aria-label="User guide panel">
+    <aside class="guide-float" aria-label={tr('User guide panel')}>
       <Resizer v="--guide-w" edge="left" min={360} max={() => window.innerWidth * 0.9} label="the user guide" />
       <GuideLazy place="float" onClose={closeGuide} />
     </aside>

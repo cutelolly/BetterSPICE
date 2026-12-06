@@ -6,6 +6,7 @@ import { eng, parseEng } from '@/shell/format';
 import { EngInput } from '@/shell/EngInput';
 import { wireGeom, awgDiameter, METRIC_MM2, AWG_LIST } from '@/engine/wiregeom';
 import { CATALOG } from '@/editor';
+import { tr, trf } from '@/i18n/tr';
 
 export function WireFields({ part }: { part: Part }) {
   const p = { ...(CATALOG[part.type]?.params ?? {}), ...(part.p ?? {}) };
@@ -18,11 +19,11 @@ export function WireFields({ part }: { part: Part }) {
   };
   const num = (k: string, label: string, unit: string, v: number) => (
     <div class="insp-field">
-      <label class="insp-lab" for={`w-${k}`}>{label}</label>
-      <EngInput id={`w-${k}`} class="input insp-in" label={label} unit={unit} value={String(v)} onChange={s => {
+      <label class="insp-lab" for={`w-${k}`}>{tr(label)}</label>
+      <EngInput id={`w-${k}`} class="input insp-in" label={tr(label)} unit={unit} value={String(v)} onChange={s => {
         // a length or size must be positive; a temperature only above absolute zero (−40 °C and 0 °C were refused)
         const x = parseEng(s), ok = isFinite(x) && (k === 'temp' ? x > -273.15 : x > 0);
-        if (!ok) { showToast(`${label}: ${s} is out of range (${k === 'temp' ? 'above −273.15 °C' : 'above 0'}). Kept the old value.`, 5000, { kind: 'warn' }); return; }
+        if (!ok) { showToast(trf('{label}: {input} is out of range ({range}). Kept the old value.', { label: tr(label), input: s, range: k === 'temp' ? tr('above −273.15 °C') : tr('above 0') }), 5000, { kind: 'warn' }); return; }
         if (k === 'mm2') setSize(x); else setParam(part.id, k, x);
       }} />
     </div>
@@ -31,42 +32,42 @@ export function WireFields({ part }: { part: Part }) {
     <div class="fg">
       {num('len', 'Length', 'm', g.len)}
       <div class="insp-field">
-        <label class="insp-lab" for="w-mm2">Cross-section</label>
-        <EngInput id="w-mm2" class="input insp-in" label="Cross-section in mm²" unit="mm²" value={String(Number(g.mm2.toPrecision(4)))} onChange={s => { const x = parseEng(s.replace(/mm²|mm2/, '')); if (isFinite(x) && x > 0) setSize(x); }} />
+        <label class="insp-lab" for="w-mm2">{tr('Cross-section')}</label>
+        <EngInput id="w-mm2" class="input insp-in" label={tr('Cross-section in mm²')} unit="mm²" value={String(Number(g.mm2.toPrecision(4)))} onChange={s => { const x = parseEng(s.replace(/mm²|mm2/, '')); if (isFinite(x) && x > 0) setSize(x); }} />
       </div>
       <div class="insp-field">
-        <label class="insp-lab" for="w-metric">Metric size</label>
+        <label class="insp-lab" for="w-metric">{tr('Metric size')}</label>
         <select id="w-metric" class="input" value="" onChange={e => { const v = Number((e.currentTarget as HTMLSelectElement).value); if (v > 0) setSize(v); }}>
-          <option value="">Set from mm²</option>
-          {METRIC_MM2.map(a => <option key={a} value={a}>{a} mm²</option>)}
+          <option value="">{tr('Set from mm²')}</option>
+          {METRIC_MM2.map(a => <option key={a} value={a}>{a} {tr('mm²')}</option>)}
         </select>
       </div>
       <div class="insp-field">
-        <label class="insp-lab" for="w-awg">AWG</label>
+        <label class="insp-lab" for="w-awg">{tr('AWG')}</label>
         <select id="w-awg" class="input" value="" onChange={e => { const n = Number((e.currentTarget as HTMLSelectElement).value); if ((e.currentTarget as HTMLSelectElement).value) { const d = awgDiameter(n); setSize(Math.PI * d * d / 4 * 1e6); } }}>
-          <option value="">Set from AWG</option>
-          {AWG_LIST.map(n => { const d = awgDiameter(n); return <option key={n} value={n}>AWG {n} ({(Math.PI * d * d / 4 * 1e6).toPrecision(3)} mm²)</option>; })}
+          <option value="">{tr('Set from AWG')}</option>
+          {AWG_LIST.map(n => { const d = awgDiameter(n); return <option key={n} value={n}>{tr('AWG')} {n} ({(Math.PI * d * d / 4 * 1e6).toPrecision(3)} {tr('mm²)')}</option>; })}
         </select>
       </div>
       <div class="insp-field">
-        <label class="insp-lab" for="w-mat">Material</label>
+        <label class="insp-lab" for="w-mat">{tr('Material')}</label>
         <select id="w-mat" class="input" value={String(p.material ?? 'cu')} onChange={e => setParam(part.id, 'material', (e.currentTarget as HTMLSelectElement).value)}>
-          <option value="cu">Copper</option>
-          <option value="al">Aluminium</option>
+          <option value="cu">{tr('Copper')}</option>
+          <option value="al">{tr('Aluminium')}</option>
         </select>
       </div>
       {num('temp', 'Temperature', '°C', Number(p.temp ?? 20))}
-      <div class="tl-res" aria-label="Computed wire values">
-        <div class="insp-lab tl-head">Computed</div>
-        {!g.ok && <div class="insp-note tl-err">{g.error}</div>}
+      <div class="tl-res" aria-label={tr('Computed wire values')}>
+        <div class="insp-lab tl-head">{tr('Computed')}</div>
+        {!g.ok && <div class="insp-note tl-err">{tr(g.error ?? '')}</div>}
         {g.ok && (
           <>
-            <div class="insp-field tl-row"><span class="insp-lab">Diameter</span><span class="tl-val">{eng(g.d, 'm')}</span></div>
-            <div class="insp-field tl-row"><span class="insp-lab">Size</span><span class="tl-val">{g.mm2.toPrecision(3)} mm² · ≈ AWG {g.awg}</span></div>
-            <div class="insp-field tl-row"><span class="insp-lab">Resistance</span><span class="tl-val">{eng(g.r, 'Ω')}</span></div>
-            <div class="insp-field tl-row"><span class="insp-lab">Per metre</span><span class="tl-val">{eng(g.r / g.len, 'Ω')}/m</span></div>
-            <div class="insp-field tl-row"><span class="insp-lab">Inductance</span><span class="tl-val">{eng(g.l, 'H')}</span></div>
-            <div class="insp-field tl-row"><span class="insp-lab">Drop at 1 A</span><span class="tl-val">{eng(g.r, 'V')}</span></div>
+            <div class="insp-field tl-row"><span class="insp-lab">{tr('Diameter')}</span><span class="tl-val">{eng(g.d, 'm')}</span></div>
+            <div class="insp-field tl-row"><span class="insp-lab">{tr('Size')}</span><span class="tl-val">{g.mm2.toPrecision(3)} {tr('mm² · ≈ AWG')} {g.awg}</span></div>
+            <div class="insp-field tl-row"><span class="insp-lab">{tr('Resistance')}</span><span class="tl-val">{eng(g.r, 'Ω')}</span></div>
+            <div class="insp-field tl-row"><span class="insp-lab">{tr('Per metre')}</span><span class="tl-val">{eng(g.r / g.len, 'Ω')}{tr('/m')}</span></div>
+            <div class="insp-field tl-row"><span class="insp-lab">{tr('Inductance')}</span><span class="tl-val">{eng(g.l, 'H')}</span></div>
+            <div class="insp-field tl-row"><span class="insp-lab">{tr('Drop at 1 A')}</span><span class="tl-val">{eng(g.r, 'V')}</span></div>
           </>
         )}
       </div>

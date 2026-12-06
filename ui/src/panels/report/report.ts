@@ -14,6 +14,7 @@ import { showToast, logActivity, docTitle, theme } from '@/state/ui';
 import type { Series } from '@/panels/analysis/types';
 import { shownName } from '@/engine/probeName';
 import { reportRun, trackReport, reportSaving } from './run';
+import { tr as trText, trf } from '@/i18n/tr';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -74,7 +75,7 @@ async function nativeReport(choice: ReportChoice): Promise<string | null> {
 
 export async function generateReport(choice: ReportChoice = defaultChoice()) {
   // one at a time: a second Generate while one runs would race it for the progress panel
-  if (reportRun.peek()) { showToast('A report is already being made. Cancel it first, or wait for the Save dialog.', 5000); return; }
+  if (reportRun.peek()) { showToast(trText('A report is already being made. Cancel it first, or wait for the Save dialog.'), 5000); return; }
   const stop = trackReport(D.isDesktop(), D.isDesktop() ? 'Starting' : 'Running the operating point and the transient');
   try { await makeReport(choice); } finally { stop(); }
 }
@@ -88,14 +89,14 @@ async function makeReport(choice: ReportChoice) {
     if (native) {
       reportSaving();
       const p = await D.saveFile(native, null, name, [{ name: 'HTML report', extensions: ['html'] }]);
-      if (p) { logActivity('user', `Generated report ${name}`); showToast(`Report saved: ${p}`, 7000); }
-      else showToast('The report was not saved.', 4000);
+      if (p) { logActivity('user', `Generated report ${name}`); showToast(trf('Report saved: {path}', { path: p }), 7000); }
+      else showToast(trText('The report was not saved.'), 4000);
       return;
     }
   } catch (e) {
     const msg = (e as Error).message;
-    if (/cancelled/i.test(msg)) { showToast('Report cancelled.', 4000); logActivity('user', 'Cancelled the report'); }
-    else showToast(`Report failed: ${msg}`, 9000);
+    if (/cancelled/i.test(msg)) { showToast(trText('Report cancelled.'), 4000); logActivity('user', 'Cancelled the report'); }
+    else showToast(trf('Report failed: {message}', { message: msg }), 9000);
     return;
   }
   // a plain browser writes the short report: the sections the dialog offered are the ones that are in it
@@ -145,7 +146,7 @@ ${want('diagnostics') ? `<h2>Diagnostics</h2>${dg.length ? `<table>${dg.map(x =>
     if (D.isDesktop()) { const p = await D.saveFile(html, null, name, [{ name: 'HTML report', extensions: ['html'] }]); if (!p) return; }
     else downloadText(name, html, 'text/html');
     logActivity('user', `Generated report ${name}`);
-    showToast(`Report saved: ${name}`);
-  } catch (e) { showToast(`Report failed: ${(e as Error).message}`); }
+    showToast(trf('Report saved: {name}', { name }));
+  } catch (e) { showToast(trf('Report failed: {message}', { message: (e as Error).message })); }
 }
 

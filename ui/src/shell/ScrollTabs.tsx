@@ -3,6 +3,7 @@
 // (aria-selected) is scrolled into view.
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { tr } from '@/i18n/tr';
 
 /** `cls`: class of the scrolling strip (default `stabs`, the dock's tab style; the document tabs use their own). */
 export function ScrollTabs({ children, label, cls = 'stabs' }: { children: ComponentChildren; label?: string; cls?: string }) {
@@ -35,12 +36,12 @@ export function ScrollTabs({ children, label, cls = 'stabs' }: { children: Compo
   const step = (d: number) => ref.current?.scrollBy({ left: d * Math.max(80, (ref.current.clientWidth * 2) / 3), behavior: 'smooth' });
   return (
     <div class="stabs-wrap">
-      {edge.left && <button class="stabs-arrow" aria-label="Earlier tabs" title="Earlier tabs" onClick={() => step(-1)}>‹</button>}
-      <div class={cls} role="tablist" aria-label={label} ref={ref}
+      {edge.left && <button class="stabs-arrow" aria-label={tr('Earlier tabs')} title={tr('Earlier tabs')} onClick={() => step(-1)}>‹</button>}
+      <div class={cls} role="tablist" aria-label={tr(label ?? '')} ref={ref}
         onWheel={e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && ref.current) { ref.current.scrollLeft += e.deltaY; e.preventDefault(); } }}>
         {children}
       </div>
-      {edge.right && <button class="stabs-arrow" aria-label="More tabs" title="More tabs" onClick={() => step(1)}>›</button>}
+      {edge.right && <button class="stabs-arrow" aria-label={tr('More tabs')} title={tr('More tabs')} onClick={() => step(1)}>›</button>}
     </div>
   );
 }

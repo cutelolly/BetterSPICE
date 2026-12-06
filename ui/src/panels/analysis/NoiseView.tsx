@@ -7,6 +7,8 @@ import { bandRms, noiseCsv } from './noisePz';
 import { hoverTrace } from './state';
 import type { AnalysisResult, NoiseData } from './types';
 import './noisepz.css';
+import { tr, trf } from '@/i18n/tr';
+import { locale } from '@/i18n';
 
 type NoiseRes = Extract<AnalysisResult, { kind: 'noise' }>;
 /** Parts drawn on their own in the stack; the rest are summed as "Other parts". */
@@ -16,7 +18,13 @@ const COLOURS = ['--tr1', '--tr2', '--tr4', '--tr5', '--tr6', '--tr3'];
 function css(name: string, fallback: string) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; }
 const dens = (v: number, u: string) => (isFinite(v) ? `${eng(v, u, 4)}/√Hz` : '–');
 
-interface Layer { name: string; colour: string; d: Float64Array }
+interface Layer {
+  name: string;
+  /** 图例显示名；省略时使用 name。真实元件的 name 还用于原理图悬停，不能翻译。 */
+  label?: string;
+  colour: string;
+  d: Float64Array;
+}
 
 /** The stacked layers (each part's density, the rest summed in power) and the total, in the chosen reference. */
 function layersOf(n: NoiseData, input: boolean): { layers: Layer[]; total: Float64Array } {
@@ -29,7 +37,7 @@ function layersOf(n: NoiseData, input: boolean): { layers: Layer[]; total: Float
   if (rest.length) {
     const d = new Float64Array(n.f.length);
     for (const p of rest) for (let i = 0; i < d.length; i++) d[i] += p.density[i] ** 2;
-    layers.push({ name: `Other parts (${rest.length})`, colour: css('--muted', '#888'), d: scale(d.map(Math.sqrt)) });
+    layers.push({ name: `Other parts (${rest.length})`, label: trf('Other parts ({count})', { count: rest.length }), colour: css('--muted', '#888'), d: scale(d.map(Math.sqrt)) });
   }
   return { layers, total: scale(n.onoise) };
 }
@@ -77,7 +85,7 @@ function draw(cv: HTMLCanvasElement, n: NoiseData, input: boolean, band: [number
     g.beginPath(); g.moveTo(x, PT); g.lineTo(x, PT + ph); g.moveTo(x, sT); g.lineTo(x, sT + SHARE_H); g.stroke();
     g.fillStyle = muted; g.fillText(eng(10 ** e, 'Hz', 3), x, PT + ph + 4); g.fillText(eng(10 ** e, 'Hz', 3), x, sT + SHARE_H + 4);
   }
-  g.textAlign = 'left'; g.fillStyle = muted; g.fillText('Share of the noise power', PL, sT - 14);
+  g.textAlign = 'left'; g.fillStyle = muted; g.fillText(tr('Share of the noise power'), PL, sT - 14);
   // each part's own density, then the total on top
   const line = (d: Float64Array) => { g.beginPath(); let pen = false; for (let i = 0; i < N; i++) { const v = d[i]; if (!(v > floor) || !isFinite(v)) { pen = false; continue; } const X = px(f[i]), Y = py(v); if (pen) g.lineTo(X, Y); else { g.moveTo(X, Y); pen = true; } } g.stroke(); };
   g.lineWidth = 1.5;
@@ -114,7 +122,7 @@ export function NoiseView({ r }: { r: NoiseRes }) {
   const band: [number, number] = [pf(f1t, fmin), pf(f2t, fmax)];
   const badBand = !(band[1] > band[0]);
   const whole = band[0] <= fmin && band[1] >= fmax;
-  const { layers } = useMemo(() => layersOf(n, input), [n, input]);
+  const { layers } = useMemo(() => layersOf(n, input), [n, input, locale.value]);
   // totals over the band: the engine's own over the whole sweep, else integrated here with the same rule
   const tot = useMemo(() => {
     if (badBand) return null;
@@ -131,7 +139,7 @@ export function NoiseView({ r }: { r: NoiseRes }) {
     const ro = new ResizeObserver(paint);
     ro.observe(c);
     return () => ro.disconnect();
-  }, [n, input, band[0], band[1], hover]);
+  }, [n, input, band[0], band[1], hover, locale.value]);
   const onMove = (e: MouseEvent) => {
     const c = cv.current; if (!c || N < 2) return;
     const b = c.getBoundingClientRect(), x = e.clientX - b.left;
@@ -144,55 +152,55 @@ export function NoiseView({ r }: { r: NoiseRes }) {
   const unit = input ? n.inputUnit : 'V';
   const g = (i: number) => (input ? 1 / n.gain[i] : 1);
   const totalPow = tot ? tot.out ** 2 : 0;
-  const bandWords = whole ? `${eng(fmin, 'Hz')} to ${eng(fmax, 'Hz')}` : `${eng(band[0], 'Hz')} to ${eng(band[1], 'Hz')}`;
+  const bandWords = whole ? trf('{from} to {to}', { from: eng(fmin, 'Hz'), to: eng(fmax, 'Hz') }) : trf('{from} to {to}', { from: eng(band[0], 'Hz'), to: eng(band[1], 'Hz') });
   return (
-    <div class="nz" aria-label="Noise analysis result">
+    <div class="nz" aria-label={tr('Noise analysis result')}>
       <div class="nz-sum">
-        <span>Noise at <b>{n.output}</b>, input-referred to <b>{n.source}</b>{n.engine === 'ngspice' ? ' (ngspice, vendor models)' : ''}</span>
-        {tot && <span>Total output noise <b class="nz-big">{eng(tot.out, 'V', 4)} rms</b></span>}
-        {tot && <span>Input-referred <b>{eng(tot.inp, n.inputUnit, 4)} rms</b></span>}
-        <span>over <b>{bandWords}</b></span>
+        <span>{tr('Noise at')} <b>{n.output}</b>{tr(', input-referred to')} <b>{n.source}</b>{n.engine === 'ngspice' ? ` (${tr('ngspice, vendor models')})` : ''}</span>
+        {tot && <span>{tr('Total output noise')} <b class="nz-big">{eng(tot.out, 'V', 4)} {tr('rms')}</b></span>}
+        {tot && <span>{tr('Input-referred')} <b>{eng(tot.inp, n.inputUnit, 4)} {tr('rms')}</b></span>}
+        <span>{tr('over')} <b>{bandWords}</b></span>
         <span class="grow" />
-        <button class="btn2 sm" onClick={() => saveCsv('noise.csv', noiseCsv(n))}>Export CSV</button>
+        <button class="btn2 sm" onClick={() => saveCsv('noise.csv', noiseCsv(n))}>{tr('Export CSV')}</button>
       </div>
       <div class="nz-tools">
-        <span class="sp-seg" role="radiogroup" aria-label="Noise referred to">
-          <button role="radio" aria-checked={!input} onClick={() => setInput(false)}>Output</button>
-          <button role="radio" aria-checked={input} onClick={() => setInput(true)}>Input-referred</button>
+        <span class="sp-seg" role="radiogroup" aria-label={tr('Noise referred to')}>
+          <button role="radio" aria-checked={!input} onClick={() => setInput(false)}>{tr('Output')}</button>
+          <button role="radio" aria-checked={input} onClick={() => setInput(true)}>{tr('Input-referred')}</button>
         </span>
-        <label class="nz-band">Integrate from
-          <input class={'input' + (badBand ? ' bad' : '')} aria-label="Band start frequency" placeholder={eng(fmin, 'Hz')} value={f1t} onInput={e => setF1((e.currentTarget as HTMLInputElement).value)} />
-          to <input class={'input' + (badBand ? ' bad' : '')} aria-label="Band stop frequency" placeholder={eng(fmax, 'Hz')} value={f2t} onInput={e => setF2((e.currentTarget as HTMLInputElement).value)} />
-          {!whole && !badBand && <button class="linkbtn" onClick={() => { setF1(''); setF2(''); }}>Whole sweep</button>}
-          {badBand && <b class="badtxt">The stop must be above the start.</b>}
+        <label class="nz-band">{tr('Integrate from')}
+          <input class={'input' + (badBand ? ' bad' : '')} aria-label={tr('Band start frequency')} placeholder={eng(fmin, 'Hz')} value={f1t} onInput={e => setF1((e.currentTarget as HTMLInputElement).value)} />
+          {tr('to')} <input class={'input' + (badBand ? ' bad' : '')} aria-label={tr('Band stop frequency')} placeholder={eng(fmax, 'Hz')} value={f2t} onInput={e => setF2((e.currentTarget as HTMLInputElement).value)} />
+          {!whole && !badBand && <button class="linkbtn" onClick={() => { setF1(''); setF2(''); }}>{tr('Whole sweep')}</button>}
+          {badBand && <b class="badtxt">{tr('The stop must be above the start.')}</b>}
         </label>
-        {hover !== null && <span class="nz-read" role="status">At <b>{eng(n.f[hover], 'Hz', 4)}</b>: total <b>{dens(n.onoise[hover] * g(hover), unit)}</b>, gain <b>{eng(n.gain[hover], '', 4)}</b></span>}
+        {hover !== null && <span class="nz-read" role="status">{tr('At')} <b>{eng(n.f[hover], 'Hz', 4)}</b>{tr(': total')} <b>{dens(n.onoise[hover] * g(hover), unit)}</b>{tr(', gain')} <b>{eng(n.gain[hover], '', 4)}</b></span>}
       </div>
       <div class="nz-plot">
-        <canvas ref={cv} class="nz-cv" aria-label="Noise density plot" onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
+        <canvas ref={cv} class="nz-cv" aria-label={tr('Noise density plot')} onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
         <div class="nz-leg">
-          <span><i class="nz-tot" />Total</span>
-          {layers.map(l => <span key={l.name} onMouseEnter={() => hoverTrace(`I(${l.name})`)} onMouseLeave={() => hoverTrace(null)}><i style={{ background: l.colour }} />{l.name}{hover !== null ? ` ${dens(l.d[hover], unit)}, ${(100 * (l.d[hover] / (n.onoise[hover] * g(hover))) ** 2).toFixed(1)} %` : ''}</span>)}
+          <span><i class="nz-tot" />{tr('Total')}</span>
+          {layers.map(l => <span key={l.name} onMouseEnter={() => hoverTrace(`I(${l.name})`)} onMouseLeave={() => hoverTrace(null)}><i style={{ background: l.colour }} />{l.label ?? l.name}{hover !== null ? ` ${dens(l.d[hover], unit)}, ${(100 * (l.d[hover] / (n.onoise[hover] * g(hover))) ** 2).toFixed(1)} %` : ''}</span>)}
         </div>
       </div>
       <div class="nz-card">
-        <h3>What each part adds{whole ? '' : ` from ${bandWords}`}</h3>
+        <h3>{whole ? tr('What each part adds') : trf('What each part adds from {band}', { band: bandWords })}</h3>
         <table class="nz-tab">
-          <thead><tr><th>Part</th><th>Type</th><th>Output noise rms</th><th>Share of the noise power</th><th>Sources</th></tr></thead>
+          <thead><tr><th>{tr('Part')}</th><th>{tr('Type')}</th><th>{tr('Output noise rms')}</th><th>{tr('Share of the noise power')}</th><th>{tr('Noise sources')}</th></tr></thead>
           <tbody>
             {tot?.parts.map(({ p, rms }) => (
-              <tr key={p.name} class={open === p.name ? 'on' : ''} title="Click for its noise sources. Hover marks the part on the schematic"
+              <tr key={p.name} class={open === p.name ? 'on' : ''} title={tr('Click for its noise sources. Hover marks the part on the schematic')}
                 onMouseEnter={() => hoverTrace(`I(${p.name})`)} onMouseLeave={() => hoverTrace(null)} onClick={() => setOpen(open === p.name ? null : p.name)}>
                 <td>{p.name}</td><td>{p.type}</td><td>{eng(rms, 'V', 4)}</td>
                 <td><span class="nz-bar"><i style={{ width: `${totalPow > 0 ? Math.min(100, (100 * rms * rms) / totalPow) : 0}%` }} /></span>{totalPow > 0 ? `${((100 * rms * rms) / totalPow).toFixed(1)} %` : '–'}</td>
                 <td class="nz-src">{open === p.name || p.sources.length <= 1
                   ? p.sources.map(s => `${s.name} ${eng(whole ? s.total : bandRms(n.f, s.density, band[0], band[1]), 'V', 3)}`).join(', ')
-                  : `${p.sources.length} sources, click to list`}</td>
+                  : trf('{count} sources, click to list', { count: p.sources.length })}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {n.noiseless.length > 0 && <p class="nz-note">No noise model, left out: {n.noiseless.join(', ')}.</p>}
+        {n.noiseless.length > 0 && <p class="nz-note">{tr('No noise model, left out:')} {n.noiseless.join(', ')}.</p>}
         {r.note && <p class="nz-note">{r.note}</p>}
       </div>
     </div>

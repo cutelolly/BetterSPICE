@@ -39,24 +39,53 @@ export function memoryWarning(m: SimMemory | null | undefined, setupSteps: numbe
   return { points: m.points, signals: m.signals, projected, bytes, need, limit, from: m.limit_from ?? '', setupSteps, times: setupSteps > 0 ? projected / setupSteps : NaN, over, rising, frac: m.points / avg };
 }
 
-/** 2.7 GB, 240 MB, 12 kB */
-export const fmtBytes = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
-/** 4.9 million, 90,000 */
-export const fmtCount = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : Math.round(n).toLocaleString('en-US'));
+/** 界面格式化函数：与 trf 兼容，接收英文模板及命名参数并返回当前语言文本。 */
+export type MemoryTextTranslate = (english: string, params: Record<string, string | number>) => string;
 
-/** The warning's two lines, in words. */
-export function memoryWarningText(w: MemoryWarning): { head: string; detail: string } {
-  const times = isFinite(w.times) && w.times >= 1.5 ? `, ${w.rising ? 'at least ' : ''}${Math.round(w.times)} times the ${fmtCount(w.setupSteps)} steps its stop time over its maximum step gives` : '';
-  const q = w.rising ? 'at least' : 'about';
-  const head = `This run is heading for ${q} ${fmtCount(w.projected)} points of ${w.signals} signals${times}.`;
-  const so = `It has made ${fmtCount(w.points)} in the first ${Math.max(1, Math.round(w.frac * 100))} % of the way.`
-    + (w.rising ? ' Each part of the run makes more points than the part before, so it can be more.' : ' The figure is projected from the recent progress and moves as the run goes.');
+/** 2.7 GB, 240 MB, 12 kB；单位不属于翻译文本，任何语言均保持不变。 */
+export const fmtBytes = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
+/**
+ * 将点数写成适合警告正文的简短数量。
+ * 用途：大数字使用“million”避免长数字占用提示空间。
+ * 参数：n 为点数；translate 为可选的界面翻译函数，省略时保持英文以兼容 Node 回归测试。
+ * 返回值：例如“5.0 million”；中文界面可返回“500 万”。
+ * 异常：本函数不主动抛出异常；非有限数由调用方先过滤。
+ * 示例：fmtCount(4.95e6) === '5.0 million'。
+ */
+export const fmtCount = (n: number, translate?: MemoryTextTranslate): string => n >= 1e6
+  ? translate ? translate('{value} million', { value: (n / 1e6).toFixed(1) }) : `${(n / 1e6).toFixed(1)} million`
+  : Math.round(n).toLocaleString('en-US');
+
+/**
+ * 生成内存预警的标题与详情。
+ * 用途：把运行规模、已完成比例、结果大小、内存需求和上限组织成两句可读提示。
+ * 背景：默认输出必须与既有英文回归测试逐字一致；界面传入 trf 后才切换为当前语言。
+ * 参数：w 为 memoryWarning() 的投影结果；translate 为可选的 trf 兼容函数。
+ * 返回值：head 是首句规模预警，detail 是进度、内存及上限说明。
+ * 异常：不主动捕获格式化异常；调用方需保证 w 来自有效投影。
+ * 示例：memoryWarningText(w) 返回英文；memoryWarningText(w, trf) 返回中文界面文案。
+ */
+export function memoryWarningText(w: MemoryWarning, translate?: MemoryTextTranslate): { head: string; detail: string } {
+  const t: MemoryTextTranslate = translate ?? ((english, params) => english.replace(/\{([A-Za-z0-9_]+)\}/g, (_, key: string) => String(params[key] ?? `{${key}}`)));
+  const times = isFinite(w.times) && w.times >= 1.5
+    ? t(', {rising}{times} times the {steps} steps its stop time over its maximum step gives', { rising: w.rising ? t('at least ', {}) : '', times: Math.round(w.times), steps: fmtCount(w.setupSteps, t) })
+    : '';
+  const q = w.rising ? t('at least', {}) : t('about', {});
+  const head = t('This run is heading for {q} {points} points of {signals} signals{times}.', { q, points: fmtCount(w.projected, t), signals: w.signals, times });
+  const so = t('It has made {points} in the first {percent} % of the way.', { points: fmtCount(w.points, t), percent: Math.max(1, Math.round(w.frac * 100)) })
+    + (w.rising
+      ? t(' Each part of the run makes more points than the part before, so it can be more.', {})
+      : t(' The figure is projected from the recent progress and moves as the run goes.', {}));
   const limit = w.limit === null ? '' : w.over
-    ? ` That is over the limit of ${fmtBytes(w.limit)} (${w.from}), so the run stops now and keeps nothing.`
+    ? t(' That is over the limit of {limit} ({from}), so the run stops now and keeps nothing.', { limit: fmtBytes(w.limit), from: w.from })
     : w.need > w.limit
-      ? ` At this rate it heads over the limit of ${fmtBytes(w.limit)} (${w.from}) and stops before the end, keeping nothing.`
-      : ` The limit is ${fmtBytes(w.limit)} (${w.from}). If the run heads over it, it stops and keeps nothing.`;
-  return { head, detail: `${so} That is ${q} ${fmtBytes(w.bytes)} of results and ${fmtBytes(w.need)} of memory while they come in.${limit} ngspice adds a point at every switching edge, so the setup alone cannot tell.` };
+      ? t(' At this rate it heads over the limit of {limit} ({from}) and stops before the end, keeping nothing.', { limit: fmtBytes(w.limit), from: w.from })
+      : t(' The limit is {limit} ({from}). If the run heads over it, it stops and keeps nothing.', { limit: fmtBytes(w.limit), from: w.from });
+  return {
+    head,
+    detail: so + t(' That is {q} {bytes} of results and {need} of memory while they come in.', { q, bytes: fmtBytes(w.bytes), need: fmtBytes(w.need) }) + limit
+      + t(' ngspice adds a point at every switching edge, so the setup alone cannot tell.', {}),
+  };
 }
 
 /** The pre-run count of an ngspice transient: stop / max step, times the points per step this circuit's last run made

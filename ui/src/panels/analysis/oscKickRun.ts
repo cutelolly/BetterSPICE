@@ -12,6 +12,7 @@ import { register } from '@/shell/commands';
 import { eng } from '@/shell/format';
 import { KICK_DV, KICK_ID, balancedWords, kickedDoc, leftBalance, mayOscillate, planKick, satStill, type KickPart, type KickPlan } from './oscKick';
 import type { AnalysisResult } from './types';
+import { tr, trf } from '@/i18n/tr';
 
 const ALWAYS_KEY = 'bs.kick.always', OFFERED_KEY = 'bs.kick.offered';
 const store = {
@@ -28,9 +29,30 @@ export interface KickRequest { plan: KickPlan; stop: number }
 
 /** The offer on screen: the circuit, the words, and the kicked run ready to show (null: not run yet, the first run
  *  was too long to repeat behind the user's back; Kick it runs it). */
-export interface KickOffer { key: string; words: string; result: AnalysisResult | null; growing: boolean }
+export interface KickOffer { key: string; words: string; result: AnalysisResult | null; growing: boolean; who?: string[] }
 /** The words of an offer made without the kicked run. */
 export const NOT_RUN_WORDS = 'This circuit sat still. It may be an oscillator that needs a start-up kick.';
+
+/**
+ * 生成“哪些元件恰好平衡”的当前语言句子。
+ *
+ * 背景：balancedWords() 的英文结果也用于纯规则测试和实时示波器；分析面板的提示另存 who 数组，
+ * 在渲染或发出 Toast 时调用本函数，从而既能保留元件 ID，又能随语言切换重新组词。
+ *
+ * @param who 可能参与振荡的元件 ID 列表；空数组表示整条电路。
+ * @returns 翻译后的完整句子；英文界面或缺少词条时保留英文模板，ID 与标点参数原样插入。
+ * @throws 不主动抛出异常；参数缺失时按空列表处理，trf 会保留无法插值的占位符。
+ * @example
+ * balancedWordsFor(['Q1', 'Q2']); // 中文：'Q1 和 Q2 恰好处于平衡状态'
+ */
+export function balancedWordsFor(who: string[]): string {
+  if (!who.length) return tr('The circuit sits exactly balanced');
+  const last = who[who.length - 1];
+  const names = who.length === 1 ? who[0] : `${who.slice(0, -1).join(', ')} ${tr('and')} ${last}`;
+  return who.length === 1
+    ? trf('{names} sits exactly balanced', { names })
+    : trf('{names} sit exactly balanced', { names });
+}
 /** A transient that sat still is run again with the kick only when it took less than this (ms): a longer one would make
  *  Simulate slower than 0.3.8 (a 12 s run became 25 s). It gets the offer without the kicked run instead. */
 export const PROBE_MAX_MS = 2000;
@@ -116,12 +138,12 @@ export async function afterTran(r: AnalysisResult, doc: BscDoc, maxStep: number,
   if (!how) { stable.push(shape); if (stable.length > 50) stable.shift(); return r; }
   const kicked = asKicked(k, plan, how === 'growing');
   if (auto) {
-    showToast(`${balancedWords(plan.who)}: started it with a ${eng(KICK_DV, 'V').replace(/⁠/g, '')} kick. Simulate > Always kick oscillators turns this off.`, 7000);
+    showToast(trf('{words}: started it with a {voltage} kick. Simulate > Always kick oscillators turns this off.', { words: balancedWordsFor(plan.who), voltage: eng(KICK_DV, 'V').replace(/⁠/g, '') }), 7000);
     return kicked;
   }
   offered.add(key);
   store.set(OFFERED_KEY, JSON.stringify([...offered].slice(-200)));
-  kickOffer.value = { key, words: balancedWords(plan.who), result: kicked, growing: how === 'growing' };
+  kickOffer.value = { key, words: balancedWords(plan.who), result: kicked, growing: how === 'growing', who: plan.who };
   return r;
 }
 

@@ -7,6 +7,8 @@ import { getCommand, runCommand } from '@/shell/commands';
 import { focusBack } from '@/shell/focusBack';
 import { loadGuide, guideBase, plain, search, resolveId, type GuideLib, type GuideUnit, type Hit } from './data';
 import { guideNav, guideGo, guideBack, guideForward, canBack, canForward, guideQuery, guidePlace, closeGuide, setGuidePlace, type GuidePlace } from './state';
+import { tr, trf } from '@/i18n/tr';
+import { locale } from '@/i18n/core';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const KIND: Record<string, string> = { tutorial: 'Tutorial', howto: 'How-to', explanation: 'Explanation', reference: 'Reference', lookup: 'Look-up' };
@@ -16,6 +18,43 @@ function mark(text: string, q: string): string {
   if (!terms.length) return esc(text);
   const re = new RegExp('(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig');
   return text.split(re).map((p, i) => (i % 2 ? `<mark>${esc(p)}</mark>` : esc(p))).join('');
+}
+
+/**
+ * 只本地化指南正文中的章/节标题和章内 mini-toc 链接。
+ *
+ * 用途：让目录、搜索结果与正文标题保持一致，同时不翻译整段手册正文。
+ * 背景：guide.json 是构建生成的原始英文文档，直接改写会影响锚点、搜索索引和英文模式；
+ * 因此在 HTML 渲染前按标签精确替换，并保留 id、class、href、编号及所有正文节点。
+ * 参数：html 为单个 GuideUnit 的原始 HTML；translate 为当前语言的字符串翻译函数。
+ * 返回值：标题文本替换后的 HTML；未命中标题结构的章节原样返回。
+ * 异常：不解析或执行脚本，也不主动抛出异常；输入不是完整 HTML 时只做有限字符串替换。
+ * 示例：localizeGuideHeadings('<h3 id="s01-1"><span class="m-hn">01.1</span>Install the desktop app</h3>', tr)
+ *       会保留 01.1 与 id，仅把末尾英文标题替换为中文。
+ */
+export function localizeGuideHeadings(html: string, translate: (english: string) => string): string {
+  return html.replace(/<(h2|h3)\b([^>]*)>([\s\S]*?)<\/\1>|<a\b([^>]*)>(<span class="m-hn">[\d.]+<\/span>)([\s\S]*?)<\/a>/g,
+    (whole, heading: string | undefined, attrs: string | undefined, inner: string | undefined,
+      linkAttrs: string | undefined, number: string | undefined, linkText: string | undefined) => {
+      // 英文界面必须逐字保留原始手册 HTML，尤其是标题中的 code/a 标记。
+      if (locale.value !== 'zh') return whole;
+      if (heading) {
+        // 小节编号位于 span.m-hn 中；章 h2 的编号在标题外，因此编号前缀可有可无。
+        const match = /^(<span class="m-hn">[\d.]+<\/span>)([\s\S]*)$/.exec(inner ?? '');
+        const prefix = match?.[1] ?? '';
+        const title = match?.[2] ?? inner ?? '';
+        let rendered = esc(translate(plain(title)));
+        // 标题里的代码标识符通常保持原文；按其显示文字找回位置并恢复原 <code> 节点。
+        for (const code of title.matchAll(/<code\b[^>]*>[\s\S]*?<\/code>/g)) {
+          const label = esc(plain(code[0]));
+          const at = rendered.indexOf(label);
+          if (at >= 0) rendered = rendered.slice(0, at) + code[0] + rendered.slice(at + label.length);
+        }
+        return `<${heading}${attrs}>${prefix}${rendered}</${heading}>`;
+      }
+      if (linkAttrs === undefined || number === undefined || linkText === undefined) return whole;
+      return `<a${linkAttrs}>${number}${esc(translate(plain(linkText)))}</a>`;
+    });
 }
 
 /** text matches of `q` under `root`, as ranges (the CSS Custom Highlight API paints them without touching the text) */
@@ -50,13 +89,13 @@ export function GuideView({ place, onClose }: { place: GuidePlace; onClose?: () 
   const ranges = useRef<Range[]>([]);
 
   useEffect(() => { loadGuide().then(setLib, e => setErr(String(e?.message ?? e))); }, []);
-  const hits = useMemo<Hit[]>(() => (lib && q.trim() ? search(lib, q.trim()) : []), [lib, q]);
+  const hits = useMemo<Hit[]>(() => (lib && q.trim() ? search(lib, q.trim(), 40, tr) : []), [lib, q, locale.value]);
   const rid = lib ? resolveId(lib, nav.id) : nav.id;
   const unit: GuideUnit | null = lib && nav.id !== 'toc' ? lib.unitOfId.get(rid) ?? null : null;
   const contents = nav.id === 'toc';
   const showHits = q.trim().length > 0;
   const base = useMemo(() => guideBase() + 'img/', []);
-  const html = useMemo(() => (unit ? unit.html.replace(/src="img\//g, `src="${base}`) : ''), [unit, base]);
+  const html = useMemo(() => (unit ? localizeGuideHeadings(unit.html.replace(/src="img\//g, `src="${base}`), tr) : ''), [unit, base, locale.value]);
 
   // scroll to the section (or the top of the chapter), and mark the row or heading that was asked for. Pictures above
   // it load late (they are lazy) and push it down: until the reader scrolls, the section is put back in place as they land.
@@ -149,56 +188,56 @@ export function GuideView({ place, onClose }: { place: GuidePlace; onClose?: () 
 
   const hasPdf = !!getCommand('help.manual');
   return (
-    <section class={`guide-root gd-${place}`} ref={root} aria-label="User guide" data-guide={place} onKeyDown={onKey} onMouseUp={onMouseUp}>
+    <section class={`guide-root gd-${place}`} ref={root} aria-label={tr('User guide')} data-guide={place} onKeyDown={onKey} onMouseUp={onMouseUp}>
       <header class="gd-bar">
-        <button class="tb" title="Back (Alt+Left)" aria-label="Back" disabled={!canBack.value} onClick={guideBack}><span class="gd-arrow">←</span></button>
-        <button class="tb" title="Forward (Alt+Right)" aria-label="Forward" disabled={!canForward.value} onClick={guideForward}><span class="gd-arrow">→</span></button>
-        <button class={'gd-btn' + (contents && !showHits ? ' on' : '')} title="The guide's table of contents" onClick={() => go('toc')}>Contents</button>
+        <button class="tb" title={tr('Back (Alt+Left)')} aria-label={tr('Back')} disabled={!canBack.value} onClick={guideBack}><span class="gd-arrow">←</span></button>
+        <button class="tb" title={tr('Forward (Alt+Right)')} aria-label={tr('Forward')} disabled={!canForward.value} onClick={guideForward}><span class="gd-arrow">→</span></button>
+        <button class={'gd-btn' + (contents && !showHits ? ' on' : '')} title={tr("The guide's table of contents")} onClick={() => go('toc')}>{tr('Contents')}</button>
         <label class="srch gd-search">
           <Icon name="search" size={14} />
-          <input type="search" placeholder="Search the guide" aria-label="Search the guide" value={q} onInput={e => { guideQuery.value = (e.currentTarget as HTMLInputElement).value; }}
+          <input type="search" placeholder={tr('Search the guide')} aria-label={tr('Search the guide')} value={q} onInput={e => { guideQuery.value = (e.currentTarget as HTMLInputElement).value; }}
             onKeyDown={e => { if (e.key === 'Enter' && hits[0]) { e.preventDefault(); go(hits[0].s.id, q.trim()); } else if (e.key === 'ArrowDown') { e.preventDefault(); root.current?.querySelector<HTMLElement>('.gd-hit')?.focus(); } }} />
         </label>
         <span class="gd-grow" />
-        <button class={'tb' + (findOpen ? ' on' : '')} title="Find in this section (Ctrl+F)" aria-label="Find in this section" aria-pressed={findOpen} onClick={() => { setFindOpen(!findOpen); }}>Find</button>
-        {hasPdf && <button class="tb" title="Open the PDF manual" aria-label="Open the PDF manual" onClick={() => runCommand('help.manual')}>PDF</button>}
-        <span class="gd-places" role="group" aria-label="Where the guide is shown">
-          <button class={'tb' + (place === 'float' ? ' on' : '')} title="Floating panel over the window" aria-label="Floating panel" aria-pressed={place === 'float'} onClick={() => setGuidePlace('float')}><Icon name="pane" size={15} /></button>
-          <button class={'tb' + (place === 'dock' ? ' on' : '')} title="Dock it as a tab of the bottom dock" aria-label="Dock tab" aria-pressed={place === 'dock'} onClick={() => setGuidePlace('dock')}><Icon name="dockin" size={15} /></button>
-          <button class={'tb' + (place === 'popout' ? ' on' : '')} title="Pop it out into its own window" aria-label="Pop out" aria-pressed={place === 'popout'} onClick={() => setGuidePlace('popout')}><Icon name="popout" size={15} /></button>
+        <button class={'tb' + (findOpen ? ' on' : '')} title={tr('Find in this section (Ctrl+F)')} aria-label={tr('Find in this section')} aria-pressed={findOpen} onClick={() => { setFindOpen(!findOpen); }}>{tr('Find')}</button>
+        {hasPdf && <button class="tb" title={tr('Open the PDF manual')} aria-label={tr('Open the PDF manual')} onClick={() => runCommand('help.manual')}>{tr('PDF')}</button>}
+        <span class="gd-places" role="group" aria-label={tr('Where the guide is shown')}>
+          <button class={'tb' + (place === 'float' ? ' on' : '')} title={tr('Floating panel over the window')} aria-label={tr('Floating panel')} aria-pressed={place === 'float'} onClick={() => setGuidePlace('float')}><Icon name="pane" size={15} /></button>
+          <button class={'tb' + (place === 'dock' ? ' on' : '')} title={tr('Dock it as a tab of the bottom dock')} aria-label={tr('Dock tab')} aria-pressed={place === 'dock'} onClick={() => setGuidePlace('dock')}><Icon name="dockin" size={15} /></button>
+          <button class={'tb' + (place === 'popout' ? ' on' : '')} title={tr('Pop it out into its own window')} aria-label={tr('Pop out')} aria-pressed={place === 'popout'} onClick={() => setGuidePlace('popout')}><Icon name="popout" size={15} /></button>
         </span>
-        <button class="tb" title={place === 'dock' ? 'Close the guide tab' : 'Close the guide (Esc)'} aria-label="Close the guide" onClick={onClose ?? closeGuide}><Icon name="close" size={14} /></button>
+        <button class="tb" title={place === 'dock' ? tr('Close the guide tab') : tr('Close the guide (Esc)')} aria-label={tr('Close the guide')} onClick={onClose ?? closeGuide}><Icon name="close" size={14} /></button>
       </header>
       {findOpen && (
         <div class="gd-find" role="search">
-          <input type="search" placeholder="Find in this section" aria-label="Find in this section" value={findQ} autoFocus
+          <input type="search" placeholder={tr('Find in this section')} aria-label={tr('Find in this section')} value={findQ} autoFocus
             onInput={e => setFindQ((e.currentTarget as HTMLInputElement).value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } }} />
-          <span class="gd-count" aria-live="polite">{findQ ? (count ? `${cur + 1} of ${count}` : 'No match') : ''}</span>
-          <button class="tb" title="Previous match (Shift+Enter)" aria-label="Previous match" onClick={() => step(-1)}>↑</button>
-          <button class="tb" title="Next match (Enter)" aria-label="Next match" onClick={() => step(1)}>↓</button>
-          <button class="tb" title="Close find (Esc)" aria-label="Close find" onClick={() => setFindOpen(false)}><Icon name="close" size={13} /></button>
+          <span class="gd-count" aria-live="polite">{findQ ? (count ? trf('{current} of {count}', { current: cur + 1, count }) : tr('No match')) : ''}</span>
+          <button class="tb" title={tr('Previous match (Shift+Enter)')} aria-label={tr('Previous match')} onClick={() => step(-1)}>↑</button>
+          <button class="tb" title={tr('Next match (Enter)')} aria-label={tr('Next match')} onClick={() => step(1)}>↓</button>
+          <button class="tb" title={tr('Close find (Esc)')} aria-label={tr('Close find')} onClick={() => setFindOpen(false)}><Icon name="close" size={13} /></button>
         </div>
       )}
       <div class="gd-body">
-        <nav class="gd-toc" aria-label="Guide contents">{lib && <Toc lib={lib} unit={unit} go={go} />}</nav>
+        <nav class="gd-toc" aria-label={tr('Guide contents')}>{lib && <Toc lib={lib} unit={unit} go={go} />}</nav>
         <div class="gd-main" ref={main} tabIndex={0} onWheel={reader} onPointerDown={reader} onKeyDown={reader}>
-          {err && <div class="gd-msg">The guide could not be loaded: {err}</div>}
-          {!lib && !err && <div class="gd-msg">Loading the guide…</div>}
+          {err && <div class="gd-msg">{tr('The guide could not be loaded:')} {err}</div>}
+          {!lib && !err && <div class="gd-msg">{tr('Loading the guide…')}</div>}
           {lib && showHits && (
-            <div class="gd-hits" aria-label="Search results">
-              <div class="gd-hits-h">{hits.length ? `${hits.length}${hits.length >= 40 ? '+' : ''} sections match “${q.trim()}”` : `Nothing in the guide matches “${q.trim()}”.`}</div>
+            <div class="gd-hits" aria-label={tr('Search results')}>
+              <div class="gd-hits-h">{hits.length ? trf('{count}{plus} sections match “{query}”', { count: hits.length, plus: hits.length >= 40 ? '+' : '', query: q.trim() }) : trf('Nothing in the guide matches “{query}”.', { query: q.trim() })}</div>
               {hits.map(h => (
                 <button key={h.s.id} class="gd-hit" onClick={() => go(h.s.id, q.trim())}
                   onKeyDown={e => { const n = e.key === 'ArrowDown' ? (e.currentTarget as HTMLElement).nextElementSibling : e.key === 'ArrowUp' ? (e.currentTarget as HTMLElement).previousElementSibling : null; if (n instanceof HTMLElement && n.classList.contains('gd-hit')) { e.preventDefault(); n.focus(); } }}>
-                  <b>{h.s.title}</b><span class="gd-crumb">{h.s.unit.num ? `${h.s.unit.num}  ` : ''}{h.s.unit.title}</span>
+                  <b>{tr(h.s.title)}</b><span class="gd-crumb">{h.s.unit.num ? `${h.s.unit.num}  ` : ''}{tr(h.s.unit.title)}</span>
                   <span class="gd-snip" dangerouslySetInnerHTML={{ __html: mark(h.snippet, q) }} />
                 </button>
               ))}
             </div>
           )}
           {lib && !showHits && contents && <Contents lib={lib} go={go} />}
-          {lib && !showHits && !contents && !unit && <div class="gd-msg">There is no section called “{nav.id}” in the guide. <button class="linkbtn" onClick={() => go('toc')}>Open the contents</button>.</div>}
+          {lib && !showHits && !contents && !unit && <div class="gd-msg">{tr('There is no section called “')}{nav.id}{tr('” in the guide.')} <button class="linkbtn" onClick={() => go('toc')}>{tr('Open the contents')}</button>.</div>}
           {lib && !showHits && unit && <article class={'gd-article' + (unit.partPage ? ' gd-part' : '')} ref={art} data-unit={unit.key} data-target={rid} onClick={onArt as any} onLoadCapture={() => { if (settling.current) align.current?.(); }} dangerouslySetInnerHTML={{ __html: html }} />}
         </div>
       </div>
@@ -210,10 +249,10 @@ function Toc({ lib, unit, go }: { lib: GuideLib; unit: GuideUnit | null; go: (id
   const front = lib.units.filter(u => u.front);
   return (
     <ul class="gd-tree">
-      {front.map(u => <li key={u.key}><button class={'gd-t1' + (unit === u ? ' on' : '')} onClick={() => go(u.key)}>{u.title}</button></li>)}
+      {front.map(u => <li key={u.key}><button class={'gd-t1' + (unit === u ? ' on' : '')} onClick={() => go(u.key)}>{tr(u.title)}</button></li>)}
       {lib.parts.map(p => (
         <li key={p.id} class="gd-tp">
-          <button class={'gd-tph' + (unit?.key === p.id ? ' on' : '')} onClick={() => go(p.id)}><span class="gd-rn">{p.roman}</span>{p.title}</button>
+          <button class={'gd-tph' + (unit?.key === p.id ? ' on' : '')} onClick={() => go(p.id)}><span class="gd-rn">{p.roman}</span>{tr(p.title)}</button>
           <ul>
             {p.chapters.map(k => {
               const c = lib.byKey.get(k);
@@ -221,8 +260,8 @@ function Toc({ lib, unit, go }: { lib: GuideLib; unit: GuideUnit | null; go: (id
               const on = unit === c;
               return (
                 <li key={k}>
-                  <button class={'gd-t2' + (on ? ' on' : '')} onClick={() => go(c.key)}><span class="gd-cn">{c.num}</span>{c.title}</button>
-                  {on && c.subs.length > 1 && <ul class="gd-subs">{c.subs.map(s => <li key={s.id}><button onClick={() => go(s.id)}>{plain(s.title)}</button></li>)}</ul>}
+                  <button class={'gd-t2' + (on ? ' on' : '')} onClick={() => go(c.key)}><span class="gd-cn">{c.num}</span>{tr(c.title)}</button>
+                  {on && c.subs.length > 1 && <ul class="gd-subs">{c.subs.map(s => <li key={s.id}><button onClick={() => go(s.id)}>{tr(plain(s.title))}</button></li>)}</ul>}
                 </li>
               );
             })}
@@ -236,15 +275,15 @@ function Toc({ lib, unit, go }: { lib: GuideLib; unit: GuideUnit | null; go: (id
 function Contents({ lib, go }: { lib: GuideLib; go: (id: string) => void }) {
   return (
     <div class="gd-contents">
-      <h1>BetterSPICE user guide</h1>
-      <p class="gd-lead">The user manual, in the app. Version {lib.version}, {lib.date}. Press <kbd>F1</kbd> with the pointer over anything to open the section that explains it.</p>
-      <ul class="gd-front">{lib.units.filter(u => u.front).map(u => <li key={u.key}><button onClick={() => go(u.key)}>{u.title}</button></li>)}</ul>
+      <h1>{tr('BetterSPICE user guide')}</h1>
+      <p class="gd-lead">{tr('The user manual, in the app. Version')} {lib.version}, {lib.date}{tr('. Press')} <kbd>F1</kbd> {tr('with the pointer over anything to open the section that explains it.')}</p>
+      <ul class="gd-front">{lib.units.filter(u => u.front).map(u => <li key={u.key}><button onClick={() => go(u.key)}>{tr(u.title)}</button></li>)}</ul>
       {lib.parts.map(p => (
         <section key={p.id}>
-          <h2><button onClick={() => go(p.id)}><span class="gd-rn">{p.roman}</span>{p.title}</button></h2>
-          <p>{plain(p.blurb)}</p>
+          <h2><button onClick={() => go(p.id)}><span class="gd-rn">{p.roman}</span>{tr(p.title)}</button></h2>
+          <p>{tr(plain(p.blurb))}</p>
           <ul class="gd-chs">
-            {p.chapters.map(k => { const c = lib.byKey.get(k); return c ? <li key={k}><button onClick={() => go(c.key)}><span class="gd-cn">{c.num}</span><span>{c.title}</span>{c.kind && KIND[c.kind] && <i>{KIND[c.kind]}</i>}</button></li> : null; })}
+            {p.chapters.map(k => { const c = lib.byKey.get(k); return c ? <li key={k}><button onClick={() => go(c.key)}><span class="gd-cn">{c.num}</span><span>{tr(c.title)}</span>{c.kind && KIND[c.kind] && <i>{tr(KIND[c.kind])}</i>}</button></li> : null; })}
           </ul>
         </section>
       ))}

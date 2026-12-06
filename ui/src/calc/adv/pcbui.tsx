@@ -1,6 +1,7 @@
 // Small pieces the four PCB Advanced views share: a drawing, the "Calculator vs simulation" table, state helpers.
 import type { ComponentChildren } from 'preact';
 import { Icon, Table, Note, type St, type CheckRow } from './kit';
+import { tr, trf } from '@/i18n/tr';
 import { themed } from '../Visuals';
 import './pcb.css';
 import { tame, noNaN } from '../Visuals';
@@ -17,18 +18,18 @@ export const stOf = (rows: { st: string }[]) => (rows.length ? sumSt(rows) : '')
 export interface VRow { check: string; calc: string; sim: string; st: St; how: string }
 /** Calculator against simulation: full screen drops the Method column into a note under the table */
 export function VerifyTable({ rows, full, how = 'Method', extra }: { rows: VRow[]; full: boolean; how?: string; extra?: ComponentChildren }) {
-  const head: ComponentChildren[] = ['Check', 'Calculator', 'Simulation', ''];
-  if (!full) head.push(how);
+  const head: ComponentChildren[] = [tr('Check'), tr('Calculator'), tr('Simulation'), ''];
+  if (!full) head.push(tr(how));
   const body = rows.map(r => {
-    const base: ComponentChildren[] = [r.check, r.calc, r.sim, <Icon st={r.st} />];
-    if (!full) base.push(<span class="adv-pcb-how">{r.how}</span>);
+    const base: ComponentChildren[] = [tr(r.check), tr(r.calc), tr(r.sim), <Icon st={r.st} />];
+    if (!full) base.push(<span class="adv-pcb-how">{tr(r.how)}</span>);
     return base;
   });
   const notes = rows.filter(r => r.st !== 'ok');
   return (
     <>
       <Table head={head} rows={body} left={full ? [0] : [0, 4]} />
-      {full && notes.length > 0 && <Note>{notes.map(r => `${r.check}: ${r.how}.`).join(' ')}</Note>}
+      {full && notes.length > 0 && <Note>{notes.map(r => trf('{check}: {how}.', { check: tr(r.check), how: tr(r.how) }).replace(/\.\.$/, '.')).join(' ')}</Note>}
       {extra}
     </>
   );

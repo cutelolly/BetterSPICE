@@ -2,7 +2,7 @@
 // in the theme colours, the mockup's labelled bar list, check rows from the models' plain rows, and a verify table.
 import type { ComponentChildren } from 'preact';
 import { themed } from '../Visuals';
-import { Checks, type CheckRow, type St } from './kit';
+import { Checks, trc, type CheckRow, type St } from './kit';
 import type { Row } from './analog-lib';
 import './analog-ui.css';
 
@@ -18,9 +18,9 @@ export function Bars({ items, max }: { items: { k: ComponentChildren; v: number;
   return (
     <div class="adv-an-bars">
       {items.map((x, i) => [
-        <div key={i + 'k'} class="k">{x.k}</div>,
+        <div key={i + 'k'} class="k">{trc(x.k)}</div>,
         <div key={i + 'b'} class="bb"><i style={{ width: `${Math.min(100, (Math.abs(x.v) / m) * 100)}%`, background: c2t(x.c) }} /></div>,
-        <div key={i + 'v'} class="v">{x.t}</div>,
+        <div key={i + 'v'} class="v">{trc(x.t)}</div>,
       ])}
     </div>
   );

@@ -1,6 +1,7 @@
 // Simulation setup fields: each with a one-line plain-English explanation.
 import type { AnalysisKind, Params } from './types';
 import { eng } from '@/shell/format';
+import { t } from '@/i18n';
 
 export interface Field {
   key: string; label: string; unit?: string; def: string; help: string; options?: string[]; /** placeholder when empty */ ph?: string;
@@ -13,6 +14,23 @@ export interface Field {
 export const KIND_LABEL: Record<AnalysisKind, string> = {
   tran: 'Transient', ac: 'AC sweep', dc: 'DC sweep', op: 'Operating point', step: 'Parameter step', fft: 'FFT', tol: 'Tolerance', noise: 'Noise', pz: 'Pole-zero', loop: 'Loop gain',
 };
+
+/**
+ * 获取当前界面语言下的分析类型名称。
+ *
+ * 背景/约束：KIND_LABEL 继续作为英文基准供运行记录、摘要和既有测试使用；界面标签必须调用本函数，
+ * 才能在语言 signal 变化时由 Preact 重新渲染。未知类型不会被猜测翻译，直接回退英文基准。
+ *
+ * @param k AnalysisKind 联合类型中的分析代码，例如 'fft' 或 'ac'。
+ * @returns 当前语言的类型名称；中文缺键时由 i18n 自动回退英文。
+ * @example
+ * kindLabel('fft'); // 英文环境返回 'FFT'，中文环境返回 'FFT'
+ * kindLabel('tran'); // 中文环境返回 '瞬态分析'
+ */
+export function kindLabel(k: AnalysisKind): string {
+  return t(`analysis.kind.${k}`);
+}
+
 /** Label inside a sentence ("Run AC sweep", "Ran transient"): acronyms keep their case. */
 export function kindInText(k: AnalysisKind): string {
   const l = KIND_LABEL[k], first = l.split(' ')[0];

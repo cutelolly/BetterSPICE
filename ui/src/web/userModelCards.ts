@@ -17,6 +17,7 @@ import { CATALOG } from '@/editor/symbols/index';
 import { mosFitDefaults } from '@/editor/symbols/catalog';
 import { typeKeys } from '@/panels/inspector/params';
 import { icPinout } from '@/panels/library/pinroles';
+import { tr, trf } from '@/i18n/tr';
 import { numericParams } from './modelParse';
 import { MSG_ENCRYPTED, FIX_ENCRYPTED } from './vendorModels';
 import { findEntry, modelText, type ModelEntry } from './userModels';
@@ -30,6 +31,37 @@ export type CardPlan =
   | { ok: false; reason: string };
 
 const MOS_LEVELS = new Set([1, 2, 3]);
+
+/**
+ * 在模型库和放置 Toast 的展示层翻译卡级限制原因。
+ *
+ * 背景/约束：cardPlan() 的英文 reason 会随编辑器诊断进入消息搜索、匹配和机器可读导出，
+ * 因此原对象必须保持英文。本函数只处理已经生成的展示副本；level 与模型类型从原句提取后
+ * 作为命名占位符回填，无法可靠识别的文本原样返回，不猜测底层异常。
+ *
+ * @param reason cardPlan() 返回的英文限制原因，不包含器件 ID 或文件路径前缀。
+ * @returns 中文环境且命中已知句式时返回译文；英文环境、未知原因或解析失败时返回原文。
+ * 本函数不抛异常。
+ * @example
+ * cardReasonText('Not a model card.'); // 中文界面：'不是模型卡。'
+ * cardReasonText('MOSFET level 9: ...'); // 保留 level 9，仅翻译固定说明。
+ */
+function cardReasonText(reason: string): string {
+  const fixed = tr(reason);
+  if (fixed !== reason) return fixed;
+  let m: RegExpExecArray | null;
+  m = /^Diode level (\d+): the engine runs level 1 diode cards only\. The full model needs the desktop app\.$/.exec(reason);
+  if (m) return trf('Diode level {level}: the engine runs level 1 diode cards only. The full model needs the desktop app.', { level: m[1] });
+  m = /^Bipolar level (\d+) \(VBIC, Mextram, HICUM and others\): the engine runs the Gummel-Poon card \(level 1\) only\. The full model needs the desktop app\.$/.exec(reason);
+  if (m) return trf('Bipolar level {level} (VBIC, Mextram, HICUM and others): the engine runs the Gummel-Poon card (level 1) only. The full model needs the desktop app.', { level: m[1] });
+  m = /^MOSFET level (\d+) \(BSIM and others\): the engine runs levels 1, 2 and 3 only\. The full model needs the desktop app\.$/.exec(reason);
+  if (m) return trf('MOSFET level {level} (BSIM and others): the engine runs levels 1, 2 and 3 only. The full model needs the desktop app.', { level: m[1] });
+  m = /^JFET level (\d+): the engine runs the level 1 card only\. The full model needs the desktop app\.$/.exec(reason);
+  if (m) return trf('JFET level {level}: the engine runs the level 1 card only. The full model needs the desktop app.', { level: m[1] });
+  m = /^([A-Z0-9]+) cards are not in the built-in engine\. The full model needs the desktop app\.$/.exec(reason);
+  if (m) return trf('{type} cards are not in the built-in engine. The full model needs the desktop app.', { type: m[1] });
+  return reason;
+}
 
 /** What the engine can do with a .MODEL card, and the part it becomes. */
 export function cardPlan(e: ModelEntry): CardPlan {
@@ -78,12 +110,14 @@ export function cardPlan(e: ModelEntry): CardPlan {
 /** One line for the library row: what the entry is and whether it runs. */
 export function entryStatus(e: ModelEntry): { text: string; kind: 'ok' | 'stored' | 'enc' | 'no' } {
   if (e.kind === 'subckt') {
-    if (e.encrypted) return { text: 'encrypted PSpice model, desktop app only', kind: 'enc' };
-    return { text: `subcircuit, ${e.nodes?.length ?? 0} nodes. Stored and placeable, but in the browser it does not run yet. The desktop app runs it`, kind: 'stored' };
+    if (e.encrypted) return { text: tr('encrypted PSpice model, desktop app only'), kind: 'enc' };
+    return { text: trf('subcircuit, {count} nodes. Stored and placeable, but in the browser it does not run yet. The desktop app runs it', { count: e.nodes?.length ?? 0 }), kind: 'stored' };
   }
   const p = cardPlan(e);
-  if (!p.ok) return { text: p.reason, kind: 'no' };
-  return { text: `runs in the live view and Simulate${p.level ? ` (level ${p.level})` : ''}`, kind: 'ok' };
+  if (!p.ok) return { text: cardReasonText(p.reason), kind: 'no' };
+  return { text: p.level
+    ? trf('runs in the live view and Simulate (level {level})', { level: p.level })
+    : tr('runs in the live view and Simulate'), kind: 'ok' };
 }
 
 const tag = (kind: 'card' | 'sub' | 'enc', e: ModelEntry) => `${kind}|${e.file.name}|${e.name}`;
@@ -93,26 +127,43 @@ const nodesOf = (e: ModelEntry) => (e.nodes ?? []).map(n => n.replace(/[\s:]+/g,
 export function placeEntry(e: ModelEntry): boolean {
   if (e.kind === 'subckt') {
     const nodes = nodesOf(e);
-    if (!nodes.length) { showToast(`${e.name} has no nodes in its .SUBCKT line, so it has nothing to draw.`, 6000, { kind: 'warn' }); return false; }
+    if (!nodes.length) { showToast(trf('{name} has no nodes in its .SUBCKT line, so it has nothing to draw.', { name: e.name }), 6000, { kind: 'warn' }); return false; }
     const enc = e.encrypted;
     editor.place('subckt', undefined, e.name, { title: e.name, pinout: icPinout(nodes), userModel: tag(enc ? 'enc' : 'sub', e) });
-    showToast(enc ? MSG_ENCRYPTED : `${e.name} placed with its own ${nodes.length} nodes. In the browser it does not run until a later version, the desktop app runs it.`, enc ? 9000 : 6000, { kind: 'warn' });
+    showToast(enc ? tr(MSG_ENCRYPTED) : trf('{name} placed with its own {count} nodes. In the browser it does not run until a later version, the desktop app runs it.', { name: e.name, count: nodes.length }), enc ? 9000 : 6000, { kind: 'warn' });
     return true;
   }
   const p = cardPlan(e);
-  if (!p.ok) { showToast(`${e.name} (${e.type}) cannot be placed: ${p.reason}`, 9000, { kind: 'warn' }); return false; }
+  if (!p.ok) { showToast(trf('{name} ({type}) cannot be placed: {reason}', { name: e.name, type: e.type, reason: cardReasonText(p.reason) }), 9000, { kind: 'warn' }); return false; }
   editor.place(p.type, p.variant, e.name, { ...p.params, userModel: tag('card', e) });
   const bits: string[] = [];
-  if (p.ignored.length) bits.push(`The engine does not read ${p.ignored.length === 1 ? 'this parameter' : 'these parameters'} and left ${p.ignored.length === 1 ? 'it' : 'them'} out: ${p.ignored.slice(0, 8).join(', ')}${p.ignored.length > 8 ? ', ...' : ''}.`);
-  if (p.unresolved.length) bits.push(`Could not work out ${p.unresolved.slice(0, 6).join(', ')}: ${p.unresolved.length === 1 ? 'it is' : 'they are'} left at the engine default.`);
-  showToast(`${e.name} placed as a ${CATALOG[p.type]?.name ?? p.type}${bits.length ? '. ' + bits.join(' ') : ''}`, bits.length ? 9000 : 3000, bits.length ? { kind: 'warn' } : undefined);
+  if (p.ignored.length) {
+    const parameters = p.ignored.slice(0, 8).join(', ') + (p.ignored.length > 8 ? ', ...' : '');
+    bits.push(p.ignored.length === 1
+      ? trf('The engine does not read this parameter and left it out: {parameters}.', { parameters })
+      : trf('The engine does not read these parameters and left them out: {parameters}.', { parameters }));
+  }
+  if (p.unresolved.length) {
+    const parameters = p.unresolved.slice(0, 6).join(', ');
+    bits.push(p.unresolved.length === 1
+      ? trf('Could not work out {parameters}: it is left at the engine default.', { parameters })
+      : trf('Could not work out {parameters}: they are left at the engine default.', { parameters }));
+  }
+  const part = CATALOG[p.type]?.name ?? p.type;
+  if (bits.length) showToast(trf('{name} placed as a {part}. {details}', { name: e.name, part, details: bits.join(' ') }), 9000, { kind: 'warn' });
+  else showToast(trf('{name} placed as a {part}', { name: e.name, part }), 3000);
   return true;
 }
 
 /** Part Wizard with the entry's file attached (its nodes mapped to package pins there). */
 export async function openInWizard(e: ModelEntry): Promise<void> {
   const text = await modelText(e.file);
-  if (text === null) { showToast(`${e.file.name} cannot be read now${e.file.kind === 'folder' ? ': allow the folder again under My models' : ''}.`, 6000, { kind: 'warn' }); return; }
+  if (text === null) {
+    showToast(e.file.kind === 'folder'
+      ? trf('{name} cannot be read now: allow the folder again under My models.', { name: e.file.name })
+      : trf('{name} cannot be read now.', { name: e.file.name }), 6000, { kind: 'warn' });
+    return;
+  }
   const [{ newPartInWizard }, { patch, wiz }, { attachSpiceText }] = await Promise.all([import('@/panels/wizard/open'), import('@/panels/wizard/state'), import('@/panels/wizard/PartWizard')]);
   newPartInWizard();
   patch({ identity: { ...wiz.value.identity, mpn: e.name } });

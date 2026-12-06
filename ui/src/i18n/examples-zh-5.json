@@ -1,0 +1,806 @@
+{
+  "counters-and-registers/serial-adder.bsc": {
+    "name": "串行加法器",
+    "description": "一个全加器和一个进位触发器逐位相加两个数，从最低有效位开始。A = 0101（5）和 B = 0011（3）以串行流到达，和位移入 74HC164 寄存器，四个时钟后其中保存 1000（8）。进位触发器在相邻位时间之间保存进位。"
+  },
+  "counters-and-registers/shift-register-delay-line.bsc": {
+    "name": "用作 8 时钟延迟线的移位寄存器",
+    "description": "74HC164 使串行位流每级延迟一个时钟：QH 输出是 8 个时钟之后的输入图案。短脉冲图案 IN 恰好在 8 个时钟周期后重新出现在 QH 上，这是用于时序对齐和回声效果的数字延迟线。"
+  },
+  "counters-and-registers/digital-stopwatch-seconds.bsc": {
+    "name": "七段显示器上的 00 至 59 两位计数器",
+    "description": "两个级联的 74HC161 计数器：个位从 0 计到 9（在 10 时复位），其进位为十位提供时钟，十位从 0 计到 5（在 6 时复位），因此显示像时钟秒数一样从 00 运行到 59。两个 CD4511 解码器驱动两个七段数字位。（此处以 1 kHz 运行，因此 60 个计数耗时 60 ms。）"
+  },
+  "counters-and-registers/ripple-divide-by-8-tff.bsc": {
+    "name": "由三个 T 触发器构成的八分频纹波计数器",
+    "description": "每个 T 触发器在其 T 输入为高电平时于每个上升时钟沿翻转，因此每级将频率减半。第一级输出为第二级提供时钟，依此类推：8 kHz 输入产生 4 kHz、2 kHz 和 1 kHz，三个输出共同以二进制从 0 计到 7。由于每级都等待前一级，计数器会逐级纹波传播。"
+  },
+  "counters-and-registers/jk-divide-by-3-counter.bsc": {
+    "name": "由两个 JK 触发器和一个反相器构成的三分频计数器",
+    "description": "两个 K 接高电平的 JK 触发器依次计为 0、1、2 后重新开始，因此 6 kHz 时钟在输出端产生 2 kHz。第一个触发器的 J = NOT Q2，第二个的 J = Q1，从而跳过普通 2 位计数器的第四个状态。这种非 2 的幂分频器可让设计获得不是 2 的幂的速率。"
+  },
+  "counters-and-registers/tff-synchronous-counter-enable.bsc": {
+    "name": "由 T 触发器构成的带使能两位同步计数器",
+    "description": "在同步计数器中，每个触发器都接收同一个时钟，因此所有输出同时变化。第一个 T 触发器的 T = ENABLE，当 ENABLE 为高电平时在每个时钟翻转。第二个的 T = ENABLE AND Q1，仅当第一个已经为高电平时才翻转。ENABLE 为低电平时两个 T 输入均为低电平，计数保持。"
+  },
+  "state-machines/traffic-light-counter-gates.bsc": {
+    "name": "由计数器和门电路构成的交通灯",
+    "description": "一个两位计数器遍历四个状态，三个门电路解码各灯：状态 0 和 1 为绿灯，状态 2 为黄灯，状态 3 为红灯（G = Q1′，Y = Q1·Q0′，R = Q1·Q0）。这是最简单的时序发生器：计数器加解码逻辑，完全不使用状态机模块。"
+  },
+  "state-machines/pedestrian-crossing-controller.bsc": {
+    "name": "行人过街控制器",
+    "description": "车辆一直通行绿灯，直到行人按下 REQ。随后灯色变为黄色、红色并向行人显示 WALK，再恢复绿灯。只有车辆已获得最短绿灯时间后，状态机才响应请求。状态机模块有五个输出：车辆红、黄、绿灯以及行人 WALK / DONT WALK。"
+  },
+  "state-machines/sequence-detector-1011.bsc": {
+    "name": "1011 序列检测器",
+    "description": "同步状态机监视串行位流，每出现一次 1011 后将 DET 拉高一个时钟，包括重叠出现的情况（1011011 包含两次）。五个状态记录已看到图案的多少，是教科书式的 Moore 机示例。"
+  },
+  "state-machines/vending-machine-controller.bsc": {
+    "name": "自动售货机控制器",
+    "description": "一份零食售价 15 美分。机器接受 5 美分硬币（nickel，5）和 10 美分硬币（dime，10），在状态中保存余额，达到 15 美分时出货；若投入 10 美分使余额达到 20，还会找回一枚 5 美分硬币。输出包括 DISPENSE、CHANGE 和 CREDIT 指示灯。"
+  },
+  "state-machines/turnstile-controller.bsc": {
+    "name": "旋转闸机控制器",
+    "description": "投入硬币解锁闸机，推动后再次锁定。推动已锁定的闸机或向已解锁的闸机继续投币都不会改变状态。两个状态、两个输入：经典的第一个有限状态机示例。激励依次尝试 PUSH、COIN、COIN、PUSH、PUSH。"
+  },
+  "state-machines/combination-lock-fsm.bsc": {
+    "name": "密码锁（2-1-3）",
+    "description": "必须按 2、1、3 的顺序按下三个按键 K1、K2、K3 才能开锁。按错任何键都会使机器回到起点。密码正确时，UNLOCK 保持导通 4 ms（驱动电磁铁），随后锁重新进入待命状态。激励先尝试错误密码（2、3），再尝试正确密码。"
+  },
+  "state-machines/led-dice-fsm.bsc": {
+    "name": "电子骰子",
+    "description": "按住 ROLL 按钮时，六状态机以 5 kHz 在 1 至 6 点的面之间循环，速度快到无法辨认。松开后，骰子停在看似随机的一面。七个 LED 按骰子图案显示点数（角点、边点和中心点）。运行过程中会进行两次投掷。"
+  },
+  "state-machines/knight-rider-scanner.bsc": {
+    "name": "《霹雳游侠》扫描灯",
+    "description": "十状态机让一个点亮的 LED 在六个 LED 组成的灯排上来回移动，在两端反弹，如同 KITT 上的扫描灯：1、2、3、4、5、6、5、4、3、2，然后再次循环。每个时钟一个状态。逻辑分析仪将六个输出显示为来回变化的阶梯。"
+  },
+  "state-machines/two-way-traffic-light.bsc": {
+    "name": "双向十字路口交通灯",
+    "description": "六个定时状态控制一个路口：南北绿灯、黄灯、全红，然后东西绿灯、黄灯、全红。全红间隔用于清空路口，使两个方向绝不会同时为绿灯。输出为六个灯：NS 红 / 黄 / 绿和 EW 红 / 黄 / 绿。"
+  },
+  "state-machines/elevator-door-controller.bsc": {
+    "name": "电梯门控制器",
+    "description": "OPEN 按钮启动开门电机。门保持开启 4 ms，然后关闭。如果关门过程中光幕 SENSOR 被遮挡，控制器会反向运行并重新开门。输出驱动开门和关门电机绕组。"
+  },
+  "state-machines/washing-machine-cycle.bsc": {
+    "name": "洗衣机程序控制器",
+    "description": "START 脉冲运行定时的进水、洗涤、排水、脱水和完成程序。每个状态切换不同的输出：进水阀、滚筒电机、排水泵和 DONE 指示灯。各步骤时间按比例缩放为毫秒，使整个周期能在仿真中完成。"
+  },
+  "logic-families/cmos-inverter-transfer.bsc": {
+    "name": "CMOS 反相器及其传输曲线",
+    "description": "PMOS 将输出上拉至 VDD，NMOS 将输出下拉至地，两者从不同时导通，因此反相器仅在切换时汲取电流。IN 上的慢速三角波将输入从 0 V 扫至 5 V 再返回：输出在 VDD/2 附近翻转，形成陡峭、近似矩形的传输曲线。"
+  },
+  "logic-families/cmos-nand-gate.bsc": {
+    "name": "CMOS 与非门（4 个晶体管）",
+    "description": "两个并联 PMOS 晶体管在任一输入为低电平时上拉输出。两个串联 NMOS 晶体管仅在两个输入均为高电平时下拉输出。A 和 B 遍历全部四种组合，OUT 按与非真值表变化，并具有满幅轨到轨电平。"
+  },
+  "logic-families/cmos-nor-gate.bsc": {
+    "name": "CMOS 或非门（4 个晶体管）",
+    "description": "与非门的对偶结构：两个串联 PMOS 仅在两个输入均为低电平时上拉输出，两个并联 NMOS 在任一输入为高电平时下拉输出。随着 A 和 B 遍历全部组合，仅当 A = B = 0 时 OUT 为高电平。"
+  },
+  "logic-families/cmos-transmission-gate.bsc": {
+    "name": "CMOS 传输门",
+    "description": "并联的 NMOS 和 PMOS 构成可通过完整 0 至 5 V 范围的模拟开关：NMOS 善于通过低电压，PMOS 善于通过高电压。EN 每 2.5 ms 将 1 kHz 正弦波接通到负载一次。一个反相器产生互补的栅极驱动。"
+  },
+  "logic-families/cmos-xor-transmission-gates.bsc": {
+    "name": "由传输门构成的 CMOS 异或门",
+    "description": "两个传输门在 B 与其反相信号之间选择：A = 0 时第一个门通过 B，A = 1 时第二个门通过 B 的反相信号，这恰好就是 A XOR B。使用八个晶体管（外加两个反相器），而非十几个门级晶体管。"
+  },
+  "logic-families/cmos-schmitt-trigger-6t.bsc": {
+    "name": "CMOS 施密特触发器（6 个晶体管）",
+    "description": "通过两个额外晶体管引入正反馈来移动切换阈值：输出变低后，NMOS 堆叠需要更高的输入才能使其翻回；输出变高后，则需要更低的输入。IN 上的慢速三角波显示输出在较高电压处下降、在较低电压处上升：这种迟滞可整形缓慢或带噪声的边沿。"
+  },
+  "logic-families/ttl-nand-gate-discrete.bsc": {
+    "name": "由分立元件构成的 TTL 与非门（7400 风格）",
+    "description": "输入二极管在 4 k 基极电阻上对输入执行与操作，分相器 Q2 驱动图腾柱输出（Q3 通过二极管上拉，Q4 下拉）。两个输入均为高电平时 Q2 饱和，OUT 变低。若任一输入为低电平，OUT 约为 3.6 V（5 V 减去三个结压降）。此处仅以 LED 为负载时，输出摆幅为 0.02 V / 3.64 V。数据手册中的 7400 在额定负载下典型值为 0.2 V / 3.4 V。本次运行采用向后欧拉（Gear）法：使用梯形法则时，刚性输出级在边沿处会振铃至 -1.5 V（W_TRAP_RINGING），而真实图腾柱受饱和下拉晶体管钳位，不可能出现这种情况。"
+  },
+  "logic-families/rtl-nor-gate.bsc": {
+    "name": "RTL 或非门",
+    "description": "电阻-晶体管逻辑是最早的集成逻辑家族：每个输入通过电阻驱动一个晶体管基极，各集电极共用一个上拉。若任一输入为高电平，相应晶体管饱和并将 OUT 拉低，因此 OUT = NOT(A OR B)。结构简单，但输出为低电平时会持续消耗电流。"
+  },
+  "logic-families/dtl-nand-gate.bsc": {
+    "name": "DTL 与非门",
+    "description": "二极管-晶体管逻辑：两个输入二极管和一个上拉构成输入的与操作，两个电平移动二极管使晶体管在与节点变高之前保持截止，再由晶体管反相。仅当 A 和 B 均为高电平时 OUT 才为低电平。"
+  },
+  "logic-families/open-collector-wired-and.bsc": {
+    "name": "集电极开路输出与线与",
+    "description": "两个漏极开路与非门共用一条输出线和一个 1 kΩ 上拉电阻。任一门都能将线路拉低，但都不能将其拉高，因此线路值是两个门输出的与：这就是用于 I²C 等总线以及共享中断线的线与。"
+  },
+  "logic-families/cmos-tri-state-inverter.bsc": {
+    "name": "CMOS 三态反相器",
+    "description": "两个额外的串联晶体管使反相器成为三态输出：EN 为高电平时反相 IN，EN 为低电平时 PMOS 和 NMOS 堆叠均断开，输出浮空（此处由两个 1 MΩ 电阻保持在电源轨中点附近，以便看出它既非高电平也非低电平）。EN 是从高电平开始的 500 Hz 方波：前 1 ms OUT 反相 IN，后 1 ms 浮空在约 2.5 V。"
+  },
+  "logic-families/mosfet-level-shifter-3v3-5v.bsc": {
+    "name": "双向 MOSFET 电平转换器（3.3 V / 5 V）",
+    "description": "单个小型 N 沟道 MOSFET（BSS138 风格）的栅极接 3.3 V，两侧各有一个上拉，可双向转换逻辑电平。3.3 V 侧被拉低时，MOSFET 导通并将 5 V 侧拉低。5 V 侧被拉低时，体二极管和沟道将 3.3 V 侧拉低。此处由 3.3 V 侧驱动，5 V 侧跟随。"
+  },
+  "logic-families/cmos-d-latch-transmission-gates.bsc": {
+    "name": "由传输门构成的 CMOS D 锁存器",
+    "description": "这是 CMOS 芯片内部锁存器的构建方式：EN 为高电平时，一个传输门让 D 进入存储环路，两个反相器保持该值；EN 为低电平时，第二个传输门闭合反馈环路。EN 为高电平时 Q 跟随 D，EN 下降时 Q 冻结。"
+  },
+  "logic-families/cmos-ring-oscillator.bsc": {
+    "name": "CMOS 环形振荡器（3 个反相器）",
+    "description": "环路中的奇数个反相器无法稳定，会以总传播延迟决定的频率振荡；此处每级延迟来自晶体管对 100 pF 负载的充电。环形振荡器用于测量工艺速度，也用作片上时钟和 VCO 的核心。"
+  },
+  "logic-families/cmos-input-left-floating-supply-current.bsc": {
+    "name": "CMOS 输入处于电源中点：两个晶体管同时导通，门电路汲取数毫安电流",
+    "description": "CMOS 反相器的输入位于任一电源轨时不汲取电流，因为其中一个晶体管截止。浮空输入会漂移到电源轨之间的任意位置，处于中点时两个晶体管都会导通。第一个反相器的输入从 0 V 扫至 5 V，其电源电流在切换阈值处达到峰值。第二个反相器的输入由两个 1 M 电阻保持在 2.5 V，相当于已稳定在中点的浮空输入，并在保持该状态期间持续汲取这一峰值电流。第三个反相器的输入接地，不汲取电流。"
+  },
+  "logic-families/slow-edge-with-noise-plain-gate-versus-schmitt.bsc": {
+    "name": "带噪声的缓慢边沿：普通门抖动，施密特输入只切换一次",
+    "description": "传感器信号在 4 ms 内上升，并带有 0.3 V 的 100 kHz 噪声。普通门在单一阈值 2.5 V 处切换，因此在缓慢变化区域，每个越过阈值的噪声峰值都会产生一个输出边沿：一次真实跳变产生 95 个边沿，足以让计数器多次计数。具有 0.8 V 迟滞的输入（此处为阈值同样设在 2.5 V 的比较器）只切换一次。"
+  },
+  "data-converters/flash-adc-3bit.bsc": {
+    "name": "3 位闪速 ADC",
+    "description": "电阻梯形网络产生七个参考电压（5 V 的 k/8），七个比较器同时将输入与每个参考电压比较。结果为温度计码 T1..T7，优先编码器将其转换为 3 位结果 B2 B1 B0。这是最快的 ADC 架构，但需要 2^N − 1 个比较器。输入从 0 V 斜坡上升至 5 V。"
+  },
+  "data-converters/sar-adc-4bit-ctrl.bsc": {
+    "name": "4 位逐次逼近 ADC",
+    "description": "SAR ADC 通过二分搜索找到编码：控制器（一个 ctrl 模块）先尝试 MSB，DAC 将试验编码转换为电压，比较器判断输入是否更高。保留或舍弃该位，再尝试下一位：4 位需要 4 次比较。结果 R3..R0 在每次转换后更新。输入缓慢斜坡变化。"
+  },
+  "data-converters/dual-slope-adc.bsc": {
+    "name": "双积分式 ADC",
+    "description": "第一阶段对未知输入积分固定的 2 ms，第二阶段对 −2.5 V 参考电压积分，直到积分器输出回到零：第二阶段所需时间与输入成正比，由控制器计数。元件值会从结果中消去，因此台式万用表采用这种架构。VIN 从 0.5 V 阶跃到 1.5 V，再到 2.4 V。DAC 显示数字结果。"
+  },
+  "data-converters/sigma-delta-modulator-discrete.bsc": {
+    "name": "一阶 sigma-delta 调制器（分立实现）",
+    "description": "运算放大器积分器对输入和反馈输出位求和，比较器检查其符号，D 触发器以 100 kHz 采样：反馈迫使位流平均值等于输入。1 的密度跟随 1 kHz 正弦波。右侧 RC 低通滤波器对 1 位流取平均，恢复为模拟信号。"
+  },
+  "data-converters/ramp-adc-counter.bsc": {
+    "name": "计数器式（斜坡）ADC",
+    "description": "4 位计数器驱动 DAC 产生阶梯斜坡。比较器将其与输入比较，当阶梯达到输入电压时关闭计数器时钟。此时计数值以 5/16 V 为步长等于输入电压。计数器每 5 ms 清零一次，以开始下一次转换。输入为 3.1 V。"
+  },
+  "data-converters/weighted-resistor-dac.bsc": {
+    "name": "二进制加权电阻 DAC",
+    "description": "四个电阻 10 k、20 k、40 k 和 80 k 将四个计数器位送入反相运算放大器的求和节点，因此每一位增加的电流是其相邻高位的一半。输出为 −(5 V)(b3 + b2/2 + b1/4 + b0/8)：形成向负方向变化的 16 级阶梯。精密电阻使这种设计在约 8 位以上受到限制，因此由 R-2R 梯形网络取代。"
+  },
+  "data-converters/pwm-dac-rc-filter.bsc": {
+    "name": "带 RC 滤波的 PWM DAC",
+    "description": "PWM 模块将控制电压转换为 20 kHz 方波，其占空比等于该电压（0 至 1 V 对应 0 至 100%）。两级级联 RC 低通将其平均为 5 V × duty 的直流输出。控制电压依次阶跃为 0.2、0.5 和 0.8 V，使 OUT 分别稳定在约 1、2.5 和 4 V。滤波越多，纹波越小，但响应越慢。"
+  },
+  "data-converters/dac-sine-generator-lut.bsc": {
+    "name": "由计数器、DAC 和查找表构成的正弦发生器",
+    "description": "4 位计数器使 DAC 遍历 16 级阶梯斜坡。查找表将该斜坡电压映射到一个正弦周期，RC 滤波器平滑这 16 个阶梯。16 kHz 时钟产生 1 kHz 正弦波，这是直接数字合成思想的微型实现：改变查找表即可改变波形。"
+  },
+  "data-converters/sample-and-hold-block.bsc": {
+    "name": "采样保持",
+    "description": "采样保持电路在控制引脚为高电平时跟随输入，在低电平时冻结最后一个数值，因此 500 Hz 正弦波变成阶梯波，供 ADC 从容数字化。5 kHz 采样脉冲的高电平时间占 20%。输出在两次采样之间保持，并有小幅跌落。"
+  },
+  "data-converters/sample-and-hold-switch-opamp.bsc": {
+    "name": "由开关、电容和缓冲器构成的采样保持电路",
+    "description": "这是教科书式电路：SAMPLE 为高电平时，开关将输入连接到 1 nF 保持电容；电压跟随器运算放大器读取电容而不向其加载，使保持电压几乎不跌落。SAMPLE 下降时，电容保存输入在那一刻的数值。"
+  },
+  "data-converters/delta-modulator.bsc": {
+    "name": "增量调制器",
+    "description": "比较器判断输入是否高于阶梯近似值，触发器以 50 kHz 采样该位，运算放大器积分器使近似值按固定量上升或下降：1 位流 D 就是全部数字输出。只要输入斜率在一个采样时间内不超过阶梯步长，近似波形就会跟随正弦波；否则会发生斜率过载。"
+  },
+  "data-converters/adc-oversampling-moving-average.bsc": {
+    "name": "带过采样和滑动平均滤波器的 ADC",
+    "description": "8 位 ADC 以 40 kHz 采样一个带有强 7 kHz 干扰的 200 Hz 正弦波，DAC 重建采样值，数字滑动平均滤波器模块（FIR，8 个抽头）对连续八个采样值取平均。7 kHz 分量衰减至约四分之一，而 200 Hz 信号通过：FILT 是干净信号，DACOUT 是原始转换信号。"
+  },
+  "data-converters/adc-driver-rc-filter-charge-kickback.bsc": {
+    "name": "ADC 输入驱动器：为采样电容供电的 RC 滤波器",
+    "description": "SAR 转换器通过 100 Ω 开关向 20 pF 采样，每次都从空电容开始，采集窗口为 300 ns。直接驱动它的运算放大器（300 kHz 增益带宽）会因电荷阶跃被拉低 0.82 V。33 Ω 与 1 nF 滤波器在本地提供电荷：驱动器输出仅下降 47 mV，采样值与输入相差在 5 mV 以内。时间常数为 3.3 µs 的滤波器对采集窗口而言太慢，采样值会低 46 mV。"
+  },
+  "data-converters/adc-reference-decoupling-pulsed-load.bsc": {
+    "name": "ADC 参考引脚：转换脉冲需要本地电容",
+    "description": "SAR 转换器以 200 kHz 频率、200 ns 突发从参考引脚汲取 2 mA 电流。输出电阻为 2 Ω 的廉价 2.5 V 参考源在每次突发时下降 4 mV，相当于 12 位转换器的数个最低有效位。100 nF 电容在本地提供电荷，将纹波降至 2.5 mV。采用 ESR 为 0.3 Ω 的 10 µF 电容时为 0.6 mV。参考源及其电容应靠近引脚布置，并使用同一接地回流路径。"
+  },
+  "data-converters/anti-alias-filter-before-sampling-aliasing.bsc": {
+    "name": "抗混叠滤波器：以 10 kHz 采样的 9.5 kHz 干扰会混叠到 500 Hz",
+    "description": "9.5 kHz 干扰由 10 kHz 采样保持电路采样。采样将其折叠到 500 Hz，正好位于有用频带中央，之后无法将其去除。没有滤波器时，保持信号在 500 Hz 处携带完整的 1 V。两个转折频率为 1.6 kHz 的 RC 节以及一个防止采样开关对其造成负载的缓冲器，可将混叠分量降低 30 dB 以上，同时几乎无衰减地通过 500 Hz 信号。"
+  },
+  "data-converters/sample-and-hold-sar-adc-single-point-ground.bsc": {
+    "name": "8 位 SAR ADC 前的采样保持及单点模拟接地连接",
+    "description": "500 Hz 正弦波（2.5 V 偏置、1.5 V 峰值）由采样保持电路每 200 µs 采样并保持 40 µs。8 位 SAR ADC 在保持开始后 60 µs 上升的转换脉冲处转换保持值，因此转换期间输入不会变化。模拟地 AGND 通过一个网络连接点与数字地相连，这是混合信号电路板采用的单点接地。"
+  },
+  "data-converters/battery-state-of-charge-lut-sample-and-hold.bsc": {
+    "name": "电池电量计：查找表将电芯电压转换为荷电状态",
+    "description": "一节锂离子电芯为负载供电，负载每 20 ms 中有 5 ms 使电芯电压下降 0.15 V。采样保持电路仅在每个负载脉冲之前的安静 5 ms 内采集电芯电压，保存电芯开路曲线的查找表将保持电压转换为荷电状态，以 1 V 对应 100% 的刻度表示。电芯在 70 ms 内从 4.15 V 降至 3.45 V。"
+  },
+  "data-converters/programmable-gain-amplifier-4052-adc-code-bar.bsc": {
+    "name": "采用 4052 多路复用器的可编程增益放大器，由 ADC 读取并以 LED 光柱显示编码",
+    "description": "0.2 V 传感器信号进入带 10 kΩ 接地电阻的同相运算放大器级。反馈电阻由 4052 模拟多路复用器的 X 半边从四个阻值中选择，因此两条选择线将增益设为 2、5、10 或 20。8 位 ADC 读取输出，其编码点亮光柱中的八个 LED。选择线从 0 计到 3，每 2 ms 步进一次。"
+  },
+  "pll-and-clocking/pll-xor-phase-detector.bsc": {
+    "name": "采用 XOR 鉴相器的 PLL",
+    "description": "这是最简单形式的锁相环：XOR 门比较 10 kHz 参考信号与 VCO 输出，其平均值经 RC 环路滤波器控制 VCO。VCO 的自由振荡频率为 8 kHz，每伏控制电压增加 1 kHz。环路稳定在 2 V 控制电压，将 VCO 精确牵引至 10 kHz，且 VCO 相对参考信号保持固定相位滞后。"
+  },
+  "pll-and-clocking/pll-frequency-multiplier-x4.bsc": {
+    "name": "PLL 倍频器（x4）",
+    "description": "反馈路径中的四分频模块迫使 VCO 以参考频率的四倍运行：XOR 鉴相器将分频后的 VCO 信号锁定到 10 kHz 参考信号，因此 VCO 输出稳定在 40 kHz。时钟合成器就是这样从慢速参考信号产生快速、稳定的时钟。"
+  },
+  "pll-and-clocking/phase-detector-xor-vs-pfd.bsc": {
+    "name": "鉴相器比较：XOR 与 PFD",
+    "description": "相同的两路 10 kHz 信号输入 XOR 门和鉴频鉴相器，其中 SIG 相对 REF 滞后 60 度。XOR 输出在每个周期的三分之一时间内为高电平（平均值 1.67 V = 5 V 的 60/180）。PFD 产生占每个周期 60/360 的 UP 脉冲（平均值 0.83 V）；与 XOR 不同，当频率不同时，它还能告知环路哪一路信号更快。"
+  },
+  "pll-and-clocking/non-overlapping-two-phase-clock.bsc": {
+    "name": "两相不交叠时钟发生器",
+    "description": "开关电容和动态逻辑电路需要两路绝不会同时为高电平的时钟。两个交叉耦合 NOR 门以及反馈路径中的延迟反相器产生 PHI1 和 PHI2：每一路只有在另一路已经下降且其延迟结束后才能上升，从而在两相之间留下死区时间。"
+  },
+  "pll-and-clocking/clock-doubler-xor-delay.bsc": {
+    "name": "由 XOR 和延迟构成的时钟倍频器",
+    "description": "将时钟与其延迟四分之一周期的副本进行 XOR，会在每个边沿产生一个脉冲，因此输出频率为输入的两倍（10 kHz 输入、20 kHz 输出、50 % 占空比）。延迟由一对设为 25 µs 的缓冲器实现。基于延迟的倍频器成本低，但只能在较窄的频率范围内工作。"
+  },
+  "pll-and-clocking/quadrature-clock-generator.bsc": {
+    "name": "由两个触发器构成的正交（I/Q）时钟",
+    "description": "扭环连接的两个触发器（Q1 反相后馈入 Q0）将 40 kHz 主时钟四分频，产生两路相位恰好相差 90 度的 10 kHz 方波 I 和 Q。正交时钟用于驱动混频器、鉴相器和镜像抑制接收机。"
+  },
+  "pll-and-clocking/duty-cycle-restorer-divide-by-2.bsc": {
+    "name": "占空比校正器（二分频）",
+    "description": "T 触发器进行二分频，并且由于它只响应上升沿，无论输入占空比如何，其输出始终是 50 % 占空比方波：此处占空比为 20 % 的 20 kHz 时钟变为恰好 50 % 的 10 kHz 时钟。适用于任何需要干净 50 % 时钟的场合。"
+  },
+  "pll-and-clocking/edge-detector-xor-delay.bsc": {
+    "name": "边沿检测器（上升沿、下降沿、双边沿）",
+    "description": "将信号与其略微延迟的副本进行比较可找出边沿：信号与延迟副本的反相信号进行 AND，在上升沿产生脉冲；反相信号与延迟副本进行 AND，在下降沿产生脉冲；XOR 则在两种边沿都产生脉冲。1 µs 延迟设定脉冲宽度。输入为 5 kHz 方波。"
+  },
+  "pll-and-clocking/pll-clock-multiplier-5khz-to-40khz-phase-frequency-detector.bsc": {
+    "name": "时钟倍频器：鉴频鉴相器将 VCO 锁定到 5 kHz 参考的 8 倍",
+    "description": "鉴频鉴相器比较 5 kHz 参考信号与八分频后的 VCO 输出，并发出 UP 或 DN 脉冲。带超前电阻的运算放大器环路滤波器将 UP 减 DN 的差积分，形成 VCO 的控制电压；VCO 在 30 kHz 基础上每伏增加 10 kHz。环路锁定时控制线上为 1.0 V，VCO 恰好运行在 40 kHz，即参考频率的八倍，鉴相器脉冲缩小至零。"
+  },
+  "control-systems/pid-temperature-controller.bsc": {
+    "name": "带热模型的 PID 温度控制器",
+    "description": "PID 模块将加热体保持在设定值。被控对象是加热器和热质量的电气模型：加热器驱动经 1 kΩ 进入 10 µF 热容，热容再经 1 kΩ 向环境泄漏，时间常数为 5 ms（时间尺度已压缩）。设定值从 1 V 阶跃到 2 V。积分项消除比例部分留下的误差。"
+  },
+  "control-systems/bang-bang-thermostat-hysteresis.bsc": {
+    "name": "带迟滞的开关式恒温器",
+    "description": "这是最简单的控制器：带迟滞的比较器在温度低于设定值减去半个迟滞量时将加热器全功率开启，在高于设定值加上半个迟滞量时将其完全关闭。温度不会稳定，而是在 1.5 V 附近的一个频带内循环（极限环），加热器占空比会根据热损失自行调整。"
+  },
+  "control-systems/p-vs-pi-control-steady-state-error.bsc": {
+    "name": "比例控制与 PI 控制：稳态误差",
+    "description": "两个相同的加热体，一个仅采用 P 控制器（kp = 4），另一个采用 PI 控制器。比例控制器需要误差才能产生输出，因此稳定时达不到 1.5 V 设定值（TP 停在 1.0 V，对该对象而言误差为三分之一）。加入积分项后，TPI 会逐渐上升，直到误差恰好为零。"
+  },
+  "control-systems/cruise-control-pid-disturbance.bsc": {
+    "name": "带山坡扰动的巡航控制",
+    "description": "车辆是一阶滞后环节：油门驱动力和山坡力都通过 1 kΩ 作用于速度节点，阻力通过 2 kΩ 泄漏。PI 控制器保持 1.2 V 速度设定值。山坡在 100 ms 开始时，速度下降，积分器提高油门，直到速度回到目标值。"
+  },
+  "control-systems/tank-level-on-off-control.bsc": {
+    "name": "采用迟滞泵控制器的水箱液位控制",
+    "description": "水箱液位由电容上的电压表示：泵通过 10 kΩ 为其充电，排水电阻使其放电。带迟滞的比较器在低于 1.75 V 时启动泵，在高于 2.25 V 时停止泵，因此液位在死区内呈锯齿状升降，而不是让泵在设定值附近反复启停。"
+  },
+  "control-systems/fir-moving-average-filter.bsc": {
+    "name": "FIR 滑动平均滤波器模块",
+    "description": "5 抽头滑动平均滤波器（每个抽头系数为 0.2，采样率为 1 kHz）对最近五个采样值取平均：它将叠加在 20 Hz 方波上的 300 Hz 干扰平滑至约四分之一，同时方波边沿仅稍微变慢（五个采样）。这是最简单的数字低通滤波器。"
+  },
+  "control-systems/iir-low-pass-filter-block.bsc": {
+    "name": "IIR 低通滤波器模块（数字一阶）",
+    "description": "RC 滤波器的数字等效形式：在 1 kHz 采样下，y[n] = 0.1·x[n] + 0.9·y[n−1]，时间常数约为十个采样（10 ms）。带有 200 Hz 干扰的 10 Hz 方波经输出后变得平滑，并呈指数响应，每次采样只需一次乘法。"
+  },
+  "control-systems/biquad-notch-50hz.bsc": {
+    "name": "用于抑制 50 Hz 工频交流声的数字陷波器",
+    "description": "10 Hz 信号被同样大小的 50 Hz 工频交流声污染。以 1 kHz 采样的双二阶（二阶 IIR）陷波器在 50 Hz 处具有位于单位圆上的零点，极点则位于其内侧：它去除交流声，同时几乎不改变 10 Hz 信号。采用其他系数的同一结构可构成低通、高通和带通节。"
+  },
+  "control-systems/step-response-ziegler-nichols.bsc": {
+    "name": "用于 Ziegler-Nichols 整定的被控对象阶跃响应",
+    "description": "整定控制器之前先测量被控对象：三个缓冲 RC 滞后环节（每个 5 ms）模拟带传感器延迟的加热器。开环 2 V 阶跃产生 S 形曲线，在拐点处作切线可得到 Ziegler-Nichols 规则使用的延迟 L 和时间 T（PID 的 Kp = 1.2·T/(K·L)）。"
+  },
+  "control-systems/lead-compensator-network.bsc": {
+    "name": "无源超前补偿器",
+    "description": "一个电阻与电容并联，再与第二个接地电阻串联，构成超前网络：H(s) = R2/(R1+R2) · (1 + sR1C)/(1 + sC·R1R2/(R1+R2))，在 1 kHz 处有一个零点，在 10 kHz 处有一个极点。交流分析中，相位在 3 kHz 附近最多提升 55°，同时增益上升 20 dB；控制环路利用这种相位提升获得稳定裕度。运行交流扫描可查看波特图。"
+  },
+  "control-systems/fan-speed-temperature-control.bsc": {
+    "name": "采用 PWM 的温度控制风扇",
+    "description": "控制器读取 LM35 风格温度传感器（每度 10 mV，此处由从 25 度升至 60 度的斜坡模拟），并将 25 kHz PWM 占空比从 30 度时的 20 % 设置为 50 度时的 100 %。带续流二极管的低侧 MOSFET 驱动 12 V 风扇：温度升高时风扇加速。"
+  },
+  "control-systems/servo-position-loop.bsc": {
+    "name": "位置伺服环（积分器对象）",
+    "description": "驱动负载的电机等效为速度滞后环节后接积分器（位置是速度的积分）。比例位置控制器闭合环路：当设定值从 1 V 跃升到 3 V 时，位置以略欠阻尼的阶跃跟随，并稳定在目标值而无稳态误差，因为对象本身具有积分作用。"
+  },
+  "control-systems/triac-burst-fire-heater-power-control-comparator-ramp.bsc": {
+    "name": "用于 1 kW 加热器的双向晶闸管过零调功控制器：比较器对照 0.2 s 斜坡",
+    "description": "230 V、50 Hz 的 1 kW 加热器由双向晶闸管以完整市电周期为单位进行猝发开关控制，而非相位角控制。比较器将设定值与每 0.2 s 重复的斜坡进行比较，0.2 s 相当于 10 个市电周期：当斜坡低于设定值时比较器为高电平，因此加热器在每 0.2 s 的相应比例时间内开启。设定值为 0.3 时，双向晶闸管在 10 个周期中约导通 3 个周期，平均功率约为 300 W。这种方式没有相位切割产生的射频干扰，因此烤箱和 3D 打印机热床采用该方式。"
+  },
+  "control-systems/pid-vs-pi-third-order-plant-setpoint-step-tuning.bsc": {
+    "name": "同一缓慢对象上的 PID 与 PI：微分作用以少量超调换取速度",
+    "description": "两个相同对象均为三级 10 kΩ 和 4.7 µF RC 梯形网络，类似带缓慢传感器的加热体，分别由 PI 控制器和 PID 模块中的 PID 控制器控制。50 ms 时从 0 到 1.5 V 的设定值阶跃，PI 环路在 0.2 s 内跟随，PID 环路在 0.1 s 内跟随；后者具有更高的比例增益，并利用微分项将超调保持在 8.5%。"
+  },
+  "control-systems/type-ii-compensator-error-amplifier-zero-and-pole.bsc": {
+    "name": "II 型补偿器：带一个零点和一个极点的积分器，用作电流模式转换器的误差放大器",
+    "description": "运算放大器具有 10 kΩ 输入电阻，反馈网络由 47 kΩ 与 3.3 nF 串联后再与 220 pF 并联构成。它在低频段积分，在 1.0 kHz 零点与 16 kHz 极点之间平坦为 4.7 的增益，随后再次滚降。两个转折频率之间的相位提升可保持转换器环路稳定。"
+  },
+  "control-systems/type-iii-compensator-voltage-mode-buck-loop-gain-phase-margin.bsc": {
+    "name": "用于电压模式 Buck 的 III 型补偿器：两个零点抵消 LC 谐振并提供 62 度相位裕度",
+    "description": "12 V 转 3.3 V Buck 的平均模型具有 6 的增益，后接在 3.4 kHz 谐振的 22 µH 和 100 µF 输出滤波器；III 型补偿器为其闭环，具有位于 3.3 kHz 附近的两个零点以及位于 80 kHz 和 100 kHz 附近的两个极点。环路增益在约 21 kHz 处穿越 0 dB，相位裕度为 62 度；1 A 至 2 A 负载阶跃使输出下降 58 mV，并在约 0.1 ms 内恢复。"
+  },
+  "motors/discrete-mosfet-h-bridge-motor.bsc": {
+    "name": "用于直流电机的分立 MOSFET H 桥",
+    "description": "两个 CMOS 半桥（PMOS 位于 NMOS 上方，栅极相连）在 OUTA 与 OUTB 之间驱动电机。A = 0、B = 1 时以一个方向将电源加到电机两端，A = 1、B = 0 时方向相反，A = B 时将电机两个端子短接到同一电源轨进行制动。顺序为制动、正转、制动、反转。电机电流随方向改变符号。"
+  },
+  "motors/h-bridge-speed-direction-ramp.bsc": {
+    "name": "具有 PWM 调速和方向控制的 H 桥驱动器",
+    "description": "控制器使电机速度需求以正弦方式过零扫动：需求为正时在 IN1 上加 PWM 并保持 IN2 为低电平，需求为负时交换两者，因此 H 桥 IC 以逐渐增大的占空比驱动电机正转，随后减速并反转。电机电压为 OUT1 − OUT2，其平均值跟随需求。"
+  },
+  "motors/stepper-full-step-drive.bsc": {
+    "name": "全步模式的双极步进电机",
+    "description": "双极步进电机有两个线圈，各由一个 H 桥通道驱动。控制器按 (A+ B+)、(A− B+)、(A− B−)、(A+ B−) 的顺序依次反转线圈 A、然后线圈 B、再到 A：两个绕组电流是相位相差 90° 的方波，每个状态使转子前进一个整步（1.8°）。此处为每秒 100 步。"
+  },
+  "motors/stepper-half-step-drive.bsc": {
+    "name": "半步模式的双极步进电机",
+    "description": "半步驱动插入仅一个线圈通电的状态（另一个 H 桥关闭，线圈自由续流）。这样每个电周期有八个状态，每步为 0.9°，运动更平滑、共振更小。绕组电流为三电平波（+、0、−），两个绕组之间错开两个状态。"
+  },
+  "motors/stepper-driver-step-dir-a4988.bsc": {
+    "name": "带 STEP 和 DIR 的步进电机驱动模块（A4988 风格）",
+    "description": "STEP/DIR 驱动器将 STEP 上的每个上升沿转换为电机的一步，并通过斩波自行调节绕组电流，因此控制器只需两个引脚。DIR 在前 12 步（60 ms）为高电平，然后反向。线圈电流（以 0.707 A 斩波：全步模式下每个绕组保持 1 A 限值的 70.7 %，如 A4988 数据手册所述）通过两个绕组的相位顺序显示旋转方向。"
+  },
+  "motors/motor-soft-start-rc-gate.bsc": {
+    "name": "利用 MOSFET 栅极 RC 实现电机软启动",
+    "description": "直接接通电动机会在转子仍静止时汲取完整堵转电流。栅极上的电阻和电容使 MOSFET 缓慢导通：栅极电压跟随 12 V × (1 − e^(−t / 22 ms))，Q1 仅在栅极电压为 3 V 至 3.7 V 时导通（手工计算：½ · kp · (Vgs − 3)² = 1 A，对应 3.7 V），因此最初 6.3 ms（22 ms × ln(12 / 9)）没有动作，随后电流在约 1.5 ms 内从 0 升至 0.94 A；若无 CG，则为 0.5 ms。这可缓和启动电流，而不是将其硬接通。二极管吸收关断尖峰。"
+  },
+  "motors/vibration-motor-pulse-driver.bsc": {
+    "name": "脉冲驱动的振动电机",
+    "description": "硬币式振动电机（小型直流电机上带偏心重物）由逻辑电平 NMOS 配合续流二极管开关控制。控制器以开启 60 ms、关闭 140 ms 的脉冲产生触觉嗡嗡节奏。每次开启都会出现电机电流的浪涌峰值，随后随着转子加速降至运行值。"
+  },
+  "motors/bldc-three-phase-sine-drive-hall.bsc": {
+    "name": "带霍尔传感器的三相正弦驱动无刷电机",
+    "description": "无刷直流电机有三个星形连接的绕组。相位相差 120 度的三路正弦电压产生旋转磁场，转子跟随该磁场。此处电源为 50 Hz、8 V 峰值，电机有 8 个极（4 对极），因此转子应以每秒 12.5 转、即 750 rpm 旋转。三个霍尔传感器采用漏极开路输出和 10 kΩ 上拉，用于显示转子是否如此：转子锁定后，每个传感器每 10 ms 翻转一次。"
+  },
+  "motors/bldc-hall-xor-tachometer.bsc": {
+    "name": "由霍尔传感器构成的转速计：两个 XOR 门每转产生六个脉冲",
+    "description": "无刷电机的三个霍尔传感器在电角度上相差 120 度。将三者全部 XOR 后，信号在每个霍尔边沿都会变化，即每个电周期六次，因此其速度是单个传感器的三倍。电机锁定到 50 Hz 磁场时，霍尔信号以 50 Hz 运行，XOR 输出为 150 Hz，为计数器提供分辨率高三倍的速度信号。"
+  },
+  "motors/bldc-sine-drive-with-load-torque.bsc": {
+    "name": "负载下的无刷电机：相电流上升，转速保持锁定",
+    "description": "与霍尔示例相同的三相正弦驱动，现在轴上施加 0.02 N m 负载转矩。同步电机在负载下不会减速：转子相对旋转磁场滞后一个负载角，并保持相同速度。霍尔传感器同时显示这两点：它们仍每 10 ms 翻转一次，但每个边沿比无负载时晚到 0.23 ms，在 50 Hz 下约为 4 电角度；相电流幅值从 2.98 A 变为 2.76 A。"
+  },
+  "led-drivers/constant-current-led-two-transistors.bsc": {
+    "name": "由两个晶体管构成的恒流 LED 驱动器",
+    "description": "Q2 检测 33 Ω 电阻上的电压，一旦达到其基极-发射极电压（在此电流下为 0.65 至 0.68 V），就从调整管 Q1 分流基极驱动，因此无论电源如何变化，电流都稳定在约 0.67 V / 33 Ω ≈ 20 mA。电源从 6 V 斜坡升至 15 V：普通电阻会使 LED 电流变化三倍，而本电路仅变化百分之几（整个斜坡期间为 19.5 至 20.4 mA）。"
+  },
+  "led-drivers/lm317-constant-current-led-source.bsc": {
+    "name": "用作恒流 LED 电源的 LM317",
+    "description": "可调稳压器在 OUT 与 ADJ 引脚之间保持 1.25 V，因此两者之间的电阻设定 1.25 V / 62 Ω = 20 mA 的恒定电流，该电流继续流入负载（ADJ 引脚电流可忽略）。三个串联红色 LED 由 9 V 电源供电；即使换成不同 LED 或改变电源，电流仍保持 20 mA。"
+  },
+  "led-drivers/led-pwm-dimmer-comparator-triangle.bsc": {
+    "name": "由比较器和三角波构成的 LED PWM 调光器",
+    "description": "比较器将 1 kHz 三角波与控制电压进行比较，其输出为占空比跟随控制电压的 PWM 信号。MOSFET 开关控制 LED，因此亮度（平均电流）与占空比成正比，避免模拟调光的色偏和发热。控制电压从 0.5 V 扫至 4.5 V。"
+  },
+  "led-drivers/bicolor-led-polarity-drive.bsc": {
+    "name": "通过极性反转驱动的双色 LED",
+    "description": "两脚双色 LED 将红色和绿色 LED 背靠背封装，因此颜色取决于其两端电压的极性。两个反相驱动的门输出使电压以两个方向跨过 330 Ω 电阻和 LED 对：P1 为高电平时红色亮，P2 为高电平时绿色亮。此处时钟为 200 Hz，因此两种颜色混合。将其减慢到约 2 Hz 可看到两者交替。"
+  },
+  "led-drivers/rgb-led-colour-cycle-ctrl.bsc": {
+    "name": "采用 PWM 通道的 RGB LED 颜色循环",
+    "description": "控制器用三个 PWM 通道驱动共阴极 RGB LED 的三种颜色，各通道占空比是相位相差 120° 的正弦波，因此混合颜色每 50 ms 沿色轮平滑循环一周（红、黄、绿、青、蓝、品红）；时间已压缩，实际渐变需要数秒。三个 330 Ω 电阻设定各通道电流。"
+  },
+  "led-drivers/led-strip-series-parallel-12v.bsc": {
+    "name": "LED 灯带：12 V 供电的并联串联灯串",
+    "description": "12 V 灯带由相同的三个白色 LED 串联灯串构成（在此电流下每个约 3.3 V），每串有一个 47 Ω 电阻：(12 V − 9.9 V) / 47 Ω ≈ 每串 45 mA；若 LED 压降仅为 3.1 V，则为 57 mA。由于每串都有自己的电阻，各串不会像直接并联的 LED 那样互相抢电流。"
+  },
+  "led-drivers/led-current-shared-resistor-versus-one-per-led.bsc": {
+    "name": "并联 LED：单个共用电阻会让压降最低的 LED 抢占电流",
+    "description": "三个正向压降存在正常 50 mV 步进差异的 LED 由 5 V 供电。使用一个共用电阻时，它们处于相同电压；由于电流随电压呈指数变化，正向压降最低的 LED 会分得大部分电流：最后一个 LED 的电流是第一个的五倍，该比例由饱和电流决定，并被 LED 的串联电阻平抑。若每个 LED 各用一个电阻，则各电流由其电阻设定，同样的 50 mV 差异仅使电流变化 2%。"
+  },
+  "led-drivers/selectable-led-current-jumper-board.bsc": {
+    "name": "LED 电流选择：焊锡跳线增加第二个电阻",
+    "description": "红色 LED 由 5 V 经 470 Ω 电阻供电，电流约为 6 mA。第二个 470 Ω 电阻与一个焊锡跳线串联后并联到该电阻：闭合跳线会使电流加倍至约 12 mA，使灯更亮，而无需改变物料清单。电源和 LED 节点上的测试点、两个非电镀安装孔以及两个本地基准点使其成为一块完整的小电路板。"
+  },
+  "led-drivers/led-driver-boost-cc-three-white-leds-from-5v.bsc": {
+    "name": "峰值电流 Boost LED 驱动器：5 V 驱动三个白色 LED，电流约 0.5 A",
+    "description": "电流模式 LED 控制器在每个 300 kHz 时钟沿开启开关，当开关路径中 0.15 Ω 电阻上的电压达到 0.2 V 时关闭，对应 47 µH 电感中 1.33 A 的峰值电流。电感、肖特基二极管和 10 µF 电容将 5 V 电源升至三个白色 LED 所需的 10.8 V，灯串电流为 0.48 A。由于控制器限制峰值电流而不测量 LED 电流，LED 电流会随电源变化。"
+  },
+  "led-drivers/led-driver-buck-cc-pwm-dimmed-two-white-leds.bsc": {
+    "name": "在 DIM 引脚上进行 PWM 调光的峰值电流 Buck LED 驱动器",
+    "description": "电流模式 LED 控制器从 12 V 驱动高侧开关，进入 220 µH 电感和两个串联的 7.2 V 白色 LED。LED 回路中的 0.5 Ω 电阻为控制器提供电流检测，每个周期在 0.2 V 时结束，因此电流峰值为 0.4 A。DIM 引脚上的 200 Hz 方波使转换器在每 5 ms 的 30 % 时间内开启，因此 LED 以约 30 % 的亮度运行。"
+  },
+  "hobby-circuits/led-flasher-555-alternating.bsc": {
+    "name": "两个 LED 交替闪烁的 555 闪光灯",
+    "description": "555 多谐振荡器以约 1.5 Hz 振荡（1.44 / ((1 kΩ + 2 × 47 kΩ) × 10 µF)）。一个 LED 接在输出与地之间，输出为高电平时点亮；另一个接在电源与输出之间，输出为低电平时点亮，因此两者交替闪烁。这是最简单的 555 项目，也是该芯片的标准首次测试电路。"
+  },
+  "hobby-circuits/led-chaser-555-cd4017.bsc": {
+    "name": "LED 追逐灯：555 时钟与 CD4017 十进制计数器",
+    "description": "555 多谐振荡器产生 7 Hz 时钟，CD4017 十进制计数器让单个高电平输出沿 Q0 至 Q9 依次移动，使十个 LED 逐个点亮，灯光绕灯排“追逐”。将 Q6 接至 RESET 引脚可把序列缩短为六个 LED。同一芯片配合近似正弦的映射可制作《霹雳游侠》式扫描效果。"
+  },
+  "hobby-circuits/metronome-555-speaker.bsc": {
+    "name": "采用 555 和扬声器的电子节拍器",
+    "description": "约 1.9 Hz（每分钟 114 拍）的 555 多谐振荡器通过 10 µF 电容耦合到 8 Ω 扬声器：输出的每个边沿都会产生咔哒声。用电位器代替 33 kΩ 电阻可将节奏从慢调至快。咔哒声是耦合电容的充电电流流过扬声器产生的。"
+  },
+  "hobby-circuits/siren-two-555-modulated.bsc": {
+    "name": "由两个 555 定时器构成的警笛",
+    "description": "一个慢速 555（约 4 Hz）通过电阻将其方波送入第二个运行于约 1.4 kHz 的 555 的控制引脚：改变控制电压会移动比较器阈值，从而改变音频频率，因此音调在两个音高之间跳变（警笛的啸叫声）。第二个输出通过电容驱动扬声器。"
+  },
+  "hobby-circuits/water-level-alarm-darlington.bsc": {
+    "name": "采用达林顿晶体管的水位报警器",
+    "description": "水箱中的两个裸露触点被水接通，水传导少量电流（此处为 20 kΩ 路径）进入达林顿对管的基极（Q1A 驱动 Q1B 的基极，二者为两个真实晶体管；npn“darlington”变体只是一个符号）。对管接通蜂鸣器。组合增益（β1 × β2）使即使电阻很高的水也能触发报警。水位在 5 ms 时上升，在 20 ms 时再次下降。"
+  },
+  "hobby-circuits/battery-level-indicator-comparators.bsc": {
+    "name": "采用三个比较器的电池电量指示器",
+    "description": "12 V 铅酸电池从 12.6 V 放电至 9 V。三个比较器通过分压器监视电池电压，并与 2.5 V 参考电压比较：高于 11 V 时绿色 LED 保持点亮，高于 10 V 时黄色 LED 点亮，低于 10 V 时红色 LED 点亮。每个分压器将相应阈值电压缩放到 2.5 V，因此三者使用同一参考源。"
+  },
+  "hobby-circuits/burglar-alarm-scr-latch.bsc": {
+    "name": "采用 SCR 锁存的防盗报警器",
+    "description": "环路导线完好时将 SCR 栅极短接到地。剪断（或短暂断开）环路后，栅极电阻将电流送入栅极，SCR 触发导通，其阳极电流驱动警笛。即使环路恢复，SCR 仍保持导通，因为晶闸管只有在电流中断时才关断。此处环路在 5 ms 时断开 2 ms，警报持续鸣响。"
+  },
+  "hobby-circuits/morse-code-practice-oscillator.bsc": {
+    "name": "莫尔斯电码练习振荡器",
+    "description": "约 600 Hz 的 555 多谐振荡器由电键使能：在电键闭合前，其 RESET 引脚保持低电平，因此扬声器仅在按键按下时发声。此处的按键线路重放“S O”（三个点、三个划），点和划的长度分别缩放为 30 ms 和 90 ms。"
+  },
+  "hobby-circuits/ultrasonic-tone-generator-555.bsc": {
+    "name": "超声波音调发生器（蚊虫和害虫驱除器风格）",
+    "description": "采用小型定时元件的 555 多谐振荡器以约 19 kHz 运行，高于大多数成年人的听觉范围，并驱动压电扬声器。同一电路在较低频率下可制成可听蜂鸣器。此处 10 nF 定时电容以及 1 kΩ / 3.3 kΩ 电阻产生高频。输出为通过耦合电容加到压电元件上的方波。"
+  },
+  "hobby-circuits/intermittent-beeper-556-gated-tone.bsc": {
+    "name": "嘀嘀报警器：慢速 556 半电路为另一半的音调提供门控",
+    "description": "556 在一个 14 引脚封装内包含两个独立的 555 定时器。前半个电路是慢速多谐振荡器（约 1 Hz），其输出接至后半个电路的 RESET 引脚；后半个电路是约 1.4 kHz 的多谐振荡器，仅在 RESET 为高电平时运行。因此扬声器收到阵发性音调，形成间歇报警器。两个半电路的控制引脚均保持悬空。"
+  },
+  "hobby-circuits/beep-on-press-556-one-shot-gates-astable.bsc": {
+    "name": "按下即响：一个 556 半电路定时蜂鸣时长，另一个产生音调",
+    "description": "按下按钮触发第一个定时器进入单稳态：其输出在 1.1 R C 时间内保持高电平，此处使用 10 kΩ 和 10 µF，为 110 ms。该输出接至第二个定时器的 RESET 引脚；第二个定时器是约 1.9 kHz 的多谐振荡器，因此后半个电路仅在单稳态输出为高电平时运行。结果是每次按下发出一声 110 ms 的蜂鸣，与按下时间长短无关。"
+  },
+  "hobby-circuits/sequential-two-stage-timer-556.bsc": {
+    "name": "顺序定时器：第一个单稳态结束时启动第二个",
+    "description": "556 的两个半电路均作为单稳态运行。一次按下启动第一个，持续 1.1 R C = 52 ms（47 kΩ、1 µF），并点亮绿色指示灯。其输出下降时，10 nF 电容将下降沿作为短负脉冲传送到第二个半电路的触发器，启动第二个单稳态 30 ms（27 kΩ、1 µF），并点亮红色指示灯。一次按下使两盏灯按顺序动作，如同先夹紧再钻孔的机器。"
+  },
+  "hobby-circuits/door-strike-555-one-shot-timer.bsc": {
+    "name": "由 555 单稳态释放 1.1 s 的电控门锁",
+    "description": "电控锁舌是一种锁用电磁铁。按下按钮触发 555 单稳态，其输出在 1.1 R C = 1.1 s 内保持高电平（100 kΩ、10 µF），并导通一个 MOSFET，由 12 V 为锁舌供电。此后无论按钮是否仍被按住，锁舌都会回落并重新锁门。续流二极管保护 MOSFET。"
+  },
+  "hobby-circuits/mcu-rgb-led-colour-wheel-common-anode-pwm.bsc": {
+    "name": "由三个 PWM 引脚驱动的 RGB LED 色轮，5 V 共阳极 LED",
+    "description": "共阳极 RGB LED 接在 5 V 上，3.3 V 微控制器的三个 PWM 引脚吸收各色电流，红色经 150 Ω 电阻，绿色和蓝色经 100 Ω 电阻，因此引脚为低电平时点亮相应颜色。程序每 10 ms 将色轮推进一步，依次经过红、黄、绿、青、蓝、品红，3 s 完成一周。3.3 V 引脚电平会使 LED 保持熄灭，因为 1.7 V 低于任何颜色的正向压降。"
+  },
+  "discrete-switching-regulators/buck-pmos-voltage-mode-regulator.bsc": {
+    "name": "分立 Buck 稳压器：P 沟道开关、运算放大器和比较器",
+    "description": "12 V 转 5 V Buck 的整个控制环路均由分立元件构成：运算放大器积分器将分压后的输出与软启动的 2.5 V 参考电压比较，比较器根据其输出和 100 kHz 锯齿波产生 P 沟道 MOSFET 的栅极驱动，肖特基二极管以及 47 µH / 100 µF 滤波器完成功率级。输出在 5 Ω 负载下稳定于 5.0 V。"
+  },
+  "discrete-switching-regulators/inverting-buck-boost-pmos-regulator.bsc": {
+    "name": "分立反相 Buck-Boost 稳压器，12 V 转 -5 V",
+    "description": "P 沟道开关将 12 V 连接到电感，开关断开时二极管将电感电流导向负输出。该电路由正电源产生 -5 V 输出。误差放大器将输出（通过接至 +2.5 V 参考的分压器）与地进行比较。运算放大器、锯齿波和比较器闭合环路。在 10 Ω 负载下为 -5.00 V。"
+  },
+  "discrete-switching-regulators/cuk-converter-nmos-voltage-mode.bsc": {
+    "name": "分立 Cuk 稳压器，12 V 转 -5 V",
+    "description": "两个电感、一个耦合电容和一个二极管：Cuk 转换器的输入和输出电流均连续，因此两侧都很平滑。N 沟道开关将耦合电容左极板拉到地，二极管让 L2 续流，同一套分立运算放大器 / 锯齿波 / 比较器环路保持 -5 V。10 µF 电容承受 Vin + |Vout| = 17 V。"
+  },
+  "discrete-switching-regulators/sepic-nmos-voltage-mode-regulator.bsc": {
+    "name": "分立 SEPIC 稳压器，9 V 转 5 V",
+    "description": "SEPIC 可在不反相的情况下升高或降低电压：开关导通时耦合电容将能量传递给 L2，开关断开时通过二极管传递到输出，因此 9 V 电源可保持 5 V 输出（3 V 或 15 V 电源同样可以）。运算放大器、锯齿波和比较器闭合环路。在 5 Ω 负载下为 5.0 V。"
+  },
+  "discrete-switching-regulators/zeta-pmos-voltage-mode-regulator.bsc": {
+    "name": "分立 Zeta 稳压器，12 V 转 5 V",
+    "description": "Zeta 转换器是采用高侧开关和同相输出的 Buck-Boost：P 沟道开关导通时，L1 储能，L2 通过耦合电容向输出输送电流。开关断开时，二极管将右极板钳位到地，两个电感续流。环路仍采用相同的分立运算放大器 / 锯齿波 / 比较器。12 V 输入、5 Ω 负载下输出 5.0 V。"
+  },
+  "discrete-switching-regulators/flyback-nmos-voltage-mode-regulator.bsc": {
+    "name": "带 RCD 钳位的分立反激稳压器，24 V 转 5 V",
+    "description": "N 沟道开关导通时变压器储能，关断时通过 D1 将能量传递到次级。漏极尖峰由 RCD 钳位吸收，分立运算放大器 / 锯齿波 / 比较器环路（反馈直接取自输出；真正的隔离反激会在此处增加 TL431 和光耦）在 10 Ω 负载下保持 5.0 V。"
+  },
+  "discrete-switching-regulators/forward-converter-voltage-mode-regulator.bsc": {
+    "name": "带复位绕组的分立正激稳压器，48 V 转 5 V",
+    "description": "导通期间，变压器通过 D1 直接将功率传递到输出 LC 滤波器。M1 关断时，第三绕组通过 D3 将励磁能量返还 48 V 输入。分立电压模式环路调节占空比（约 21 %），使 V out = D × 0.5 × 48 V，在 5 Ω 负载下保持 5.0 V：V out 在 1 ms 时过冲至 10.1 V，约 6 ms 后进入 5 V 的 1 % 范围，约 8 ms 起保持 5.00 V（4.99 至 5.01），因此仿真运行 12 ms。"
+  },
+  "discrete-switching-regulators/push-pull-voltage-mode-regulator.bsc": {
+    "name": "分立推挽稳压器：锯齿波、T 触发器和 AND 导向",
+    "description": "比较器每个锯齿波周期（200 kHz）产生一个 PWM 脉冲。接成 T 触发器的 D 触发器通过由 PWM 延迟副本馈入的 AND 门，使脉冲在两个 N 沟道开关之间交替，因此每个开关以 100 kHz 运行，占空比最高为 50 %，且两者绝不重叠。中心抽头的 12 V 初级和次级整流桥在 10 Ω 负载下产生 5.0 V。"
+  },
+  "discrete-switching-regulators/half-bridge-voltage-mode-regulator.bsc": {
+    "name": "带浮空栅极驱动的分立半桥稳压器，24 V 转 5 V",
+    "description": "两个电容将 24 V 输入分成 12 V 中点。高侧和低侧 N 沟道开关交替将初级的一端（通过隔直电容）连接到两条电源轨，因此变压器看到 ±12 V。PWM 比较器、T 触发器和 AND 门引导脉冲，浮空 10 V 电源驱动栅极，环路在 10 Ω 负载下保持 5.0 V。"
+  },
+  "discrete-switching-regulators/full-bridge-voltage-mode-regulator.bsc": {
+    "name": "分立全桥稳压器，对角开关，48 V 转 5 V",
+    "description": "四个 N 沟道开关双向驱动初级：M1 和 M4 在一个相位导通，M2 和 M3 在另一个相位导通，因此 1 µF 隔直电容和变压器看到 ±48 V 脉冲。PWM、T 触发器和 AND 导向使对角开关交替动作，并在之间加入死区；浮空 10 V 电源代表栅极驱动变压器，环路在 10 Ω 负载下调节输出至 5.0 V。"
+  },
+  "discrete-switching-regulators/buck-synchronous-complementary-switches.bsc": {
+    "name": "由互补 P/N MOSFET 对构成的同步 Buck",
+    "description": "P 沟道和 N 沟道 MOSFET 像 CMOS 反相器一样共用一个栅极信号：GATE 为低电平时 PMOS 导通，将 SW 接到 12 V；GATE 为高电平时 NMOS 导通，将 SW 接地，因此不需要二极管和第二个驱动器。两个阈值（6.5 V，相加超过 12 V 电源轨）留下一个两者均关断的间隙。若阈值为 3 V，每次边沿两者会同时导通约 30 ns（峰值 23 A）。同一套运算放大器 / 锯齿波 / 比较器环路将 3.3 Ω 负载上的输出调节至 3.3 V。"
+  },
+  "discrete-switching-regulators/buck-hysteretic-comparator-ripple-regulator.bsc": {
+    "name": "采用单个比较器的迟滞（纹波）Buck 稳压器",
+    "description": "没有振荡器，也没有误差放大器：具有 50 mV 迟滞的比较器将分压输出与 2.5 V 比较，输出低时开启 P 沟道开关，输出高时关闭。输出纹波（由 0.1 Ω ESR 设定）就是控制信号，开关频率由 L、C 和迟滞带决定，对负载阶跃的响应立即发生。"
+  },
+  "discrete-switching-regulators/buck-nmos-synchronous-dead-time-gates.bsc": {
+    "name": "采用 N 沟道开关和门电路产生死区的同步 Buck",
+    "description": "两个开关均为 N 沟道。来自比较器的 PWM 经 RC 和施密特缓冲器延迟。AND(PWM, delayed) 驱动高侧，NOR(PWM, delayed) 驱动低侧，因此每个开关都等待约 80 ns，让另一个开关关断。浮空 10 V 电源代替栅极驱动变压器。12 V 转 5 V，负载 5 Ω。"
+  },
+  "discrete-switching-regulators/buck-cot-monostable-regulator.bsc": {
+    "name": "恒定导通时间 Buck：比较器和 74HC123 单稳态触发器",
+    "description": "当分压输出降至 2.5 V 以下时，比较器触发 74HC123 单稳态。其脉冲（约 0.45 × 10 kΩ × 470 pF = 2.1 µs）使 P 沟道开关固定导通一段时间。没有时钟，也没有补偿：关断时间会延长，直到输出再次跌落。只要电感电流不到达零，频率就由导通时间和电压比决定，即 Vout / (Vin × ton) = 5 / (12 × 2.1 µs) = 198 kHz，与负载无关（仿真中 1 A 时为 200 kHz，2 A 时为 204 kHz）。仅在断续模式下频率随负载变化（0.1 A、50 Ω 时为 93 kHz）；低于约 50 mA（RL 高于 100 Ω）时，输出不再保持 5 V。12 V 转 5 V。"
+  },
+  "discrete-switching-regulators/buck-led-hysteretic-current-regulator.bsc": {
+    "name": "用于三个白色 LED 的迟滞 Buck 恒流驱动器",
+    "description": "比较器测量与 LED 灯串串联的 0.5 Ω 检测电阻上的电压，并对 P 沟道开关进行斩波，使电流保持在 0.36 A 至 0.44 A（0.2 V ± 20 mV）：这是一个 400 mA 驱动器，无需振荡器，由 24 V 电源经 100 µH 电感调节。"
+  },
+  "discrete-switching-regulators/boost-nmos-voltage-mode-regulator.bsc": {
+    "name": "分立 Boost 稳压器：运算放大器、锯齿波和比较器",
+    "description": "5 V 转 12 V Boost 采用分立电压模式环路：运算放大器积分器、100 kHz 锯齿波和比较器设定逻辑电平 N 沟道开关的占空比（约 58 %），47 µH 电感、肖特基二极管和 100 µF 电容在 24 Ω 负载上产生 12 V。慢速积分器使环路避开 Boost 转换器的右半平面零点。"
+  },
+  "discrete-switching-regulators/boost-pulse-skipping-fixed-peak-current.bsc": {
+    "name": "跳脉冲 Boost：固定峰值电流，每个周期由一个比较器决定",
+    "description": "每个 100 kHz 时钟脉冲都可能启动一个开关周期，但仅当比较器表明分压后的 12 V 输出低于 2.5 V 时才启动（AND 门）。当开关电流达到固定的 2 A 峰值时，周期结束（0.1 Ω 检测电阻、第二个比较器、NOR 锁存器）。轻载时跳过大多数周期，因此效率保持较高，输出以很小纹波保持在 12 V。"
+  },
+  "discrete-switching-regulators/boost-peak-current-mode-sr-latch.bsc": {
+    "name": "峰值电流模式 Boost：时钟、SR 锁存器（两个 NOR 门）和比较器",
+    "description": "每个 100 kHz 时钟脉冲置位由两个 NOR 门构成的锁存器，并使开关导通。当 0.1 Ω 源极电阻上的电压达到误差放大器产生的阈值（COMP / 10）时，比较器复位锁存器，从而逐周期限制开关电流。6 V 转 9 V，负载 9 Ω。环路只需积分器。"
+  },
+  "discrete-switching-regulators/boost-synchronous-dead-time-gates.bsc": {
+    "name": "同步 Boost：P 沟道整流开关和门电路产生死区",
+    "description": "Boost 二极管由源极接输出端的 P 沟道 MOSFET 替代：N 沟道开关关断时它导通。PWM 及其延迟副本经 AND 和 NOR 门产生死区，防止两者同时导通，浮空 10 V 电源驱动栅极。5 V 转 12 V，负载 24 Ω。"
+  },
+  "discrete-switching-regulators/buck-regulator-line-and-load-step.bsc": {
+    "name": "分立 Buck 稳压器：对输入阶跃和负载阶跃的响应",
+    "description": "这是第一个示例中的 P 沟道电压模式 Buck，现在加入两个扰动：4 ms 时输入从 12 V 阶跃到 15 V，8 ms 时第二个 5 Ω 负载（开关和电阻）使输出电流从 1 A 加倍到 2 A。积分环路在每次阶跃后将 5 V 输出拉回，但普通电压模式环路没有输入前馈：25 % 的输入阶跃使输出瞬间过冲至约 7 V，而负载阶跃仅将其拉低至 4.45 V。负载阶跃后约 1.25 ms 恢复到 50 mV 以内；输入阶跃还会下冲至 4.92 V，需要约 3 ms 才能稳定到 20 mV 以内。（峰值电流模式环路，例如本文件夹中的反激电路，可立即抑制输入阶跃。）"
+  },
+  "discrete-switching-regulators/boost-regulator-load-step.bsc": {
+    "name": "分立 Boost 稳压器：对负载阶跃的响应",
+    "description": "5 V 转 12 V 电压模式 Boost 原本带 24 Ω 负载（0.5 A），在 8 ms 时再加入第二个 24 Ω 负载（总电流 1 A）。Boost 转换器的右半平面零点使其对负载阶跃的响应慢于 Buck：输出下降 0.72 V（在 0.2 ms 内从 11.92 V 降至 11.20 V），在 +0.8 ms 时过冲至 12.39 V，慢速积分器约 4 ms 后使其进入 12.0 V 的 50 mV 范围（就在阶跃之前，它仍在 11.92 V 附近稳定）。"
+  },
+  "discrete-switching-regulators/interleaved-two-phase-buck-pmos.bsc": {
+    "name": "分立元件构成的两相交错 Buck（锯齿波相差 180 度）",
+    "description": "两个 P 沟道 Buck 桥臂共用一个误差放大器和一个输出电容，但其 PWM 比较器看到相位相差 180 度的锯齿波，因此两个 22 µH 电感电流错开半个周期，其纹波在输出端部分抵消：输出纹波大幅降低，且纹波频率加倍。12 V 转 5 V，负载 2.5 Ω（2 A），每相约 1 A。"
+  },
+  "discrete-switching-regulators/buck-undervoltage-lockout-comparator.bsc": {
+    "name": "带欠压锁定比较器的分立 Buck",
+    "description": "分压器和具有 0.3 V 迟滞的比较器监视输入：低于约 8 V 时，比较器通过开关将误差放大器输出保持在地，占空比为零，即使参考电压已开始斜坡上升，输出仍保持关闭。输入在 6 ms 内从 0 V 升至 12 V。稳压器仅在达到 8 V 后（约 4 ms）启动，随后输出升至 5.0 V。"
+  },
+  "discrete-switching-regulators/flyback-peak-current-mode-sr-latch.bsc": {
+    "name": "分立峰值电流模式反激：时钟、NOR 锁存器、检测电阻和比较器",
+    "description": "每个 100 kHz 时钟脉冲置位 NOR 锁存器并使 N 沟道开关导通。初级电流通过 0.2 Ω 检测电阻斜坡上升，直到其电压达到误差放大器设定的阈值（COMP / 10），比较器复位锁存器。因此每周期能量受到直接控制，环路只需积分器，并能立即抑制输入变化。24 V 转 5.0 V，负载 10 Ω（初级带 RCD 钳位）。"
+  },
+  "discrete-switching-regulators/interleaved-two-phase-boost-nmos.bsc": {
+    "name": "分立元件构成的两相交错 Boost",
+    "description": "两个 Boost 桥臂（各含 47 µH 电感、逻辑电平 N 沟道开关和肖特基二极管）共用 100 µF 输出电容和一个电压模式环路。其锯齿波相位相差 180 度，因此输入电流纹波和输出纹波均小于单相，每个桥臂只承担 1 A 负载电流的一半。5 V 转 12 V，负载 12 Ω。"
+  },
+  "discrete-switching-regulators/offline-flyback-mcu-12v-24v.bsc": {
+    "name": "离线反激，230 V AC 转 12 V 和 24 V，MCU 通过光耦闭合环路",
+    "description": "由分立元件构成的市电反激：保险丝、NTC、1N4007 整流桥和 100 µF 大容量电容，带 RCD 钳位的 650 V MOSFET，以及匝数比为 88 : 15 : 11 + 11 并带偏置绕组的变压器。输出侧微控制器读取两路输出电压和负载电流，执行软启动、带占空比钳位的 PI 环路、过压锁存和过载打嗝保护，并通过光耦和双晶体管栅极驱动器跨隔离屏障发送其 65 kHz PWM。电路打开时已处于稳态：24 W 时 V 12 为 11.86 V、V 24 为 24.27 V，效率为 80 %。"
+  },
+  "discrete-switching-regulators/buck-voltage-mode-regulator-soft-start-reference-ramp.bsc": {
+    "name": "带软启动参考斜坡的电压模式 Buck 稳压器：电感浪涌与启动时间的关系",
+    "description": "P 沟道电压模式 Buck 稳压器启动时，其参考电压在 8 ms 内从 0 V 斜坡升至 2.5 V，输出也随之从 0 V 斜坡升至 5 V。输出电容被温和充电，因此电感电流峰值为 1.40 A，而参考在 3 ms 内施加时会达到 1.55 A；输出过冲为 0.13 V，而不是 0.33 V。此处不施加输入或负载阶跃。"
+  },
+  "discrete-switching-regulators/flyback-peak-current-mode-line-step-rejection.bsc": {
+    "name": "峰值电流模式反激稳压器承受 24 V 至 36 V 输入阶跃：占空比立即从 22% 降至 14%",
+    "description": "带锁存器和电流比较器的 24 V 转 5 V 反激稳压器在 8 ms 时承受 24 V 至 36 V 的输入阶跃。由于每个周期都在初级电流达到误差放大器设定值时结束，峰值电流保持 1.06 A，占空比立即从 22% 降至 14%。在积分器追上之前，输出上升 0.2 V，约 3 ms 后恢复至 5.0 V。"
+  },
+  "gate-level-logic/diode-logic-and-or-gates.bsc": {
+    "name": "二极管逻辑：由二极管和电阻构成的 AND 与 OR 门",
+    "description": "这是最古老的逻辑：对于 AND，输出通过电阻上拉至 5 V，每个输入对应的二极管在该输入为低电平时将输出拖低。对于 OR，每个输入对应的二极管将输出推高，电阻将其下拉。A 和 B 遍历全部四种组合。AND 门的低电平比 0 V 高一个二极管压降，OR 门的高电平比 5 V 低一个二极管压降，因此这种门级联后会损失电平。"
+  },
+  "gate-level-logic/ecl-or-nor-gate-differential-pair.bsc": {
+    "name": "ECL OR / NOR 门：发射极耦合电流开关",
+    "description": "发射极耦合逻辑从不让晶体管饱和：4 mA 电流源要么被导向输入晶体管（当 A 或 B 高于 -1.3 V 参考时），要么被导向参考晶体管，射极跟随器进行电平移动。输入在 -1.75 V 与 -0.9 V 之间摆幅。NOR 取自输入对管的集电极，OR 取自参考侧的集电极，两者可同时获得。"
+  },
+  "gate-level-logic/nmos-depletion-load-nand-nor-gates.bsc": {
+    "name": "采用耗尽型负载的 NMOS 逻辑：NAND 和 NOR",
+    "description": "在 CMOS 之前，逻辑仅使用 N 沟道晶体管：栅极与源极相连的耗尽型器件近似为恒流源，用于上拉输出；增强型晶体管用于下拉：串联构成 NAND，并联构成 NOR。下拉能力是负载的十倍，因此低电平为几百毫伏，并且门电路在输出为低电平时持续消耗功率。"
+  },
+  "gate-level-logic/pseudo-nmos-nor3-gate.bsc": {
+    "name": "伪 NMOS 三输入 NOR：栅极接地的 PMOS 负载",
+    "description": "伪 NMOS 逻辑保留 NMOS 逻辑紧凑的下拉网络，但用栅极接地、始终导通的 PMOS 代替负载。三个并联 N 沟道晶体管构成 NOR3，仅需四个晶体管而非六个，代价是输出为低电平时存在静态电流，且低电平高于 0 V。A、B 和 C 遍历全部八种组合。"
+  },
+  "gate-level-logic/cmos-aoi21-gate.bsc": {
+    "name": "CMOS 与或非门（AOI21），六个晶体管",
+    "description": "一个复杂 CMOS 门计算 Y = NOT(A·B + C)：下拉网络为 A 与 B 串联后再与 C 并联。上拉网络为其对偶结构，即 A 与 B 并联后再与 C 串联。它用六个晶体管替代三个简单门（AND、OR、NOT），标准单元库以此构建加法器。A、B 和 C 遍历全部八种组合。"
+  },
+  "gate-level-logic/cmos-mux-2to1-transmission-gates.bsc": {
+    "name": "由两个传输门构成的 CMOS 二选一多路复用器",
+    "description": "两个传输门（各由一个 N 沟道和一个 P 沟道晶体管并联组成）将 A 或 B 连接到输出：S = 0 使能第一个，S = 1 使能第二个，反相器产生互补选择信号。六个晶体管替代 AND-OR 版本的四个门，并可通过完整的 0 V 至 5 V 摆幅。A、B 和 S 遍历全部八种组合。"
+  },
+  "gate-level-logic/cmos-domino-and-gate.bsc": {
+    "name": "具有预充电和求值阶段的动态（多米诺）CMOS AND 门",
+    "description": "动态逻辑中由时钟执行上拉：CLK 为低电平时，PMOS 将内部节点 X 预充电至 5 V。CLK 上升时，底部晶体管允许 A 和 B 对 X 放电，但仅当两者均为高电平时才放电。静态反相器将 X 转换为 Y = A·B。输入仅在时钟为低电平时变化（这是多米诺逻辑所需的唯一条件），Y 在每个求值阶段有效。"
+  },
+  "gate-level-logic/cmos-sr-latch-from-nor-transistors.bsc": {
+    "name": "由晶体管级 NOR 门构建的 CMOS SR 锁存器",
+    "description": "每个 NOR 门有四个晶体管（两个 PMOS 串联、两个 NMOS 并联）。将两个输出交叉耦合到另一个门的输入端可保存一位。S 上的脉冲置位 Q，R 上的脉冲复位 Q；脉冲之间两个输入均为低电平，锁存器记住其状态。"
+  },
+  "gate-level-logic/carry-lookahead-adder-4bit.bsc": {
+    "name": "4 位超前进位加法器",
+    "description": "行波进位加法器要等待进位逐级穿过每一位。此处每一位产生传播信号 P = A xor B 和生成信号 G = A·B，两级 AND-OR 门直接根据输入计算全部四个进位，因此无论位数多少，和约在三个门延迟后就绪。A 固定为 11，B 从 0 计到 15，进位输入交替变化。S 和 C4 等于 A + B + Cin。"
+  },
+  "gate-level-logic/bcd-adder-one-digit.bsc": {
+    "name": "单个十进制位的 BCD 加法器（二进制加法器加 +6 修正）",
+    "description": "二进制加法器不能直接相加十进制数字：7 + 5 得到 1100，而不是 12。每当 4 位和超过 9（有进位输出，或第 3 位为 1 且第 2 位或第 1 位为 1）时，电路用第二个小型加法器加 6（0110），并产生十进制进位，因此 7 + 5 的结果为进位 1、数字 2。数字 A = 7 固定，B 由计数器从 1 步进至 9（普通 4 位计数器，无复位：其在 t = 0 的第一个时钟沿使其从 0 变为 1；9 ms 仿真在 B = 10 至 15 之前停止，因为它们不是十进制数字）。"
+  },
+  "gate-level-logic/full-subtractor-gates.bsc": {
+    "name": "由门电路构成的全减器（差与借位）",
+    "description": "A - B - Bin：差为三路 XOR，当 B（加上传入借位）大于 A 时需要借位：Bout = NOT(A)·B + NOT(A xor B)·Bin。A、B 和 Bin 的全部八种组合依次运行，从 0 − 0 − 0 = 0 直到 1 − 1 − 1 = 1 并产生借位。"
+  },
+  "gate-level-logic/decoder-2to4-nand-with-enable.bsc": {
+    "name": "带使能的 2 线至 4 线解码器，低电平有效 NAND 输出",
+    "description": "两个地址位和一个使能从四个低电平有效输出中选择恰好一个：Y0 = NAND(EN, NOT A, NOT B)，依此类推。EN = 0 时所有输出保持高电平。A、B 和 EN 遍历全部八种组合。它是存储器片选逻辑和 74HC139 的构建模块。"
+  },
+  "gate-level-logic/priority-encoder-8to3-gates.bsc": {
+    "name": "由门电路构成的 8 线至 3 线优先编码器",
+    "description": "八个请求线 I0 至 I7 转换为最高有效请求的 3 位编号，较低优先级请求被忽略。Y2 = I4+I5+I6+I7，Y1 和 Y0 按优先项变化，V 表示是否有任何请求线有效。两个 4 位计数器驱动全部 256 种输入图案，因此会演练每种优先级情况。"
+  },
+  "gate-level-logic/barrel-shifter-4bit-multiplexers.bsc": {
+    "name": "由两级二选一多路复用器构成的 4 位桶形移位器",
+    "description": "桶形移位器可一步将一个字移动任意位数：第一级四个二选一多路复用器（一个 74157）左移 0 或 1 位（控制 S0），第二级左移 0 或 2 位（控制 S1），因此 0 至 3 位移位只需八个多路复用器单元，且不需要时钟。数据字为 1011。移位量依次计为 0、1、2、3，空位从右侧补零。"
+  },
+  "gate-level-logic/parity-tree-8bit-xor.bsc": {
+    "name": "8 位奇偶校验发生器：由七个 XOR 门构成的平衡树",
+    "description": "当所有位中有奇数个 1 时，全部位的 XOR 为 1。先两两组合，再将各对组合，最后组合剩下的两个，形成深度为三个门的树（七个门串成链则会有七级深度），因此奇偶输出可快速对字节进行偶校验。两个计数器提供全部 256 个字节。每次输出都与 1 的个数模 2 的结果一致。"
+  },
+  "gate-level-logic/equality-comparator-4bit-xnor.bsc": {
+    "name": "4 位相等比较器：四个 XNOR 门和一个 AND 门",
+    "description": "每个 XNOR 门判断一对位是否相同。四个结果的 AND 仅当两个字完全相同时为 1。字 A 固定为 1010（10），B 从 0 计到 15：仅当 B = 10 时 EQ 输出一个计数周期的高电平脉冲。"
+  },
+  "gate-level-logic/excess-3-code-converter-gates.bsc": {
+    "name": "由门电路构成的 BCD 至余 3 码转换器",
+    "description": "余 3 码是 BCD 加 3，是早期十进制机器使用的一种自补码：9 的补码只需简单按位取反。四个小表达式完成转换：Y0 = NOT x0，Y1 = x1 xnor x0，Y2 = x2 xor (x1 + x0)，Y3 = x3 + x2 (x1 + x0)。计数器输入数字 0 至 9。每个结果都是输入加 3。"
+  },
+  "gate-level-logic/edge-triggered-d-flip-flop-six-nand.bsc": {
+    "name": "由六个 NAND 门构成的上升沿 D 触发器",
+    "description": "经典 7474 核心：两个交叉耦合 NAND 对和一个输出锁存器。CLK 为低电平时，两个内部节点根据 D 分别保持为 1 和 0。CLK 上升沿允许其中一个状态通过，输出锁存器保存该值，因此 Q 取得边沿时刻 D 的值，并在此后忽略 D 的变化。D 在边沿之间变化，输出仅在上升沿改变。"
+  },
+  "gate-level-logic/full-adder-nine-nand-gates.bsc": {
+    "name": "仅由九个 NAND 门构成的全加器",
+    "description": "NAND 是通用门，最节省的全加器仅使用九个二输入 NAND：四个构成 A 与 B 的 XOR，另外四个与进位输入构成和，第九个将两个中间项合并为进位输出。A、B 和 Cin 遍历全部八种组合。Sum 和 Cout 给出二进制结果。"
+  },
+  "gate-level-logic/cmos-mirror-full-adder-28-transistors.bsc": {
+    "name": "CMOS 镜像全加器，28 个晶体管",
+    "description": "教科书式 CMOS 全加器：一个 10 晶体管门计算反相进位 NOT(AB + Cin(A+B))，一个 14 晶体管门利用反相进位计算反相和 NOT(ABCin + Cout′(A+B+Cin))，两个反相器恢复极性。上拉网络与下拉网络形状相同（镜像），使版图保持紧凑。A、B 和 Cin 遍历全部八种组合。"
+  },
+  "gate-level-logic/alu-4bit-gates-and-multiplexers.bsc": {
+    "name": "4 位 ALU：AND、OR、XOR 和 ADD，每位配一个多路复用器",
+    "description": "每个位片并行计算 A and B、A or B、A xor B 和全加器和，74HC151 多路复用器（八选一，用作四选一）按两位操作码 OP1 OP0 选择结果：00 为 AND，01 为 OR，10 为 XOR，11 为 ADD。A 固定为 1010。B 从 0 计到 15，同时操作遍历全部四种，共 64 种组合（每种操作 16 ms，仿真运行 64 ms）。"
+  },
+  "gate-level-logic/hamming-7-4-error-correcting-code-gates.bsc": {
+    "name": "汉明 (7,4) 码：由 XOR 门构成的编码器、错误注入器和单错校正器",
+    "description": "三个奇偶校验位保护四个数据位，使七个位中的任何单个翻转都能被定位和修复：校正子（接收位的三个 XOR）就是错误位置的二进制编号。一个计数器提供数据（0 至 15），第二个计数器选择七个发送位中哪一位翻转（或不翻转）。在全部 128 种组合中，解码数据均等于原始数据，且错误标志恰好在某一位翻转时为高电平。"
+  },
+  "gate-level-logic/multiplier-3x3-array-gates.bsc": {
+    "name": "由 AND 门、半加器和全加器构成的 3 × 3 二进制阵列乘法器",
+    "description": "九个 AND 门形成部分积 ai·bj，由半加器和全加器组成的小阵列按列将它们相加（权重为 1、2、4、8、16、32），得到六位乘积。两个计数器提供每一对 3 位数（64 种组合），输出每次都等于 A × B。7 × 7 得到 110001（49）。"
+  },
+  "gate-level-logic/bcd-to-7-segment-decoder-from-gates.bsc": {
+    "name": "由门电路构成的 BCD 至七段解码器：最小项 AND 门和每段一个 OR 门",
+    "description": "十个四输入 AND 门从四个 BCD 位（及其反相信号）解码数字 0 至 9。a 至 g 每一段由点亮该段的各数字进行 OR 得到（若更简短，也可由少数不点亮该段的数字进行 NOR）。编码 10 至 15 不点亮任何段。计数器遍历全部十六个编码，每个段输出都与标准七段表一致。"
+  },
+  "gate-level-logic/nor-only-logic-not-or-and.bsc": {
+    "name": "全部用 NOR 门实现：仅用 NOR 构成 NOT、OR 和 AND",
+    "description": "NOR 是通用门：任何逻辑函数都可用它实现。将两个输入接在一起构成反相器，NOR 后接反相器构成 OR，将 NOR 的两个输入分别反相则构成 AND（德摩根定律）。五个 NOR 门给出 A、B 的反相输入、OR 和 AND，这就是早期计算机能够只用一种门构建的原因。"
+  },
+  "gate-level-logic/xor-from-four-nand-gates.bsc": {
+    "name": "由四个 NAND 门构成的 XOR，并与 XOR 门进行核对",
+    "description": "经典四 NAND 异或电路：第一个 NAND 组合 A 和 B，接下来两个分别将一个输入与该结果组合，最后一个合并两者。第二个具有相同输入的 XOR 门作为参考，第三个 XOR 比较两个输出，因此只要 NAND 版本结果一致，DIFF 线就保持低电平。唯一例外是每次输入变化后出现 7 至 19 ns 的尖峰，因为 NAND 版本需要三个门延迟，而 XOR 门只需一个。"
+  },
+  "discrete-data-converters/r2r-dac-8bit-counter-ramp.bsc": {
+    "name": "由计数器驱动的 8 位 R-2R 梯形 DAC，带输出缓冲",
+    "description": "仅两种阻值（100 k 和 200 k）的十六个电阻将 CD4040 计数器的八个输出转换为 256 个等间隔电压：每个梯形节点向左看和向右看均为 2R，因此每一位的权重是其相邻高位的一半。跟随器为高阻抗梯形网络提供缓冲。计数器以 100 kHz 运行，因此输出为 256 级阶梯，步长为 5/256 = 19.5 mV（仿真中，从 127 到 128 的阶跃为 15.5 mV）。"
+  },
+  "discrete-data-converters/r2r-current-mode-dac-4bit-opamp.bsc": {
+    "name": "带开关和求和运算放大器的 4 位电流模式 R-2R DAC",
+    "description": "梯形网络由 3.2 V 参考电压馈电，其 2R 支路在地与运算放大器虚地之间切换（两者均为 0 V），因此梯形节点电压永不变化，梯形网络本身不会产生建立过程或毛刺。各支路电流为 Vref/2R、/4R、/8R、/16R。运算放大器将电流之和转换为 Vout = -3.2 V x code / 16：每个计数对应 0.2 V 步长。"
+  },
+  "discrete-data-converters/resistor-string-dac-3bit-decoder.bsc": {
+    "name": "带解码器选择开关树的 3 位电阻串 DAC",
+    "description": "八个相等电阻将 5 V 分成八级，八个模拟开关中恰好一个将所选抽头连接到输出。74HC138 解码器将 3 位计数器输出转换为独热控制。电阻串 DAC 在结构上具有单调性（较高编码绝不会产生较低电压），只需匹配的电阻。跟随器为抽头提供缓冲。输出为 0、0.625、... 4.375 V。"
+  },
+  "discrete-data-converters/pwm-dac-second-order-filter-ripple.bsc": {
+    "name": "PWM DAC：一阶 RC 与二阶 Sallen-Key 滤波器的比较",
+    "description": "20 kHz、30 % 占空比的 PWM 波（0 或 5 V）实际上是数字量 1.5 V。转折频率为 1 kHz 的 RC 低通会留下可见纹波。具有相同 1 kHz 转折频率的单位增益 Sallen-Key Butterworth 级（C3 = C2 / 2 = 11.25 nF）将纹波降低一个数量级，因为它以每十倍频程 40 dB 滚降，代价是建立时间稍长。"
+  },
+  "discrete-data-converters/current-steering-dac-4bit-binary-sources.bsc": {
+    "name": "4 位电流舵 DAC：二进制加权电流源和开关",
+    "description": "1、2、4 和 8 mA 电流源由开关引导至输出电阻或相同的泄放电阻，因此电流源汲取的总电流永不变化（这是该架构速度最快、毛刺最干净的原因）。输出电压为每个计数 0.1 V，泄放电压为其互补值，两者之和恒为 1.5 V。"
+  },
+  "discrete-data-converters/r2r-dac-8bit-msb-resistor-mismatch.bsc": {
+    "name": "MSB 电阻存在 0.5 % 误差的 8 位 R-2R DAC（中点处的 DNL）",
+    "description": "与 8 位计数器 DAC 使用相同梯形网络，但最高有效位的 2R 电阻偏大 0.5 %（201 k 而非 200 k）。主进位处从 127（0111 1111）到 128（1000 0000）的阶跃从 19.5 mV 缩小至 3.1 mV：该处 DNL = -0.84 LSB（仅 0.5 % 误差会产生 -0.64 LSB；CD4040 每个输出约有 500 Ω 电阻，它叠加在 2R 支路上但不属于梯形电阻，造成另外 -0.2 LSB），其他阶跃保持在 0.1 LSB 以内。若误差为 1 %，阶跃将为负（DNL = -1.47 LSB，DAC 非单调）。匹配 MSB 电阻是高分辨率梯形网络的全部难点。"
+  },
+  "discrete-data-converters/dac-major-carry-glitch-skewed-msb.bsc": {
+    "name": "主进位处的 DAC 毛刺：4 位 R-2R DAC 中 MSB 迟到",
+    "description": "当编码从 7（0111）变为 8（1000）时，四位必须同时改变。如果 MSB 迟到 4.1 µs（此处通过其路径中的 RC 和施密特缓冲器实现），DAC 会短暂看到 0000，输出从 2.2 V 尖峰降至 0 V 再返回，然后才达到 2.5 V。电流舵和分段 DAC，以及去毛刺采样保持电路，都是为消除这种毛刺而存在的。"
+  },
+  "discrete-data-converters/sar-adc-4bit-flip-flops-and-gates.bsc": {
+    "name": "由 D 触发器、门电路、R-2R DAC 和比较器构成的 4 位 SAR ADC",
+    "description": "没有控制器芯片：四级移位寄存器沿线路传递单个 1（序列发生器），另外四个触发器保存试验位。每个时钟内，如果比较器表明输入高于 DAC 电压，就保留当前测试位，否则清零，并置位下一位。四个时钟得到四位。R-2R 梯形网络产生试验电压。3.1、0.7、4.8、2.3、3.9 和 1.6 V 输入分别得到编码 9、2、15、7、12 和 5。"
+  },
+  "discrete-data-converters/sar-adc-8bit-controller-and-r2r-dac.bsc": {
+    "name": "8 位 SAR ADC：逻辑控制器、分立 R-2R DAC 和比较器",
+    "description": "满量程为 5 V（每个编码 19.5 mV）的 8 位逐次逼近转换器：带时钟的逻辑控制器先尝试第 7 位，分立 R-2R 梯形网络（100 k / 200 k）将试验编码转换为电压，比较器判断输入是否高于该电压，控制器保留或舍弃该位。每次转换比较八次。输入依次阶跃为 1.30、3.72、0.40 和 4.99 V，结果寄存器显示编码 66、190、20 和 255。"
+  },
+  "discrete-data-converters/flash-adc-4bit-15-comparators-gate-encoder.bsc": {
+    "name": "4 位闪速 ADC：15 个比较器和温度计码至二进制门编码器",
+    "description": "十六个相等电阻产生十五个参考电压（5 V 的 k/16），十五个比较器同时将输入与全部参考电压比较，门电路将温度计码 T1..T15 转换为四位（B3 = T8，B2 = T4·NOT T8 + T12，依此类推）：无需时钟即可完成一次转换，需要 2^N - 1 个比较器。输入为穿过 16 个编码区间各自中点的阶梯，输出从 0 计到 15。"
+  },
+  "discrete-data-converters/flash-adc-2bit-three-comparators.bsc": {
+    "name": "2 位闪速 ADC：三个比较器和三个门",
+    "description": "最小的闪速转换器：三个比较器分别对照 1.25、2.5 和 3.75 V（四个 1 kΩ 电阻从 5 V 分压）产生 3 位温度计码，再由 B1 = T2、B0 = T1·NOT T2 + T3 转换为两位。与 4 位版本比较：每增加一位，比较器数量翻倍。输入依次穿过四个区间各自的中点。"
+  },
+  "discrete-data-converters/pipeline-adc-three-1p5bit-stages.bsc": {
+    "name": "流水线式 ADC：带余量放大器的三个 1.5 位级",
+    "description": "每级有两个比较器（阈值为 1 V 参考的 ±0.25 V）、选择 -Vref、0（两个串联开关，两个比较器均为低电平时闭合）或 +Vref 的开关，以及输出余量 2·Vin - d·Vref 的运算放大器。余量送入下一级，因此每级通过三种判断多解析一位，字 4·d1 + 2·d2 + d3（每个 d = -1、0 或 +1）将 Vin 近似到 Vref / 8 以内。输入在 -0.9 V 与 +0.9 V 之间分八个值阶跃（省略级间采样保持：输入为直流）。"
+  },
+  "discrete-data-converters/single-slope-adc-integrator-ramp-counter.bsc": {
+    "name": "单斜率 ADC：运算放大器积分器斜坡、比较器和计数器",
+    "description": "-1 V 参考输入 10 kΩ 和 100 nF，产生恰好每毫秒 1 V 的线性斜坡。当斜坡超过输入时，比较器关闭时钟门，因此以 20 kHz 运行的 CD4040 计数器每伏保持 20 个计数。斜坡和计数器每 6 ms 重新启动。1.30、3.70、0.40 和 4.90 V 输入分别得到 26、74、8 和 98 个计数，均在一个计数以内。精度取决于 R、C 和时钟，而双斜率转换器可消除这些影响。"
+  },
+  "discrete-data-converters/charge-balance-voltage-to-frequency-converter.bsc": {
+    "name": "电荷平衡式电压-频率转换器（积分器、比较器和单稳态）",
+    "description": "输入电流 Vin / 100 k 为运算放大器积分器充电。每当其输出下降越过零时，比较器触发 74HC123 单稳态，通过开关从 -5 V 向积分器抽取固定电荷。平衡时 Iin = f × Iref × tw，因此输出频率与 Vin 严格成正比：使用此单稳态的 21 µs 脉冲时为每伏 9.5 kHz（1、2 和 3 V 分别给出 9.5、19.0 和 28.6 kHz），该转换器的精度仅来自脉冲宽度和参考。对脉冲计数即可构成 ADC。"
+  },
+  "discrete-data-converters/tracking-adc-up-down-counter.bsc": {
+    "name": "跟踪式 ADC：可逆计数器、R-2R DAC 和跟随正弦波的比较器",
+    "description": "完全不进行搜索：比较器驱动可逆计数器，计数器驱动 R-2R DAC，DAC 输出再与输入比较，因此编码每个时钟（500 kHz）总是朝输入方向步进一个计数，DAC 电压在两个最低有效位以内追赶 500 Hz、4 V 峰峰值的正弦波。它对缓慢变化的信号很快，但压摆速度不能超过每时钟一个 LSB（此处为 9.8 V/ms）。"
+  },
+  "discrete-data-converters/sigma-delta-adc-counter-decimator.bsc": {
+    "name": "以计数器作为抽取滤波器的一阶 sigma-delta ADC",
+    "description": "运算放大器积分器、比较器和以 256 kHz 计时的触发器将输入转换为 1 位流，其中 0 的密度为 Vin / 5 V。CD4040 计数器每 256 个时钟（1 ms）清零一次，对 0 计数，从而将位流平均（抽取）为 8 位字：1.0、2.5 和 4.0 V 分别给出约 51、128 和 205。一个窗口内的计数就是数字输出。整个转换器仅由一个积分器、一个比较器、一个触发器和一个计数器构成。"
+  },
+  "discrete-data-converters/thermometer-coded-dac-3bit-unary-current-cells.bsc": {
+    "name": "3 位温度计码（一元）DAC：七个相等电流单元和二进制至温度计码解码器",
+    "description": "转换器具有七个相同的 1 mA 单元，而非二进制加权电流。少量门电路将 3 位编码转换为温度计码（编码 N 恰好开启 N 个单元），开关将各单元导入输出电阻。每个编码都在前一个编码上增加一个单元，因此 DAC 在结构上具有单调性；从 011 到 100 的大进位只切换一个单元而非三个，使其毛刺很小。在 100 Ω 上为每个计数 0.1 V。"
+  },
+  "discrete-data-converters/sample-and-hold-acquisition-time-error.bsc": {
+    "name": "采样保持：误差与采集时间的关系（1 µs 时间常数）",
+    "description": "1 kΩ 开关和 1 nF 保持电容的时间常数为 1 µs。输入跳变 2 V 后，采样窗口保持开启 1、2 或 5 µs，然后开关断开：保持值与输入相差 2 V × e^(-t/τ)，分别为 0.736 V、0.271 V 和 0.013 V。这就是 ADC 的采样保持电路在允许保持之前需要多个时间常数（12 位约需 8 个）的原因。"
+  },
+  "discrete-data-converters/tracking-adc-up-down-counter.bsc": {
+    "name": "跟踪式 ADC：可逆计数器、R-2R DAC 和跟随正弦波的比较器",
+    "description": "完全不进行搜索：比较器驱动可逆计数器，计数器驱动 R-2R DAC，DAC 输出再与输入比较，因此编码每个时钟（500 kHz）总是朝输入方向步进一个计数，DAC 电压在两个最低有效位以内追赶 500 Hz、4 V 峰峰值的正弦波。它对缓慢变化的信号很快，但压摆速度不能超过每时钟一个 LSB（此处为 9.8 V/ms）。"
+  },
+  "transformers/flyback-three-outputs-multi-winding.bsc": {
+    "name": "具有三个次级的反激变换器：同一磁芯上的 +12 V、-12 V 和 +5 V",
+    "description": "一个 24 匝初级和三个分别为 12、12 和 5 匝的次级绕组位于同一个带气隙磁芯上。每个绕组的每匝伏特数相同，因此各输出跟随自身匝数：在二极管和绕组压降之前为 12.5 V 和 5.2 V（-12 V 绕组的同名端接二极管，另一端接地，以形成负电源轨）。电路为开环，因此各输出会随负载一起变化，并在负载不均衡时相互影响（交叉调整率）：报告列出了这些数值。设计参数：DCM、100 kHz、D = 0.4、输出 14.6 W、Ipk 约 3.4 A。"
+  },
+  "transformers/flyback-bias-winding-controller-supply.bsc": {
+    "name": "由偏置绕组为控制器供电的反激变换器（启动电阻，24 V 转 12 V）",
+    "description": "24 匝初级、用于 12 V 输出的 12 匝次级和 20 匝偏置绕组：每匝约承载 1 V（12 匝对应 12 V 输出），因此偏置绕组给出约 20 V；转换器运行后，漏感尖峰的峰值充电将电源轨抬升至约 22 V。在此之前，来自 24 V 输入的 22 kΩ 启动电阻为 10 µF 偏置电容充电。控制器是 1 kΩ 负载（22 V 电源轨上约 22 mA）。t = 0 时，电阻和负载将电源轨保持在 1 V（24 V × 1 kΩ / 23 kΩ）。此处栅极源极从 t = 0 开始运行，因此偏置绕组在 0.15 ms 内将电源轨抬升至 19 V，到 2 ms 时约为 22 V，随后 R5 仅承载 0.1 mA。仅通过 22 kΩ 为 10 µF 充电约需 0.15 s，因此未展示真实启动过程。设计参数：DCM、100 kHz、D = 0.4、输出 6 W。"
+  },
+  "transformers/push-pull-tapped-secondary-two-outputs.bsc": {
+    "name": "带抽头次级的推挽变换器：一个绕组产生 18 V 和 9 V",
+    "description": "次级为四段 5 匝绕组，中心接地：MOSFET 导通时，其两端（距中心 10 匝）给出 ±24 V，抽头（5 匝）给出 ±12 V。D1 / D2 将两端整流并送入 100 µH / 22 µF 滤波器，D3 / D4 将抽头整流并送入 47 µH / 47 µF 滤波器。滤波器按半周期的 0.8 取平均：在二极管和绕组压降之前，24 × 0.8 = 19.2 V、12 × 0.8 = 9.6 V；15 Ω 负载下约为 18.8 V，9 Ω 负载下约为 9.2 V。磁芯摆幅为 ±0.16 T，由 10 匝、60 mm² 上的 24 V × 4 µs 得出。"
+  },
+  "transformers/forward-tapped-secondary-output-select.bsc": {
+    "name": "带抽头次级的正激变换器：通过跳线选择 5 V、9 V 或 12 V",
+    "description": "初级和复位绕组均为 20 匝，次级为 3 + 4 + 6 匝，抽头距接地端分别为 13、10 和 6 匝。三个跳线（J12、J9、J5：闭合为 1 mΩ，断开为 1 GΩ）将一个抽头连接到整流器 D1。文件中 J12 闭合。M1 导通时，每匝承受 48 V / 20 = 2.4 V，滤波器按 D = 0.4 取平均，因此所选部分的每匝给出 0.96 V：在压降之前，13 匝为 12.5 V，10 匝为 9.6 V，6 匝为 5.8 V。仿真给出 12.0 V、9.2 V 和 5.4 V。编辑跳线值可切换到其他抽头。输出跟随至相差一个二极管压降以内（报告列出三种结果，可在实时仿真和 Simulate 中查看）。"
+  },
+  "transformers/full-bridge-center-tapped-secondary.bsc": {
+    "name": "带中心抽头次级的全桥变换器（48 V 转 16 V）",
+    "description": "四个 MOSFET 以 +48 V（M1 和 M4 导通）和 -48 V（M2 和 M3 导通）驱动 24 匝初级，每个 5 µs 半周期内导通 4 µs，因此磁芯摆幅为 ±0.16 T（24 匝、50 mm² 上的 48 V × 4 µs）。10 + 10 匝次级的中心抽头接地：每半为 20 V，由 D1 / D2 整流，并由 47 µH / 100 µF 滤波器平均，在压降之前为 20 × 0.8 = 16 V（仿真中为 15.6 V），在 8 Ω 负载下为 2 A。与初级串联的 2.2 µF 电容阻断任何直流。每个开关仅承受 48 V 输入（推挽开关承受 2 倍）。"
+  },
+  "transformers/tapped-inductor-boost.bsc": {
+    "name": "抽头电感 Boost 变换器（D = 0.4 时 12 V 转 28 V）",
+    "description": "一个 20 匝绕组在 10 匝处有抽头：12 V 输入接底端，M1 将抽头拉到地，D1 将顶端连接到输出。M1 导通时，下半部分承受 12 V。M1 断开时，全部 20 匝承受 Vout − Vin，因此伏秒平衡给出 Vout = Vin (1 + D n / (1 − D))，其中 n = 20/10 = 2：D = 0.4 时为 12 × (1 + 0.8 / 0.6) = 28 V（仿真中为 27.6 V），而普通 Boost 只能产生 20 V，若要得到 28 V 则需要 D = 0.57。抽头承受 Vin + (Vout − Vin) / n = 20 V，而非 28 V（计入漏感尖峰为 22.7 V）。28 Ω 负载下为 1 A。"
+  },
+  "transformers/flyback-custom-transformer.bsc": {
+    "name": "采用定制变压器的反激电源（24 V 转 12 V）",
+    "description": "20 匝初级（35 µH，漏感 0.5 µH）和 10 匝次级位于 35 mm²、Bsat 0.32 T 的磁芯上：检查器显示该设计驱动下的磁通摆幅、峰值 B 和相对饱和的裕量。M1 在每 10 µs 中的 4 µs 内为磁芯存储 96 µVs（初级峰值电流约 2.7 A）；M1 断开后，次级通过 D1 将其释放到 22 µF 和 12 Ω，D2 / R2 / C2 钳位漏感尖峰。设计参数：DCM、反射电压 25 V、输入 13 W 对应输出 12 W，因此 Vout 约为 12 V（计入压降会略低）。"
+  },
+  "transformers/forward-reset-winding-transformer.bsc": {
+    "name": "定制变压器上带复位绕组的正激变换器（48 V 转 11.5 V）",
+    "description": "初级、复位绕组和次级匝数为 20 : 20 : 12，励磁电感为 2 mH。M1 导通时，D1 将次级电压（0.6 × 48 V = 28.8 V）传递到 LC 滤波器。M1 断开时，复位绕组和 D3 将 96 mA 励磁电流返还 48 V 输入，漏极电压达到 2 × Vin。设计参数：在二极管和绕组压降之前，Vout = D · Vin · Ns/Np = 0.4 × 48 × 0.6 = 11.5 V，负载 5.5 Ω 时为 2 A。"
+  },
+  "transformers/push-pull-center-tapped-transformer.bsc": {
+    "name": "初级和次级均带中心抽头的推挽变换器（24 V 转 38 V）",
+    "description": "M1 和 M2 轮流将 10 + 10 匝初级的两端拉到地（每 10 µs 中各导通 4 µs），因此磁芯在单个 24 V 电源下摆幅为 ±0.16 T。20 + 20 匝次级的中心抽头接地，D1 / D2 对每一半整流：每 5 µs 中有 4 µs 为 48 V，100 µH / 22 µF 滤波器将其平均，在压降之前为 48 × 0.8 = 38.4 V，38 Ω 负载下为 1 A。每个漏极承受 2 × Vin = 48 V，并叠加漏感尖峰。"
+  },
+  "transformers/half-bridge-center-tapped-transformer.bsc": {
+    "name": "带中心抽头次级的半桥变换器（48 V 转 9.6 V）",
+    "description": "两个 100 µF 电容对 48 V 输入分压。M1 和 M2 轮流（每 10 µs 中各 4 µs）通过 1 µF 隔直电容将 24 匝初级连接到上轨或下轨，因此初级看到 ±24 V。12 + 12 匝中心抽头次级每半给出 ±12 V，由 D1 / D2 整流到 47 µH / 100 µF 滤波器：压降之前为 12 × 0.8 = 9.6 V，4.7 Ω 负载下为 2 A。磁芯摆幅为 ±0.08 T。"
+  },
+  "vendor-chip-regulators/offline-flyback-uc3843-230vac-12v.bsc": {
+    "name": "隔离离线反激，230 V AC 转 12 V 2 A（UC3843、TL431、光耦）",
+    "description": "完整的市电反激：整流桥和大容量电容、约 100 kHz 的 UC3843 电流模式控制器（厂商模型）、带偏置绕组的 8:1 变压器、带 RCD 钳位的 650 V MOSFET、带 LC 滤波器的肖特基输出级，以及 TL431 加光耦的 II 型补偿反馈。次级地仅通过 Y 电容与初级地相连。"
+  },
+  "vendor-chip-regulators/sepic-uc3843-12v-slope-compensation.bsc": {
+    "name": "SEPIC，输入 11 至 16 V、输出 12 V 1 A，带斜率补偿（UC3843）",
+    "description": "可在输出电压之上和之下工作的 SEPIC：约 107 kHz 的 UC3843 电流模式控制器（厂商模型）驱动低侧 MOSFET，两个 100 µH 电感和一个 10 µF 耦合电容传递能量，肖特基二极管向输出供电。RSL 将来自振荡器的斜坡加入电流检测信号。没有斜率补偿时，占空比达到 50 % 及以上的 SEPIC 会使电流环在长脉冲和短脉冲之间交替。"
+  },
+  "vendor-chip-regulators/buck-tps40195-type3-loop-measured.bsc": {
+    "name": "电压模式 Buck，12 V 转 3.3 V 5 A，带 III 型补偿器及实测环路（TPS40195）",
+    "description": "TPS40195 平均厂商模型提供电压模式同步 Buck 的调制器和误差放大器，因此 Simulate 可通过交流分析扫描环路。L1 和两个输出电容为分立元件，III 型网络（R2 C1 C2、R3 C3）在 LC 谐振处设置两个零点，并在约 300 kHz 处设置两个极点。VINJ 在反馈分压器顶端断开环路：环路增益为 minus V(OUT) over V(N)。负载阶跃在时域中展示同一环路。"
+  },
+  "vendor-chip-regulators/boost-uc3843-12v-24v-current-limit.bsc": {
+    "name": "Boost 转换器，12 V 转 24 V 1 A，带斜率补偿和限流（UC3843）",
+    "description": "经典峰值电流模式 Boost：UC3843（厂商模型）以约 100 kHz 驱动低侧 MOSFET，L1 储能，D1 将能量传递到输出。检测电阻 RCS 通过芯片的 1 V 阈值设定 3 A 逐脉冲限流，RSL 与 CSL 增加斜率补偿，因为 12 V 转 24 V 的 Boost 以 50 % 占空比运行。较重负载可展示限流作用：输出下降，而不是开关烧毁。"
+  },
+  "vendor-chip-regulators/boost-tps40210-rhp-zero-loop-measured.bsc": {
+    "name": "电流模式 Boost，5 V 转 12 V 0.5 A，带实测环路和右半平面零点（TPS40210）",
+    "description": "TPS40210 平均厂商模型包含电流模式 PWM 开关、Boost 二极管和误差放大器。L1 和输出电容为分立元件。Boost 转换器的右半平面零点位于 (1 - D)² × R / (2 pi L)，在负载阶跃的 1 A 时为 33 kHz，在 0.5 A 时为 66 kHz；它增加增益并带走相位，因此穿越频率必须远低于该零点。VINJ 在分压器顶端断开环路，以便 Simulate 扫描：环路增益 = minus V(OUT) / V(N)。负载阶跃在时域中展示同一环路。"
+  },
+  "vendor-chip-regulators/hv-buck-tps54160-48v-5v-loop-measured.bsc": {
+    "name": "高压峰值电流模式 Buck，48 V 转 5 V，带实测环路（TPS54160）",
+    "description": "TPS54160 平均厂商模型（60 V、1.5 A、415 kHz）是一款 48 V 输入 Buck 稳压器，其电流模式调制器和跨导误差放大器包含在模型中。模型假设 L = 27 µH，因此 L1 采用该值。COMP 上的 II 型网络（RC、CC、CP）设定环路。VINJ 在反馈分压器顶端断开环路，以便 Simulate 扫描：环路增益 = minus V(OUT) / V(N)。负载阶跃在时域中展示同一环路。"
+  },
+  "vendor-chip-regulators/sync-buck-lm5116-48v-5v-loop-measured.bsc": {
+    "name": "同步 Buck 控制器，48 V 转 5 V 3 A，带实测环路（LM5116）",
+    "description": "LM5116 平均厂商模型（80 V 仿真峰值电流模式同步 Buck 控制器，高侧和低侧开关包含在平均模型内）提供调制器和电压误差放大器。模型假设 L = 15 µH、166 kHz，因此 L1 采用该值。误差放大器周围的 II 型网络（COMP 与 FB 之间的 RZ、CZ、CP）设定环路。VINJ 在反馈分压器顶端断开环路：环路增益 = minus V(OUT) / V(N)。负载阶跃在时域中展示同一环路。"
+  },
+  "vendor-chip-regulators/dcm-boost-pfc-uc3843-230vac-400v.bsc": {
+    "name": "恒定导通时间 Boost PFC，230 V AC 转 420 V 120 W，UC3843 用作恒定导通时间控制器",
+    "description": "单开关 Boost PFC 采用可获得良好功率因数的最简单控制：导通时间在市电周期内恒定，电感运行于断续导通模式，因此输入电流自动跟随输入电压。UC3843（厂商模型）在无电流反馈的情况下使用：CS 仅看到来自振荡器的斜坡，因此 COMP 设定导通时间（电压模式）。慢速电压环路（CCP，4.7 µF）以 400 V 为目标，但在这种轻载下，CS 斜坡允许的最短脉冲已经产生 424 V（注释说明了原因）。大容量电容以已充电状态开始（ic），因此几个市电周期就足以测量功率因数和谐波。"
+  }
+}

@@ -5,6 +5,7 @@
 // theme. Pure: tested without a browser.
 import { eng as eng0 } from '@/shell/format';
 import { themed } from '../Visuals';
+import { tr } from '@/i18n/tr';
 
 /** engineering format without the word joiners the app's eng() puts in (plots are SVG text) */
 export const eng = (v: number, u = '', d = 3) => (isFinite(v) ? eng0(v, u, d).replace(/⁠/g, '') : '–');
@@ -58,7 +59,7 @@ export function plotSvg(o: PlotOpts): string {
   const fin = (p: [number, number]) => isFinite(p[0]) && isFinite(p[1]) && (!o.logx || p[0] > 0) && (!o.logy || p[1] > 0);
   const xs = o.series.flatMap(s => s.pts.filter(fin).map(p => p[0])).concat((o.bars ?? []).flatMap(q => [q.x0, q.x1]), o.xr ?? []);
   const ys = o.series.filter(s => !s.y2).flatMap(s => s.pts.filter(fin).map(p => p[1])).concat((o.bars ?? []).map(q => q.y), o.yr ?? []);
-  if (!xs.length || !ys.length) return `<svg class="adv-plot" viewBox="0 0 ${W} ${H}"><text class="ax" x="${W / 2}" y="${H / 2}" text-anchor="middle">Nothing to plot for these values.</text></svg>`;
+  if (!xs.length || !ys.length) return `<svg class="adv-plot" viewBox="0 0 ${W} ${H}"><text class="ax" x="${W / 2}" y="${H / 2}" text-anchor="middle">${tr('Nothing to plot for these values.')}</text></svg>`;
   let [x0, x1] = o.xr ?? [Math.min(...xs), Math.max(...xs)];
   let [y0, y1] = o.yr ?? [Math.min(...ys), Math.max(...ys)];
   if (x0 === x1) { x0 = o.logx ? x0 / 2 : x0 - 1; x1 = o.logx ? x1 * 2 : x1 + 1; }
@@ -75,8 +76,8 @@ export function plotSvg(o: PlotOpts): string {
   for (const hb of o.hbands ?? []) g += `<rect x="${l}" y="${n1(Y(hb.y1))}" width="${W - l - r}" height="${n1(Math.max(0, Y(hb.y0) - Y(hb.y1)))}" fill="${hb.c}" opacity="${hb.op ?? 0.1}"/>`;
   for (const v of ticks(x0, x1, o.logx, 6)) g += `<line class="gr" x1="${n1(X(v))}" x2="${n1(X(v))}" y1="${t}" y2="${H - b}"/><text class="ax" x="${n1(X(v))}" y="${H - b + 13}" text-anchor="middle">${(o.fx ?? eng)(v)}</text>`;
   for (const v of ticks(y0, y1, o.logy, 4)) g += `<line class="gr" x1="${l}" x2="${W - r}" y1="${n1(Y(v))}" y2="${n1(Y(v))}"/><text class="ax" x="${l - 5}" y="${n1(Y(v) + 3)}" text-anchor="end">${(o.fy ?? eng)(v)}</text>`;
-  if (o.xl) g += `<text class="lb" x="${W - r}" y="${H - 2}" text-anchor="end">${o.xl}</text>`;
-  if (o.yl) g += `<text class="lb" x="${l}" y="${t + 9}" dx="4">${o.yl}</text>`;
+  if (o.xl) g += `<text class="lb" x="${W - r}" y="${H - 2}" text-anchor="end">${tr(o.xl)}</text>`;
+  if (o.yl) g += `<text class="lb" x="${l}" y="${t + 9}" dx="4">${tr(o.yl)}</text>`;
   const yb = Y(o.logy ? y0 : clamp(0, y0, y1));
   for (const q of o.bars ?? []) { const a = X(q.x0), z = X(q.x1), top = clamp(Y(q.y), t, H - b); g += `<rect x="${n1(a)}" y="${n1(Math.min(top, yb))}" width="${n1(Math.max(0.5, z - a - 1))}" height="${n1(Math.abs(yb - top))}" fill="${q.c}" opacity="${q.op ?? 0.75}"/>`; }
   for (const f of o.fills ?? []) {
@@ -97,9 +98,9 @@ export function plotSvg(o: PlotOpts): string {
     if (s.area) g += `<path d="${d}L${n1(X(pts[pts.length - 1][0]))},${n1(yb)}L${n1(X(pts[0][0]))},${n1(yb)}Z" fill="${s.c}" opacity=".16" stroke="none"/>`;
     g += `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="${s.w ?? 2}"${s.dash ? ` stroke-dasharray="${s.dash}"` : ''} opacity="${s.op ?? 1}"/>`;
   }
-  for (const h of o.hl ?? []) if (isFinite(h.y) && h.y >= Math.min(y0, y1) && h.y <= Math.max(y0, y1)) g += `<line x1="${l}" x2="${W - r}" y1="${n1(Y(h.y))}" y2="${n1(Y(h.y))}" stroke="${h.c}" stroke-dasharray="4 3" stroke-width="1.2"/><text class="mk" x="${W - r - 3}" y="${n1(Y(h.y) - 4)}" text-anchor="end" fill="${h.c}">${h.t}</text>`;
-  for (const v of o.vl ?? []) if (isFinite(v.x) && v.x >= x0 && v.x <= x1) { const xx = X(v.x), flip = xx > W - 110; g += `<line x1="${n1(xx)}" x2="${n1(xx)}" y1="${t}" y2="${H - b}" stroke="${v.c}" stroke-dasharray="4 3" stroke-width="1.2"/><text class="mk" x="${n1(xx + (flip ? -4 : 4))}" y="${t + 10 + (v.dy ?? 0)}" text-anchor="${flip ? 'end' : 'start'}" fill="${v.c}">${v.t}</text>`; }
-  for (const m of o.pts ?? []) if (isFinite(m.x) && isFinite(m.y)) g += `<circle cx="${n1(X(m.x))}" cy="${n1(Y(m.y))}" r="3.5" fill="${m.c}"/>${m.t ? `<text class="mk" x="${n1(X(m.x) + (m.below ? 8 : m.left ? -6 : 6))}" y="${n1(Y(m.y) + (m.below ? 16 : -6))}" text-anchor="${m.left && !m.below ? 'end' : 'start'}" fill="${m.c}">${m.t}</text>` : ''}`;
+  for (const h of o.hl ?? []) if (isFinite(h.y) && h.y >= Math.min(y0, y1) && h.y <= Math.max(y0, y1)) g += `<line x1="${l}" x2="${W - r}" y1="${n1(Y(h.y))}" y2="${n1(Y(h.y))}" stroke="${h.c}" stroke-dasharray="4 3" stroke-width="1.2"/><text class="mk" x="${W - r - 3}" y="${n1(Y(h.y) - 4)}" text-anchor="end" fill="${h.c}">${tr(h.t)}</text>`;
+  for (const v of o.vl ?? []) if (isFinite(v.x) && v.x >= x0 && v.x <= x1) { const xx = X(v.x), flip = xx > W - 110; g += `<line x1="${n1(xx)}" x2="${n1(xx)}" y1="${t}" y2="${H - b}" stroke="${v.c}" stroke-dasharray="4 3" stroke-width="1.2"/><text class="mk" x="${n1(xx + (flip ? -4 : 4))}" y="${t + 10 + (v.dy ?? 0)}" text-anchor="${flip ? 'end' : 'start'}" fill="${v.c}">${tr(v.t)}</text>`; }
+  for (const m of o.pts ?? []) if (isFinite(m.x) && isFinite(m.y)) g += `<circle cx="${n1(X(m.x))}" cy="${n1(Y(m.y))}" r="3.5" fill="${m.c}"/>${m.t ? `<text class="mk" x="${n1(X(m.x) + (m.below ? 8 : m.left ? -6 : 6))}" y="${n1(Y(m.y) + (m.below ? 16 : -6))}" text-anchor="${m.left && !m.below ? 'end' : 'start'}" fill="${m.c}">${tr(m.t)}</text>` : ''}`;
   return themed(`<svg class="adv-plot" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"${o.fill ? '' : ` style="aspect-ratio:${W}/${H}"`}>${g}</svg>`);
 }
 

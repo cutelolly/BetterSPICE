@@ -6,6 +6,7 @@ import { appInfo } from '@/agent/desktop-shell';
 import { openWebsite, WEBSITE_NAME } from './website';
 import { IS_WEB_APP } from '@/web/mode';
 import { AboutLegalLinks, LegalPanel, legalView, closeLegalView } from './LegalNotices';
+import { tr } from '@/i18n/tr';
 
 /**
  * 渲染 Help 菜单的 About 与 Keyboard shortcuts 对话框。
@@ -21,18 +22,18 @@ export function HelpDialogs() {
   if (dialog.value === 'about') {
     return (
       <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
-        <div class="dlg about" role="dialog" aria-label="About BetterSPICE" style={{ width: 'min(760px, 94vw)' }}>
-          <div class="dlg-h"><h2>BetterSPICE</h2><span class="x">Esc to close</span></div>
+        <div class="dlg about" role="dialog" aria-label={tr('About BetterSPICE')} style={{ width: 'min(760px, 94vw)' }}>
+          <div class="dlg-h"><h2>{tr('BetterSPICE')}</h2><span class="x">{tr('Esc to close')}</span></div>
           <div class="about-b" style={{ overflow: 'auto', maxHeight: 'min(74vh, 780px)' }}>
             {legalView.value ? <LegalPanel /> : <>
-              <p>A live circuit simulator with a real MNA engine, accurate SPICE runs through ngspice, a part standard you can fill from a datasheet, and an AI agent that works in the same view you do.</p>
-              <p class="about-web">Website: <a href="https://bspicesim.com" onClick={e => { e.preventDefault(); void openWebsite(); }}>{WEBSITE_NAME}</a>, with the live demo, the online manual and the calculators.</p>
-              {IS_WEB_APP && <p class="about-web">This is the web app: it holds only the open-licensed part of the model library and no encrypted models.</p>}
+              <p>{tr('A live circuit simulator with a real MNA engine, accurate SPICE runs through ngspice, a part standard you can fill from a datasheet, and an AI agent that works in the same view you do.')}</p>
+              <p class="about-web">{tr('Website:')} <a href="https://bspicesim.com" onClick={e => { e.preventDefault(); void openWebsite(); }}>{WEBSITE_NAME}</a>{tr(', with the live demo, the online manual and the calculators.')}</p>
+              {IS_WEB_APP && <p class="about-web">{tr('This is the web app: it holds only the open-licensed part of the model library and no encrypted models.')}</p>}
               <AboutLegalLinks />
               <AboutVersions />
             </>}
           </div>
-          <div class="dlg-f"><span class="grow" />{legalView.value && <button class="btn2" onClick={closeLegalView}>Licence overview</button>}<button class="btn2 pri" onClick={closeDialog}>Close</button></div>
+          <div class="dlg-f"><span class="grow" />{legalView.value && <button class="btn2" onClick={closeLegalView}>{tr('Licence overview')}</button>}<button class="btn2 pri" onClick={closeDialog}>{tr('Close')}</button></div>
         </div>
       </div>
     );
@@ -45,13 +46,13 @@ export function HelpDialogs() {
 function AboutVersions() {
   const v = appInfo.value;
   const rows: [string, string | undefined][] = [
-    ['Version', `${v.version}${v.mode === 'browser' ? ' (browser)' : ''}`],
-    ['Engine', v.engine],
+    [tr('Version'), `${v.version}${v.mode === 'browser' ? ` (${tr('browser')})` : ''}`],
+    [tr('Engine'), v.engine],
     ['ngspice', v.ngspice],
     ['WebView2', v.webview],
     ['Tauri', v.tauri],
-    ['System', v.os],
-    ['Settings and parts', v.configDir],
+    [tr('System'), v.os],
+    [tr('Settings and parts'), v.configDir],
   ];
   return (
     <table class="about-v muted" style={{ fontSize: '12px', borderCollapse: 'collapse', marginTop: '8px' }}>

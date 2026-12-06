@@ -47,6 +47,22 @@ function coil(pen: Pen, x: number, y0: number, y1: number, st: Style, right = tr
 const blade = (pen: Pen, st: Style, from: Pt, to: Pt) => { line(pen, st, 2.2, from, to); dot(pen, from[0], from[1]); };
 
 /* ------------------------------------------------------------ relays */
+/**
+ * 创建继电器、磁保持继电器及干簧继电器的原理图画笔定义。
+ *
+ * 用途：按当前变体的引脚表绘制一个或两个线圈、各组触点以及线圈与触点之间的联动虚线。
+ * 背景：线圈原采用矩形，现统一复用 coil() 的半圆弧电感符号；弧线端点仍为 y=-24 和 y=24，
+ * 因此引脚坐标、引线长度、触点间距、电气网络和仿真模型均无需调整。磁保持斜线、双线圈 S/R
+ * 标记、可选续流二极管及干簧管虚线外框继续保留。
+ *
+ * @param latch true 表示磁保持继电器：保留线圈斜线，并允许 dual_coil 变体使用两个线圈。
+ * @returns SymDef 包含 leads、bbox 和 draw；draw 由画布或 SVG 渲染器调用，无直接文件副作用。
+ * @throws 本函数不主动抛出异常；若传入的 SymState 缺少预期引脚，后续读取可能得到 undefined，
+ *         这与修改前的引脚契约一致，正常器件和测试夹具都会提供完整 pins。
+ * @example
+ * const relay = relayDef(false); // 普通继电器，可渲染 spdt、spst_no、reed 等变体
+ * const latching = relayDef(true); // 磁保持继电器，可渲染 single/dual coil 变体
+ */
 function relayDef(latch: boolean): SymDef {
   const parts = (s: SymState) => {
     const nCoil = s.pins.length >= 4 && latch && /dual/.test(s.variant || '') ? 2 : 1;
@@ -93,7 +109,8 @@ function relayDef(latch: boolean): SymDef {
       const on = live(s, 'state') > 0.5;
       for (let c = 0; c < nCoil; c++) {
         const x = s.pins[2 * c][0];
-        pen.begin(); pen.rect(x - 10, -24, 20, 48); pen.stroke('body', 2);
+        // 继电器线圈采用与电感一致的半圆弧符号；端点仍在 ±24，原引脚、引线和联动虚线无需移动。
+        coil(pen, x, -24, 24, 'body', true);
         if (latch) { line(pen, 'body', 1.4, [x - 10, 24], [x + 10, -24]); }
         if (nCoil === 2) pen.text(c ? 'R' : 'S', x, 32, { size: 9, weight: 600 });
       }

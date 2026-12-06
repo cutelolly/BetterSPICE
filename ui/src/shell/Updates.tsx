@@ -9,6 +9,7 @@ import { dialog, openDialog, closeDialog, showToast } from '@/state/ui';
 import { isDesktop, tauriInvoke as invoke } from '@/agent/desktop';
 import { isBrowserMode } from '@/shell/browserMode';
 import { t as tr } from '@/i18n';
+import { trf } from '@/i18n/tr';
 
 export interface UpdateInfo { version: string; date: string; commit: string; notes: string; prerelease: boolean; package: { asset: string; kind: string; size: number } | null }
 interface Status { version: string; platform: string; how: string; root: string; access: boolean; repo: string; recovered?: { rolled_back?: string | null; finished?: { version: string; from: string; changed: number } | null; not_put_back?: { version: string; from: string; files: string[] } | null; start_again?: boolean } | null; previous?: string | null }
@@ -60,7 +61,7 @@ function openFound() { if (step.peek().s !== 'work') step.value = { s: 'found' }
 
 /** Menu: Help > Install patch file. */
 export async function installPatchFile() {
-  if (!isDesktop()) { showToast('Patches are for the desktop app'); return; }
+  if (!isDesktop()) { showToast(tr('Patches are for the desktop app')); return; }
   const path = await invoke<string | null>('patch_pick');
   if (!path) return;
   openDialog('update');
@@ -94,11 +95,18 @@ export async function startUpdates() {
     const st = await invoke<Status>('update_status');
     status.value = st;
     const r = st.recovered;
-    if (r?.finished) showToast(`Updated to ${r.finished.version} (from ${r.finished.from})`, 8000);
+    if (r?.finished) showToast(trf('Updated to {version} (from {from})', { version: r.finished.version, from: r.finished.from }), 8000);
     // start_again: the running app was the new exe itself, put back on disk while it runs (V5)
-    if (r?.rolled_back) showToast(r.start_again ? `An update to ${r.rolled_back} was cut off: the earlier version was put back. Close BetterSPICE and start it again to run it.` : `An update to ${r.rolled_back} was cut off: the earlier version was put back`, r.start_again ? 15000 : undefined);
+    if (r?.rolled_back) showToast(r.start_again
+      ? trf('An update to {version} was cut off: the earlier version was put back. Close BetterSPICE and start it again to run it.', { version: r.rolled_back })
+      : trf('An update to {version} was cut off: the earlier version was put back', { version: r.rolled_back }), r.start_again ? 15000 : undefined);
     // some files could not be put back yet (V5): the old ones are kept and the next start tries again
-    if (r?.not_put_back) showToast(`An update to ${r.not_put_back.version} was cut off, and ${r.not_put_back.files.length === 1 ? 'one file' : `${r.not_put_back.files.length} files`} could not be put back yet (${r.not_put_back.files.map(f => f.split(':')[0]).join(', ')}). Close BetterSPICE and start it again to finish. If this note comes back, install the full setup of ${r.not_put_back.from}.`, 15000, { kind: 'warn' });
+    if (r?.not_put_back) showToast(trf('An update to {version} was cut off, and {files} could not be put back yet ({list}). Close BetterSPICE and start it again to finish. If this note comes back, install the full setup of {from}.', {
+      version: r.not_put_back.version,
+      files: r.not_put_back.files.length === 1 ? tr('one file') : trf('{count} files', { count: r.not_put_back.files.length }),
+      list: r.not_put_back.files.map(f => f.split(':')[0]).join(', '),
+      from: r.not_put_back.from,
+    }), 15000, { kind: 'warn' });
     if (autoCheck.peek()) setTimeout(() => { void check(true); }, 2000);
   } catch (e) { console.warn('update status', e); }
 }
@@ -107,24 +115,24 @@ export async function startUpdates() {
 export function UpdatePill() {
   const u = update.value;
   if (!u) return null;
-  return <button class="update-pill" data-testid="update-pill" title={`BetterSPICE ${u.version} is ready to install`} onClick={openFound}>Update {u.version}</button>;
+  return <button class="update-pill" data-testid="update-pill" title={trf('BetterSPICE {version} is ready to install', { version: u.version })} onClick={openFound}>{tr('Update')} {u.version}</button>;
 }
 
 /** How to go back to `v` (the version before the last update), or to any earlier version (null). What the app can do and what
  *  it cannot: it does not download or run an older setup itself, and a patch never goes back. */
 export function goBackSteps(v: string | null, current: string, platform: string): { lead: string; steps: string[]; after: string } {
-  const which = v ?? 'an earlier version';
+  const which = v ?? tr('an earlier version');
   const win = platform.startsWith('windows');
-  const file = win ? `the setup for Windows (the Full setup if you use the vendor model library from it)` : platform.startsWith('macos') ? 'the Mac app (.dmg)' : 'the package for your system (AppImage, .deb or the Arch package)';
+  const file = win ? tr('the setup for Windows (the Full setup if you use the vendor model library from it)') : platform.startsWith('macos') ? tr('the Mac app (.dmg)') : tr('the package for your system (AppImage, .deb or the Arch package)');
   return {
-    lead: `An update cannot be undone from inside BetterSPICE: a patch only goes forward. To go back to ${which}, install its full setup over this copy.`,
+    lead: trf('An update cannot be undone from inside BetterSPICE: a patch only goes forward. To go back to {version}, install its full setup over this copy.', { version: which }),
     steps: [
-      `Open the release page below and download ${file}${v ? ` of ${v}` : ''}.`,
-      win ? 'Close BetterSPICE and run the setup. When it says a newer version is installed, choose Uninstall before installing. In the uninstaller leave Delete the application data unticked, so your settings stay.'
-        : 'Close BetterSPICE and install it the way you installed this copy.',
-      `Turn off Check for updates automatically (below, or in the Help menu), or the next daily check offers ${current} again.`,
+      trf('Open the release page below and download {file}{version}.', { file, version: v ? trf(' of {version}', { version: v }) : '' }),
+      win ? tr('Close BetterSPICE and run the setup. When it says a newer version is installed, choose Uninstall before installing. In the uninstaller leave Delete the application data unticked, so your settings stay.')
+        : tr('Close BetterSPICE and install it the way you installed this copy.'),
+      trf('Turn off Check for updates automatically (below, or in the Help menu), or the next daily check offers {version} again.', { version: current }),
     ],
-    after: `Your circuits are your own files and are not touched. Circuits saved with ${current} open in ${which}: anything it does not know is ignored there and kept in the file.`,
+    after: trf('Your circuits are your own files and are not touched. Circuits saved with {current} open in {which}: anything it does not know is ignored there and kept in the file.', { current, which }),
   };
 }
 
@@ -146,7 +154,7 @@ export function UpdateDialog() {
   // the way back, offered while nothing is being installed
   const prev = cur?.previous ?? null;
   const backLine = (st.s === 'none' || st.s === 'error' || st.s === 'found') && cur
-    ? <p class="muted update-back">{prev ? `You had ${prev} before the last update.` : 'Earlier versions stay on the releases page.'} <button class="btn2 sm" data-testid="update-back" onClick={() => { step.value = { s: 'back', version: prev }; }}>{prev ? `Go back to ${prev}…` : 'Go back to an earlier version…'}</button></p>
+    ? <p class="muted update-back">{prev ? trf('You had {version} before the last update.', { version: prev }) : tr('Earlier versions stay on the releases page.')} <button class="btn2 sm" data-testid="update-back" onClick={() => { step.value = { s: 'back', version: prev }; }}>{prev ? trf('Go back to {version}…', { version: prev }) : tr('Go back to an earlier version…')}</button></p>
     : null;
   if (st.s === 'checking' || st.s === 'idle') {
     body = <p>{tr('updates.checking')}</p>; foot = closeBtn();
@@ -158,13 +166,13 @@ export function UpdateDialog() {
     const pkg = u.package;
     const nix = cur?.how === 'nix';
     body = <>
-      <p>BetterSPICE <b>{u.version}</b> is ready{u.date ? ` (${u.date})` : ''}. You have {cur?.version}.{u.prerelease ? ' This is a test build.' : ''}</p>
+      <p>{tr('BetterSPICE')} <b>{u.version}</b> {tr('is ready')}{u.date ? ` (${u.date})` : ''}{tr('. You have')} {cur?.version}.{u.prerelease ? ' This is a test build.' : ''}</p>
       <Notes text={u.notes} />
-      {pkg ? <p class="muted">{pkg.kind === 'patch' ? `A patch of ${mb(pkg.size)}: only what changed. Your circuits, settings and the model library stay.` : pkg.kind === 'setup' ? `This copy is too old for a patch: the full setup, ${mb(pkg.size)}, opens on screen.` : `${mb(pkg.size)} to download.`}</p>
-        : nix ? <p class="muted">This copy is installed through Nix, whose files can't be changed from here. The release's flake or closure updates it: see the NixOS README in the release.</p>
-          : <p class="muted">There is no package for this kind of install ({cur?.platform}).</p>}
+      {pkg ? <p class="muted">{pkg.kind === 'patch' ? trf('A patch of {size}: only what changed. Your circuits, settings and the model library stay.', { size: mb(pkg.size) }) : pkg.kind === 'setup' ? trf('This copy is too old for a patch: the full setup, {size}, opens on screen.', { size: mb(pkg.size) }) : trf('{size} to download.', { size: mb(pkg.size) })}</p>
+        : nix ? <p class="muted">{tr("This copy is installed through Nix, whose files can't be changed from here. The release's flake or closure updates it: see the NixOS README in the release.")}</p>
+          : <p class="muted">{tr('There is no package for this kind of install (')}{cur?.platform}).</p>}
     </>;
-    foot = <>{closeBtn()}{pkg && <button class="btn2 pri" data-testid="update-go" onClick={() => { void run('update_install'); }}>{pkg.kind === 'setup' ? 'Download and open setup' : 'Update'}</button>}</>;
+    foot = <>{closeBtn()}{pkg && <button class="btn2 pri" data-testid="update-go" onClick={() => { void run('update_install'); }}>{pkg.kind === 'setup' ? tr('Download and open setup') : tr('Update')}</button>}</>;
   } else if (st.s === 'work') {
     // a percent only where the total is known: rounded down and held under 100 while the work goes on (the dialog moves on
     // when it is done); while the signature and the files are checked there is no total, so the bar says "busy", not 0 %
@@ -179,10 +187,10 @@ export function UpdateDialog() {
   } else if (st.s === 'patch') {
     const i = st.info;
     body = <>
-      <p>Patch to <b>{i.version}</b>{i.date ? ` (${i.date})` : ''}: {i.files} files, {mb(i.size)} once unpacked. You have {cur?.version}.</p>
+      <p>{tr('Patch to')} <b>{i.version}</b>{i.date ? ` (${i.date})` : ''}: {i.files} {tr('files,')} {mb(i.size)} {tr('once unpacked. You have')} {cur?.version}.</p>
       <Notes text={i.notes} />
-      {i.refusal ? <p class="update-err" role="alert">{sentence(i.refusal)} Nothing will be changed.</p>
-        : <p class="muted">{i.same ? 'This copy already has this version: only files that differ are replaced.' : 'Your circuits, settings and the model library stay. If anything goes wrong, every file is put back.'}</p>}
+      {i.refusal ? <p class="update-err" role="alert">{sentence(i.refusal)} {tr('Nothing will be changed.')}</p>
+        : <p class="muted">{i.same ? tr('This copy already has this version: only files that differ are replaced.') : tr('Your circuits, settings and the model library stay. If anything goes wrong, every file is put back.')}</p>}
     </>;
     foot = <>{closeBtn()}{!i.refusal && <button class="btn2 pri" data-testid="patch-go" onClick={() => { void run('patch_apply', { path: st.path }); }}>{tr('updates.install')}</button>}</>;
   } else if (st.s === 'back') {
@@ -192,7 +200,7 @@ export function UpdateDialog() {
       <ol class="update-steps">{g.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
       <p class="muted">{g.after}</p>
     </>;
-    foot = <>{closeBtn()}<button class="btn2 pri" data-testid="update-back-open" onClick={() => { void invoke<string>('open_release_page', { version: st.version }).then(u => showToast(tr('updates.openedRelease', { url: u }), 6000)).catch(e => showToast(tr('updates.releaseDidNotOpen', { error: String(e) }), 8000, { kind: 'error' })); }}>{st.version ? `Open the ${st.version} release page` : 'Open the releases page'}</button></>;
+    foot = <>{closeBtn()}<button class="btn2 pri" data-testid="update-back-open" onClick={() => { void invoke<string>('open_release_page', { version: st.version }).then(u => showToast(tr('updates.openedRelease', { url: u }), 6000)).catch(e => showToast(tr('updates.releaseDidNotOpen', { error: String(e) }), 8000, { kind: 'error' })); }}>{st.version ? trf('Open the {version} release page', { version: st.version }) : tr('Open the releases page')}</button></>;
   } else if (st.s === 'restart') {
     body = <p role="status">{st.message}. {st.canRestart ? tr('updates.startAgain') : ''}</p>;
     foot = st.canRestart ? <>{closeBtn()}<button class="btn2 pri" data-testid="update-restart" onClick={() => { void invoke('update_restart'); }}>{tr('updates.restart')}</button></> : closeBtn(true);
@@ -200,7 +208,7 @@ export function UpdateDialog() {
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) close(); }}>
       <div class="dlg update" role="dialog" aria-label={tr('updates.aria')}>
-        <div class="dlg-h"><h2>{tr('updates.title')}</h2>{!busy && <span class="x">Esc to close</span>}</div>
+        <div class="dlg-h"><h2>{tr('updates.title')}</h2>{!busy && <span class="x">{tr('Esc to close')}</span>}</div>
         <div class="about-b">
           {body}
           {warning.value && <p class="muted">{sentence(warning.value)}</p>}

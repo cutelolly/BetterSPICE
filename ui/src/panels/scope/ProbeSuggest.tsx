@@ -15,6 +15,35 @@ import { pkey, type BscProbe, type Pt } from '@/engine/types';
 import { pickKeyNets, type KnCircuit, type KeyNet } from './keyNets';
 import { activeScope } from './scope-options';
 import './probe-suggest.css';
+import { tr, trf } from '@/i18n/tr';
+
+/**
+ * 把关键网络推荐理由转换为当前语言，同时保留器件编号等技术标识。
+ *
+ * 背景：keyNets.ts 为单元测试和提示框生成英文理由；直接改写其返回值会影响既有匹配逻辑，
+ * 因此只在显示层识别固定句式。已知静态理由走短语表，带器件编号的句式用命名占位符重组；
+ * 无法识别的引擎或电路细节原样返回，避免误译网络名。
+ *
+ * @param why keyNets 生成的英文推荐理由，例如 `output of U1`。
+ * @returns 可展示的理由；未知格式返回原文。
+ * 异常：不抛出异常；输入按普通字符串处理。
+ * @example
+ * probeWhy('output of U1'); // 中文界面返回“U1 的输出”
+ */
+function probeWhy(why: string): string {
+  const patterns: [RegExp, string][] = [
+    [/^output of (.+)$/, 'output of {name}'],
+    [/^switching node at (.+)$/, 'switching node at {name}'],
+    [/^drive signal of (.+)$/, 'drive signal of {name}'],
+    [/^signal of (.+)$/, 'signal of {name}'],
+    [/^supply from (.+)$/, 'supply from {name}'],
+  ];
+  for (const [re, template] of patterns) {
+    const match = re.exec(why);
+    if (match) return trf(template, { name: match[1] });
+  }
+  return tr(why);
+}
 
 /** Suggest probes for circuits without any (View menu). */
 export const suggestProbes = signal(true);
@@ -100,15 +129,15 @@ export function ProbeSuggest({ scope }: { scope: number }) {
   shownFor = key;
   const show = (s: Suggestion | null) => { if (!s) C.highlight([]); else if (s.k.kind === 'i') C.highlight([s.k.part!]); else if (s.at) C.highlight([], [s.at]); };
   return (
-    <div class="psg" role="group" aria-label="Suggested probes for this circuit">
-      <span class="psg-h">Suggested for this circuit:</span>
+    <div class="psg" role="group" aria-label={tr('Suggested probes for this circuit')}>
+      <span class="psg-h">{tr('Suggested for this circuit:')}</span>
       <span class="psg-chips">
         {list.map((s, k) => {
           // the value sits in a box of its own fixed width, there or not: a reading that changes length while the circuit
           // runs (5 V, 1.46 V, -940 µV) moved every chip of the centred row on each readout, a flicker (V1)
           const val = valueOf(s);
           return (
-            <button key={s.probe.label} type="button" class="psg-chip" title={`Add ${s.label} to the scope (${s.k.why})`}
+            <button key={s.probe.label} type="button" class="psg-chip" title={trf('Add {name} to the scope ({why})', { name: s.label, why: probeWhy(s.k.why) })}
               onMouseEnter={() => show(s)} onMouseLeave={() => show(null)} onFocus={() => show(s)} onBlur={() => show(null)}
               onClick={() => addProbes([s], scope)}>
               <i style={{ background: `var(--tr${(k % 6) + 1})` }} /><span class="psg-name">{s.label}</span><b aria-hidden="true">{val}</b>
@@ -117,8 +146,8 @@ export function ProbeSuggest({ scope }: { scope: number }) {
         })}
       </span>
       <span class="psg-acts">
-        {list.length > 1 && <button type="button" class="btn2 sm pri" onClick={() => addProbes(list, scope)}>Add these {list.length}</button>}
-        <button type="button" class="btn2 sm" title="Hide the suggestion for this circuit. View > Suggest probes for circuits without any turns it off for every circuit." onClick={() => { markDone(); C.highlight([]); }}>Not now</button>
+        {list.length > 1 && <button type="button" class="btn2 sm pri" onClick={() => addProbes(list, scope)}>{tr('Add these')} {list.length}</button>}
+        <button type="button" class="btn2 sm" title={tr('Hide the suggestion for this circuit. View > Suggest probes for circuits without any turns it off for every circuit.')} onClick={() => { markDone(); C.highlight([]); }}>{tr('Not now')}</button>
       </span>
     </div>
   );

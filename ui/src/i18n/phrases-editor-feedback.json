@@ -1,0 +1,10 @@
+{
+  "{name} is not a part": "{name} 不是器件",
+  "Cannot open {file} in the Part Wizard: {error}": "无法在器件向导中打开 {file}：{error}",
+  "Cleared {count} activity entry": "已清除 {count} 条活动记录",
+  "Cleared {count} activity entries": "已清除 {count} 条活动记录",
+  "Cleared {count} console line": "已清除 {count} 行控制台输出",
+  "Cleared {count} console lines": "已清除 {count} 行控制台输出",
+  "{label}: {reason}. Kept {value}.": "{label}：{reason}。保留原值 {value}。",
+  "{label}: nothing typed, so the value stays {value}. Type a number to change it.": "{label}：未输入内容，数值保持为 {value}。请输入数字以更改。"
+}

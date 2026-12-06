@@ -5,6 +5,7 @@ import * as C from '@/state/circuit';
 import { openModelDialog } from '@/editor/menu';
 import { signal } from '@preact/signals';
 import { CATALOG } from '@/editor/symbols/catalog';
+import { tr, trf } from '@/i18n/tr';
 
 /** the technical detail of each row (library symbol names, pin maps, the rule that matched, confidence) is shown only when asked for */
 const showDetails = signal(false);
@@ -26,7 +27,7 @@ const LABEL: Record<string, string> = {
   source: 'Nets in the source', bsc: 'Nets in the circuit', pinsChecked: 'Pins checked', rejoined: 'Joined with ~ labels', merged: 'Nets merged',
   addedSupplies: 'Added supplies', errors: 'Errors', unmatched: 'Not recognised (placed as boxes)', matched: 'Recognised', skipped: 'Skipped', warnings: 'Warnings', sheets: 'Sheets',
 };
-const human = (k: string) => LABEL[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+const human = (k: string) => tr(LABEL[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()));
 const trim = (v: number, d = 3) => String(+v.toFixed(d));
 
 function fmtVal(v: unknown, k = ''): string {
@@ -50,9 +51,9 @@ function rowText(x: unknown, detail = true): string {
   if (typeof o.message === 'string') return `${o.message}${o.fix ? ` Fix: ${String(o.fix)}` : ''}${o.code ? ` (${String(o.code)})` : ''}`;
   const ref = o.ref ?? o.id ?? o.designator;
   // plain: "R1: Resistor 10k". detail: "R1 (Device:R) → res value 10k · confidence 0.9 · pinmap a→1 ..."
-  const kind = o.type ? (CATALOG[String(o.type)]?.name ?? String(o.type)) : '';
+  const kind = o.type ? tr(CATALOG[String(o.type)]?.name ?? String(o.type)) : '';
   if (!detail && o.type) return `${ref ?? ''}${ref ? ': ' : ''}${[kind, o.variant ? `(${String(o.variant)})` : '', o.value ? String(o.value) : ''].filter(Boolean).join(' ')}`;
-  const head = [ref, o.symbol ? `(${String(o.symbol)})` : '', o.type ? `→ ${String(o.type)}${o.variant ? ' · ' + String(o.variant) : ''}` : '', o.value ? `value ${String(o.value)}` : '']
+  const head = [ref, o.symbol ? `(${String(o.symbol)})` : '', o.type ? `→ ${String(o.type)}${o.variant ? ' · ' + String(o.variant) : ''}` : '', o.value ? trf('value {value}', { value: String(o.value) }) : '']
     .filter(Boolean).join(' ');
   const rest = Object.entries(o).filter(([k, v]) => !['ref', 'id', 'designator', 'symbol', 'type', 'variant', 'value'].includes(k) && (detail || !TECHNICAL.has(k)) && v != null && v !== '')
     .map(([k, v]) => `${human(k).toLowerCase()} ${fmtVal(v, k)}`).join(' · ');
@@ -72,13 +73,13 @@ export function ImportReport() {
     .sort((a, b) => (order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99));
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
-      <div class="dlg imp" role="dialog" aria-label="Import report">
-        <div class="dlg-h"><h2>Import report</h2><span class="pill">File <b>{r.file}</b></span><span class="x">Esc to close</span></div>
+      <div class="dlg imp" role="dialog" aria-label={tr('Import report')}>
+        <div class="dlg-h"><h2>{tr('Import report')}</h2><span class="pill">{tr('File')} <b>{r.file}</b></span><span class="x">{tr('Esc to close')}</span></div>
         <div class="imp-b">
           {summary && <p class="imp-sum">{summary}</p>}
-          <p class="imp-dt"><button class="btn2 sm" aria-pressed={showDetails.value} onClick={() => { showDetails.value = !showDetails.value; }}>{showDetails.value ? 'Hide details' : 'Details'}</button> <span class="muted">{showDetails.value ? 'Showing the words the importer used for each part.' : 'The parts as they were understood. Details shows how each was matched.'}</span></p>
+          <p class="imp-dt"><button class="btn2 sm" aria-pressed={showDetails.value} onClick={() => { showDetails.value = !showDetails.value; }}>{showDetails.value ? tr('Hide details') : tr('Details')}</button> <span class="muted">{showDetails.value ? tr('Showing the words the importer used for each part.') : tr('The parts as they were understood. Details shows how each was matched.')}</span></p>
           {scalars.length > 0 && <div class="imp-stats">{scalars.map(([k, v]) => <div key={k} class="stat"><div class="stat-lab">{human(k)}</div><div class="stat-fig">{fmtVal(v, k)}</div></div>)}</div>}
-          {sections.length === 0 && !summary && <p class="muted">The importer returned no report details.</p>}
+          {sections.length === 0 && !summary && <p class="muted">{tr('The importer returned no report details.')}</p>}
           {sections.map(([k, v]) => {
             const list = Array.isArray(v) ? v : Object.entries(v as object).map(([a, b]) => ({ ref: a, value: b }));
             return (
@@ -87,17 +88,17 @@ export function ImportReport() {
                   // rows that name a part: click shows it; an unrecognised part offers its model picker
                   const ids = rowParts(x);
                   return <div key={i} class={'imp-row' + (k === 'errors' ? ' bad' : k === 'unmatched' || k === 'warnings' ? ' warn' : '') + (ids.length ? ' act' : '')} role={ids.length ? 'button' : undefined} tabIndex={ids.length ? 0 : undefined}
-                    title={ids.length ? `Show ${ids.join(', ')} on the schematic` : undefined}
+                    title={ids.length ? trf('Show {ids} on the schematic', { ids: ids.join(', ') }) : undefined}
                     onClick={ids.length ? () => showParts(ids) : undefined} onKeyDown={ids.length ? e => { if (e.key === 'Enter') showParts(ids); } : undefined}>
                     {rowText(x, showDetails.value)}
-                    {k === 'unmatched' && ids.length === 1 && <button class="btn2 sm imp-assign" onClick={e => { e.stopPropagation(); closeDialog(); C.select(ids); openModelDialog(ids[0], 'library'); }}>Assign model…</button>}
+                    {k === 'unmatched' && ids.length === 1 && <button class="btn2 sm imp-assign" onClick={e => { e.stopPropagation(); closeDialog(); C.select(ids); openModelDialog(ids[0], 'library'); }}>{tr('Assign model…')}</button>}
                   </div>;
                 })}
               </div>
             );
           })}
         </div>
-        <div class="dlg-f"><span>The imported circuit is open in a new tab.</span><span class="grow" /><button class="btn2 pri" onClick={closeDialog}>Close</button></div>
+        <div class="dlg-f"><span>{tr('The imported circuit is open in a new tab.')}</span><span class="grow" /><button class="btn2 pri" onClick={closeDialog}>{tr('Close')}</button></div>
       </div>
     </div>
   );

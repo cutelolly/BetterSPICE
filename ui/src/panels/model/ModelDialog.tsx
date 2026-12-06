@@ -15,7 +15,7 @@ import * as D from '@/agent/desktop';
 import { CATALOG } from '@/editor';
 import { mosFitDefaults } from '@/editor/symbols/catalog';
 import { GateCapsHint } from '@/panels/inspector/GateCapsHint';
-import { makerName, models, partDocs, loadCatalog, ensureKinds, ensureAll, kindsForType, statusText, replacedText, replacementOf, pspiceBadge, simulateRuns, foldSearch, type Model } from '@/panels/library/catalog';
+import { makerName, models, partDocs, loadCatalog, ensureKinds, ensureAll, kindsForType, statusText, replacedText, replacementOf, simulateRuns, foldSearch, type Model } from '@/panels/library/catalog';
 import { pspiceAvailable } from '@/agent/desktop-shell';
 import { paramRefusal } from '@/engine/wasm';
 import { ensureFits, fitOf, fitsReady, loadFit, placeAs } from '@/panels/library/fits';
@@ -29,6 +29,7 @@ import { liveStart, livePush, liveEnd } from '@/panels/inspector/ParamSlider';
 import { QUICK, kindOf, quickKindOf, quickModel, fieldsFromBspart, fitLocal, bspartElectrical, bspartKind, type QuickKind } from './quick';
 import { hotkeyParen } from '@/shell/commands';
 import { t as tr } from '@/i18n';
+import { trf } from '@/i18n/tr';
 /** a sentence that starts with a fragment ("in the browser Simulate ...") */
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -53,25 +54,25 @@ const unitText = (u: unknown) => (u === 'Ohm' ? 'Ω' : typeof u === 'string' ? u
 
 function specRows(m: Model): [string, string][] {
   const j = partDocs.get(m.mpn);
-  const rows: [string, string][] = [['Manufacturer', m.mfr || '–'], ['Model format', m.dialect], ['Status', statusText(m)]];
-  if (m.pins?.length) rows.push(['Pins', m.pins.join(' ')]);
+  const rows: [string, string][] = [[tr('Manufacturer'), m.mfr || '–'], [tr('Model format'), m.dialect], [tr('Status'), tr(statusText(m))]];
+  if (m.pins?.length) rows.push([tr('Pins'), m.pins.join(' ')]);
   if (j) {
     for (const sec of ['electrical', 'noise', 'thermal'] as const) {
       for (const [k, q] of Object.entries<any>(j[sec] ?? {}).slice(0, 10)) {
         const v = q?.typ ?? q?.max ?? q?.min;
-        if (typeof v === 'number') rows.push([k.replace(/_/g, ' '), eng(v, unitText(q.unit))]);
+        if (typeof v === 'number') rows.push([tr(k.replace(/_/g, ' ')), eng(v, unitText(q.unit))]);
       }
     }
-    if (j.package?.name) rows.push(['Package', `${j.package.name}${j.package.pins ? ` · ${j.package.pins.length} pins` : ''}`]);
-  } else if (m.file) rows.push(['File', m.file]);
+    if (j.package?.name) rows.push([tr('Package'), `${j.package.name}${j.package.pins ? trf(' · {count} pins', { count: j.package.pins.length }) : ''}`]);
+  } else if (m.file) rows.push([tr('File'), m.file]);
   const fit = fitOf(m);
-  if (fit) rows.push(['Live view', fit.class === 'exact' ? 'Vendor model card, exact' : (fit as { sim?: string }).sim === 'pspice' || m.pspice ? `Fitted from PSpice (approximate). ${cap(simulateRuns({ pspice: true }))}` : 'Fitted from the vendor model']);
-  else if (m.pspice) rows.push(['Live view', `No live-view fit. ${cap(simulateRuns(m, false))}`]);
-  else if (m.dialect !== 'BSPART' && m.card === 'subckt' && m.id && equivOf(m)) rows.push(['Live view', `Approximation: ${equivOf(m)!.how ?? 'a fitted equivalent'}. ${cap(simulateRuns(m))}`]);
+  if (fit) rows.push([tr('Live view'), fit.class === 'exact' ? tr('Vendor model card, exact') : (fit as { sim?: string }).sim === 'pspice' || m.pspice ? trf('Fitted from PSpice (approximate). {runs}', { runs: cap(tr(simulateRuns({ pspice: true }))) }) : tr('Fitted from the vendor model')]);
+  else if (m.pspice) rows.push([tr('Live view'), trf('No live-view fit. {runs}', { runs: cap(tr(simulateRuns(m, false))) })]);
+  else if (m.dialect !== 'BSPART' && m.card === 'subckt' && m.id && equivOf(m)) rows.push([tr('Live view'), trf('Approximation: {how}. {runs}', { how: equivOf(m)!.how ?? tr('a fitted equivalent'), runs: cap(tr(simulateRuns(m))) })]);
   else if (m.dialect !== 'BSPART' && fitsReady(m.kind)) {
     // the equivalents of a two-terminal subcircuit (bspice models equiv) load on demand: ask, and the dialog redraws when they are in
     if (m.card === 'subckt' && m.id && !equivsReady(m.kind)) void ensureEquivs(m.kind);
-    else rows.push(['Live view', m.card === 'subckt' ? `No fit: left out of the live view. ${cap(simulateRuns(m, false))}` : `No mapping: generic values in the live view. ${cap(simulateRuns(m))}`]);
+    else rows.push([tr('Live view'), m.card === 'subckt' ? trf('No fit: left out of the live view. {runs}', { runs: cap(tr(simulateRuns(m, false))) }) : trf('No mapping: generic values in the live view. {runs}', { runs: cap(tr(simulateRuns(m))) })]);
   }
   return rows;
 }
@@ -142,14 +143,14 @@ export async function placementOf(m: Model): Promise<{ type: string; variant?: s
     type = 'subckt'; variant = undefined;
     params = { ...modelParams({ type, p: {} }, m), pinout: icPinout(pins), title: m.mpn };
     delete params.pinmap;
-    notes.push(`The live-view ${fit!.type} has no pin for ${dropped.join(', ')}, so ${m.mpn} is placed with its own ${pins.length} pins. The live view leaves it out and ${simulateRuns(m, false)}`);
+    notes.push(trf('The live-view {type} has no pin for {pins}, so {mpn} is placed with its own {count} pins. The live view leaves it out and {runs}', { type: fit!.type, pins: dropped.join(', '), mpn: m.mpn, count: pins.length, runs: tr(simulateRuns(m, false)) }));
   } else if (isSub && !fitted && eq) {
     // a stored equivalent (capacitor / inductor / resistor / diode fitted to the vendor model, bspice models equiv): the
     // box keeps the subcircuit's own pins and runs as that engine part in the live view; Simulate runs the vendor model
     type = 'subckt'; variant = undefined;
     params = { ...modelParams({ type, p: {} }, m), ...equivPlacement(m, icPinout(pins), eq) };
     delete params.pinmap;
-    notes.push(`${m.mpn} runs in the live view as an approximation (${eq.how ?? 'a fitted equivalent'}). ${cap(simulateRuns(m))}`);
+    notes.push(trf('{mpn} runs in the live view as an approximation ({how}). {runs}', { mpn: m.mpn, how: eq.how ?? tr('a fitted equivalent'), runs: cap(tr(simulateRuns(m))) }));
   } else if (isSub && !fitted) {
     // no fitted record: the device's pin order is unknown, so map pins by name or draw the subcircuit's own pins
     const map = CATALOG[type] && type !== 'subckt' ? rolePinmap(type, variant, pins) : null;
@@ -159,13 +160,13 @@ export async function placementOf(m: Model): Promise<{ type: string; variant?: s
       params = { ...modelParams({ type, p: {} }, m), pinout: icPinout(pins), title: m.mpn };
       delete params.pinmap;
     }
-    notes.push(`${m.mpn} has no live-view model${map ? '' : `, so it is placed with its own ${pins.length} pins`}. The live view leaves it out and ${simulateRuns(m, false)}`);
+    notes.push(map ? trf('{mpn} has no live-view model. The live view leaves it out and {runs}', { mpn: m.mpn, runs: tr(simulateRuns(m, false)) }) : trf('{mpn} has no live-view model, so it is placed with its own {count} pins. The live view leaves it out and {runs}', { mpn: m.mpn, count: pins.length, runs: tr(simulateRuns(m, false)) }));
   } else if (!isSub && m.dialect !== 'BSPART' && !fit && m.id) {
-    notes.push(`${m.mpn} has no live-view parameters, so the live view uses generic ${CATALOG[type]?.name ?? type} values. ${cap(simulateRuns(m))}`);
+    notes.push(trf('{mpn} has no live-view parameters, so the live view uses generic {type} values. {runs}', { mpn: m.mpn, type: CATALOG[type]?.name ?? type, runs: cap(tr(simulateRuns(m))) }));
   }
-  if (m.status === 'enc') notes.push('it is encrypted and runs only in the vendor\'s simulator, so Simulate will refuse it');
-  else if (m.issue) notes.push(`it cannot be simulated as listed: ${m.issue}`);
-  else if (m.status === 'bad') notes.push('it failed validation in ngspice, so Simulate will probably fail on it');
+  if (m.status === 'enc') notes.push(tr("it is encrypted and runs only in the vendor's simulator, so Simulate will refuse it"));
+  else if (m.issue) notes.push(trf('it cannot be simulated as listed: {issue}', { issue: m.issue }));
+  else if (m.status === 'bad') notes.push(tr('it failed validation in ngspice, so Simulate will probably fail on it'));
   return { type, variant, params, note: notes.length ? notes.join('. ').replace(/^./, c => c.toUpperCase()) + '.' : undefined };
 }
 
@@ -175,8 +176,9 @@ export async function placementTarget(m: Model): Promise<{ model: Model; note?: 
   if (!m.replacedBy || (m.status !== 'bad' && m.status !== 'enc' && !m.issue)) return { model: m };
   const r = await replacementOf(m);
   if (!r) return { model: m };
-  const why = m.status === 'enc' ? 'is encrypted' : m.issue ? 'cannot be used as listed' : 'fails in ngspice';
-  return { model: r, note: `${m.mpn}${m.origin ? ` (${m.origin})` : ''} ${why}: ${replacedText(m)} instead` };
+  const why = m.status === 'enc' ? tr('is encrypted') : m.issue ? tr('cannot be used as listed') : tr('fails in ngspice');
+  const replacement = r.mpn + (r.origin ? trf(' from {origin}', { origin: tr(r.origin) }) : '');
+  return { model: r, note: trf('{mpn}{origin} {why}: replaced by {replacement} instead', { mpn: m.mpn, origin: m.origin ? ` (${tr(m.origin)})` : '', why, replacement }) };
 }
 
 /** Place a library model: waits for its fit (normally prefetched with the list), then starts placing. */
@@ -221,7 +223,7 @@ async function assign(part: Part, picked: Model) {
     // no fitted pin map: map by pin names, or say which subcircuit pins Simulate cannot connect
     const map = m.pins ? rolePinmap(part.type, variant ?? part.variant, m.pins) : null;
     if (map) params.pinmap = map;
-    else warn = ` · its ${m.pins?.length ?? '?'} pins (${(m.pins ?? []).join(' ')}) do not match this ${CATALOG[part.type]?.name ?? part.type}: Simulate may wire it wrongly. Place ${m.mpn} from the library to get its own pins`;
+    else warn = trf(' · its {count} pins ({pins}) do not match this {type}: Simulate may wire it wrongly. Place {mpn} from the library to get its own pins', { count: m.pins?.length ?? '?', pins: (m.pins ?? []).join(' '), type: CATALOG[part.type]?.name ?? part.type, mpn: m.mpn });
   }
   if (part.type === 'subckt' && m.pins?.length && m.card === 'subckt') {
     params.pinout = icPinout(m.pins); params.title = m.mpn;
@@ -234,7 +236,8 @@ async function assign(part: Part, picked: Model) {
   // kept the old subcircuit's pin map
   for (const k of STALE_KEYS) if (part.p?.[k] !== undefined && !(k in params)) params[k] = null;
   assignModel(part.id, m.mpn, { variant, params });
-  showToast(`${rep ? rep + '. ' : ''}${m.mpn} assigned to ${part.id}${warn}${m.status === 'enc' ? ' · encrypted: Simulate cannot run it' : m.issue ? ` · ${m.issue}` : ''}`, rep || warn || m.issue || m.status === 'enc' ? 8000 : 2400);
+  const status = m.status === 'enc' ? tr(' · encrypted: Simulate cannot run it') : m.issue ? ` · ${m.issue}` : '';
+  showToast(`${rep ? rep + '. ' : ''}${trf('{mpn} assigned to {id}', { mpn: m.mpn, id: part.id })}${warn}${status}`, rep || warn || m.issue || m.status === 'enc' ? 8000 : 2400);
 }
 
 import { mismatchOfModel, mismatchSentence, MARK_TEXT } from '@/panels/library/datasheetMismatch';
@@ -300,15 +303,15 @@ function LibraryTab({ part }: { part: Part }) {
           <button class={'chip' + (!dia ? ' on' : '')} onClick={() => setDia(null)}>{tr('model.anyFormat')}</button>
           {dias.map(x => <button key={x} class={'chip' + (dia === x ? ' on' : '')} onClick={() => setDia(dia === x ? null : x)}>{x}</button>)}
         </div>
-        {list.length === 0 ? <div class="empty">No compatible model{q ? ` matches “${q}”` : ' in the catalog yet'}. Use the Quick model tab to build one from datasheet values.</div> :
-          <VirtualList items={list} resetOn={`${part.id}|${q}|${mfr}|${dia}`} rowHeight={44} label="Compatible models" class="md-v" render={m => (
+        {list.length === 0 ? <div class="empty">{q ? trf('No compatible model matches “{q}”. Use the Quick model tab to build one from datasheet values.', { q }) : tr('No compatible model in the catalog yet. Use the Quick model tab to build one from datasheet values.')}</div> :
+          <VirtualList items={list} resetOn={`${part.id}|${q}|${mfr}|${dia}`} rowHeight={44} label={tr('Compatible models')} class="md-v" render={m => (
             <div class={'mrow-c' + (cmpAt(m) >= 0 ? ' ticked' : '')}>
             <label class="cmp-tick" title={cmpAt(m) < 0 && cmp.length >= MAX_COMPARE ? tr('model.compareLimit', { count: MAX_COMPARE }) : tr('model.compareMpn', { mpn: m.mpn })}>
               <input type="checkbox" checked={cmpAt(m) >= 0} disabled={cmpAt(m) < 0 && cmp.length >= MAX_COMPARE} aria-label={tr('model.compare', { mpn: m.mpn })} onChange={() => toggleCmp(m)} />
               {cmpAt(m) >= 0 && <i style={{ background: COMPARE_COLORS[cmpAt(m)] }} />}
             </label>
             <button class={'mrow' + (pick === m ? ' on' : '')} onClick={() => setSel(m)} onDblClick={() => { assign(part, m); closeDialog(); }}>
-              <b>{m.mpn}{m.mpn === cur ? ` · ${tr('model.current')}` : ''}{mismatchOfModel(m) && <span class="dsm" data-ds-mark title={mismatchSentence(mismatchOfModel(m)!)}>{MARK_TEXT}</span>}{checkOfModel(m) && <CheckMark c={checkOfModel(m)!} />}</b><span class="d">{replacedText(m) ?? m.issue ?? <>{m.desc}{m.mfr ? ' · ' + m.mfr : ''}{m.origin ? ' · ' + m.origin : ''}</>}</span>{m.pspice && !m.issue ? <em class={'tag psp' + (pspiceAvailable() === true ? '' : ' off')} title={statusText(m)}>{pspiceBadge()}</em> : <em class="tag">{m.dialect}</em>}<i class={'st ' + (m.issue ? 'bad' : m.status)} title={statusText(m)} />
+              <b>{m.mpn}{m.mpn === cur ? ` · ${tr('model.current')}` : ''}{mismatchOfModel(m) && <span class="dsm" data-ds-mark title={mismatchSentence(mismatchOfModel(m)!)}>{MARK_TEXT}</span>}{checkOfModel(m) && <CheckMark c={checkOfModel(m)!} />}</b><span class="d">{m.replacedBy ? trf('replaced by {mpn}{origin}', { mpn: m.replacedBy.mpn, origin: m.replacedBy.origin ? trf(' from {origin}', { origin: tr(m.replacedBy.origin) }) : '' }) : m.issue ?? <>{m.desc}{m.mfr ? ' · ' + m.mfr : ''}{m.origin ? ' · ' + tr(m.origin) : ''}</>}</span>{m.pspice && !m.issue ? <em class={'tag psp' + (pspiceAvailable() === true ? '' : ' off')} title={tr(statusText(m))}>{pspiceAvailable() === true ? tr('Needs PSpice') : tr('Needs PSpice · not found')}</em> : <em class="tag">{m.dialect}</em>}<i class={'st ' + (m.issue ? 'bad' : m.status)} title={tr(statusText(m))} />
             </button>
             </div>
           )} />}
@@ -321,7 +324,7 @@ function LibraryTab({ part }: { part: Part }) {
           {pick.dialect !== 'BSPART' && <><h4 class="kf-h">{tr('model.keyFigures')}</h4><ModelKeyFigures m={pick} /></>}
           <table class="meas spec"><tbody>{specRows(pick).map(([k, v]) => <tr key={k}><td class="m-id">{k}</td><td class="fig">{v}</td></tr>)}</tbody></table>
           {mismatchOfModel(pick) && <DatasheetNote rec={mismatchOfModel(pick)!} />}
-          <p class="muted cmp-hint">{cmp.length === 1 ? `${cmp[0].mpn} is ticked. Tick one or two more models to compare their curves and key figures.` : 'Tick two or three models in the list to compare their curves and key figures.'}</p>
+          <p class="muted cmp-hint">{cmp.length === 1 ? trf('{mpn} is ticked. Tick one or two more models to compare their curves and key figures.', { mpn: cmp[0].mpn }) : tr('Tick two or three models in the list to compare their curves and key figures.')}</p>
           <button class="btn2 pri" onClick={() => { assign(part, pick); closeDialog(); }}>{tr('model.assignMpn', { mpn: pick.mpn })}</button>
         </> : <div class="empty">{tr('model.pickModel')}</div>}
       </div>
@@ -378,14 +381,14 @@ function QuickTab({ part, kind }: { part: Part; kind: QuickKind }) {
         <p class="muted">{tr('model.quickIntro')}</p>
         {fields.map(f => (
           <label key={f.key} class="qrow">
-            <span class="nm">{f.label}<small>{f.help}</small></span>
-            <EngInput class="input" label={f.label} unit={f.unit} value={vals[f.key]} onChange={v => setVals({ ...vals, [f.key]: v })} />
+            <span class="nm">{tr(f.label)}<small>{tr(f.help)}</small></span>
+            <EngInput class="input" label={tr(f.label)} unit={f.unit} value={vals[f.key]} onChange={v => setVals({ ...vals, [f.key]: v })} />
           </label>
         ))}
       </div>
       <div class="md-prev">
         <h3>{tr('model.fittedParameters')}</h3>
-        {!fit?.error && <p class="muted">{fit?.source === 'wasm' ? 'Fitted by the same routine the command line and the AI tools use.' : part.type === 'relay' ? 'Fitted with the same rules as the command line, for a relay\'s coil and contacts.' : 'Approximate fit made in this window (the engine package is not loaded).'}</p>}
+        {!fit?.error && <p class="muted">{fit?.source === 'wasm' ? tr('Fitted by the same routine the command line and the AI tools use.') : part.type === 'relay' ? tr("Fitted with the same rules as the command line, for a relay's coil and contacts.") : tr('Approximate fit made in this window (the engine package is not loaded).')}</p>}
         {fit?.error && <p class="badtxt">{fit.error}</p>}
         {fit?.notes?.map((n, i) => <p key={i} class="muted">{n}</p>)}
         <table class="meas spec"><tbody>{fit && !fit.error && Object.entries(fit.params).map(([k, v]) => <tr key={k}><td class="m-id">{k}</td><td class="fig">{typeof v !== 'number' ? String(v) : Math.abs(v) < 1e-3 && v !== 0 ? v.toExponential(3) : eng(v, '', 4)}</td></tr>)}</tbody></table>
@@ -458,14 +461,14 @@ function AdvancedTab({ part }: { part: Part }) {
       {groups.length === 0 && <div class="empty">{tr('model.noParameterMatch', { q })}</div>}
       {groups.map(([g, ds]) => (
         <section key={g} class="agrp">
-          <h4 class="agrp-h">{groupLabels[g] ?? g}<span>{ds.length}</span></h4>
+          <h4 class="agrp-h">{groupLabels[g] ?? tr(g)}<span>{ds.length}</span></h4>
           {ds.some(d => d.key === 'cgs') && <GateCapsHint part={part} />}
           {ds.map(d => {
             // a key that can be unset (∞, auto, from the operating point) and is not set: an empty field with that text
             const ut = unsetText(d);
             const raw = ut !== undefined && isUnsetRaw(part.p?.[d.key]) ? '' : part.p?.[d.key] ?? d.def;
             const id = `adv-${d.key}`;
-            const nm = <span class="nm"><b>{d.label}</b><code class="key">{d.key}{d.canon ? ` (= ${d.canon})` : ''}</code></span>;
+            const nm = <span class="nm"><b>{tr(d.label)}</b><code class="key">{d.key}{d.canon ? ` (= ${d.canon})` : ''}</code></span>;
             // PWL points: the points table, not one long comma-separated line
             if (d.curve) return <div key={d.key} class="arow pwl-row">{nm}<CurveEditor part={part} keyName={d.key} spec={d.curve} compact /></div>;
             if (d.key === 'points' && (part.type === 'vpwl' || Array.isArray(raw))) return <div key={d.key} class="arow pwl-row">{nm}<PwlEditor part={part} compact /></div>;
@@ -474,26 +477,26 @@ function AdvancedTab({ part }: { part: Part }) {
             const v = isNum && raw !== '' ? (typeof raw === 'number' ? raw : parseEng(String(raw))) : NaN;
             const unit = d.unit ?? '';
             const range = d.min !== undefined && d.max !== undefined ? `${engNum(d.min, unit)} … ${engNum(d.max, unit)}` : '';
-            const dtext = ut !== undefined && documented.has(d.key) ? ut : d.options && yesNo(d.options) ? (String(df) === '1' ? 'Yes' : 'No') : typeof df === 'number' ? (isFinite(df) ? engNum(df, unit, 4) : '∞') : String(df || '–');
+            const dtext = ut !== undefined && documented.has(d.key) ? ut : d.options && yesNo(d.options) ? (String(df) === '1' ? tr('Yes') : tr('No')) : typeof df === 'number' ? (isFinite(df) ? engNum(df, unit, 4) : '∞') : String(df || '–');
             return (
               <div key={d.key} class={'arow' + (changed(d) ? ' changed' : '')}>
-                {isNum ? <span class="nm"><ScrubLabel htmlFor={id} text={d.label} def={d} v={v} check={x => paramRefusal(part, d.key, x)} onStart={() => liveStart(`${part.id}.${d.key}`)} onLive={x => livePush(part.id, d.key, x)} onEnd={liveEnd} /><code class="key">{d.key}{d.canon ? ` (= ${d.canon})` : ''}</code></span> : nm}
+                {isNum ? <span class="nm"><ScrubLabel htmlFor={id} text={tr(d.label)} def={d} v={v} check={x => paramRefusal(part, d.key, x)} onStart={() => liveStart(`${part.id}.${d.key}`)} onLive={x => livePush(part.id, d.key, x)} onEnd={liveEnd} /><code class="key">{d.key}{d.canon ? ` (= ${d.canon})` : ''}</code></span> : nm}
                 <div class="aval">
                   {d.options ? (
                     <select id={id} class="input" value={String(raw)} onChange={e => { const x = (e.currentTarget as HTMLSelectElement).value; setParam(part.id, d.key, isFinite(Number(x)) ? Number(x) : x); }}>
                       {!d.options.includes(String(raw)) && <option value={String(raw)}>{String(raw)}</option>}
-                      {d.options.map(o => <option key={o} value={o}>{yesNo(d.options!) ? (o === '0' ? 'No' : 'Yes') : o}</option>)}
+                      {d.options.map(o => <option key={o} value={o}>{yesNo(d.options!) ? (o === '0' ? tr('No') : tr('Yes')) : o}</option>)}
                     </select>
                   ) : !isNum ? (
-                    <input id={id} class="input" value={String(raw)} aria-label={d.label}
+                    <input id={id} class="input" value={String(raw)} aria-label={tr(d.label)}
                       onKeyDown={e => { const t = e.currentTarget as HTMLInputElement; if (e.key === 'Enter') t.blur(); else if (e.key === 'Escape') { e.stopPropagation(); t.value = String(raw); t.blur(); } }}
                       onChange={e => setParam(part.id, d.key, (e.currentTarget as HTMLInputElement).value)} />
                   ) : (
-                    <ParamInput id={id} label={d.label} def={d} class="input" value={raw === '' ? '' : isFinite(v) ? String(v) : '∞'} onChange={x => setParam(part.id, d.key, x)} onUnset={ut !== undefined ? () => setParam(part.id, d.key, undefined) : undefined} check={x => paramRefusal(part, d.key, x)} />
+                    <ParamInput id={id} label={tr(d.label)} def={d} class="input" value={raw === '' ? '' : isFinite(v) ? String(v) : '∞'} onChange={x => setParam(part.id, d.key, x)} onUnset={ut !== undefined ? () => setParam(part.id, d.key, undefined) : undefined} check={x => paramRefusal(part, d.key, x)} />
                   )}
                 </div>
                 <span class="rng">{[unit && tr('model.inUnit', { unit }), range, tr('model.default', { value: dtext })].filter(Boolean).join(' · ')}</span>
-                <span class="ares">{changed(d) && <button class="linkbtn" title={`Back to ${dtext}`} aria-label={`Reset ${d.label} to ${dtext}`} onClick={() => resetKey(d)}>Reset</button>}</span>
+                <span class="ares">{changed(d) && <button class="linkbtn" title={trf('Back to {value}', { value: dtext })} aria-label={trf('Reset {label} to {value}', { label: tr(d.label), value: dtext })} onClick={() => resetKey(d)}>{tr('Reset')}</button>}</span>
               </div>
             );
           })}
@@ -529,7 +532,7 @@ function ModelTextTab({ part }: { part: Part }) {
   const apply = () => {
     if (draft == null || !draft.trim()) return;
     applyOps([{ op: 'set', id: part.id, key: 'modelText', value: draft }, { op: 'set', id: part.id, key: 'modelLine', value: null }], 'user', `Edited copy of ${name} for ${part.id}`);
-    showToast(`${part.id} now runs its own copy of ${name}. The vendor file is untouched`);
+    showToast(trf('{id} now runs its own copy of {name}. The vendor file is untouched', { id: part.id, name }));
   };
   const back = () => {
     applyOps([{ op: 'set', id: part.id, key: 'modelText', value: null }], 'user', `${part.id} back to the vendor model ${name}`);
@@ -539,18 +542,18 @@ function ModelTextTab({ part }: { part: Part }) {
   return (
     <div class="md-text" data-model-text>
       <p class="md-adv-hint">{saved
-        ? <>This part runs <b>an edited copy</b> of {name}, kept in the circuit file. Simulate{hotkeyParen('sim.simulate')} uses the copy. The vendor's file is untouched, and Undo{hotkeyParen('edit.undo')} takes an applied edit back. The live view keeps the values it fitted to the vendor model, so it does not follow edits to this text.</>
-        : <>The vendor's text for {name}. Make a copy to change values in it: the copy is stored with the circuit and Simulate{hotkeyParen('sim.simulate')} runs it, marked as edited. The vendor's file is never changed.</>}</p>
+        ? <>{tr('This part runs')} <b>{tr('an edited copy')}</b> {tr('of')} {name}{tr(', kept in the circuit file. Simulate')}{hotkeyParen('sim.simulate')} {tr("uses the copy. The vendor's file is untouched, and Undo")}{hotkeyParen('edit.undo')} {tr('takes an applied edit back. The live view keeps the values it fitted to the vendor model, so it does not follow edits to this text.')}</>
+        : <>{tr("The vendor's text for")} {name}{tr('. Make a copy to change values in it: the copy is stored with the circuit and Simulate')}{hotkeyParen('sim.simulate')} {tr("runs it, marked as edited. The vendor's file is never changed.")}</>}</p>
       {draft == null
-        ? <div class="md-text-start"><button class="btn2 pri" disabled={busy} onClick={load}>{busy ? 'Reading…' : 'Edit a copy of this model'}</button>{err && <p class="insp-note bad" role="alert">{err}</p>}</div>
+        ? <div class="md-text-start"><button class="btn2 pri" disabled={busy} onClick={load}>{busy ? tr('Reading…') : tr('Edit a copy of this model')}</button>{err && <p class="insp-note bad" role="alert">{err}</p>}</div>
         : <>
-          <textarea class="md-text-area" aria-label={`Model text of ${name}`} spellcheck={false} wrap="off" value={draft} onInput={e => setDraft((e.currentTarget as HTMLTextAreaElement).value)} onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }} />
+          <textarea class="md-text-area" aria-label={trf('Model text of {name}', { name })} spellcheck={false} wrap="off" value={draft} onInput={e => setDraft((e.currentTarget as HTMLTextAreaElement).value)} onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }} />
           <div class="md-text-bar">
-            <button class="btn2 pri" disabled={!draft.trim() || (!!saved && !dirty)} onClick={apply}>{saved ? 'Apply changes' : 'Use this copy'}</button>
-            {dirty && saved && <button class="btn2" onClick={() => setDraft(saved)}>Discard edits</button>}
-            {saved && <button class="btn2" onClick={back}>Use the vendor model again</button>}
-            {!saved && <button class="btn2" onClick={() => setDraft(null)}>Cancel</button>}
-            <span class="muted">{draft.split(String.fromCharCode(10)).length} lines</span>
+            <button class="btn2 pri" disabled={!draft.trim() || (!!saved && !dirty)} onClick={apply}>{saved ? tr('Apply changes') : tr('Use this copy')}</button>
+            {dirty && saved && <button class="btn2" onClick={() => setDraft(saved)}>{tr('Discard edits')}</button>}
+            {saved && <button class="btn2" onClick={back}>{tr('Use the vendor model again')}</button>}
+            {!saved && <button class="btn2" onClick={() => setDraft(null)}>{tr('Cancel')}</button>}
+            <span class="muted">{draft.split(String.fromCharCode(10)).length} {tr('lines')}</span>
           </div>
         </>}
     </div>
@@ -580,7 +583,7 @@ export function ModelDialog() {
           <span class="pill">{tr('model.part')} <b>{part.id}</b></span>
           <span class="pill">{TYPE_NAME[part.type] ?? CATALOG[part.type]?.name ?? part.type}{part.variant ? ` · ${part.variant}` : ''}</span>
           {typeof part.p?.model === 'string' && <span class="pill">{tr('model.model')} <b>{part.p.model}</b></span>}
-          <span class="x">Esc to close</span>
+          <span class="x">{tr('Esc to close')}</span>
         </div>
         <div class="tabs" role="tablist">
           {tabs.map(([id, l]) => <button key={id} role="tab" aria-selected={curTab === id} class={curTab === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>)}
@@ -591,7 +594,7 @@ export function ModelDialog() {
           {curTab === 'advanced' && <AdvancedTab part={part} />}
           {curTab === 'text' && <ModelTextTab part={part} />}
         </div>
-        <div class="dlg-f"><span>{curTab === 'advanced' ? 'The inspector shows the main fields of the same model, so switching loses nothing.' : 'Basic fields stay in the inspector. Every tier maps onto the same model, so switching never loses values.'}</span><span class="grow" /><button class="btn2" onClick={closeDialog}>Done</button></div>
+        <div class="dlg-f"><span>{curTab === 'advanced' ? tr('The inspector shows the main fields of the same model, so switching loses nothing.') : tr('Basic fields stay in the inspector. Every tier maps onto the same model, so switching never loses values.')}</span><span class="grow" /><button class="btn2" onClick={closeDialog}>{tr('Done')}</button></div>
       </div>
     </div>
   );

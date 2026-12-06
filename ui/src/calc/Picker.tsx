@@ -12,6 +12,8 @@ import { byId, openCalc, pickerFrom, recentIds } from './state';
 import { currentContext, suggestions } from './run';
 import { CalcIcon, GROUPS, matches } from './CalcWindow';
 import './calc.css';
+import { tr, trf } from '@/i18n/tr';
+import { locale } from '@/i18n/core';
 
 interface Row { def: CalcDef; desc: string; sug?: CalcSuggestion; tag?: string; key?: string }
 function Mark({ s, q }: { s: string; q: string }) {
@@ -35,7 +37,7 @@ export function Picker() {
     if (!q.trim()) {
       const ctx = currentContext();
       const sug = suggestions(ctx);
-      if (sug.length) out.push({ group: 'From your selection', rows: sug.slice(0, 4).map(x => ({ def: x.def, desc: x.s.why, sug: x.s, tag: (x.s.parts ?? ctx.selection.map(p => p.id)).slice(0, 3).join(', '), key: 'Enter' })) });
+      if (sug.length) out.push({ group: tr('From your selection'), rows: sug.slice(0, 4).map(x => ({ def: x.def, desc: x.s.why, sug: x.s, tag: (x.s.parts ?? ctx.selection.map(p => p.id)).slice(0, 3).join(', '), key: 'Enter' })) });
       const rec = recentIds().map(byId).filter((d): d is CalcDef => !!d);
       if (rec.length) out.push({ group: 'Recent', rows: rec.map((d, i) => ({ def: d, desc: short(d), key: String(i + 1) })) });
     }
@@ -45,7 +47,7 @@ export function Picker() {
       if (it.length) out.push({ group: g, rows: it.map(d => ({ def: d, desc: short(d) })) });
     }
     return out;
-  }, [q, C.selection.value]);
+  }, [q, C.selection.value, locale.value]);
   const flat = rows.flatMap(g => g.rows);
   useEffect(() => { setSel(0); }, [q]);
   useEffect(() => { list.current?.querySelector('.pr.on')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
@@ -54,10 +56,10 @@ export function Picker() {
   let n = -1;
   return (
     <div class="backdrop calc-pal" onMouseDown={e => { if (e.target === e.currentTarget) back(); }}>
-      <div class="calc-pbox" role="dialog" aria-label="Find a calculator">
+      <div class="calc-pbox" role="dialog" aria-label={tr('Find a calculator')}>
         <div class="calc-pin">
           <CalcIcon calc size={20} />
-          <input ref={input} placeholder="Find a calculator: filter, LED, via, impedance, dB..." aria-label="Find a calculator" value={q} autocomplete="off" spellcheck={false}
+          <input ref={input} placeholder={tr('Find a calculator: filter, LED, via, impedance, dB...')} aria-label={tr('Find a calculator')} value={q} autocomplete="off" spellcheck={false}
             onInput={e => setQ((e.currentTarget as HTMLInputElement).value)}
             onKeyDown={e => {
               if (e.key === 'ArrowDown') { e.preventDefault(); setSel(x => Math.min(flat.length - 1, x + 1)); }
@@ -68,22 +70,22 @@ export function Picker() {
             }} />
           <kbd>Esc</kbd>
         </div>
-        <div class="calc-plist" ref={list} role="listbox" aria-label="Calculators">
+        <div class="calc-plist" ref={list} role="listbox" aria-label={tr('Calculators')}>
           {rows.map(g => (
             <Fragment key={g.group}>
-              <div class="pg">{g.group}</div>
+              <div class="pg">{tr(g.group)}</div>
               {g.rows.map(r => { n++; const i = n; return (
                 <div key={g.group + r.def.id} role="option" aria-selected={i === sel} class={'pr' + (i === sel ? ' on' : '')} onMouseMove={() => { if (sel !== i) setSel(i); }} onClick={() => go(r)}>
                   <CalcIcon def={r.def} size={22} />
-                  <div class="tx"><div class="t"><Mark s={r.def.title} q={q} />{r.tag && <span class="sug">{r.tag}</span>}</div><div class="d"><Mark s={r.desc} q={q} /></div></div>
+                  <div class="tx"><div class="t"><Mark s={tr(r.def.title)} q={q} />{r.tag && <span class="sug">{r.tag}</span>}</div><div class="d"><Mark s={tr(r.desc)} q={q} /></div></div>
                   <span class="k">{r.key === 'Enter' ? (i === sel ? 'Enter' : '') : r.key ? <kbd>{r.key}</kbd> : ''}</span>
                 </div>
               ); })}
             </Fragment>
           ))}
-          {!flat.length && <div class="pr none"><div class="d">No calculator matches. Try "filter", "led", "via", "dB".</div></div>}
+          {!flat.length && <div class="pr none"><div class="d">{tr('No calculator matches. Try "filter", "led", "via", "dB".')}</div></div>}
         </div>
-        <div class="calc-pfoot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>1</kbd>–<kbd>3</kbd> recent</span><span class="r">{hotkeyOf('tools.calc') ? `${hotkeyOf('tools.calc').replace(/\+/g, ' ')} anywhere in the app` : 'Tools > Calculators'}</span></div>
+        <div class="calc-pfoot"><span><kbd>↑</kbd><kbd>↓</kbd> {tr('move')}</span><span><kbd>Enter</kbd> {tr('open')}</span><span><kbd>1</kbd>–<kbd>3</kbd> {tr('recent')}</span><span class="r">{hotkeyOf('tools.calc') ? trf('{shortcut} anywhere in the app', { shortcut: hotkeyOf('tools.calc').replace(/\+/g, ' ') }) : tr('Tools > Calculators')}</span></div>
       </div>
     </div>
   );

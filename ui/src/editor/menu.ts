@@ -20,6 +20,7 @@ import { probeName, customName } from '../engine/probeName';
 import { renameProbe } from '../state/probeNames';
 import { elementIds, labelId, wireId, freeDomain, renameDomainOps, isBlankSubckt } from './docops';
 import { showToast } from '../state/ui';
+import { tr, trf } from '@/i18n/tr';
 import { clickFuse, replaceFuse, resetAction, isOpenLive } from './fuseState';
 import { bypassOf, canBypass, canShort } from './bypass';
 import { bypassTargets, setBypass } from './bypassCmd';
@@ -121,7 +122,8 @@ export function existingProbe(p: BscProbe): BscProbe | undefined {
 export function probeOnce(p: BscProbe): boolean {
   const have = existingProbe(p);
   if (!have) { S.addProbe(p); return true; }
-  showToast(`${have.label} already shows this ${p.kind === 'i' ? 'current' : p.kind === 'q' ? 'quantity' : 'net'}`, 3000);
+  const what = p.kind === 'i' ? tr('current') : p.kind === 'q' ? tr('quantity') : tr('net');
+  showToast(trf('{label} already shows this {kind}', { label: have.label, kind: what }), 3000);
   C.select(['p:' + have.label]);
   const at = have.at || C.doc.peek().parts.find(q => q.id === have.part)?.pins[0];
   if (at) { C.highlight([], [at]); const h = C.highlights.peek(); setTimeout(() => { if (C.highlights.peek() === h) C.highlight([]); }, 1600); }
@@ -317,7 +319,7 @@ export function showSheetMenu(host: HTMLElement, x: number, y: number, sheetId: 
   showMenu(host, x, y, sheetId, [
     ['Edit subcircuit', 'Dbl-click', () => editSubcircuit(id)],
     ['Module pins…', 'Dbl-click a pin', () => showModulePins(sheetId)],
-    ['Put its inputs and outputs on a scope', '', () => { showModulePins(sheetId); const t = moduleTarget.peek(); showToast(t ? watchModule(t) : 'Select the module first.', 5000); }],
+    ['Put its inputs and outputs on a scope', '', () => { showModulePins(sheetId); const t = moduleTarget.peek(); showToast(t ? watchModule(t) : tr('Select the module first.'), 5000); }],
     ['Rename…', '', () => {
       const was = (C.doc.peek().sheets || []).find(sh => sh.id === sheetId)?.name ?? sheetId;
       inlineAsk({ label: `Rename sheet ${was}`, value: was, validate: t => (t.trim() ? null : 'Type a name or press Esc.'), onCommit: name => { if (name !== was) C.applyOps({ op: 'set', id, key: 'name', value: name }, 'user', { summary: `Renamed sheet ${was} to ${name}` }); } }, [x, y]);

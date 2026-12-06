@@ -1,0 +1,23 @@
+{
+  "Circuit name": "电路名称",
+  "{name} has unsaved changes": "{name}有未保存的更改",
+  "Close {name}": "关闭 {name}",
+  "Subcircuit {sheet} of {name}: its edits are part of {name} (saved and simulated with it)": "{name}的子电路 {sheet}：对它的修改属于 {name}，会随其一起保存和仿真",
+  "Close subcircuit {name}": "关闭子电路 {name}",
+  "Temp": "温度",
+  "Corners": "工况",
+  "Halted on {reason}: open Diagnostics": "因{reason}停止：打开诊断",
+  "The engine stopped on {reason}: open Diagnostics": "引擎因{reason}停止：打开诊断",
+  "Run the live simulation. {reason}": "运行实时仿真。{reason}",
+  "Run or pause the live simulation{hotkey}": "运行或暂停实时仿真{hotkey}",
+  "Live simulation: runs as you edit. Run or pause{hotkey}": "实时仿真：编辑时自动运行。运行或暂停{hotkey}",
+  " ({hotkey} runs it)": "（{hotkey} 运行）",
+  "must be above zero": "必须大于零",
+  "Simulate for (stop time) · maximum step": "仿真时长（停止时间）· 最大步长",
+  "Maximum step: Auto, {reason}. Type a value to set your own.": "最大步长：自动，{reason}。输入数值可自定义。",
+  "Maximum step. Empty or auto: chosen from the circuit.": "最大步长。留空或设为 auto 时由电路自动选择。",
+  "Maximum step": "最大步长",
+  "A simulation is running ({seconds} s): click to cancel it": "仿真正在运行（{seconds} 秒）：点击取消",
+  "Simulate: an accurate transient run for the Analysis view{hotkey}": "仿真：为分析视图执行精确瞬态运行{hotkey}",
+  "The window": "整个窗口"
+}

@@ -70,13 +70,26 @@ export function sections(l: GuideLib): Section[] {
 }
 
 export interface Hit { s: Section; score: number; snippet: string }
-export function search(l: GuideLib, q: string, max = 40): Hit[] {
+/**
+ * 搜索指南章节及正文。
+ *
+ * 用途：按空格拆分全部关键词，返回标题匹配优先、正文词频其次的前 max 条结果。
+ * 背景：手册正文仍是英文，但中文目录标题已有译文；localizeTitle 让中文查询也能命中标题，
+ * 默认恒等函数保持 Node 测试和英文调用的原有行为，不把 i18n 的 import.meta.glob 引入数据层。
+ * 参数：l 为已加载指南；q 为原始查询；max 为最多返回条数；localizeTitle 返回标题的当前语言文本。
+ * 返回值：按相关度降序排列的章节、得分和正文片段；空查询返回空数组。
+ * 异常：非法关键词或空指南不主动抛出异常；l 必须由 loadGuide 成功初始化。
+ * 示例：search(lib, '安装', 40, tr) 可命中标题译为“安装与启动”的章节。
+ */
+export function search(l: GuideLib, q: string, max = 40, localizeTitle: (title: string) => string = title => title): Hit[] {
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
   const out: Hit[] = [];
   for (const s of sections(l)) {
-    if (!terms.every(t => s.low.includes(t))) continue;
-    const tl = s.title.toLowerCase();
+    const translatedTitle = localizeTitle(s.title);
+    const haystack = (s.low + ' ' + translatedTitle + ' ' + localizeTitle(s.unit.title)).toLowerCase();
+    if (!terms.every(t => haystack.includes(t))) continue;
+    const tl = (s.title + ' ' + translatedTitle).toLowerCase();
     let score = 0;
     for (const t of terms) {
       if (tl.includes(t)) score += tl === t ? 60 : 25;

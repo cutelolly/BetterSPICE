@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { eng } from '@/shell/format';
 import { parseEng } from '@/engine/format';
 
-import { digitsFor, tickDigits, tickLabels, type AxisLabels } from './axisLabels';
+import { digitsFor, frequencyRangeLabels, tickDigits, tickLabels, type AxisLabels } from './axisLabels';
 import { readout as readVal } from '@/shell/readDigits';
 import { theme, themeId, voltageColours } from '@/state/ui';
 import { effect } from '@preact/signals';
@@ -20,6 +20,8 @@ import { REF_PREFIX } from './reference';
 import { ScrubTrack } from './ScrubTrack';
 import { drawTraces, noteCpu, plotDrawing, plotGlStatus, plotMode, releaseSoon, type GlPane } from './plotGl';
 import { viewOf, keepView, clipToSpan, type PlotView } from './viewMemory';
+import { locale, t } from '@/i18n';
+import { tr, trf } from '@/i18n/tr';
 
 /** `series2`: traces on a second axis at the right (the live scope's currents over its voltages), own range `y2Range`. */
 export interface Pane { series: Series[]; yLabel?: string; yRange?: [number, number]; series2?: Series[]; y2Range?: [number, number];
@@ -133,8 +135,13 @@ export function mixColour(a: string, b: string, f: number): string {
   return `rgb(${p.map((v, k) => Math.round(v + (q[k] - v) * f)).join(', ')})`;
 }
 
+/** 频率轴专用附加信息行的高度（像素）；原 X 轴刻度行仍使用 PAD_B 中的空间。 */
+const FREQ_STRIP_H = 38;
+/** 频率轴底部留白：原刻度行 + 绿色当前频率行 + 左右可视范围行。 */
+const FREQ_PAD_B = PAD_B + FREQ_STRIP_H;
+
 export function WaveView(props: WaveViewProps) {
-  themeId.value; voltageColours.value; // redraw on theme change
+  themeId.value; voltageColours.value; locale.value; // redraw on theme, trace colour and language changes
   const drawing = plotDrawing.value; // View > Plot drawing
   const { x, xUnit, xLog = false, panes, live = false, cursors = false, readout = true } = props;
   /** A scrolling plot's finished columns, per trace: the lowest and highest value of each column, by its absolute index
@@ -202,7 +209,9 @@ export function WaveView(props: WaveViewProps) {
   const fx = (v: number) => (xLog ? Math.log10(Math.max(v, 1e-30)) : v);
   const ifx = (v: number) => (xLog ? Math.pow(10, v) : v);
   const plotW = Math.max(10, size.w - PAD_L - padR);
-  const paneH = Math.max(20, (size.h - PAD_T - PAD_B - GAP * (panes.length - 1)) / Math.max(1, panes.length));
+  // FFT/AC 频率图需要额外两行显示当前频率和视窗范围；其他图仍使用原来的底部留白。
+  const axisPadB = xUnit === 'Hz' ? FREQ_PAD_B : PAD_B;
+  const paneH = Math.max(20, (size.h - PAD_T - axisPadB - GAP * (panes.length - 1)) / Math.max(1, panes.length));
   const toPx = (v: number) => PAD_L + ((fx(v) - fx(vx[0])) / (fx(vx[1]) - fx(vx[0]) || 1)) * plotW;
   const toX = (px: number) => ifx(fx(vx[0]) + ((px - PAD_L) / plotW) * (fx(vx[1]) - fx(vx[0])));
   const paneTop = (i: number) => PAD_T + i * (paneH + GAP);
@@ -507,7 +516,7 @@ export function WaveView(props: WaveViewProps) {
         const blank = !!p.hint && !p.series.length && !p.series2?.length;
         let yl: AxisLabels | null = null;
         if (blank) {
-          g.fillStyle = cMuted; g.textAlign = 'center'; g.fillText(p.hint!, PAD_L + plotW / 2, top + paneH / 2); g.textAlign = 'right';
+          g.fillStyle = cMuted; g.textAlign = 'center'; g.fillText(tr(p.hint!), PAD_L + plotW / 2, top + paneH / 2); g.textAlign = 'right';
         } else if (shownT.length >= 3 || paneH < 30) {
           yl = tickLabels(yt, unit, { fits: room(PAD_L - 8) });
           const lab = new Map(yt.map((t, k) => [t, yl!.labels[k]]));
@@ -554,7 +563,7 @@ export function WaveView(props: WaveViewProps) {
       g.font = '500 10px Barlow, sans-serif';
       // x labels
       g.fillStyle = cMuted; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const by = size.h - PAD_B / 2;
+      const by = size.h - axisPadB + PAD_B / 2;
       let lastRight = -Infinity;
       // live scope following the run: the right end shows how long the run has been going (the latest sample's time)
       const xd = xLog ? 3 : tickDigits(xt.map(t => t + off));
@@ -575,6 +584,23 @@ export function WaveView(props: WaveViewProps) {
         g.fillText(label, lx, by); lastRight = lx + w / 2;
       }
       if (nowLabel) { g.fillStyle = cText; g.textAlign = 'right'; g.fillText(nowLabel, PAD_L + plotW, by); g.textAlign = 'center'; g.fillStyle = cMuted; }
+      if (xUnit === 'Hz') {
+        // 独立的视窗范围行：不参与原刻度的防重叠筛选，因此放大后左右两端仍有频率数值。
+        const ends = frequencyRangeLabels(vx[0] + off, vx[1] + off);
+        const rangeY = size.h - 10;
+        g.font = '500 10px Barlow, sans-serif';
+        g.fillStyle = cText;
+        g.textBaseline = 'middle';
+        g.textAlign = 'left';
+        g.fillText(ends.left, PAD_L, rangeY);
+        g.textAlign = 'right';
+        g.fillText(ends.right, PAD_L + plotW, rangeY);
+        g.textAlign = 'center';
+        g.fillStyle = cMuted;
+        c.dataset.frequencyRange = JSON.stringify({ left: ends.left, right: ends.right, lo: vx[0] + off, hi: vx[1] + off, digits: ends.digits });
+      } else {
+        delete c.dataset.frequencyRange;
+      }
       if (props.marks?.length && panes.length) {
         const [m0, m1] = [geo[0].y0, geo[0].y1], top = paneTop(0);
         const accent = css(el, '--accent');
@@ -627,20 +653,51 @@ export function WaveView(props: WaveViewProps) {
       if (hov) {
         const px = Math.round(hov[0]) + 0.5;
         g.strokeStyle = cMuted; g.setLineDash([3, 3]);
-        g.beginPath(); g.moveTo(px, PAD_T); g.lineTo(px, size.h - PAD_B); g.stroke(); g.setLineDash([]);
+        g.beginPath(); g.moveTo(px, PAD_T); g.lineTo(px, size.h - axisPadB); g.stroke(); g.setLineDash([]);
       }
       // cursors
       if (cur) {
         g.font = '500 10px Barlow, sans-serif'; g.textBaseline = 'middle';
         cur.forEach((cx, k) => {
           const px = Math.round(toPx(cx)) + 0.5;
-          g.strokeStyle = cText; g.setLineDash(k ? [4, 3] : []); g.beginPath(); g.moveTo(px, PAD_T); g.lineTo(px, size.h - PAD_B); g.stroke(); g.setLineDash([]);
+          g.strokeStyle = cText; g.setLineDash(k ? [4, 3] : []); g.beginPath(); g.moveTo(px, PAD_T); g.lineTo(px, size.h - axisPadB); g.stroke(); g.setLineDash([]);
           g.fillStyle = cText; g.textAlign = 'left'; g.fillText(k ? 'B' : 'A', px + 4, PAD_T + 8);
         });
       }
       if (ph !== null && ph >= vx[0] && ph <= vx[1]) {
         const px = Math.round(toPx(ph)) + 0.5;
-        g.strokeStyle = css(el, '--accent'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(px, PAD_T); g.lineTo(px, size.h - PAD_B); g.stroke(); g.lineWidth = 1;
+        g.strokeStyle = css(el, '--accent'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(px, PAD_T); g.lineTo(px, size.h - axisPadB); g.stroke(); g.lineWidth = 1;
+      }
+      if (xUnit === 'Hz') {
+        // 当前频率只画在叠加层：鼠标移动不必重建昂贵的波形底图。
+        const linkedX = props.linked ? plotHoverX.value : null;
+        const activeX = hov ? toX(hov[0]) : linkedX ?? ph ?? cur?.[0] ?? null;
+        if (activeX !== null && isFinite(activeX) && activeX >= vx[0] && activeX <= vx[1]) {
+          const px = toPx(activeX);
+          const label = t('analysis.currentFrequency', { value: eng(activeX + off, 'Hz', Math.max(5, rd), true) });
+          const currentY = size.h - 30;
+          const green = css(el, '--ok') || '#22C55E';
+          g.save();
+          g.font = '600 10px Barlow, sans-serif';
+          g.textBaseline = 'middle';
+          g.textAlign = 'center';
+          const w = g.measureText(label).width;
+          const lx = Math.min(Math.max(px, PAD_L + w / 2 + 2), PAD_L + plotW - w / 2 - 2);
+          // 小三角紧贴绘图区下沿，绿色文本另占一行，不覆盖原有频率刻度。
+          g.fillStyle = green;
+          g.beginPath();
+          g.moveTo(px - 4, size.h - axisPadB + 1);
+          g.lineTo(px + 4, size.h - axisPadB + 1);
+          g.lineTo(px, size.h - axisPadB + 7);
+          g.closePath();
+          g.fill();
+          g.fillStyle = green;
+          g.fillText(label, lx, currentY);
+          g.restore();
+          c.dataset.frequencyCurrent = JSON.stringify({ value: activeX + off, label, x: px, labelX: lx });
+        } else {
+          delete c.dataset.frequencyCurrent;
+        }
       }
       if (box) {
         g.strokeStyle = css(el, '--accent'); g.setLineDash([3, 3]);
@@ -650,7 +707,7 @@ export function WaveView(props: WaveViewProps) {
     };
 
     if (props.linked) {
-      const key = [objId(x), objId(panes), objId(props.marks), size.w, size.h, dpr, vx[0], vx[1], geo.map(q => `${q.y0},${q.y1},${q.z0},${q.z1}`).join(';'), themeId.value, voltageColours.value, xLog ? 1 : 0, off, n, padR, fontTick, drawing].join('|');
+      const key = [objId(x), objId(panes), objId(props.marks), size.w, size.h, dpr, vx[0], vx[1], geo.map(q => `${q.y0},${q.y1},${q.z0},${q.z1}`).join(';'), themeId.value, voltageColours.value, locale.value, xLog ? 1 : 0, off, n, padR, fontTick, drawing].join('|');
       const bc = baseCv.current ?? (baseCv.current = c.ownerDocument.createElement('canvas'));
       if (key !== baseKey.current || bc.width !== cw || bc.height !== ch) {
         bc.width = cw; bc.height = ch;
@@ -791,12 +848,12 @@ export function WaveView(props: WaveViewProps) {
         onMouseDown={onDown} onContextMenu={e => { e.preventDefault(); props.onContextMenu?.(e as unknown as MouseEvent, props.linked ? nearestAt(local(e as unknown as MouseEvent) as [number, number])?.hot ?? null : undefined); }}
         onWheel={e => { e.preventDefault(); const [mx] = local(e); wheelZoom(e.deltaY > 0 ? 1.25 : 0.8, mx); }}
         onDblClick={() => { setXr(null); setYr([]); setYr2([]); }}
-        onMouseMove={e => { if (drag.current) return; const [mx, my] = local(e); hover(n && mx >= PAD_L && mx <= PAD_L + plotW && my >= PAD_T && my <= size.h - PAD_B ? [mx, my] : null); }}
+        onMouseMove={e => { if (drag.current) return; const [mx, my] = local(e); hover(n && mx >= PAD_L && mx <= PAD_L + plotW && my >= PAD_T && my <= size.h - axisPadB ? [mx, my] : null); }}
         onMouseLeave={() => hover(null)}
         onDragOver={props.dropType ? (e => { if (!e.dataTransfer?.types.includes(props.dropType!)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropPane(paneAt(local(e as unknown as MouseEvent)[1])); }) : undefined}
         onDragLeave={props.dropType ? (e => { if (!(e.currentTarget as Node).contains(e.relatedTarget as Node | null)) setDropPane(null); }) : undefined}
         onDrop={props.dropType ? (e => { const d = e.dataTransfer?.getData(props.dropType!); if (!d) return; e.preventDefault(); const k = paneAt(local(e as unknown as MouseEvent)[1]); setDropPane(null); props.onDrop?.(k, d); }) : undefined}>
-        <canvas ref={cv} style={{ width: `${size.w}px`, height: `${size.h}px` }} aria-label="Waveform plot" role="img" />
+        <canvas ref={cv} style={{ width: `${size.w}px`, height: `${size.h}px` }} aria-label={t('analysis.waveform')} role="img" />
         {hov && near && (() => {
           const tx = toX(hov[0]);
           const flip = hov[0] > size.w - 230;
@@ -812,8 +869,8 @@ export function WaveView(props: WaveViewProps) {
               {rows.map(({ s, ci, v }) => (
                 <div key={s.name + ci} class={'wt-row' + (near!.hot === s.name ? ' hot' : '')}><i style={{ background: seriesColor(host.current ?? document.body, s, ci) }} /><span>{shown(s)}</span><b>{isFinite(v) ? readVal(v, s.unit, 4) : '–'}{refDelta(s, v, tx)}</b></div>
               ))}
-              {fit.note === 'full' && <div class="wt-more">The {near.rows.length} nearest of {near.of} in this pane. The signal list has the rest.</div>}
-              {fit.note === 'short' && <div class="wt-more short">{hidden} more in the signal list</div>}
+              {fit.note === 'full' && <div class="wt-more">{trf('The {shown} nearest of {total} in this pane. The signal list has the rest.', { shown: near.rows.length, total: near.of })}</div>}
+              {fit.note === 'short' && <div class="wt-more short">{trf('{count} more in the signal list', { count: hidden })}</div>}
             </div>
           );
         })()}
@@ -822,46 +879,46 @@ export function WaveView(props: WaveViewProps) {
           const shownN = Math.min(allSeries.length, TIP_ROWS);
           const fit = fitTip(shownN, allSeries.length > TIP_ROWS, size.h - PAD_T, null);
           return (
-            <div class={'wave-tip pinned' + (flip ? ' flip' : '') + (fit.compact ? ' compact' : '')} style={{ left: `${flip ? px - 8 : px + 8}px`, top: `${PAD_T + 4}px` }} aria-label="Values at the playhead">
+            <div class={'wave-tip pinned' + (flip ? ' flip' : '') + (fit.compact ? ' compact' : '')} style={{ left: `${flip ? px - 8 : px + 8}px`, top: `${PAD_T + 4}px` }} aria-label={tr('Values at the playhead')}>
               <div class="wt-x">{eng(ph + off, xUnit, rd)}</div>
               {allSeries.slice(0, fit.rows).map(({ s, ci }) => {
                 const v = interpAt(x, s.values, ph);
                 return <div key={s.name + ci} class="wt-row"><i style={{ background: seriesColor(host.current ?? document.body, s, ci) }} /><span>{shown(s)}</span><b>{isFinite(v) ? readVal(v, s.unit, 4) : '–'}{refDelta(s, v, ph)}</b></div>;
               })}
-              {fit.note === 'full' && <div class="wt-more">{allSeries.length - TIP_ROWS} more: the signal list and the cursor table have them.</div>}
-              {fit.note === 'short' && <div class="wt-more short">{allSeries.length - fit.rows} more in the signal list</div>}
+              {fit.note === 'full' && <div class="wt-more">{trf('{count} more: the signal list and the cursor table have them.', { count: allSeries.length - TIP_ROWS })}</div>}
+              {fit.note === 'short' && <div class="wt-more short">{trf('{count} more in the signal list', { count: allSeries.length - fit.rows })}</div>}
             </div>
           );
         })()}
         {props.onPaneClose && panes.map((_, i) => { const t = props.paneClose?.(i); return t ? <button key={'px' + i} class="wave-pane-x" title={t} aria-label={t} style={{ left: `${PAD_L + plotW - 24}px`, top: `${paneTop(i) + 2}px` }} onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); props.onPaneClose!(i); }}><Icon name="close" size={12} /></button> : null; })}
         {dropPane !== null && <div class="wave-drop" aria-hidden="true" style={{ left: `${PAD_L}px`, top: `${paneTop(dropPane)}px`, width: `${plotW}px`, height: `${paneH}px` }} />}
-        {n === 0 && <div class="wave-empty">No data yet. Run an analysis to see waveforms.</div>}
+        {n === 0 && <div class="wave-empty">{tr('No data yet. Run an analysis to see waveforms.')}</div>}
       </div>
       {props.scrub && !xLog && n > 1 && (
         <div class="wave-scrub">
-          <label for="ws-time">Go to</label>
-          <input id="ws-time" class="ws-t" spellcheck={false} placeholder="time, e.g. 65.5m"
+          <label for="ws-time">{tr('Go to')}</label>
+          <input id="ws-time" class="ws-t" spellcheck={false} placeholder={tr('time, e.g. 65.5m')}
             value={phText ?? (ph !== null ? eng(ph + off, xUnit, rd).replace(/\u2060/g, '') : '')}
-            title="Type a time and press Enter: the playhead goes there and the view centres on it"
+            title={tr('Type a time and press Enter: the playhead goes there and the view centres on it')}
             onInput={e => setPhText((e.target as HTMLInputElement).value)}
             onKeyDown={e => {
               if (e.key === 'Enter') { const v = parseEng((e.target as HTMLInputElement).value.replace(/[\u2060\u2009\s]/g, '')); if (isFinite(v)) goTo(v - off); setPhText(null); }
               else if (e.key === 'Escape') setPhText(null);
             }}
             onBlur={() => setPhText(null)} />
-          <ScrubTrack lo={fullX[0]} hi={fullX[1]} value={ph} span={vx[1] - vx[0]} win={props.xRange ?? xr} label="Scrub through the run" onChange={goTo} />
+          <ScrubTrack lo={fullX[0]} hi={fullX[1]} value={ph} span={vx[1] - vx[0]} win={props.xRange ?? xr} label={tr('Scrub through the run')} onChange={goTo} />
           <span class="ws-end">{eng(fullX[1] + off, xUnit, 4)}</span>
-          {ph !== null && <button class="ws-x" title="Remove the playhead" aria-label="Remove the playhead" onClick={() => setPh(null)}>×</button>}
+          {ph !== null && <button class="ws-x" title={tr('Remove the playhead')} aria-label={tr('Remove the playhead')} onClick={() => setPh(null)}>×</button>}
         </div>
       )}
       </div>
       {showRead && cur && (
-        <div class="wave-read" aria-label="Cursor readout">
-          <Resizer v="--wave-read-w" edge="left" min={180} max={() => window.innerWidth * 0.5} label="the cursor readout" />
+        <div class="wave-read" aria-label={tr('Cursor readout')}>
+          <Resizer v="--wave-read-w" edge="left" min={180} max={() => window.innerWidth * 0.5} label={tr('the cursor readout')} />
           <table>
-            <thead><tr><th>Cursor</th><th>A</th><th>B</th><th>Δ</th></tr></thead>
+            <thead><tr><th>{tr('Cursor')}</th><th>{tr('A')}</th><th>{tr('B')}</th><th>Δ</th></tr></thead>
             <tbody>
-              <tr><td>{xUnit === 's' ? 'Time' : xUnit === 'Hz' ? 'Freq' : 'X'}</td><td>{eng(cur[0] + off, xUnit, rd)}</td><td>{eng(cur[1] + off, xUnit, rd)}</td><td>{eng(cur[1] - cur[0], xUnit, 4)}</td></tr>
+              <tr><td>{xUnit === 's' ? tr('Time') : xUnit === 'Hz' ? tr('Freq') : tr('X')}</td><td>{eng(cur[0] + off, xUnit, rd)}</td><td>{eng(cur[1] + off, xUnit, rd)}</td><td>{eng(cur[1] - cur[0], xUnit, 4)}</td></tr>
               {xUnit === 's' && <tr><td>1/Δ</td><td /><td /><td>{eng(1 / Math.abs(cur[1] - cur[0] || 1e-30), 'Hz')}</td></tr>}
               {allSeries.map(({ s, ci }) => {
                 const a = interpAt(x, s.values, cur[0]), b = interpAt(x, s.values, cur[1]);
@@ -869,7 +926,7 @@ export function WaveView(props: WaveViewProps) {
               })}
             </tbody>
           </table>
-          <div class="wave-hint">Drag A / B to move · drag to box-zoom · Ctrl drag or right drag to pan · wheel zooms · double-click resets</div>
+          <div class="wave-hint">{tr('Drag A / B to move · drag to box-zoom · Ctrl drag or right drag to pan · wheel zooms · double-click resets')}</div>
         </div>
       )}
     </div>

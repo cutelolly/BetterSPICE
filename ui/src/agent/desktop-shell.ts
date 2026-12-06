@@ -4,6 +4,8 @@
 import { effect, signal } from '@preact/signals';
 import * as C from '../state/circuit';
 import * as D from './desktop';
+import { tr, trf } from '@/i18n/tr';
+import { locale } from '@/i18n/core';
 
 export interface RecentFile { path: string; name: string; time: number }
 /** PSpice for Cadence-encrypted vendor models (desktop app_info): found or not, its path, Wine on Linux, how to enable it. */
@@ -47,7 +49,7 @@ export async function openPath(path: string): Promise<boolean> {
       const L = await import('../editor/userlib');
       const j = JSON.parse(text);
       const it = /\.bssym$/i.test(path) ? await L.saveUserSymbol(j) : await L.saveUserPart(j);
-      await toast(`Added ${it.name} to My parts`);
+      await toast(trf('Added {name} to My parts', { name: it.name }));
       return true;
     } catch (e) { fileDiag(`${path} cannot be added to the parts library: ${e instanceof Error ? e.message : e}`, 'Open it in the Part Wizard / Symbol editor and fix the reported field.'); return false; }
   }
@@ -56,8 +58,8 @@ export async function openPath(path: string): Promise<boolean> {
   const fresh = C.isFreshStart();
   const open = () => (fresh ? C.openDoc(text, path) : C.openTab(text, path) !== null);
   // a file of many megabytes (tens of thousands of parts) takes seconds: say so with a spinner (HX4-16)
-  const ok = text.length >= 1_500_000 ? await (await import('../state/ui')).whileBusy(`Opening ${path.split(/[\\/]/).pop()} (${(text.length / 1e6).toFixed(1)} MB)…`, open) : open();
-  if (ok) invoke('add_recent', { path }).catch(e => toast(`${path} opened, but the recent files list could not be updated: ${e}`));
+  const ok = text.length >= 1_500_000 ? await (await import('../state/ui')).whileBusy(trf('Opening {name} ({mb} MB)…', { name: path.split(/[\\/]/).pop(), mb: (text.length / 1e6).toFixed(1) }), open) : open();
+  if (ok) invoke('add_recent', { path }).catch(e => toast(trf('{path} opened, but the recent files list could not be updated: {error}', { path, error: String(e) })));
   return ok;
 }
 
@@ -76,10 +78,10 @@ async function syncRecentMenu(list: RecentFile[]) {
     cmds.register('file.recent.clear', 'Clear recent files', undefined, () => {
       // no confirmation: Undo puts the list back (oldest first, so the newest ends on top)
       const before = recentFiles.peek();
-      invoke('clear_recent').then(async () => (await import('../state/ui')).showToast('Cleared the recent files', 6000, {
+      invoke('clear_recent').then(async () => (await import('../state/ui')).showToast(tr('Cleared the recent files'), 6000, {
         // one after the other: add_recent reads, edits and writes the list, so calls in parallel kept only some entries
-        action: { label: 'Undo', run: () => { void [...before].reverse().reduce<Promise<unknown>>((p, r) => p.then(() => invoke('add_recent', { path: r.path }).catch(() => { /* file gone */ })), Promise.resolve()); } },
-      })).catch(e => toast(`Cannot clear the recent list: ${e}`));
+        action: { label: tr('Undo'), run: () => { void [...before].reverse().reduce<Promise<unknown>>((p, r) => p.then(() => invoke('add_recent', { path: r.path }).catch(() => { /* file gone */ })), Promise.resolve()); } },
+      })).catch(e => toast(trf('Cannot clear the recent list: {error}', { error: String(e) })));
     }, 'File/Clear recent', { group: 8 });
     registered.push('file.recent.clear');
   }
@@ -97,7 +99,7 @@ async function saveAllAndClose() {
   for (const t of C.docs.peek().filter(x => x.dirty)) {
     C.switchTab(t.id);
     const p = await FILE.saveFile();
-    if (!p) { await toast(`Close cancelled: ${t.title} was not saved.`); return; } // user cancelled Save As
+    if (!p) { await toast(trf('Close cancelled: {name} was not saved.', { name: t.title })); return; } // user cancelled Save As
   }
   if (C.docs.peek().some(t => t.id === start)) C.switchTab(start);
   // the stored tabs and unsaved copies must show what was just saved (their timers may not have run yet)
@@ -112,23 +114,25 @@ export async function startDesktopShell() {
   started = true;
   if (!D.isDesktop()) return;
   const { listen } = await import('@tauri-apps/api/event');
+  // 语言变化只影响原生对话框；旧后端没有此命令时保持英文，不重复打扰用户。
+  effect(() => { invoke('set_ui_language', { language: locale.value }).catch(() => { /* 旧版桌面后端 */ }); });
   try {
     const info = await invoke<any>('app_info');
     appInfo.value = { ...info, mode: 'desktop' };
     // the release app has no console: a control API that could not start (port taken) must be said here
     const api = info?.controlApi;
-    if (api && api.listening === false) await toast(`AI agents cannot connect: the control API is off (${api.error ?? 'not started'}). Details: ${info.logFile ?? 'betterspice.log'}`);
+    if (api && api.listening === false) await toast(trf('AI agents cannot connect: the control API is off ({error}). Details: {log}', { error: api.error ?? tr('not started'), log: info.logFile ?? 'betterspice.log' }));
   } catch (e) { console.warn('app_info failed', e); appInfo.value = { ...appInfo.peek(), mode: 'desktop', engine: `unknown (app_info failed: ${e})` }; }
 
   // recent files
   await listen<RecentFile[]>('app://recent', ev => { recentFiles.value = ev.payload; });
   effect(() => { syncRecentMenu(recentFiles.value).catch(e => console.warn('recent menu', e)); });
-  invoke<RecentFile[]>('recent_files').then(l => { recentFiles.value = l; }).catch(e => toast(`The recent files list could not be loaded: ${e}`));
+  invoke<RecentFile[]>('recent_files').then(l => { recentFiles.value = l; }).catch(e => toast(trf('The recent files list could not be loaded: {error}', { error: String(e) })));
 
   // files from Explorer / the command line
   await listen<{ paths: string[] }>('app://open-files', async ev => { for (const p of ev.payload.paths) await openPath(p); });
   // a file double-clicked in Explorer must never vanish silently: say so when the hand-over fails
-  const requested = await invoke<string[]>('take_open_requests').catch(e => { toast(`Files passed to BetterSPICE could not be collected: ${e}. Open them with File > Open.`); return [] as string[]; });
+  const requested = await invoke<string[]>('take_open_requests').catch(e => { toast(trf('Files passed to BetterSPICE could not be collected: {error}. Open them with File > Open.', { error: String(e) })); return [] as string[]; });
   for (const p of requested) await openPath(p);
 
   // unsaved changes: the Rust close handler asks, then tells us to save
@@ -139,10 +143,10 @@ export async function startDesktopShell() {
     invoke('set_dirty', { dirty: t.length > 0, titles: t }).catch(e => {
       if (dirtyWarned) return;
       dirtyWarned = true;
-      toast(`Unsaved-changes protection is off (${e}): save before closing the window.`);
+      toast(trf('Unsaved-changes protection is off ({error}): save before closing the window.', { error: String(e) }));
     });
   });
-  await listen('app://save-and-close', () => { saveAllAndClose().catch(e => toast(`Saving before close failed: ${e}`)); });
+  await listen('app://save-and-close', () => { saveAllAndClose().catch(e => toast(trf('Saving before close failed: {error}', { error: String(e) }))); });
   (await import('../shell/Updates')).startUpdates().catch(e => console.warn('updates', e));
 }
 

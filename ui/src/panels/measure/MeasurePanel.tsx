@@ -11,6 +11,7 @@ import { saveCsv } from '@/panels/analysis/AnalysisView';
 import type { AnalysisResult } from '@/panels/analysis/types';
 import { evalAll, KINDS, type MData, type MeasureDef, type MeasureResult } from './measure';
 import './measure.css';
+import { tr, trf } from '@/i18n/tr';
 
 /** The panel is open (module signal: it survives a switch of the analysis kind). */
 const open = signal(true);
@@ -71,8 +72,42 @@ const names = (r: AnalysisResult): string[] => r.kind === 'ac' ? [...new Set(r.b
 const val = (m: MeasureResult) => m.value === null ? '–' : readVal(m.value, m.unit === 'deg' ? '°' : m.unit, 3);
 const limits = (m: MeasureDef, unit: string) => {
   const u = unit === 'deg' ? '°' : unit;
-  return [m.min !== undefined ? `min ${eng(m.min, u)}` : '', m.max !== undefined ? `max ${eng(m.max, u)}` : ''].filter(Boolean).join(', ');
+  return [m.min !== undefined ? trf('min {value}', { value: eng(m.min, u) }) : '', m.max !== undefined ? trf('max {value}', { value: eng(m.max, u) }) : ''].filter(Boolean).join(', ');
 };
+
+/**
+ * 将测量引擎的固定英文提示转换为当前界面语言，同时保留名称、表达式和数值。
+ *
+ * 背景/约束：measure.ts 是不依赖浏览器和 i18n 的纯计算模块，其 note 还会进入测试与导出流程，
+ * 因此不能在计算时改写。这里只在 React 展示层识别代码内已知模板；无法确认的解析器/表达式
+ * 诊断保持原文，避免误译用户信号或公式。英文界面下所有结果与原文一致。
+ *
+ * @param note 测量结果中的原始英文说明；可能为 undefined。
+ * @returns 可直接显示的说明；未知模板回退 tr(note)，空值原样返回。
+ * @throws 不主动抛出异常；正则未命中时走原文回退。
+ * @example
+ * localizeMeasureNote('Pick a signal.'); // 中文界面返回“选择信号。”
+ * localizeMeasureNote('There is no signal "OUT" in this result.'); // 保留 OUT
+ */
+function localizeMeasureNote(note: string | undefined): string | undefined {
+  if (!note) return note;
+  let m: RegExpExecArray | null;
+  if ((m = /^There is no signal "([^"]*)" in this result(?: \(it has (.*)\))?\.$/.exec(note))) {
+    return m[2] === undefined
+      ? trf('There is no signal "{name}" in this result.', { name: m[1] })
+      : trf('There is no signal "{name}" in this result (it has {signals}).', { name: m[1], signals: m[2] });
+  }
+  if ((m = /^(\S+) needs a transient, DC or operating-point result, not an AC sweep\.$/.exec(note))) return trf('{kind} needs a transient, DC or operating-point result, not an AC sweep.', { kind: tr(KINDS.find(k => k.kind === m![1])?.label ?? m[1]) });
+  if ((m = /^(\S+) needs an AC sweep result\.$/.exec(note))) return trf('{kind} needs an AC sweep result.', { kind: tr(KINDS.find(k => k.kind === m![1])?.label ?? m[1]) });
+  if ((m = /^(\S+) needs a transient result\. An operating point has no waveform\.$/.exec(note))) return trf('{kind} needs a transient result. An operating point has no waveform.', { kind: tr(KINDS.find(k => k.kind === m![1])?.label ?? m[1]) });
+  if (note === 'Applies to an AC sweep.' || note === 'Applies to a transient, DC sweep or operating point.') return tr(note);
+  if ((m = /^The (frequency|time) (.*) is outside the result, which covers (.*) to (.*)\.$/.exec(note))) return trf('The {what} {value} is outside the result, which covers {low} to {high}.', { what: tr(m[1]), value: m[2], low: m[3], high: m[4] });
+  if ((m = /^Unknown measurement kind "(.*)"\.$/.exec(note))) return trf('Unknown measurement kind "{kind}".', { kind: m[1] });
+  if ((m = /^The signal "(.*)" has a different number of points\.$/.exec(note))) return trf('The signal "{name}" has a different number of points.', { name: m[1] });
+  if ((m = /^"(.*)" is not a number\.$/.exec(note))) return trf('"{token}" is not a number.', { token: m[1] });
+  if ((m = /^Unexpected "(.*)" in the expression\.$/.exec(note))) return trf('Unexpected "{token}" in the expression.', { token: m[1] });
+  return tr(note);
+}
 
 export function measuresCsv(defs: MeasureDef[], rows: { label: string; res: MeasureResult[] }[]): string {
   const head = ['Measurement', 'Kind', 'Unit', 'Min', 'Max', ...rows.map(r => r.label ? `Value (${r.label})` : 'Value'), ...rows.map(r => r.label ? `Result (${r.label})` : 'Result')];
@@ -100,36 +135,36 @@ export function MeasurePanel({ r }: { r: AnalysisResult }) {
   const done = (def: MeasureDef) => {
     const list = [...defs];
     const d = { ...def, name: def.name.trim() || autoName(def) };
-    if (list.some((x, i) => x.name === d.name && i !== edit!.at)) { showToast(`There is already a measurement named ${d.name}.`, 4000); return; }
+    if (list.some((x, i) => x.name === d.name && i !== edit!.at)) { showToast(trf('There is already a measurement named {name}.', { name: d.name }), 4000); return; }
     if (edit!.at < 0) list.push(d); else list[edit!.at] = d;
     save(list, `Measurement ${d.name}`);
     setEdit(null);
   };
   const remove = (i: number) => { save(defs.filter((_, k) => k !== i), `Removed measurement ${defs[i].name}`); };
   return (
-    <section class="ms" aria-label="Measurements">
+    <section class="ms" aria-label={tr('Measurements')}>
       <header class="ms-h">
-        <button class="linkbtn ms-t" aria-expanded={open.value} onClick={() => { open.value = !open.value; }}>{open.value ? '▾' : '▸'} Measurements{defs.length ? ` (${defs.length})` : ''}</button>
-        {anyLimit && <span class={'ms-badge ' + (allPass ? 'pass' : 'fail')} role="status">{allPass ? 'All PASS' : 'FAIL'}</span>}
+        <button class="linkbtn ms-t" aria-expanded={open.value} onClick={() => { open.value = !open.value; }}>{open.value ? '▾' : '▸'} {tr('Measurements')}{defs.length ? ` (${defs.length})` : ''}</button>
+        {anyLimit && <span class={'ms-badge ' + (allPass ? 'pass' : 'fail')} role="status">{allPass ? tr('All PASS') : tr('FAIL')}</span>}
         <span class="grow" />
-        {defs.length > 0 && <button class="btn2 sm" onClick={() => saveCsv('measurements.csv', measuresCsv(defs, rows))}>Export CSV</button>}
-        <button class="btn2 sm" onClick={add}>Add measurement</button>
+        {defs.length > 0 && <button class="btn2 sm" onClick={() => saveCsv('measurements.csv', measuresCsv(defs, rows))}>{tr('Export CSV')}</button>}
+        <button class="btn2 sm" onClick={add}>{tr('Add measurement')}</button>
       </header>
       {open.value && (
         <div class="ms-b">
-          {!defs.length && !edit && <p class="ms-empty">No measurements yet. Add one to turn the plot into a value with a PASS or FAIL verdict. They are saved with the circuit.</p>}
+          {!defs.length && !edit && <p class="ms-empty">{tr('No measurements yet. Add one to turn the plot into a value with a PASS or FAIL verdict. They are saved with the circuit.')}</p>}
           {defs.length > 0 && (
             <table class="ms-tab">
-              <thead><tr><th>Name</th><th>Limits</th>{rows.map((x, k) => <th key={k}>{x.label || 'Value'}</th>)}<th /></tr></thead>
+              <thead><tr><th>{tr('Name')}</th><th>{tr('Limits')}</th>{rows.map((x, k) => <th key={k}>{x.label || tr('Value')}</th>)}<th /></tr></thead>
               <tbody>{defs.map((d, i) => (
                 <tr key={d.name + i}>
-                  <td title={KINDS.find(k => k.kind === d.kind)?.help}>{d.name}</td>
+                  <td title={tr(KINDS.find(k => k.kind === d.kind)?.help ?? '')}>{d.name}</td>
                   <td class="ms-lim">{limits(d, rows[0]?.res[i]?.unit ?? '')}</td>
                   {rows.map((x, k) => {
-                    const m = x.res[i];
-                    return <td key={k} class="ms-val" title={m?.note}>{m ? val(m) : '–'} {m?.pass === true && <b class="ms-badge pass">PASS</b>}{m?.pass === false && <b class="ms-badge fail">FAIL</b>}{m?.value === null && m?.note ? <span class="ms-note"> {m.note}</span> : null}</td>;
+                    const m = x.res[i], note = localizeMeasureNote(m?.note);
+                    return <td key={k} class="ms-val" title={note}>{m ? val(m) : '–'} {m?.pass === true && <b class="ms-badge pass">{tr('PASS')}</b>}{m?.pass === false && <b class="ms-badge fail">{tr('FAIL')}</b>}{m?.value === null && note ? <span class="ms-note"> {note}</span> : null}</td>;
                   })}
-                  <td class="ms-act"><button class="linkbtn" onClick={() => setEdit({ at: i, def: { ...d } })}>Edit</button><span class="ms-sep" aria-hidden="true">·</span><button class="linkbtn" onClick={() => remove(i)}>Remove</button></td>
+                  <td class="ms-act"><button class="linkbtn" onClick={() => setEdit({ at: i, def: { ...d } })}>{tr('Edit')}</button><span class="ms-sep" aria-hidden="true">·</span><button class="linkbtn" onClick={() => remove(i)}>{tr('Remove')}</button></td>
                 </tr>))}</tbody>
             </table>
           )}
@@ -165,7 +200,7 @@ function Editor({ def, adding, acRun, signals, xUnit, onDone, onCancel }: { def:
   const bad = (k: string) => { const s = (txt[k] ?? '').trim(); return !!s && !isFinite(parseEng(s)); };
   const used = new Set<string>(info.fields);
   const problems = [...used, 'min', 'max'].filter(k => k !== 'signal' && k !== 'signal2' && k !== 'edge' && bad(k));
-  const needs = (info.fields.includes('at') && num('at') === undefined) ? 'Give the position.' : !(d.signal ?? '').trim() ? 'Pick a signal.' : (info.fields.includes('signal2') && !(d.signal2 ?? '').trim()) ? 'Fill Signal 2.' : '';
+  const needs = (info.fields.includes('at') && num('at') === undefined) ? tr('Give the position.') : !(d.signal ?? '').trim() ? tr('Pick a signal.') : (info.fields.includes('signal2') && !(d.signal2 ?? '').trim()) ? tr('Fill Signal 2.') : '';
   const build = (): MeasureDef => {
     const out: MeasureDef = { name: d.name, kind: d.kind, signal: (d.signal ?? '').trim() };
     if (info.fields.includes('signal2')) out.signal2 = (d.signal2 ?? '').trim();
@@ -178,23 +213,23 @@ function Editor({ def, adding, acRun, signals, xUnit, onDone, onCancel }: { def:
   };
   const unitOf = (k: string) => PCT.has(k) || (k === 'level' && d.kind === 'delay') ? '%' : k === 'level' ? 'dB' : (k === 'from' || k === 'to' || k === 'at') ? xUnit : '';
   return (
-    <form class="ms-ed" onSubmit={e => { e.preventDefault(); if (!problems.length && !needs) onDone(build()); }} aria-label={adding ? 'Add a measurement' : 'Edit the measurement'}>
-      <label>Name<input class="input" value={d.name} placeholder={autoName(d)} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setD(x => ({ ...x, name: v })); }} /></label>
-      <label>Measure<select class="input" value={d.kind} onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; setD(x => ({ ...x, kind: v })); }}>{kinds.map(k => <option key={k.kind} value={k.kind}>{k.label}</option>)}</select></label>
-      <label>{d.kind === 'efficiency' ? 'Output power' : 'Signal'}
+    <form class="ms-ed" onSubmit={e => { e.preventDefault(); if (!problems.length && !needs) onDone(build()); }} aria-label={adding ? tr('Add a measurement') : tr('Edit the measurement')}>
+      <label>{tr('Name')}<input class="input" value={d.name} placeholder={d.signal?.trim() ? trf('{kind} of {signal}', { kind: tr(info.label), signal: d.signal.trim() }) : tr(info.label)} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setD(x => ({ ...x, name: v })); }} /></label>
+      <label>{tr('Measure')}<select class="input" value={d.kind} onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; setD(x => ({ ...x, kind: v })); }}>{kinds.map(k => <option key={k.kind} value={k.kind}>{tr(k.label)}</option>)}</select></label>
+      <label>{d.kind === 'efficiency' ? tr('Output power') : tr('Signal')}
         {d.kind === 'efficiency'
           ? <input class="input" value={d.signal ?? ''} placeholder='"Vout"*"Iout"' spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setD(x => ({ ...x, signal: v })); }} />
           : <><input class="input" value={d.signal ?? ''} list="ms-sig" spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setD(x => ({ ...x, signal: v })); }} /><datalist id="ms-sig">{signals.map(s => <option key={s} value={s} />)}</datalist></>}
       </label>
-      {info.fields.includes('signal2') && <label>{d.kind === 'efficiency' ? 'Input power' : 'Second signal'}<input class="input" value={d.signal2 ?? ''} list="ms-sig" placeholder={d.kind === 'efficiency' ? '-"Vin"*"Iin"' : ''} spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setD(x => ({ ...x, signal2: v })); }} /></label>}
+      {info.fields.includes('signal2') && <label>{d.kind === 'efficiency' ? tr('Input power') : tr('Second signal')}<input class="input" value={d.signal2 ?? ''} list="ms-sig" placeholder={d.kind === 'efficiency' ? '-"Vin"*"Iin"' : ''} spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setD(x => ({ ...x, signal2: v })); }} /></label>}
       {info.fields.filter(k => k !== 'signal' && k !== 'signal2' && k !== 'edge').map(k => (
-        <label key={k}>{LABEL[k]}{unitOf(k) ? ` (${unitOf(k)})` : ''}<input class={'input' + (bad(k) ? ' bad' : '')} value={txt[k] ?? ''} placeholder={k === 'band' ? '2' : k === 'low' ? '10' : k === 'high' ? '90' : k === 'level' && d.kind === 'delay' ? '50' : k === 'from' ? 'start of the run' : k === 'to' ? 'end of the run' : ''} spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setTxt(x => ({ ...x, [k]: v })); }} /></label>
+        <label key={k}>{tr(LABEL[k])}{unitOf(k) ? ` (${unitOf(k)})` : ''}<input class={'input' + (bad(k) ? ' bad' : '')} value={txt[k] ?? ''} placeholder={k === 'band' ? '2' : k === 'low' ? '10' : k === 'high' ? '90' : k === 'level' && d.kind === 'delay' ? '50' : k === 'from' ? tr('start of the run') : k === 'to' ? tr('end of the run') : ''} spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setTxt(x => ({ ...x, [k]: v })); }} /></label>
       ))}
-      {info.fields.includes('edge') && <label>Edge<select class="input" value={d.edge ?? 'rise'} onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; setD(x => ({ ...x, edge: v })); }}><option value="rise">Rising</option><option value="fall">Falling</option></select></label>}
-      <label>Lowest allowed<input class={'input' + (bad('min') ? ' bad' : '')} value={txt.min ?? ''} placeholder="no limit" spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setTxt(x => ({ ...x, min: v })); }} /></label>
-      <label>Highest allowed<input class={'input' + (bad('max') ? ' bad' : '')} value={txt.max ?? ''} placeholder="no limit" spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setTxt(x => ({ ...x, max: v })); }} /></label>
-      <p class="ms-help">{info.help}{d.kind === 'efficiency' || d.kind === 'delay' ? ' Signals are the probe labels.' : ''}{(problems.length || needs) ? <b class="badtxt"> {problems.length ? 'Some fields are not numbers. Use plain values or SI prefixes such as 2m or 1k.' : needs}</b> : null}</p>
-      <div class="ms-btns"><button class="btn2 sm pri" type="submit" disabled={problems.length > 0 || !!needs}>{adding ? 'Add' : 'Save'}</button><button class="btn2 sm" type="button" onClick={onCancel}>Cancel</button></div>
+      {info.fields.includes('edge') && <label>{tr('Edge')}<select class="input" value={d.edge ?? 'rise'} onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; setD(x => ({ ...x, edge: v })); }}><option value="rise">{tr('Rising')}</option><option value="fall">{tr('Falling')}</option></select></label>}
+      <label>{tr('Lowest allowed')}<input class={'input' + (bad('min') ? ' bad' : '')} value={txt.min ?? ''} placeholder={tr('no limit')} spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setTxt(x => ({ ...x, min: v })); }} /></label>
+      <label>{tr('Highest allowed')}<input class={'input' + (bad('max') ? ' bad' : '')} value={txt.max ?? ''} placeholder={tr('no limit')} spellcheck={false} onInput={e => { const v = (e.currentTarget as HTMLInputElement).value; setTxt(x => ({ ...x, max: v })); }} /></label>
+      <p class="ms-help">{tr(info.help)}{d.kind === 'efficiency' || d.kind === 'delay' ? ` ${tr('Signals are the probe labels.')}` : ''}{(problems.length || needs) ? <b class="badtxt"> {problems.length ? tr('Some fields are not numbers. Use plain values or SI prefixes such as 2m or 1k.') : needs}</b> : null}</p>
+      <div class="ms-btns"><button class="btn2 sm pri" type="submit" disabled={problems.length > 0 || !!needs}>{adding ? tr('Add') : tr('Save')}</button><button class="btn2 sm" type="button" onClick={onCancel}>{tr('Cancel')}</button></div>
     </form>
   );
 }

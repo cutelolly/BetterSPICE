@@ -17,6 +17,7 @@ import { eng } from '@/shell/format';
 import { CALCS } from './defs/index';
 import { prepare, labelOf, probeLabels, ownScopePane, hiddenFor } from './prep';
 import type { CalcAction, CalcContext, CalcDef, CalcState, CalcSuggestion, Field, Solved } from './types';
+import { tr, trf } from '@/i18n/tr';
 
 /* ---------------------------------------------------------------- measured values of the selection */
 interface Acc { key: string; n: number; i2: number; ipk: number; p: number; v2: number }
@@ -80,7 +81,7 @@ export function fromValue(f: Field, ctx: CalcContext): { v: number; why: string 
   if (m !== undefined && isFinite(m) && m > 0) {
     const what = sel[0]?.startsWith('w:') ? 'wire' : sel[0];
     const kind = f.from === 'signal:Ipk' ? 'peak' : /^signal:I|^part:[VI]$/.test(f.from) ? 'RMS' : f.from === 'part:P' ? 'mean' : '';
-    return { v: m, why: `from ${what}${kind ? `, ${kind}` : ''}` };
+    return { v: m, why: trf('from {what}{kind}', { what, kind: kind ? trf(', {kind}', { kind: tr(kind) }) : '' }) };
   }
   return fromParts(f.from, ctx.selection);
 }
@@ -97,9 +98,9 @@ export function suggestions(ctx: CalcContext): Suggestion[] {
     if (def.suggest) { try { s = def.suggest(ctx.selection); } catch { s = null; } }
     else {
       const v: Record<string, number> = {}, from: string[] = [];
-      for (const f of def.fields) { const x = f.from?.startsWith('part:') ? fromValue(f, { ...ctx, measured: {} }) : null; if (x) { v[f.key] = x.v; from.push(`${f.label.toLowerCase()} ${x.why}`); } }
-      if (from.length) s = { why: `Fills ${from.join(', ')}`, v };
-      else { const p = ctx.selection.find(q => def.keywords.some(k => k.toLowerCase() === q.type.toLowerCase())); if (p) s = { why: `${p.id} selected`, parts: [p.id] }; }
+      for (const f of def.fields) { const x = f.from?.startsWith('part:') ? fromValue(f, { ...ctx, measured: {} }) : null; if (x) { v[f.key] = x.v; from.push(`${tr(f.label).toLowerCase()} ${x.why}`); } }
+      if (from.length) s = { why: trf('Fills {fields}', { fields: from.join(', ') }), v };
+      else { const p = ctx.selection.find(q => def.keywords.some(k => k.toLowerCase() === q.type.toLowerCase())); if (p) s = { why: trf('{id} selected', { id: p.id }), parts: [p.id] }; }
     }
     if (s) out.push({ def, s });
   }
@@ -121,15 +122,15 @@ export async function runAction(def: CalcDef, action: CalcAction, s: CalcState, 
   const before = C.doc.peek();
   let p;
   try { p = prepare(before, def, action, s, r, ctx, viewRect()); }
-  catch (e) { showToast(`${def.title}: ${e instanceof Error ? e.message : String(e)}`, 6000); return false; }
-  if (!p.ops.length) { showToast('Nothing to do with these values.', 3500); return false; }
+  catch (e) { showToast(trf('{title}: {reason}', { title: tr(def.title), reason: e instanceof Error ? e.message : String(e) }), 6000); return false; }
+  if (!p.ops.length) { showToast(tr('Nothing to do with these values.'), 3500); return false; }
   const label = labelOf(action, s, ctx);
   // the result shows on its own: in a circuit that has probes already, the calculator's probes get a scope pane of their own
   const pane = scopesShown.peek(), ops = ownScopePane(before, p.ops, pane), ours = probeLabels(ops);
   const res = C.applyOps(ops, 'user', { summary: `${def.title}: ${label}` });
   if (res === null) {
     const d = docDiags.peek().filter(x => x.code === 'E_OP').pop();
-    showToast(`The calculator's edit was refused${d ? `: ${d.message.replace(/^Edit rejected \(user\): /, '')}` : '.'}`, 8000);
+    showToast(d ? trf("The calculator's edit was refused: {reason}", { reason: d.message.replace(/^Edit rejected \(user\): /, '') }) : tr("The calculator's edit was refused."), 8000);
     return false;
   }
   closeDialog();
@@ -145,8 +146,8 @@ export async function runAction(def: CalcDef, action: CalcAction, s: CalcState, 
   let note = o?.note;
   if (!note) {
     const sets = (p.ops as any[]).filter(x => x.op === 'set' && x.id !== '$doc');
-    if (sets.length) note = `Set ${sets.map(x => `${x.id} to ${typeof x.value === 'number' ? eng(x.value, UNIT[x.key] ?? '') : String(x.value)}`).join(', ')}.`;
-    else if (p.places) note = `Placed ${p.added.filter(id => !/^GND/.test(id)).join(', ')}.`;
+    if (sets.length) note = trf('Set {changes}.', { changes: sets.map(x => trf('{id} to {value}', { id: x.id, value: typeof x.value === 'number' ? eng(x.value, UNIT[x.key] ?? '') : String(x.value) })).join(', ') });
+    else if (p.places) note = trf('Placed {ids}.', { ids: p.added.filter(id => !/^GND/.test(id)).join(', ') });
   }
   if (ours.length && before.probes.length) activeScope.value = pane;
   if (o?.view) viewMode.value = o.view;

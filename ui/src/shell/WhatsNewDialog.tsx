@@ -9,6 +9,7 @@ import { Wordmark } from './icons';
 import { WHATS_NEW, notesFor, plainVersion, toShowAtStart, type Release } from './whatsnew';
 import { version as uiVersion } from '../../package.json';
 import './whatsnew.css';
+import { tr, trf } from '@/i18n/tr';
 
 const SEEN_KEY = 'bs.whatsnew.seen';
 const automated = typeof navigator !== 'undefined' && (navigator.webdriver || (typeof location !== 'undefined' && /[?&]e2e/.test(location.search)));
@@ -70,20 +71,20 @@ export function WhatsNew() {
   if (!r) return null;
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
-      <div class="dlg whatsnew" role="dialog" aria-label={`What's new in BetterSPICE ${r.version}`} data-testid="whatsnew">
+      <div class="dlg whatsnew" role="dialog" aria-label={trf("What's new in BetterSPICE {version}", { version: r.version })} data-testid="whatsnew">
         <div class="wn-h">
           <Wordmark height={18} />
           <span class="wn-ver">{r.version}</span>
-          <span class="x">Esc to close</span>
+          <span class="x">{tr('Esc to close')}</span>
         </div>
-        <h2 class="wn-title">What's new</h2>
+        <h2 class="wn-title">{tr("What's new")}</h2>
         <ul class="wn-list">
-          {r.items.map(it => <li key={it.title}><b>{it.title}</b><span>{it.text}</span></li>)}
+          {r.items.map(it => <li key={it.title}><b>{tr(it.title)}</b><span>{tr(it.text)}</span></li>)}
         </ul>
         <div class="dlg-f">
-          <span>Help &gt; What's new shows this again.</span>
+          <span>{tr("Help > What's new shows this again.")}</span>
           <span class="grow" />
-          <button class="btn2 pri" data-testid="whatsnew-close" onClick={closeDialog}>Close</button>
+          <button class="btn2 pri" data-testid="whatsnew-close" onClick={closeDialog}>{tr('Close')}</button>
         </div>
       </div>
     </div>

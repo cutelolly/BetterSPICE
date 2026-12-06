@@ -169,10 +169,21 @@ const COMMAND_ZH: Readonly<Record<string, string>> = {
   'analysis.loop': '环路增益（稳定性）',
   'analysis.view': '显示结果（分析视图）',
   'analysis.rerun': '重新运行上次分析',
-  'tools.wizard': 'Part Wizard…',
+  'analysis.kickRun': '施加启动激励并仿真',
+  'analysis.kickAlways': '始终为振荡器施加启动激励',
+  'file.importModels': '导入模型文件…',
+  'file.importReport': '导入报告…',
+  'file.openModelFolder': '打开模型文件夹…',
+  'file.recent.clear': '清除最近打开的文件',
+  'view.suggestProbes': '为没有探针的电路建议探针',
+  'tools.wizard': '器件向导（Part Wizard）…',
+  'tools.calc': '计算器…',
+  'tools.calcWindow': '计算器窗口',
   'tools.symbolEditor': '符号编辑器…',
   'tools.myParts': '我的器件（器件库）',
   'tools.search': '搜索模型和器件',
+  'tools.modelAssistant': '查找相似模型 / 派生副本…',
+  'tools.aiDemo': '模拟 AI 代理会话（演示）',
   'tools.clearActivity': '清除活动记录',
   'tools.clearConsole': '清除控制台',
   'scope.addSelection': '将选中的器件添加到示波器',
@@ -182,6 +193,11 @@ const COMMAND_ZH: Readonly<Record<string, string>> = {
   'scope.fit': '示波器：重置缩放',
   'examples.open': '浏览示例…',
   'help.shortcuts': '键盘快捷键',
+  'help.guide': '用户指南',
+  'help.manual': '用户手册（PDF）',
+  'help.tour.quick': '快速入门（约 2 分钟）',
+  'help.tour.full': '完整向导',
+  'help.whatsnew': '新增功能',
   'help.website': 'BetterSPICE 网站（bspicesim.com）',
   'help.notices': '许可与声明',
   'help.claude': '连接 Claude…',
@@ -235,6 +251,8 @@ export function commandLabel(command: CommandLike, language: Language | string =
   if (thread) return `线程：${thread[1]}`;
   const shown = /^analysis\.show\.([a-z]+)$/.exec(command.id);
   if (shown) return `分析视图：${ANALYSIS_TAB_ZH[shown[1]] ?? shown[1]}标签页`;
+  // 最近文件的文件名是用户数据，只翻译固定的“最近打开”前缀，不能把整个 label 当词典键。
+  if (/^file\.recent\.\d+$/.test(command.id)) return command.label.replace(/^Recent: /, '最近打开：');
   return command.label;
 }
 

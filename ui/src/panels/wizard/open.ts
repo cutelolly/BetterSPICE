@@ -5,15 +5,16 @@ import type { UserPart } from '@/editor/userlib';
 import { templates, loadTemplates } from './templates';
 import { wiz, empty } from './state';
 import { bspartToWiz } from './build';
+import { trf } from '@/i18n/tr';
 
 /** Open a part in the wizard to edit it: My parts items are saved back to their file (a new part number renames it);
  *  library parts open as a copy that saves to My parts. */
 export async function editPartInWizard(it: UserPart): Promise<boolean> {
-  if (it.kind !== 'part' || !it.data) { showToast(`${it.name} is not a part`); return false; }
+  if (it.kind !== 'part' || !it.data) { showToast(trf('{name} is not a part', { name: it.name })); return false; }
   await loadTemplates();
   try {
     wiz.value = bspartToWiz(it.data, templates.value, it.source === 'user' ? { id: it.id, file: it.file, mpn: it.name } : null);
-  } catch (e) { showToast(`Cannot open ${it.file} in the Part Wizard: ${e instanceof Error ? e.message : e}`); return false; }
+  } catch (e) { showToast(trf('Cannot open {file} in the Part Wizard: {error}', { file: it.file, error: e instanceof Error ? e.message : String(e) })); return false; }
   openDialog('wizard');
   return true;
 }

@@ -1,6 +1,7 @@
 // Drag handles between panes. Each handle drives one CSS variable on <html> (--lib-w, --side-w, --dock-h, ...);
 // sizes persist per viewer, double-click resets, arrow keys nudge (keyboard accessible separator).
 import { useRef } from 'preact/hooks';
+import { tr, trf } from '@/i18n/tr';
 
 const KEY = 'bs.layout';
 type Sizes = Record<string, number>;
@@ -88,8 +89,8 @@ export function Resizer({ v, edge, min, max, label }: Props) {
     setPaneSize(v, clamp(current() + sign * d * step));
   };
   return (
-    <div ref={ref} class={`rsz rsz-${edge}`} role="separator" aria-orientation={horiz ? 'vertical' : 'horizontal'} aria-label={`Resize ${label}`}
-      title={`Drag to resize ${label} · double-click to reset`} tabIndex={0}
+    <div ref={ref} class={`rsz rsz-${edge}`} role="separator" aria-orientation={horiz ? 'vertical' : 'horizontal'} aria-label={trf('Resize {label}', { label: tr(label) })}
+      title={trf('Drag to resize {label} · double-click to reset', { label: tr(label) })} tabIndex={0}
       onPointerDown={down as any} onDblClick={() => setPaneSize(v, null)} onKeyDown={key as any} />
   );
 }

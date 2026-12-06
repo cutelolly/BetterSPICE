@@ -12,6 +12,7 @@ import { parseEng } from '@/shell/format';
 import { CATALOG } from '@/editor';
 import { periodRange, sourceRange } from './paramHints';
 import { saveRange, type SliderRange } from './sliderRange';
+import { tr, trf } from '@/i18n/tr';
 export type { SliderRange };
 
 /** units whose values are naturally signed: the default range is centred on zero */
@@ -116,13 +117,13 @@ export function ParamSlider({ part, k, label, v, unit = '', scale = 1, dmin, dma
   const log = r.log && canLog;
   const set = (nr: Partial<SliderRange>) => saveRange(part.id, k, { ...r, ...nr }, unit, scale);
   const lim = (which: 'min' | 'max') => (
-    <EngInput class="input ps-lim" label={`${label} slider ${which === 'min' ? 'minimum' : 'maximum'}`} unit={unit} value={String(r[which] * scale)}
-      validate={x => (which === 'min' ? (x < r.max * scale ? null : 'must be below the slider maximum') : x > r.min * scale ? null : 'must be above the slider minimum')}
+    <EngInput class="input ps-lim" label={which === 'min' ? trf('{label} slider minimum', { label: tr(label) }) : trf('{label} slider maximum', { label: tr(label) })} unit={unit} value={String(r[which] * scale)}
+      validate={x => (which === 'min' ? (x < r.max * scale ? null : tr('must be below the slider maximum')) : x > r.min * scale ? null : tr('must be above the slider minimum'))}
       onChange={s => { const x = parseEng(s) / scale; if (isFinite(x)) set({ [which]: x }); }} />
   );
   return (
     <div class="ps">
-      <input type="range" class="ps-range" min={0} max={1} step={0.001} aria-label={`${label} slider`} value={slPos({ ...r, log }, v)}
+      <input type="range" class="ps-range" min={0} max={1} step={0.001} aria-label={trf('{label} slider', { label: tr(label) })} value={slPos({ ...r, log }, v)}
         onPointerDown={() => {
           endDrag();
           drag = `slider:${dk}:${++dragSeq}`;
@@ -134,8 +135,8 @@ export function ParamSlider({ part, k, label, v, unit = '', scale = 1, dmin, dma
         onKeyDown={e => e.stopPropagation()} />
       <div class="ps-lims">
         {lim('min')}
-        <label class={'ps-log' + (canLog ? '' : ' off')} aria-disabled={canLog ? undefined : 'true'} title={canLog ? 'Logarithmic: equal steps per decade' : 'Log needs Min and Max on the same side of zero (both positive or both negative)'}>
-          <input type="checkbox" aria-label={`${label} slider logarithmic`} checked={log} disabled={!canLog} onChange={e => set({ log: (e.currentTarget as HTMLInputElement).checked })} />Log
+        <label class={'ps-log' + (canLog ? '' : ' off')} aria-disabled={canLog ? undefined : 'true'} title={canLog ? tr('Logarithmic: equal steps per decade') : tr('Log needs Min and Max on the same side of zero (both positive or both negative)')}>
+          <input type="checkbox" aria-label={trf('{label} slider logarithmic', { label: tr(label) })} checked={log} disabled={!canLog} onChange={e => set({ log: (e.currentTarget as HTMLInputElement).checked })} />{tr('Log')}
         </label>
         {lim('max')}
       </div>

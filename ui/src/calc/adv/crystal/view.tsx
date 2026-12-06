@@ -11,6 +11,7 @@ import { themed } from '../../Visuals';
 import { XP, NEED } from './data';
 import { xtSolve, xtTemp } from './model';
 import { placeXtal, openXtal } from './place';
+import { tr, trf } from '@/i18n/tr';
 
 function LoadPlot({ r, full }: { r: any; full: boolean }) {
   const s = r.s, x = s.x, b = s.b;
@@ -24,14 +25,14 @@ function LoadPlot({ r, full }: { r: any; full: boolean }) {
   const allow = Math.max(s.o.req - x.tol - r.bud[1][1] - r.bud[2][1], 0);
   return <><Legend items={[['#FF6B00', 'frequency error, C1 = C2'], ['#888', `stray ${eng(b.cs, 'F')} ±${eng(b.csu, 'F')}`], ['#22C55E', `budget left ±${allow.toFixed(0)} ppm`]]} />
     <Plot fill={full} o={{ h: full ? 200 : 240, series: [{ pts: d.mid, c: '#FF6B00' }], fills: [{ lo: d.lo, hi: d.hi, c: '#888', op: 0.13 }], yr: [Math.max(Math.min(...d.ys), -80), Math.min(Math.max(...d.ys), 80)], xl: 'C1 = C2 (pF)', yl: 'ppm', fx: v => v.toFixed(0), fy: v => v.toFixed(0),
-      hbands: [{ y0: -allow, y1: allow, c: '#22C55E' }], pts: d.pts, vl: [{ x: r.exact * 1e12, c: '#22C55E', t: `exact ${eng(r.exact, 'F')}` }, { x: r.c1 * 1e12, c: '#FF6B00', t: `${b.ser} ${eng(r.c1, 'F')}: ${ppm(r.err0)}`, dy: 14 }] }} /></>;
+      hbands: [{ y0: -allow, y1: allow, c: '#22C55E' }], pts: d.pts, vl: [{ x: r.exact * 1e12, c: '#22C55E', t: trf("exact {p0}", { p0: eng(r.exact, 'F') }) }, { x: r.c1 * 1e12, c: '#FF6B00', t: `${b.ser} ${eng(r.c1, 'F')}: ${ppm(r.err0)}`, dy: 14 }] }} /></>;
 }
 function RnPlot({ r, full }: { r: any; full: boolean }) {
   const o = r.s.o, g0 = r.gmc / 10, g1 = Math.max(o.gm * 20, r.gmOpt * 5);
   const pts = useMemo(() => range(g0, g1, 160, true).map(g => [g, Math.abs(r.Rn(g))] as [number, number]), [r]);
   return <><Legend items={[['#FF6B00', '|Rn| the amplifier gives'], ['#EF4444', 'ESR', true], ['#22C55E', '5 × ESR', true]]} />
     <Plot fill={full} o={{ h: full ? 190 : 240, logx: true, logy: true, series: [{ pts, c: '#FF6B00' }], xr: [g0, g1], yr: [r.R / 3, Math.max(r.RnMax, r.R * 5) * 4], xl: 'amplifier gm (A/V)', yl: '|Rn| (Ω)', fx: v => eng(v, '', 2), fy: v => eng(v, '', 2),
-      hl: [{ y: r.R, c: '#EF4444', t: `ESR ${eng(r.R, 'Ω')}` }, { y: 5 * r.R, c: '#22C55E', t: '5 × ESR' }], vl: [{ x: o.gm, c: '#FF6B00', t: `gm ${eng(o.gm, 'A/V')}` }, { x: r.gmc, c: '#888', t: `gm crit ${eng(r.gmc, '')}`, dy: 14 }], pts: [{ x: o.gm, y: r.rn, c: '#FF6B00' }] }} /></>;
+      hl: [{ y: r.R, c: '#EF4444', t: trf("ESR {p0}", { p0: eng(r.R, 'Ω') }) }, { y: 5 * r.R, c: '#22C55E', t: '5 × ESR' }], vl: [{ x: o.gm, c: '#FF6B00', t: trf("gm {p0}", { p0: eng(o.gm, 'A/V') }) }, { x: r.gmc, c: '#888', t: trf("gm crit {p0}", { p0: eng(r.gmc, '') }), dy: 14 }], pts: [{ x: o.gm, y: r.rn, c: '#FF6B00' }] }} /></>;
 }
 function TempPlot({ r, full }: { r: any; full: boolean }) {
   const s = r.s, o = s.o, ts = range(-40, r.khz ? 105 : 85, 70);
@@ -69,66 +70,66 @@ export default function View(p: AdvViewProps) {
     { label: 'Load caps', value: a.head.caps, options: [['sug', 'Suggested'], ['mine', 'Typed']], onChange: pick('head.caps') },
   ]} />;
   const g = {
-    x: <Group key="x" title="Crystal (datasheet)"><F3>{F('x.f', 'Frequency', khz ? 'kHz' : 'MHz', khz ? 1e3 : 1e6)}{F('x.cl', 'CL', 'pF', 1e-12)}{F('x.esr', 'ESR max', khz ? 'kΩ' : 'Ω', khz ? 1e3 : 1)}{F('x.c0', 'C0', 'pF', 1e-12)}{F('x.cm', 'C1 motional', 'fF', 1e-15)}{F('x.dl', 'Drive max', 'µW', 1e-6)}</F3>
+    x: <Group key="x" title={tr('Crystal (datasheet)')}><F3>{F('x.f', 'Frequency', khz ? 'kHz' : 'MHz', khz ? 1e3 : 1e6)}{F('x.cl', 'CL', 'pF', 1e-12)}{F('x.esr', 'ESR max', khz ? 'kΩ' : 'Ω', khz ? 1e3 : 1)}{F('x.c0', 'C0', 'pF', 1e-12)}{F('x.cm', 'C1 motional', 'fF', 1e-15)}{F('x.dl', 'Drive max', 'µW', 1e-6)}</F3>
       <div class="adv-tm-pad" /><F3>{F('x.tol', 'Tolerance', '±ppm')}{khz ? null : F('x.stab', 'Stability', '±ppm')}{F('x.age', 'Aging 1st yr', '±ppm')}{F('x.years', 'Life', 'years')}</F3></Group>,
-    b: <Group key="b" title="Board and load capacitors"><F3>{F('b.cs', 'Stray', 'pF', 1e-12)}{F('b.csu', 'Stray unsure', '±pF', 1e-12)}{F('b.ctol', 'Cap tol.', '±%')}{F('b.c1', 'C1', 'pF', 1e-12, sug ? { solved: true, show: r.c1 } : {})}{F('b.c2', 'C2', 'pF', 1e-12, sug ? { solved: true, show: r.c2 } : {})}</F3>
-      <Sub>Series</Sub><Pills small value={a.b.ser} options={[['E12', 'E12'], ['E24', 'E24']]} onChange={pick('b.ser')} /></Group>,
-    o: <Group key="o" title="Oscillator"><F3>{F('o.gm', 'Amplifier gm', khz ? 'µA/V' : 'mA/V', khz ? 1e-6 : 1e-3)}{F('o.rext', 'Rext', 'Ω')}{F('o.vpp', 'Vpp at XIN', 'V')}</F3>
-      <Note>gm from the MCU datasheet (oscillator transconductance, or 5 × its Gm_crit_max). Vpp measured at XIN with a low-capacitance probe.</Note></Group>,
-    need: <Group key="need" title="Accuracy target"><Pills small value={a.o.need} options={[['uart', 'UART 2 %'], ['usbfs', 'USB FS'], ['eth', 'Ethernet'], ['ble', 'BLE'], ['rtc', 'RTC 20 ppm']]} onChange={v => set({ 'o.need': v, 'o.req': NEED[v] })} />
+    b: <Group key="b" title={tr('Board and load capacitors')}><F3>{F('b.cs', 'Stray', 'pF', 1e-12)}{F('b.csu', 'Stray unsure', '±pF', 1e-12)}{F('b.ctol', 'Cap tol.', '±%')}{F('b.c1', 'C1', 'pF', 1e-12, sug ? { solved: true, show: r.c1 } : {})}{F('b.c2', 'C2', 'pF', 1e-12, sug ? { solved: true, show: r.c2 } : {})}</F3>
+      <Sub>{tr('Series')}</Sub><Pills small value={a.b.ser} options={[['E12', 'E12'], ['E24', 'E24']]} onChange={pick('b.ser')} /></Group>,
+    o: <Group key="o" title={tr('Oscillator')}><F3>{F('o.gm', 'Amplifier gm', khz ? 'µA/V' : 'mA/V', khz ? 1e-6 : 1e-3)}{F('o.rext', 'Rext', 'Ω')}{F('o.vpp', 'Vpp at XIN', 'V')}</F3>
+      <Note>{tr('gm from the MCU datasheet (oscillator transconductance, or 5 × its Gm_crit_max). Vpp measured at XIN with a low-capacitance probe.')}</Note></Group>,
+    need: <Group key="need" title={tr('Accuracy target')}><Pills small value={a.o.need} options={[['uart', 'UART 2 %'], ['usbfs', 'USB FS'], ['eth', 'Ethernet'], ['ble', 'BLE'], ['rtc', 'RTC 20 ppm']]} onChange={v => set({ 'o.need': v, 'o.req': NEED[v] })} />
       <div class="adv-tm-pad" /><F3>{F('o.req', 'Target', '±ppm')}{F('o.tmin', 'T min', '°C')}{F('o.tmax', 'T max', '°C')}</F3></Group>,
   };
   const order: Record<string, (keyof typeof g)[]> = { caps: ['x', 'b'], osc: ['o', 'x'], budget: ['need', 'x'], verify: ['x', 'b'] };
   const tab = ['caps', 'osc', 'budget', 'verify'].includes(a.tab) ? a.tab : 'caps';
   const inputs = full ? <>{g.x}{g.b}{g.o}{g.need}</> : <>{order[tab].map(k => g[k])}</>;
   const tiles: Tile[] = [
-    { k: 'C1 = C2', v: eng(r.c1, 'F'), s: sug ? `${a.b.ser}, exact ${eng(r.exact, 'F')}` : 'typed', accent: true }, { k: 'CL with them', v: eng(r.cl, 'F'), s: `crystal wants ${eng(a.x.cl, 'F')}` }, { k: 'Load error', v: ppm(r.err0), s: `${ppm(r.lo, 0)} / ${ppm(r.hi, 0)} with tol.` }, { k: 'Pulling', v: `${r.S.toFixed(2)} ppm/pF`, s: 'at this CL' },
-    { k: 'Gain margin', v: `${r.margin.toFixed(1)}×`, s: `gm crit ${eng(r.gmc, 'A/V')}`, accent: r.margin >= 5, state: r.margin >= 5 ? undefined : 'warn' }, { k: 'Neg. resistance', v: eng(-r.rn, 'Ω'), s: `${(r.rn / r.R).toFixed(1)} × ESR` }, { k: 'Drive level', v: eng(r.DL, 'W'), s: `max ${eng(a.x.dl, 'W')}`, state: r.DL > a.x.dl ? 'bad' : undefined }, { k: 'Start-up', v: isFinite(r.tStart) ? eng(r.tStart, 's') : 'never', s: 'noise to full, estimate' },
+    { k: 'C1 = C2', v: eng(r.c1, 'F'), s: sug ? trf("{p0}, exact {p1}", { p0: a.b.ser, p1: eng(r.exact, 'F') }) : 'typed', accent: true }, { k: 'CL with them', v: eng(r.cl, 'F'), s: trf("crystal wants {p0}", { p0: eng(a.x.cl, 'F') }) }, { k: 'Load error', v: ppm(r.err0), s: trf("{p0} / {p1} with tol.", { p0: ppm(r.lo, 0), p1: ppm(r.hi, 0) }) }, { k: 'Pulling', v: `${r.S.toFixed(2)} ppm/pF`, s: 'at this CL' },
+    { k: 'Gain margin', v: `${r.margin.toFixed(1)}×`, s: trf("gm crit {p0}", { p0: eng(r.gmc, 'A/V') }), accent: r.margin >= 5, state: r.margin >= 5 ? undefined : 'warn' }, { k: 'Neg. resistance', v: eng(-r.rn, 'Ω'), s: trf("{p0} × ESR", { p0: (r.rn / r.R).toFixed(1) }) }, { k: 'Drive level', v: eng(r.DL, 'W'), s: trf("max {p0}", { p0: eng(a.x.dl, 'W') }), state: r.DL > a.x.dl ? 'bad' : undefined }, { k: 'Start-up', v: isFinite(r.tStart) ? eng(r.tStart, 's') : 'never', s: 'noise to full, estimate' },
   ];
   const Table2 = () => {
     const vals = [...new Set(['E12', 'E24'].flatMap(ser => neighbours(r.exact, ser, 2)))].sort((x, y) => x - y);
     return <><Table head={['C1 = C2', 'CL', 'Error', 'Margin']} left={[0]} hl={vals.indexOf(r.c1)}
-      rows={vals.map(c => { const cl = r.CLof(c, c, a.b.cs); const e12 = E.E12.some(m => Math.abs(m - c / 10 ** Math.floor(Math.log10(c)) * 1e0) < 1e-6); return [<>{eng(c, 'F')}{e12 ? '' : <span class="adv-tm-mut">E24</span>}</>, eng(cl, 'F'), ppm(r.load(cl)), `${(a.o.gm / (4 * r.R * r.w ** 2 * (a.x.c0 + cl) ** 2)).toFixed(1)}×`]; })} />
-      <Note>Exact is {eng(r.exact, 'F')} = 2 (CL − Cs). A smaller CL raises the margin and the pulling. A larger CL lowers both.</Note></>;
+      rows={vals.map(c => { const cl = r.CLof(c, c, a.b.cs); const e12 = E.E12.some(m => Math.abs(m - c / 10 ** Math.floor(Math.log10(c)) * 1e0) < 1e-6); return [<>{eng(c, 'F')}{e12 ? '' : <span class="adv-tm-mut">{tr('E24')}</span>}</>, eng(cl, 'F'), ppm(r.load(cl)), `${(a.o.gm / (4 * r.R * r.w ** 2 * (a.x.c0 + cl) ** 2)).toFixed(1)}×`]; })} />
+      <Note>{tr('Exact is')} {eng(r.exact, 'F')} {tr('= 2 (CL − Cs). A smaller CL raises the margin and the pulling. A larger CL lowers both.')}</Note></>;
   };
   const Parts = () => {
     const esrMax = a.o.gm / (5 * 4 * r.w * r.w * (a.x.c0 + r.cl) ** 2) - a.o.rext, left = a.o.req - r.bud[2][1] - r.bud[3][1] - (r.khz ? r.bud[1][1] : 0);
     return <Spec rows={[
-      { k: 'Crystal', v: <><b>{eng(a.x.f, 'Hz', 5)}</b>, CL <b>{eng(a.x.cl, 'F')}</b></> }, { k: 'ESR', sub: true, v: <>≤ <b>{eng(esrMax, 'Ω')}</b> (margin 5)</> },
-      { k: r.khz ? 'Tolerance at 25 °C' : 'Tolerance + stability', sub: true, v: left > 0 ? <>≤ <b>±{left.toFixed(0)} ppm</b> together</> : <span class="bad">no crystal fits: TCXO</span> },
+      { k: 'Crystal', v: <><b>{eng(a.x.f, 'Hz', 5)}</b>{tr(', CL')} <b>{eng(a.x.cl, 'F')}</b></> }, { k: 'ESR', sub: true, v: <>≤ <b>{eng(esrMax, 'Ω')}</b> {tr('(margin 5)')}</> },
+      { k: r.khz ? 'Tolerance at 25 °C' : 'Tolerance + stability', sub: true, v: left > 0 ? <>≤ <b>±{left.toFixed(0)} {tr('ppm')}</b> {tr('together')}</> : <span class="bad">{tr('no crystal fits: TCXO')}</span> },
       { k: 'Drive level rating', sub: true, v: <>≥ <b>{eng(r.DL * 2, 'W')}</b></> },
-      { k: 'C1, C2', v: <><b>{eng(r.c1, 'F')}</b>{r.c2 !== r.c1 ? <> / <b>{eng(r.c2, 'F')}</b></> : null} <b>C0G</b> ±{a.b.ctol} % (or ±0.25 pF), 50 V</> },
-      ...(r.DL > a.x.dl ? [{ k: 'Rext', v: <><b>{eng(nearest(r.rextSug, 'E24'), 'Ω')}</b> at XOUT</> }] : []),
+      { k: 'C1, C2', v: <><b>{eng(r.c1, 'F')}</b>{r.c2 !== r.c1 ? <> / <b>{eng(r.c2, 'F')}</b></> : null} <b>{tr('C0G')}</b> ±{a.b.ctol} {tr('% (or ±0.25 pF), 50 V')}</> },
+      ...(r.DL > a.x.dl ? [{ k: 'Rext', v: <><b>{eng(nearest(r.rextSug, 'E24'), 'Ω')}</b> {tr('at XOUT')}</> }] : []),
       { k: 'Layout', v: 'short traces, ground guard, no signals under the crystal' },
     ]} />;
   };
   const Bud = () => {
     const rs: [string, number, string, boolean?][] = [...r.bud.map(([n, v]: [string, number]) => [n, v, `±${v.toFixed(1)} ppm`] as [string, number, string]), ['Worst case (sum)', r.total, `±${r.total.toFixed(1)} ppm`, true], ['Root sum of squares', r.rss, `±${r.rss.toFixed(1)} ppm`, true], ['Target', a.o.req, `±${a.o.req} ppm`, true]];
-    return <><Budget rows={rs} scale={Math.max(r.total, a.o.req)} /><Note>{r.khz ? `A ppm is 0.0864 s/day, so ±${r.total.toFixed(0)} ppm is ±${(r.total * 0.0864).toFixed(1)} s/day or ±${(r.total * 2.592).toFixed(0)} s/month. ` : ''}Aging grows with the log of time: first-year value × (1 + log10 years), an approximation. A 10-year figure from the datasheet replaces it.</Note></>;
+    return <><Budget rows={rs} scale={Math.max(r.total, a.o.req)} /><Note>{r.khz ? trf("A ppm is 0.0864 s/day, so ±{p0} ppm is ±{p1} s/day or ±{p2} s/month. ", { p0: r.total.toFixed(0), p1: (r.total * 0.0864).toFixed(1), p2: (r.total * 2.592).toFixed(0) }) : ''}{tr('Aging grows with the log of time: first-year value × (1 + log10 years), an approximation. A 10-year figure from the datasheet replaces it.')}</Note></>;
   };
   const applyOps = (): Op[] => { const o: Op[] = []; for (const q of ctx.selection) { if (q.type === 'cap') o.push({ op: 'set', id: q.id, key: 'c', value: r.c1 }); else if (q.type === 'xtal') o.push({ op: 'set', id: q.id, key: 'cl', value: a.x.cl }); } return o; };
   const hasSel = ctx.selection.some(x => x.type === 'cap' || x.type === 'xtal');
   const fosc = a.x.f * (1 + r.err0 * 1e-6);
-  const acts = <Acts><Btn pri onClick={() => place('Place load circuit and run AC', c => placeXtal(r, c), openXtal(r))}>Place load circuit and run AC</Btn><Btn disabled={!hasSel} onClick={() => place('Apply to crystal and caps', () => applyOps())}>Apply to crystal and caps</Btn></Acts>;
+  const acts = <Acts><Btn pri onClick={() => place('Place load circuit and run AC', c => placeXtal(r, c), openXtal(r))}>{tr('Place load circuit and run AC')}</Btn><Btn disabled={!hasSel} onClick={() => place('Apply to crystal and caps', () => applyOps())}>{tr('Apply to crystal and caps')}</Btn></Acts>;
   const Verify = () => <>
     <VerifyTable rows={[{ name: 'Load error (loop resonance)', calc: `${ppm(r.err0)}, ${eng(fosc, 'Hz', 7)}`, range: 'loop phase within ±6° at the calculated frequency' }, { name: 'Negative resistance at f', calc: eng(-r.rn, 'Ω'), range: 'Vittoz curve, not simulated' }, { name: 'Start-up (noise to full amplitude)', calc: eng(r.tStart, 's'), range: 'estimate, not simulated' }, { name: 'Frequency spread', calc: `${ppm(r.lo, 0)} / ${ppm(r.hi, 0)}`, range: 'calculator only, no frequency-of-zero-phase measurement' }]} />
     {acts}
-    <Note>The placed circuit has the xtal (freq, cl, esr, c0, cm), C1 and C2 with each pin stray added (2 Cs), and the AC source in the loop through the ground. At the frequency of the crystal with its load the loop current is in phase with the drive, which is the load error the calculator gives. Equal C1 and C2 match the CL formula exactly. The amplifier, the start-up and the drive level are not simulated here.</Note></>;
+    <Note>{tr('The placed circuit has the xtal (freq, cl, esr, c0, cm), C1 and C2 with each pin stray added (2 Cs), and the AC source in the loop through the ground. At the frequency of the crystal with its load the loop current is in phase with the drive, which is the load error the calculator gives. Equal C1 and C2 match the CL formula exactly. The amplifier, the start-up and the drive level are not simulated here.')}</Note></>;
   const checks = rows(r.checks);
   const pickSt = (re: RegExp) => { const c = r.checks.filter((x: any) => re.test(x[0])); return c.some((x: any) => x[3] === 'bad') ? 'bad' : c.some((x: any) => x[3] === 'warn') ? 'warn' : 'ok'; };
   const tabs = [{ id: 'caps', label: 'Load capacitors', status: pickSt(/Load|stray/) }, { id: 'osc', label: 'Oscillator margin and drive', status: pickSt(/margin|Negative|Best|Drive/) }, { id: 'budget', label: 'Frequency budget', status: pickSt(/budget/) }, { id: 'verify', label: 'Verify in simulation' }] as any;
-  const chk = <Card key="chk" title="Checks" span={!full ? 2 : undefined} right={<StateWord rows={checks} />} scroll><Checks rows={checks} /></Card>;
-  const warns = r.W.length ? <Warn items={r.W} /> : full ? <Note>No warnings.</Note> : null;
-  const budBadge = <span class={r.total <= a.o.req ? 'adv-tm-state ok' : 'adv-tm-state bad'}>±{r.total.toFixed(0)} ppm</span>;
+  const chk = <Card key="chk" title={tr('Checks')} span={!full ? 2 : undefined} right={<StateWord rows={checks} />} scroll><Checks rows={checks} /></Card>;
+  const warns = r.W.length ? <Warn items={r.W} /> : full ? <Note>{tr('No warnings.')}</Note> : null;
+  const budBadge = <span class={r.total <= a.o.req ? 'adv-tm-state ok' : 'adv-tm-state bad'}>±{r.total.toFixed(0)} {tr('ppm')}</span>;
   let panels: any;
   if (full) panels = <>
-    <Card title="Result" scroll><Tiles items={tiles} /><div class="adv-tm-pad">{warns}</div></Card><Card title="Frequency error vs load capacitors" fit><LoadPlot r={r} full /></Card><Card title="Parts" scroll><Parts />{acts}</Card>
-    {chk}<Card title="Negative resistance vs amplifier gm" fit><RnPlot r={r} full /></Card><Card title="Frequency vs temperature" fit><TempPlot r={r} full /></Card>
-    <Card title="Frequency budget" right={budBadge} scroll><Bud /></Card><Card title="Pierce oscillator" fit><Pierce r={r} /></Card><Card title="Standard values" scroll><Table2 /></Card>
+    <Card title={tr('Result')} scroll><Tiles items={tiles} /><div class="adv-tm-pad">{warns}</div></Card><Card title={tr('Frequency error vs load capacitors')} fit><LoadPlot r={r} full /></Card><Card title={tr('Parts')} scroll><Parts />{acts}</Card>
+    {chk}<Card title={tr('Negative resistance vs amplifier gm')} fit><RnPlot r={r} full /></Card><Card title={tr('Frequency vs temperature')} fit><TempPlot r={r} full /></Card>
+    <Card title={tr('Frequency budget')} right={budBadge} scroll><Bud /></Card><Card title={tr('Pierce oscillator')} fit><Pierce r={r} /></Card><Card title={tr('Standard values')} scroll><Table2 /></Card>
   </>;
-  else if (tab === 'caps') panels = <><Card title="Result" span={2}><Tiles items={tiles} />{warns}</Card><Card title="Frequency error vs load capacitors"><LoadPlot r={r} full={false} /></Card><Card title="Standard values"><Table2 /></Card></>;
-  else if (tab === 'osc') panels = <><Card title="Negative resistance vs amplifier gm"><RnPlot r={r} full={false} /></Card><Card title="Pierce oscillator"><Pierce r={r} /></Card>{chk}</>;
-  else if (tab === 'budget') panels = <><Card title="Frequency budget" right={budBadge}><Bud /></Card><Card title="Frequency vs temperature"><TempPlot r={r} full={false} /></Card><Card title="Parts" span={2}><Parts /></Card></>;
-  else panels = <Card title="Calculator vs simulation" span={2}><Verify /></Card>;
+  else if (tab === 'caps') panels = <><Card title={tr('Result')} span={2}><Tiles items={tiles} />{warns}</Card><Card title={tr('Frequency error vs load capacitors')}><LoadPlot r={r} full={false} /></Card><Card title={tr('Standard values')}><Table2 /></Card></>;
+  else if (tab === 'osc') panels = <><Card title={tr('Negative resistance vs amplifier gm')}><RnPlot r={r} full={false} /></Card><Card title={tr('Pierce oscillator')}><Pierce r={r} /></Card>{chk}</>;
+  else if (tab === 'budget') panels = <><Card title={tr('Frequency budget')} right={budBadge}><Bud /></Card><Card title={tr('Frequency vs temperature')}><TempPlot r={r} full={false} /></Card><Card title={tr('Parts')} span={2}><Parts /></Card></>;
+  else panels = <Card title={tr('Calculator vs simulation')} span={2}><Verify /></Card>;
   return <><Head right={headRight} /><AdvShell full={full} tabs={tabs} tab={tab} setTab={t => set({ tab: t })} inputs={inputs} panels={panels} /></>;
 }

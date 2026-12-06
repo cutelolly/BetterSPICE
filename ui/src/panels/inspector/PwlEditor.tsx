@@ -6,6 +6,7 @@ import { setParam, doc, type Part } from '@/shell/adapters';
 import { parseValue } from '@/editor/inline';
 import { eng } from '@/shell/format';
 import { CATALOG } from '@/editor';
+import { tr, trf } from '@/i18n/tr';
 
 type Pts = [number, number][];
 const PRE: Record<number, string> = { 12: 'T', 9: 'G', 6: 'M', 3: 'k', 0: '', [-3]: 'm', [-6]: 'u', [-9]: 'n', [-12]: 'p', [-15]: 'f' };
@@ -17,6 +18,23 @@ export function plain(x: number, u = '') {
 }
 /** A cell's text (a typo after the number, "7x", is refused, not read as 7). */
 const num = (s: string, unit: string) => parseValue(s.trim().replace(new RegExp(unit + '$', 'i'), ''));
+/**
+ * 将 PWL 文本粘贴的固定行号错误转换为当前语言。
+ *
+ * 背景/约束：parsePoints() 是可独立测试的纯函数并保留英文原文；这里只用于编辑器显示。
+ * 行号、用户粘贴的整行内容和数值不翻译，未知诊断回退 tr()。
+ *
+ * @param error parsePoints() 或单元格校验产生的英文错误。
+ * @returns 本地化后的错误文本。
+ * @throws 不主动抛出异常。
+ * @example
+ * localizePwlError('Line 2: "x" is not a time (0 or later) and a value. Nothing was changed.');
+ */
+function localizePwlError(error: string): string {
+  const m = /^Line (\d+): "(.*)" is not a time \(0 or later\) and a value\. Nothing was changed\.$/.exec(error);
+  return m ? trf('Line {line}: "{input}" is not a time (0 or later) and a value. Nothing was changed.', { line: m[1], input: m[2] }) : tr(error);
+}
+
 export function pointsOf(part: Part): Pts {
   const raw = Array.isArray(part.p?.points) ? part.p!.points as unknown[] : (CATALOG[part.type]?.params?.points ?? [[0, 0]]) as unknown[];
   return raw.map(q => (Array.isArray(q) ? [Number(q[0]), Number(q[1])] : [NaN, NaN]) as [number, number]).filter(q => isFinite(q[0]) && isFinite(q[1]));
@@ -43,7 +61,7 @@ function Cell({ k, c, x, unit, onCommit, onKey }: { k: number; c: 0 | 1; x: numb
   const text = plain(x, unit);
   useLayoutEffect(() => { const el = ref.current; if (el && document.activeElement !== el && el.value !== text) el.value = text; }, [text]);
   return (
-    <input ref={ref} class="input" data-cell={`${k}-${c}`} aria-label={`Point ${k + 1} ${c ? 'value' : 'time'}`} defaultValue={text} title={eng(x, unit, 6)}
+    <input ref={ref} class="input" data-cell={`${k}-${c}`} aria-label={c ? trf('Point {number} value', { number: k + 1 }) : trf('Point {number} time', { number: k + 1 })} defaultValue={text} title={eng(x, unit, 6)}
       onBlur={e => onCommit(k, c, (e.currentTarget as HTMLInputElement).value)}
       onKeyDown={e => { if (e.key === 'Escape') { (e.currentTarget as HTMLInputElement).value = text; e.stopPropagation(); return; } onKey(e, k, c); }}
       onFocus={e => (e.currentTarget as HTMLInputElement).select()} />
@@ -59,8 +77,8 @@ export function PwlEditor({ part, compact = false }: { part: Part; compact?: boo
   const save = (next: Pts) => { setBad(null); setParam(part.id, 'points', [...next].sort((a, b) => a[0] - b[0])); };
   const setCell = (k: number, c: 0 | 1, s: string) => {
     const x = num(s, c ? unit : 's');
-    if (!isFinite(x)) { setBad(`Point ${k + 1}: "${s}" is not a number`); return; }
-    if (c === 0 && x < 0) { setBad(`Point ${k + 1}: time cannot be negative`); return; }
+    if (!isFinite(x)) { setBad(trf('Point {number}: "{input}" is not a number', { number: k + 1, input: s })); return; }
+    if (c === 0 && x < 0) { setBad(trf('Point {number}: time cannot be negative', { number: k + 1 })); return; }
     if (pts[k][c] === x) return;
     const n = pts.map(q => [...q] as [number, number]); n[k][c] = x; save(n);
   };
@@ -89,39 +107,39 @@ export function PwlEditor({ part, compact = false }: { part: Part; compact?: boo
   if (text !== null) {
     return (
       <div class="insp-field wide-col pwl">
-        <label class="insp-lab" for={`pwl-ta-${part.id}`}>Points as text: time value per line</label>
+        <label class="insp-lab" for={`pwl-ta-${part.id}`}>{tr('Points as text: time value per line')}</label>
         <textarea id={`pwl-ta-${part.id}`} class="input pwl-ta" rows={Math.min(30, Math.max(12, pts.length + 4))} spellcheck={false} value={text}
           onInput={e => setText((e.currentTarget as HTMLTextAreaElement).value)} onKeyDown={e => e.stopPropagation()} />
-        <span class="insp-note">e.g. <code>0 0</code>, <code>1m 5</code>, <code>2m 5</code>, <code>3m 0</code>. Commas, tabs or spaces both work, and a two-column paste from a spreadsheet does too.</span>
-        {bad && <span class="insp-note bad">{bad}</span>}
+        <span class="insp-note">{tr('e.g.')} <code>0 0</code>, <code>1m 5</code>, <code>2m 5</code>, <code>3m 0</code>{tr('. Commas, tabs or spaces both work, and a two-column paste from a spreadsheet does too.')}</span>
+        {bad && <span class="insp-note bad">{localizePwlError(bad)}</span>}
         <div class="pwl-bar">
-          <button class="btn2 sm" onClick={() => { const { pts: p, bad: why } = parsePoints(text, unit); if (why || !p.length) { setBad(why ?? 'No "time value" lines found'); return; } save(p); setText(null); }}>Apply</button>
-          <button class="btn2 sm ghost" onClick={() => { setText(null); setBad(null); }}>Cancel</button>
+          <button class="btn2 sm" onClick={() => { const { pts: p, bad: why } = parsePoints(text, unit); if (why || !p.length) { setBad(why ?? tr('No "time value" lines found')); return; } save(p); setText(null); }}>{tr('Apply')}</button>
+          <button class="btn2 sm ghost" onClick={() => { setText(null); setBad(null); }}>{tr('Cancel')}</button>
         </div>
       </div>
     );
   }
   return (
     <div class={'insp-field wide-col pwl' + (compact ? ' compact' : '')}>
-      <div class="pwl-h"><span class="insp-lab">Points ({pts.length})</span>
-        <button class="linkbtn" title="Edit or paste the whole list as text" onClick={() => setText(pts.map(q => `${plain(q[0], 's')}  ${plain(q[1], unit)}`).join('\n'))}>Edit as text</button></div>
-      <div class="pwl-t" role="table" aria-label={`${part.id} PWL points`}>
-        <div class="pwl-r hd" role="row"><span>#</span><span>Time</span><span>Value</span><span /></div>
+      <div class="pwl-h"><span class="insp-lab">{tr('Points (')}{pts.length})</span>
+        <button class="linkbtn" title={tr('Edit or paste the whole list as text')} onClick={() => setText(pts.map(q => `${plain(q[0], 's')}  ${plain(q[1], unit)}`).join('\n'))}>{tr('Edit as text')}</button></div>
+      <div class="pwl-t" role="table" aria-label={trf('{id} PWL points', { id: part.id })}>
+        <div class="pwl-r hd" role="row"><span>#</span><span>{tr('Time')}</span><span>{tr('Value')}</span><span /></div>
         {pts.map((q, k) => (
           <div class="pwl-r" role="row" key={k + ':' + q[0]}>
             <span class="pwl-n">{k + 1}</span>
             <Cell k={k} c={0} x={q[0]} unit="s" onCommit={setCell} onKey={key} />
             <Cell k={k} c={1} x={q[1]} unit={unit} onCommit={setCell} onKey={key} />
             <span class="pwl-act">
-              <button class="mini" title="Insert a point after this one" aria-label={`Insert a point after point ${k + 1}`} onClick={() => insertAfter(k)}>+</button>
-              <button class="mini" title="Delete this point" aria-label={`Delete point ${k + 1}`} disabled={pts.length < 2} onClick={() => del(k)}>×</button>
+              <button class="mini" title={tr('Insert a point after this one')} aria-label={trf('Insert a point after point {number}', { number: k + 1 })} onClick={() => insertAfter(k)}>+</button>
+              <button class="mini" title={tr('Delete this point')} aria-label={trf('Delete point {number}', { number: k + 1 })} disabled={pts.length < 2} onClick={() => del(k)}>×</button>
             </span>
           </div>
         ))}
       </div>
-      {bad && <span class="insp-note bad">{bad}</span>}
-      <div class="pwl-bar"><button class="btn2 sm" onClick={() => insertAfter(pts.length - 1)}>+ Add point</button>
-        <span class="insp-note">Tab or Enter moves between cells, and Enter on the last value adds a point. Times sort themselves.</span></div>
+      {bad && <span class="insp-note bad">{localizePwlError(bad)}</span>}
+      <div class="pwl-bar"><button class="btn2 sm" onClick={() => insertAfter(pts.length - 1)}>{tr('+ Add point')}</button>
+        <span class="insp-note">{tr('Tab or Enter moves between cells, and Enter on the last value adds a point. Times sort themselves.')}</span></div>
     </div>
   );
 }
