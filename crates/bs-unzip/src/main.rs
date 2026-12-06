@@ -464,6 +464,17 @@ fn unpack_with_limits(
                 continue;
             }
         };
+        // by_index 成功即视为一个条目；即使随后 name() 或路径校验失败，也必须占用条目额度，
+        // 否则可用大量坏名称条目绕过 max_files。
+        file_entries = file_entries
+            .checked_add(1)
+            .ok_or_else(|| UnpackError::Limit("entry count overflows usize".into()))?;
+        if file_entries > limits.max_files {
+            return Err(UnpackError::Limit(format!(
+                "entry count exceeds {}",
+                limits.max_files
+            )));
+        }
         // zip 9 的 name() 会校验 UTF-8/名称结构并返回 Result。坏名称不能用于路径或日志伪造：
         // 按普通条目失败计数并继续，资源超限仍由后续统一路径处理。
         let name = match entry.name() {
@@ -478,16 +489,6 @@ fn unpack_with_limits(
         };
         let declared = entry.size();
         let result = (|| -> Result<bool, UnpackError> {
-            // 目录和普通条目都计入总数，包括随后因路径或 CRC 失败的条目，避免用大量空目录绕过限制。
-            file_entries = file_entries
-                .checked_add(1)
-                .ok_or_else(|| UnpackError::Limit("entry count overflows usize".into()))?;
-            if file_entries > limits.max_files {
-                return Err(UnpackError::Limit(format!(
-                    "entry count exceeds {}",
-                    limits.max_files
-                )));
-            }
             // enclosed_name refuses absolute paths and any name that climbs out with ".."
             let rel = entry
                 .enclosed_name()
