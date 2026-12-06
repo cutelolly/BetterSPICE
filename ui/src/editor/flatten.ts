@@ -77,7 +77,15 @@ export interface FlatResult {
   offsets: Map<string, Pt>;
   /** sheets without a loaded document (their contents are missing from the flat doc) */
   missing: string[];
+  /** sheets left out because their id holds a slash, colon or backslash (as bs-engine's hier.rs refuses them): the id is
+   *  a path element of every name inside, so "A/B" at the root and B inside A would share parts and nets */
+  refused: string[];
+  /** sheets left out because they sit deeper than {@link MAX_SHEET_DEPTH} levels, where bs-engine's hier.rs refuses them */
+  deep: string[];
 }
+
+/** Levels of sheets inside sheets that are flattened, as in bs-engine's hier.rs: a sheet below that is left out. */
+export const MAX_SHEET_DEPTH = 16;
 
 const BLOCK = 4000; // grid units between instance coordinate blocks
 
@@ -92,9 +100,9 @@ export function flatName(n: string): string { return n.trim().replace(/[\\/:]/g,
 export function flatten(root: BscDoc): FlatResult {
   const out: BscDoc = { ...root, parts: [], wires: [], labels: [], probes: [], power: [], globals: [], graphics: [], sheets: [], ports: [] };
   const offsets = new Map<string, Pt>();
-  const missing: string[] = [];
+  const missing: string[] = [], refused: string[] = [], deep: string[] = [];
   let block = 0;
-  const walk = (d: BscDoc, prefix: string, off: Pt, pinNames: string[] = []) => {
+  const walk = (d: BscDoc, prefix: string, off: Pt, pinNames: string[] = [], depth = 0) => {
     offsets.set(prefix, off);
     const P = (q: Pt): Pt => [q[0] + off[0], q[1] + off[1]];
     for (const p of withoutNotes(d.parts)) out.parts.push({ ...p, id: prefix + p.id, pins: p.pins.map(P) } as BscPart);
@@ -132,15 +140,17 @@ export function flatten(root: BscDoc): FlatResult {
     for (const pr of d.probes) out.probes.push({ ...pr, label: prefix + pr.label, ...(pr.at ? { at: P(pr.at) } : {}), ...(pr.ref ? { ref: P(pr.ref) } : {}), ...(pr.part ? { part: prefix + pr.part } : {}) });
     for (const sh of d.sheets || []) {
       const cp = prefix + sh.id + '/';
+      if (/[\\/:]/.test(sh.id)) { refused.push(cp.slice(0, -1)); continue; }
       for (const sp of sh.pins || []) out.labels.push({ name: cp.slice(0, -1) + ':' + flatName(sp.name), at: P(sheetPinAt(sh, sp)) });
       const child = sheetDoc(sh);
       if (!child) { missing.push(cp.slice(0, -1)); continue; }
+      if (depth >= MAX_SHEET_DEPTH) { deep.push(cp.slice(0, -1)); continue; }
       block++;
-      walk(child, cp, [block * BLOCK, 0], (sh.pins || []).map(sp => sp.name));
+      walk(child, cp, [block * BLOCK, 0], (sh.pins || []).map(sp => sp.name), depth + 1);
     }
   };
   walk(root, '', [0, 0]);
-  return { doc: out, offsets, missing };
+  return { doc: out, offsets, missing, refused, deep };
 }
 
 /** Map a flat frame point key for a point (x, y) of the sheet with prefix. */
@@ -156,13 +166,13 @@ export function pathPrefix(path: SheetRef[]): string { return path.map(p => p.id
 export function flatOffsets(root: BscDoc): Map<string, Pt> {
   const offsets = new Map<string, Pt>();
   let block = 0;
-  const walk = (d: BscDoc, prefix: string, off: Pt) => {
+  const walk = (d: BscDoc, prefix: string, off: Pt, depth = 0) => {
     offsets.set(prefix, off);
     for (const sh of d.sheets || []) {
       const child = sheetDoc(sh);
-      if (!child) continue;
+      if (!child || /[\\/:]/.test(sh.id) || depth >= MAX_SHEET_DEPTH) continue;
       block++;
-      walk(child, prefix + sh.id + '/', [block * BLOCK, 0]);
+      walk(child, prefix + sh.id + '/', [block * BLOCK, 0], depth + 1);
     }
   };
   walk(root, '', [0, 0]);

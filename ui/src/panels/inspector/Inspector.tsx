@@ -49,8 +49,8 @@ import { CmcCurves } from './CmcCurves';
 import { CurveEditor } from './CurveEditor';
 import { mismatchOfPart, mismatchSentence, MARK_TEXT } from '@/panels/library/datasheetMismatch';
 import { DatasheetNote } from '@/panels/library/DatasheetNote';
-import { CheckMark, CheckPanel } from '@/panels/library/DatasheetCheck';
-import { checkOfPart, ensureChecks } from '@/panels/library/dsCheckStore';
+import { CheckMark, CheckPanel, UnverifiedMark } from '@/panels/library/DatasheetCheck';
+import { checkOfPart, ensureChecks, isUnverifiedPart } from '@/panels/library/dsCheckStore';
 import { GateCapsHint } from './GateCapsHint';
 import { PartKeyFigures } from '@/panels/library/KeyFiguresView';
 import { PREVIEW_TYPES } from '@/engine/sourcewave';
@@ -280,7 +280,7 @@ export function Inspector() {
           {!group && model && <div class="insp-mtag" title={trf('Model: {name}', { name: model })}>{model}</div>}
           {!group && edited && <span class="dsm edited" data-edited-mark title={tr('This part runs an edited copy of the vendor model, kept in the circuit. Simulate uses the copy. The vendor file is untouched.')}>{tr('edited copy')}</span>}
           {!group && dsm && <span class="dsm" data-ds-mark title={mismatchSentence(dsm)}>{MARK_TEXT}</span>}
-          {!group && dsc && <CheckMark c={dsc} />}
+          {!group && (dsc ? <CheckMark c={dsc} /> : model && isUnverifiedPart(part) && <UnverifiedMark />)}
         </div>
       </div>
       {group ? <div class="insp-note multi">{tr('Editing')} {group.map(p => p.id).join(', ')} {tr('together. A value set here goes to all of them.')}</div>

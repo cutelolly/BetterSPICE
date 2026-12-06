@@ -129,7 +129,7 @@ fn spawn(o: &PoolOpts) -> std::io::Result<Child2> {
 /// (0xC0000142), STATUS_NO_MEMORY (0xC0000017), STATUS_COMMITMENT_LIMIT (0xC000012D). On a loaded machine a worker dies this way some
 /// 50 ms after the spawn, and each such worker used to take one job along as "ngspice crashed on this model": on 4 Nov a moment of
 /// about 1.5 s marked 29 op-amps broken, whichever came next in the queue. Only with no breadcrumb from the worker, see the caller.
-fn start_failure(code: Option<i32>) -> bool {
+pub(crate) fn start_failure(code: Option<i32>) -> bool {
     matches!(code.map(|c| c as u32), Some(0xC000_0142 | 0xC000_0017 | 0xC000_012D))
 }
 
@@ -146,6 +146,13 @@ fn start_retry(fails: &mut u32) -> bool {
     let step = if cfg!(test) { Duration::from_millis(5) } else { Duration::from_secs(1) };
     std::thread::sleep(step * (*fails).min(10));
     true
+}
+
+/// True when `o` must not replace the verdict stored for its model (`stored`): no run happened (`Outcome::no_verdict`),
+/// or ngspice met a Cadence-encrypted model that PSpice judged before (its phase decides). A run that did not happen used
+/// to overwrite the stored verdict with "broken" (340745739 is the same fault for PSpice).
+pub fn keeps_stored(stored: Option<&Value>, o: &Outcome) -> bool {
+    stored.is_some_and(|v| o.no_verdict || (o.status == "encrypted" && v.get("sim").and_then(|x| x.as_str()) == Some("pspice")))
 }
 
 /// Run all jobs; `on_result` is called on the calling thread for every outcome.
@@ -191,7 +198,7 @@ pub fn run(jobs: Vec<Job>, o: PoolOpts, mut on_result: impl FnMut(Outcome, usize
                                     q.lock().unwrap().push_front(vec![job]);
                                     continue;
                                 }
-                                let _ = tx.send(Outcome { id: job.id.clone(), mpn: job.mpn.clone(), status: "broken".into(), reason: format!("Cannot start worker {}: {e}.", o.program.display()), ..Default::default() });
+                                let _ = tx.send(Outcome { id: job.id.clone(), mpn: job.mpn.clone(), status: "broken".into(), reason: format!("No verdict: cannot start worker {}: {e}.", o.program.display()), no_verdict: true, ..Default::default() });
                                 continue;
                             }
                         }
@@ -205,7 +212,7 @@ pub fn run(jobs: Vec<Job>, o: PoolOpts, mut on_result: impl FnMut(Outcome, usize
                             q.lock().unwrap().push_front(vec![job]);
                             continue;
                         }
-                        let _ = tx.send(Outcome { id: job.id.clone(), mpn: job.mpn.clone(), status: "broken".into(), reason: "The worker process exited before taking the job (ngspice crash on the previous model).".into(), ..Default::default() });
+                        let _ = tx.send(Outcome { id: job.id.clone(), mpn: job.mpn.clone(), status: "broken".into(), reason: "No verdict: the worker process exited before taking the job (ngspice crash on the previous model).".into(), no_verdict: true, ..Default::default() });
                         continue;
                     }
                     let t0 = Instant::now();
@@ -271,7 +278,7 @@ pub fn run(jobs: Vec<Job>, o: PoolOpts, mut on_result: impl FnMut(Outcome, usize
                                     continue;
                                 }
                                 let reason = format!("No verdict: the worker process could not start ({:#010X}), {START_RETRIES} times in a row. The machine was out of a resource, this says nothing about the model.", code.unwrap_or(0) as u32);
-                                let _ = tx.send(Outcome { id: job.id.clone(), mpn: job.mpn.clone(), status: "broken".into(), reason, ms: t0.elapsed().as_millis() as u64, ..Default::default() });
+                                let _ = tx.send(Outcome { id: job.id.clone(), mpn: job.mpn.clone(), status: "broken".into(), reason, ms: t0.elapsed().as_millis() as u64, no_verdict: true, ..Default::default() });
                                 continue;
                             }
                             let reason = format!("ngspice crashed the worker process on this model{during} (exit code {}).", code.map(|c| c.to_string()).unwrap_or_else(|| "none".into()));
@@ -424,6 +431,9 @@ pub fn load_status(dir: &Path, kind: &str) -> BTreeMap<String, Value> {
 /// Read every record of `kind` from `{kind}.json` and its shards `{kind}-1..n.json` (model-status or
 /// model-params). Reading only `{kind}.json` once the kind had grown into shards dropped every stored
 /// record on the next write, which removes the old shards.
+///
+/// A shard that cannot be read or parsed is skipped here: for readers only. A run that writes the kind back uses
+/// [`try_load_shards`], since the write removes the old shards and the skipped records with them.
 pub fn load_shards(dir: &Path, kind: &str) -> BTreeMap<String, Value> {
     let mut out = BTreeMap::new();
     for f in shard_files(dir, kind) {
@@ -438,6 +448,20 @@ pub fn load_shards(dir: &Path, kind: &str) -> BTreeMap<String, Value> {
         }
     }
     out
+}
+
+/// [`load_shards`] for a run that writes `kind` back: a shard that cannot be read, is not JSON or has no `models`
+/// object is an error naming it, as `models reshard` refuses such a store. Skipped, its records were dropped by the
+/// next write (which removes the old shards).
+pub fn try_load_shards(dir: &Path, kind: &str) -> Result<BTreeMap<String, Value>, String> {
+    let mut out = BTreeMap::new();
+    for f in shard_files(dir, kind) {
+        let v = std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
+        let m = v.and_then(|v| v.get("models").and_then(|m| m.as_object()).cloned().ok_or_else(|| "it has no `models` object".to_string()));
+        let m = m.map_err(|e| format!("{} is unreadable ({e}). Restore it (git checkout, a backup) before this run writes {kind} again", f.display()))?;
+        out.extend(m);
+    }
+    Ok(out)
 }
 
 fn shard_files(dir: &Path, kind: &str) -> Vec<PathBuf> {
@@ -687,6 +711,29 @@ mod tests {
     }
 
     /// A worker that dies with STATUS_DLL_INIT_FAILED is retried, and the job's reason does not blame the model.
+    /// A job no worker could run (the program does not start) says nothing about the model: its outcome is marked, and
+    /// `models validate` keeps the verdict stored before. It used to come back as a plain "broken" that replaced a stored
+    /// "works" (the fault 340745739 fixed for PSpice).
+    #[test]
+    fn a_job_no_worker_ran_keeps_the_stored_verdict() {
+        let o = PoolOpts { workers: 1, job_timeout: Duration::from_secs(5), program: "bs-no-such-worker-program".into(), args: vec![], recycle: 10 };
+        let job = Job { id: "a".into(), mpn: "A".into(), kind: "opamp".into(), ty: "subckt".into(), path: "a.lib".into(), line: 1, pins: vec![], raw_failed: None, relax: 0, skip: Vec::new() };
+        let mut got = vec![];
+        run(vec![job], o, |out, _, _| got.push(out));
+        assert_eq!(got.len(), 1);
+        let v = serde_json::to_value(&got[0]).unwrap();
+        assert_eq!(v["no_verdict"], serde_json::json!(true), "the outcome of a job no worker ran is marked: {v}");
+        let works = serde_json::json!({"status": "works"});
+        assert!(keeps_stored(Some(&works), &got[0]), "the stored verdict stays");
+        // a real verdict replaces it, and with nothing stored the outcome is recorded
+        assert!(!keeps_stored(Some(&works), &Outcome { status: "broken".into(), ..Default::default() }));
+        assert!(!keeps_stored(None, &got[0]));
+        // an encrypted model ngspice cannot run keeps a PSpice verdict only
+        let enc = Outcome { status: "encrypted".into(), ..Default::default() };
+        assert!(keeps_stored(Some(&serde_json::json!({"status": "works", "sim": "pspice"})), &enc));
+        assert!(!keeps_stored(Some(&works), &enc));
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_worker_that_cannot_start_is_retried_and_does_not_mark_the_model() {

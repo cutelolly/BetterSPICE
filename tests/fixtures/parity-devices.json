@@ -1,0 +1,256 @@
+{
+ "about": "Reference circuits of the JS and WASM device parity test (ui/tests/parity-devices.test.mjs).",
+ "tol": {
+  "op": 1e-06,
+  "tran": 1e-05
+ },
+ "devices": {
+  "sw/dip7": {
+   "why": "the editor has no dip7 symbol (engine-only variant): its 14 pins com1, a1, ... are given here",
+   "pins": [
+    "com1",
+    "a1",
+    "com2",
+    "a2",
+    "com3",
+    "a3",
+    "com4",
+    "a4",
+    "com5",
+    "a5",
+    "com6",
+    "a6",
+    "com7",
+    "a7"
+   ]
+  },
+  "sw/dip9": {
+   "why": "the editor has no dip9 symbol (engine-only variant): its 18 pins com1, a1, ... are given here",
+   "pins": [
+    "com1",
+    "a1",
+    "com2",
+    "a2",
+    "com3",
+    "a3",
+    "com4",
+    "a4",
+    "com5",
+    "a5",
+    "com6",
+    "a6",
+    "com7",
+    "a7",
+    "com8",
+    "a8",
+    "com9",
+    "a9"
+   ]
+  },
+  "reg/buck": {
+   "why": "a buck block in its own circuit: 12 V in through 1 Ohm, the 1 kOhm load on OUT, GND on ground. The levels form this entry had put 1 kOhm on every pin, GND too: the regulator's return floated on 1 kOhm and both engines halted (JS E_NEWTON at 0.79 ms, WASM E_SINGULAR at its internal target node at 0.92 ms), which the open list read as a JS-only halt",
+   "doc": {
+    "bsc": 1,
+    "name": "reg/buck",
+    "sim": {
+     "dt": 1e-06
+    },
+    "parts": [
+     {
+      "id": "X1",
+      "type": "reg",
+      "variant": "buck",
+      "pins": [
+       [
+        0,
+        0
+       ],
+       [
+        0,
+        6
+       ],
+       [
+        0,
+        12
+       ]
+      ],
+      "p": {}
+     },
+     {
+      "id": "R0",
+      "type": "res",
+      "pins": [
+       [
+        0,
+        0
+       ],
+       [
+        20,
+        0
+       ]
+      ],
+      "p": {
+       "r": 1
+      }
+     },
+     {
+      "id": "S0",
+      "type": "vsin",
+      "pins": [
+       [
+        20,
+        0
+       ],
+       [
+        20,
+        3
+       ]
+      ],
+      "p": {
+       "offset": 12,
+       "amp": 0.2,
+       "freq": 1000.0,
+       "phase": 0
+      }
+     },
+     {
+      "id": "G0",
+      "type": "gnd",
+      "pins": [
+       [
+        20,
+        3
+       ]
+      ]
+     },
+     {
+      "id": "G1",
+      "type": "gnd",
+      "pins": [
+       [
+        0,
+        12
+       ]
+      ]
+     },
+     {
+      "id": "R2",
+      "type": "res",
+      "pins": [
+       [
+        0,
+        6
+       ],
+       [
+        20,
+        6
+       ]
+      ],
+      "p": {
+       "r": 1000
+      }
+     },
+     {
+      "id": "G2",
+      "type": "gnd",
+      "pins": [
+       [
+        20,
+        6
+       ]
+      ]
+     }
+    ],
+    "wires": [],
+    "labels": [
+     {
+      "name": "P0",
+      "at": [
+       0,
+       0
+      ]
+     },
+     {
+      "name": "P1",
+      "at": [
+       0,
+       6
+      ]
+     },
+     {
+      "name": "P2",
+      "at": [
+       0,
+       12
+      ]
+     }
+    ],
+    "probes": []
+   }
+  },
+  "bldc/hall": {
+   "why": "Hall outputs are open drain from hvcc/hgnd: 5 V on hvcc and on the Hall pull-ups, hgnd at 0, the phases about 0 V",
+   "levels": [
+    0,
+    0,
+    0,
+    5,
+    5,
+    5,
+    5,
+    0
+   ]
+  },
+  "net_tie": {
+   "why": "a net tie joins its two nets into one, which the WASM engine names after one label (P1): that net is compared",
+   "nets": [
+    "P1"
+   ]
+  },
+  "offline": {
+   "why": "the same block as offline/flyback (power2.rs Offline, one control integrator for every variant): the integrator node winds up at the DC point of this circuit and the LU solve carries its round-off into the pins, so the engines round differently and the difference does not shrink with the step (1.4e-3 V at 1 us, 8e-4 V at 0.1 us, 2.5e-2 V at 2 ms with 10 ns steps, measured 5 Dec after both engines take the integration states at the solution). An anti-windup on the integrator would remove it, a model decision left open (report w4f-engine-numerics.md)",
+   "tol": {
+    "op": 1e-06,
+    "tran": 0.0015
+   }
+  },
+  "offline/buck": {
+   "why": "the same block as offline/flyback (power2.rs Offline, one control integrator for every variant): the integrator node winds up at the DC point of this circuit and the LU solve carries its round-off into the pins, so the engines round differently and the difference does not shrink with the step (1.4e-3 V at 1 us, 8e-4 V at 0.1 us, 2.5e-2 V at 2 ms with 10 ns steps, measured 5 Dec after both engines take the integration states at the solution). An anti-windup on the integrator would remove it, a model decision left open (report w4f-engine-numerics.md)",
+   "tol": {
+    "op": 1e-06,
+    "tran": 0.0015
+   }
+  },
+  "ldo/adj5": {
+   "why": "one step of the WASM engine, at 1.18998 ms, is 1.4e-4 V off its neighbours (the engines agree to 1e-8 V in every other step): a Newton solve that stopped within reltol 1e-3 of the node",
+   "tol": {
+    "op": 1e-06,
+    "tran": 0.0002
+   }
+  },
+  "tline/cpwg": {
+   "why": "the step error of the trapezoid rule at dt = 1 us (WASM 1.9e-5 V, JS 4.8e-6 V against the same run at a hundredth of the step); at a tenth of the step the engines agree to 3.4e-9 V",
+   "tol": {
+    "op": 1e-06,
+    "tran": 2e-05
+   }
+  },
+  "loadsw/ideal_diode": {
+   "why": "the operating point sits in the 20 mV conduction knee of a block with a conductance of about 1 S: the WASM Newton solve stops within vntol + reltol of the node with 1e-4 A left at OUT (8.7e-5 V), the JS solve ran one more iteration (3e-8 A); both Jacobians are the same forward difference",
+   "tol": {
+    "op": 0.0001,
+    "tran": 0.0001
+   }
+  },
+  "offline/flyback": {
+   "why": "round-off of both engines, not a model or Newton difference: the block's integrator node (control, 1 nS leak) winds up to 2.2e7 V at the DC point of this circuit (FB held 1.1 V off its target), so the LU solve carries its round-off into the pins: the source branch currents move in steps of 2^-16 A (15 mV through 1 kOhm) and V(FB), which draws only nA from its 1 kOhm feed, sits up to 1.8 mV (WASM) and 20 mV (JS, first steps) off its source (measured 5 Dec). The two engines round differently, so the difference does not shrink with the step (1.4e-3 V at 1 us, 5.2e-3 V at 0.25 us). An anti-windup on the integrator would remove it; that changes the model's start-up, a model decision left open (report w4f-engine-numerics.md)",
+   "tol": {
+    "op": 1e-06,
+    "tran": 0.002
+   }
+  }
+ },
+ "tol_why": "the engines agree to 1e-9 V on most parts; a planted 5 % beta change in the JS transistor moved a node by 2.8e-4 V, which the old 1e-3 V let through; a device whose WASM and JS results differ inside the stated Newton tolerance or the step error carries its own tol under devices, with the reason",
+ "open_why": "Found by item 1.6 (report w3g-parity.md) and not yet fixed (item 1.8 report w4d-parity-divergences.md): each is printed on every run, fails when its difference grows past worst (or a halt appears or goes), and fails when it agrees.",
+ "open": {}
+}

@@ -72,11 +72,14 @@ const TABLE = [
   ['LT61', '\\bguarantee(d|s)?\\b', 'state what was tested'],
   ['LT62', '\\b(truly|deeply|effortlessly|notably|particularly|simply|quietly|incredibly)\\b', 'delete the adverb'],
   // phrases and sentence shapes
+  // vague tails that point back instead of saying the thing (owner 5 Dec: "and it says so", "it does so")
+  ['LT63', '\\b(say|says|said|saying|do|does|did|doing|tell|tells|told|show|shows|showed|note|notes|noted|mark|marks|marked|warn|warns|warned) so\\b(?! (far|much|many|that|long|often|fast|well|little))', 'say what it says or does: name the message, the place or the result, or delete'],
   ['LT70', '\\bnot (just|only|merely)\\b', 'delete the first half, keep the claim'],
   ['LT71', "\\bit[\u2019']?s not about\\b", 'state what it is about'],
   ['LT72', "\\b(it[\u2019']?s|it is) (worth noting|important to note)\\b", 'delete the lead-in'],
   ['LT73', '\\bkeep in mind\\b', 'delete the lead-in'],
-  ['LT74', '^(Moreover|Furthermore|Additionally|Ultimately|Overall),', 'reorder so the link is obvious'],
+  // at a sentence start: the start of a line (also after the spaces a blanked HTML tag leaves) or after . ? ! :
+  ['LT74', '(?<=^\\s*|[.?!:]\\s+)(Moreover|Furthermore|Additionally|Ultimately|Overall),', 'reorder so the link is obvious'],
   ['LT75', '\\b(in summary|in conclusion|to sum up)\\b', 'delete the summary'],
   ['LT76', "\\b(in today[\u2019']?s|in an ever)[- ]", 'start with the fact'],
   ['LT77', "\\b(let[\u2019']?s (dive|break)|here[\u2019']?s the thing|think of it as|imagine a)\\b", 'do the explanation'],

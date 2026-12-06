@@ -97,6 +97,8 @@ export async function saveFile(saveAs = false): Promise<string | null> {
   // what is written, and for which tab: edits (an agent, a slider) can land while the dialog or the write is open
   const r = C.root.peek(), tab = C.activeDoc.peek();
   const text = C.serialize(r);
+  // and that tab's modules kept in their own files: the list of whichever tab is shown when the dialog returns was saved
+  const sheets = C.sheetFilesToSave(r);
   // a circuit's own name may hold characters no file name can ("Isolated grounds: transformer and optocoupler")
   const name = C.filePath.peek()?.split(/[\\/]/).pop() || `${(r.name || 'circuit').replace(/\s*:\s*/g, ' - ').replace(/[\\/*?"<>|]+/g, '_').trim() || 'circuit'}.bsc`;
   try {
@@ -107,9 +109,11 @@ export async function saveFile(saveAs = false): Promise<string | null> {
       const at = !saveAs && cur && /^([a-zA-Z]:|[\\/])/.test(cur) ? cur : undefined;
       const path = await D.saveFile(text, at, name, FILTERS);
       if (path) {
-        // file-based child sheets that were opened are saved next to the root file
-        const dir = path.replace(/[\\/][^\\/]*$/, '');
-        for (const sf of C.sheetFilesToSave(r)) await D.writeText(/^([a-zA-Z]:|[\\/])/.test(sf.file) ? sf.file : dir + '/' + sf.file, sf.text);
+        // file-based child sheets that were opened are saved in the root file's folder (never to a path with a drive,
+        // share or root: C.sheetFilePath), and a Save As copy never over another design's file of the same name
+        const kept = await C.writeSheetFiles(path, cur, sheets, { read: D.readText, write: D.writeText });
+        // the copy is not complete: the tab stays unsaved
+        if (kept.length) { showToast(`Module not saved: ${kept.join(', ')} already exists.`, 8000, { kind: 'error' }); return path; }
         C.markSaved(path, r, tab);
       }
       return path;

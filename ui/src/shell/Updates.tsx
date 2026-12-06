@@ -120,16 +120,42 @@ export function UpdatePill() {
 
 /** How to go back to `v` (the version before the last update), or to any earlier version (null). What the app can do and what
  *  it cannot: it does not download or run an older setup itself, and a patch never goes back. */
+/** The last full setup before the releases that hold patches only (on Windows, Debian and Arch). */
+const LAST_FULL_SETUP = '0.5.0';
+
+/** True when version `a` is `b` or older (plain x.y.z numbers). */
+function atOrBefore(a: string, b: string): boolean {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d < 0; }
+  return true;
+}
+
 export function goBackSteps(v: string | null, current: string, platform: string): { lead: string; steps: string[]; after: string } {
   const which = v ?? tr('an earlier version');
   const win = platform.startsWith('windows');
-  const file = win ? tr('the setup for Windows (the Full setup if you use the vendor model library from it)') : platform.startsWith('macos') ? tr('the Mac app (.dmg)') : tr('the package for your system (AppImage, .deb or the Arch package)');
+  const mac = platform.startsWith('macos');
+  const pkg = mac ? tr('the Mac app (.dmg)') : win ? tr('the setup for Windows (the Full setup if you use the vendor model library from it)') : tr('the package for your system (AppImage, .deb or the Arch package)');
+  const uninstall = win ? tr('When it says a newer version is installed, choose Uninstall before installing. In the uninstaller leave Delete the application data unticked, so your settings stay.') : tr('Install it over this copy.');
+  // Mac always ships a full app. Elsewhere a version up to 0.5.0 is a full setup too; later ones need 0.5.0 first, then the patch.
+  const direct = mac || (v !== null && atOrBefore(v, LAST_FULL_SETUP));
+  if (direct) {
+    return {
+      lead: trf('An update cannot be undone from inside BetterSPICE: a patch only goes forward. To go back to {version}, install its full setup over this copy.', { version: which }),
+      steps: [
+        trf('Close BetterSPICE. Download {file}{version} from the release page below.', { file: pkg, version: v ? trf(' of {version}', { version: v }) : '' }),
+        win ? trf('Run it. {uninstall}', { uninstall }) : tr('Install it the way you installed this copy.'),
+        trf('Turn off Check for updates automatically (below, or in the Help menu), or the next daily check offers {version} again.', { version: current }),
+      ],
+      after: trf('Your circuits are your own files and are not touched. Circuits saved with {current} open in {which}: anything it does not know is ignored there and kept in the file.', { current, which }),
+    };
+  }
+  const patch = win ? `BetterSPICE-${v ?? '<version>'}-Windows-Patch.exe` : `BetterSPICE-${v ?? '<version>'}-Linux-deb-Patch (or -Arch-Patch on Arch)`;
   return {
-    lead: trf('An update cannot be undone from inside BetterSPICE: a patch only goes forward. To go back to {version}, install its full setup over this copy.', { version: which }),
+    lead: trf('An update cannot be undone from inside BetterSPICE: a patch only goes forward. To go back to {version}, install the {base} full setup first, then the patch of {version}.', { version: which, base: LAST_FULL_SETUP }),
     steps: [
-      trf('Open the release page below and download {file}{version}.', { file, version: v ? trf(' of {version}', { version: v }) : '' }),
-      win ? tr('Close BetterSPICE and run the setup. When it says a newer version is installed, choose Uninstall before installing. In the uninstaller leave Delete the application data unticked, so your settings stay.')
-        : tr('Close BetterSPICE and install it the way you installed this copy.'),
+      trf('Close BetterSPICE. Download {file} of {base} from the {base} release page on GitHub. Releases since 0.6.0 hold patches only.', { file: pkg, base: LAST_FULL_SETUP }),
+      trf('Run the {base} setup. {uninstall}', { base: LAST_FULL_SETUP, uninstall }),
+      trf('Then install the patch of {version}: {patch}, from its release page below.', { version: which, patch }),
       trf('Turn off Check for updates automatically (below, or in the Help menu), or the next daily check offers {version} again.', { version: current }),
     ],
     after: trf('Your circuits are your own files and are not touched. Circuits saved with {current} open in {which}: anything it does not know is ignored there and kept in the file.', { current, which }),

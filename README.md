@@ -6,7 +6,7 @@
   <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-> **Modified fork, not the official release.** This copy is maintained at [cutelolly/BetterSPICE](https://github.com/cutelolly/BetterSPICE). The original author and licensor is **Arwid Vasilev** ([@arwidcool](https://github.com/arwidcool)) and the upstream project is [arwidcool/BetterSPICE](https://github.com/arwidcool/BetterSPICE). The changes made in this fork are listed under [Original author and this modified version](#original-author-and-this-modified-version). They are not part of the original BetterSPICE 1.0.0 release and should not be read as an official upstream release or as endorsed by the original author.
+> **Modified fork, not the official release.** This copy is maintained at [cutelolly/BetterSPICE](https://github.com/cutelolly/BetterSPICE). The original author and licensor is **Arwid Vasilev** ([@arwidcool](https://github.com/arwidcool)) and the upstream project is [arwidcool/BetterSPICE](https://github.com/arwidcool/BetterSPICE). The changes made in this fork are listed under [Original author and this modified version](#original-author-and-this-modified-version). They are not part of the original upstream BetterSPICE releases and should not be read as an official upstream release or as endorsed by the original author.
 >
 > Based on BetterSPICE, https://github.com/arwidcool/BetterSPICE
 
@@ -20,7 +20,7 @@
 <p align="center">
   <img src="docs/readme/brand/badge-engine.svg" alt="engine: Rust and WebAssembly">
   <img src="docs/readme/brand/badge-systems.svg" alt="runs on Windows, macOS and Linux">
-  <img src="docs/readme/brand/badge-status.svg" alt="status: 1.0.0">
+  <img src="docs/readme/brand/badge-status.svg" alt="status: 1.1.0">
   <br>
   <img src="docs/readme/brand/badge-ngspice.svg" alt="4,647 of 4,647 signals within tolerance of ngspice">
   <img src="docs/readme/brand/badge-models.svg" alt="160,784 vendor models">
@@ -33,6 +33,12 @@
 
 <p align="center">
   <b>Run the full app in your browser: <a href="https://app.bspicesim.com">app.bspicesim.com</a></b> (free, nothing to install)
+</p>
+
+<p align="center">
+  <a href="https://github.com/sponsors/arwidcool"><img src="docs/readme/brand/sponsor-github.svg" alt="Sponsor on GitHub" height="26"></a>
+  <a href="https://ko-fi.com/betterspice"><img src="docs/readme/brand/sponsor-kofi.svg" alt="One-off gift on Ko-fi" height="26"></a>
+  <br><sub>Free and open source, with or without donations.</sub>
 </p>
 
 <p align="center">
@@ -69,10 +75,10 @@ In BetterSPICE the circuit runs from the moment it has a source and a ground. Wi
 
 | | | |
 |---|---|---|
-| **5,767 of 5,767** signals of 455 test circuits pass, 4,647 of them against ngspice | **160,784** vendor SPICE models from more than 70 manufacturers | **1,000** example circuits that open and run, every part type in at least three |
+| **5,767 of 5,767** signals of 455 test circuits pass, 4,647 of them against ngspice (our own run, rerun with `bspice verify verification/circuits`) | **160,784** vendor SPICE models in the catalog (1.1.0, 5 December 2026) from more than 70 manufacturers | **1,000** example circuits that open and run, every part type in at least three |
 | **144** frames a second on the scope, measured on the Windows app at 1600 x 1000 | **132** part types in the Part Wizard, from a resistor to a stepper driver | **5** systems: Windows, macOS on Apple Silicon, Ubuntu, Arch and NixOS |
 
-**Version 1.0.0**, for Windows, macOS (Apple Silicon), Ubuntu, Arch and the AppImage, with NixOS following shortly (it stays on 0.9.0 until then). 1.0.0 adds Report a problem (desktop and web app), physical quantities as signals (a motor's speed, a relay's armature, a thermistor's temperature), duty cycle in %, nearly 2,000 more vendor models in the live view, recovery after a crash or an update, a daily signed update check and datasheet-checked marks on 9,294 models, after a bug hunt and code review that fixed more than 80 problems. 0.9.0 opened SPICE netlists, Multisim and Altium designs and made the live view equal Simulate to the last digit. **The full app also runs in a browser** at [app.bspicesim.com](https://app.bspicesim.com): the same window, live view and analyses on the built-in engine, nothing to install (see [In your browser](#in-your-browser)). 0.8.2 brought the website, [bspicesim.com](https://bspicesim.com), with the manual online and the calculators, share links that open there, and the installed app in a browser tab. 0.8.1 gave each of the 17 calculators an Advanced view. 0.8.0 was the beta test release: a full test suite of 52 entries checks every release. The accuracy figures were run again on 0.9.0 on 20 November 2026: every one of the 438 test circuits and 74 parameter circuits passes, and the live view equals Simulate on all 1,000 examples.
+**Version 1.1.0**, for Windows, macOS (Apple Silicon), Ubuntu, Arch and the AppImage, each as a full installer again (NixOS follows when its build is done). 1.1.0 adds Suggest a feature (Help > Suggest a feature sends a wish with up to 3 pictures, and you see everything before Send), an amber Unverified tag on models not yet checked against their datasheet and Corrected from datasheet on the 737 models fixed from it, with 14,843 models carrying a datasheet record, the live view's real speed in the toolbar, banner and status bar, safer SPICE runs (only reviewed lines of circuit and model files reach ngspice), an exported netlist that is the deck Simulate runs, the ngspice fix for your own system when it is missing, and fixes to Simulate in the web app, the live start-up kick, vendor counter models and Save As. 1.0.0 added Report a problem (desktop and web app), physical quantities as signals (a motor's speed, a relay's armature, a thermistor's temperature), duty cycle in %, nearly 2,000 more vendor models in the live view, recovery after a crash or an update, a daily signed update check and datasheet-checked marks on 9,294 models, after a bug hunt and code review that fixed more than 80 problems. 0.9.0 opened SPICE netlists, Multisim and Altium designs and made the live view equal Simulate to the last digit. **The full app also runs in a browser** at [app.bspicesim.com](https://app.bspicesim.com): the same window, live view and analyses on the built-in engine, nothing to install (see [In your browser](#in-your-browser)). 0.8.2 brought the website, [bspicesim.com](https://bspicesim.com), with the manual online and the calculators, share links that open there, and the installed app in a browser tab. 0.8.1 gave each of the 17 calculators an Advanced view. 0.8.0 was the beta test release: a full test suite of 52 entries checks every release. The accuracy figures were run again on 0.9.0 on 20 November 2026: every one of the 438 test circuits and 74 parameter circuits passes, and the live view equals Simulate on all 1,000 examples.
 
 ## Live, from the first wire
 
@@ -157,7 +163,7 @@ The Analysis plot draws on the graphics card (WebGL2): up to 144 frames a second
 
 Notes about a result, such as a node held only by leakage or a switch to Gear after ringing, are one small chip at the end of the legend, for example "4 notes". Click it to read them in a panel. A note never covers the traces.
 
-The **Newton predictor** (**Simulate > Newton predictor**, off by default) starts each time step's Newton solve from a point extrapolated from the last two steps. Measured on 92 circuits, it was not faster on most of them, up to 1.55 times as fast on smooth analog circuits, and it changes results slightly. So it stays off unless a long analog run needs it. A run made with it says so in its header, and `bspice verify` always runs exact.
+The **Newton predictor** (**Simulate > Newton predictor**, off by default) starts each time step's Newton solve from a point extrapolated from the last two steps. Measured on 92 circuits, it was not faster on most of them, up to 1.55 times as fast on smooth analog circuits, and it changes results slightly. So it stays off unless a long analog run needs it. A run made with it names the predictor in its header, and `bspice verify` always runs exact.
 
 ### Long runs and many signals
 
@@ -248,13 +254,15 @@ Vendor models get the same treatment across systems. A TI TLV9062 follower, with
 
 Three different checks, kept apart (the full statement, with the numbers and the dates, is in [docs/VERIFICATION.md](docs/VERIFICATION.md)):
 
-- **The engine against ngspice**: the table above. 5,767 of 5,767 signals in 455 circuits, re-run with `bspice verify verification/circuits`. A part ngspice cannot simulate is "not comparable", never an ngspice pass and never a failure.
-- **A model against its datasheet**: the datasheet program is running and the number grows. In the 1.0.0 catalog, 9,294 of the 160,784 models (5.8 %) carry a datasheet record: 1,867 pass every figure that could be checked, 7,168 pass the figures that could be checked with others not checkable yet, 259 are flagged after a person confirmed the figure on the sheet. Everything else in the library carries the "works" label only: it simulates and gives plausible values for its kind, which is not "matches the datasheet".
+- **The engine against ngspice**: the table above. 5,767 of 5,767 signals in 455 circuits. This is our own run, rerun with `bspice verify verification/circuits`. A part ngspice cannot simulate is "not comparable", never an ngspice pass and never a failure.
+- **A model against its datasheet**: the datasheet program is running and the number grows. In the 1.1.0 catalog, 14,843 of the 160,784 models (9.2 %) carry a datasheet record: 3,528 pass every figure that could be checked, 10,781 pass the figures that could be checked with others not checkable yet, 534 are flagged, with the figure outside the datasheet limit confirmed on the datasheet page. The other 145,941 carry the amber Unverified tag, and 737 models were corrected from their datasheet (tagged Corrected from datasheet, with the vendor file they replace in the tooltip; the vendor files stay as they were). Everything else in the library carries the "works" label only: it simulates and gives plausible values for its kind, which is not "matches the datasheet".
 - **Passives** are checked against the value in their part number, not against tolerance or temperature curves.
 
 Known limits are listed under [Known limits](#known-limits). A bug found by comparing with ngspice or a datasheet is welcome: **Help > Report a problem**.
 
 ## 160,784 vendor models, ready to assign
+
+What is counted: vendor SPICE models in the catalog, the total `bspice models stats` reports for the 1.1.0 catalog of 5 December 2026. Library parts (symbols) and examples are counted apart.
 
 The vendor-catalog count on this page was recomputed from the 19 `ui/public/catalog/models-*.json` shards on the current snapshot (`categories.json` generated 2026-11-07): **160,784** records, of which **109,562** have a non-empty description. The library panel also loads **23** supported built-in `.bspart` files from `parts/library`, so its combined display count is **160,807 = 160,784 + 23**. The other 15 `.bspart` files (MCU, motor/gate drivers, PWM controllers, fuses and a protection module) are not in `KIND_MAP` and are not added to that total. This explains the previous README figure without claiming that 23 vendor models were deleted; it does not prove how the historical figure was originally generated. Reproduce both counts and the source-status breakdown with `node tools/model-index/catalog-stats.mjs --check` (the committed snapshot is `library/licenses/catalog-stats.json`).
 
@@ -285,7 +293,7 @@ The Part Wizard covers 132 part types with 1,310 fields. Each one offers only th
 
 <img src="docs/readme/wizard-digitizer.jpg" width="100%" alt="The Part Wizard digitizing an image of a capacitance graph: two ticks per axis are calibrated and the curve is traced">
 
-Parts can also carry a package and a rating. A 1/4 W resistor running at 1.2 W says so on the canvas while the circuit runs.
+Parts can also carry a package and a rating. A 1/4 W resistor running at 1.2 W pulses on the canvas while the circuit runs, and the warning reads "1.2 W: over the 1/4 W rating".
 
 ## Datasheet curves, rails and real fuses
 
@@ -303,7 +311,7 @@ A **power flag with a voltage is a source**: place **Rail +5V**, **+3.3V**, **+1
 
 Press **Ctrl+Shift+C** (or **Tools > Calculators**) from anywhere, type a word such as "filter", "led", "via" or "dB" and press Enter. There are 17 calculators: voltage divider, low-pass and high-pass filter, LC resonance, reactance, time constant and attenuator pads, LED resistor, op-amp gain, 555 timer, buck and boost stage, crystal load capacitors, heatsink and junction temperature, PCB trace current and width, via current and parasitics, trace impedance, wire gauge and fusing, and dB and unit conversion. With parts selected, the picker offers the calculators that fit them, with their values filled in. A button beside a field works that value out from the others, the formulas and drawings sit beside the result, and a value outside the range of a method gets an amber warning. The voltage divider solves any one of Vs, R1, R2 and Vout from the other three, with the divider current, the power in each resistor, the output resistance, the nearest E24 and E96 values and an optional load. Fields take engineering input such as 4k7, 1.5M and 3V3, and a value typed with its own unit keeps that unit whatever the field's unit menu shows.
 
-A calculator can place the circuit it worked out, drawn with library symbols and wires with its source and probes, and run the analysis that checks it. It can also write its result into the parts you selected. Each is one undo step. The PCB calculators use IPC-2221 and IPC-2152, and the differential impedance figures are the IPC-2141A estimates, not a field solver, and the window says so.
+A calculator can place the circuit it worked out, drawn with library symbols and wires with its source and probes, and run the analysis that checks it. It can also write its result into the parts you selected. Each is one undo step. The PCB calculators use IPC-2221 and IPC-2152, and the differential impedance figures are the IPC-2141A estimates, not a field solver, and the window labels them estimates.
 
 <table>
 <tr>
@@ -311,7 +319,7 @@ A calculator can place the circuit it worked out, drawn with library symbols and
 <td width="50%"><img src="docs/readme/rail-flag.jpg" alt="A +5V power flag selected: the Inspector shows the voltage the flag drives onto its net, and an LED circuit running from it"><br><sub>A power flag with a voltage drives its net: a +5V rail, a resistor and an LED, and no source drawn.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/readme/fuse-pop.jpg" alt="Three fuses on the same overload: two blown and drawn open, the third still carrying current, with Replace fuse in the Inspector"><br><sub>Very fast, fast and slow fuses on the same overload. The first two have blown and say so, and Replace fuse puts a new one in.</sub></td>
+<td width="50%"><img src="docs/readme/fuse-pop.jpg" alt="Three fuses on the same overload: two blown and drawn open, the third still carrying current, with Replace fuse in the Inspector"><br><sub>Very fast, fast and slow fuses on the same overload. The first two have blown and are drawn open, and Replace fuse puts a new one in.</sub></td>
 <td width="50%"><img src="docs/readme/calculator.jpg" alt="The voltage divider calculator solving R1 for 3.3 V out of 5 V with R2 10 kOhm: R1 5.15 kOhm, the nearest E24 and E96 values, the current and the power in each resistor"><br><sub>The voltage divider solves for any value: here R1 for 3.3 V out of 5 V, with the nearest E24 and E96 values.</sub></td>
 </tr>
 </table>
@@ -414,7 +422,7 @@ The website, [bspicesim.com](https://bspicesim.com), has the [online manual](htt
 
 | Runs in the browser | Desktop app only |
 |---|---|
-| The editor, live view, scope, logic analyzer and inspector | The full vendor library (160,784 models) and ngspice: the browser app has about 600 open-licensed models |
+| The editor, live view, scope, logic analyzer and inspector | The full vendor library (160,784 models, 1.1.0 catalog) and ngspice: the browser app has about 600 open-licensed models |
 | Simulate on the built-in engine: transient, AC, DC, noise, pole-zero, loop gain, FFT | Save in place to your own folders |
 | Tolerance and Monte Carlo | The full HTML report |
 | Microcontrollers and the MCU debugger | AI agents and the MCP server |
@@ -465,24 +473,39 @@ A patch only goes forward. To go back to the version you had, the Updates dialog
 
 BetterSPICE was created and is maintained upstream by **Arwid Vasilev** ([@arwidcool](https://github.com/arwidcool)), and the original project is <https://github.com/arwidcool/BetterSPICE>. He is the licensor named in [LICENSE](LICENSE). The simulator engine, live view, analyses, importers, model library integration, microcontroller support, calculators, examples, desktop and web applications, update system and the 1.0.0 release described below are his work and that of the upstream contributors.
 
-The upstream baseline of this copy is commit [`0d925e0`](https://github.com/arwidcool/BetterSPICE/commit/0d925e03e9d02bd9a162702235cc1a372f7718a6), dated 5 December 2026. The version history under [What's new](#whats-new) is the **original author's release history**; it is not a list of changes made by this fork.
+The Chinese integration branch originally followed upstream baseline commit [`0d925e0`](https://github.com/arwidcool/BetterSPICE/commit/0d925e03e9d02bd9a162702235cc1a372f7718a6), dated 5 December 2026, and this merge brings it up to official 1.1.0 at commit [`7a488f4`](https://github.com/arwidcool/BetterSPICE/commit/7a488f4f6628561485d7d4dae0238795689cec65). The version history under [What's new](#whats-new) is the **original author's release history**; it is not a list of changes made by this fork.
 
 ### Changes in this modified version
 
-This copy is a modified fork maintained at [cutelolly/BetterSPICE](https://github.com/cutelolly/BetterSPICE), not an official upstream release. The following changes were made here on top of `0d925e0` on 6 December 2026 and are **not** part of the original BetterSPICE 1.0.0 release:
+This copy is a modified fork maintained at [cutelolly/BetterSPICE](https://github.com/cutelolly/BetterSPICE), not an official upstream release. The following Chinese-integration changes were initially made here on top of `0d925e0` on 6 December 2026 and are **not** part of the original upstream BetterSPICE 1.0.0 or 1.1.0 releases; the separate official 1.1.0 changes are recorded below:
 
 - **Local service and archive safety**: request method/host/origin/token and size checks run before the body is read; connections receive read timeouts; the model-library unpacker enforces entry, path and expanded-size limits, rejects links and Windows reparse points, and counts entries with unusable names.
 - **ngspice download integrity**: both downloaded archives require SHA-256 verification, and the console package replaces the ngspice DLL together with its dependent files.
 - **Licensing and model inventory**: desktop and web legal/third-party notices, an About entry and bundle-time validation were added; the reproducible inventory records 160,784 catalog models, 109,562 non-empty descriptions and 583 browser models, while 71 `unknown` sources remain excluded and 7 crates still lack local licence texts.
 - **Chinese interface and translation workflow**: English/Chinese language selection and persistence, translated menus, commands, toasts, primary panels and all guided-tour steps and chapters, plus first-run language confirmation. A separate translation CLI supports manifests, protected SPICE/code tokens, cached hash validation, failure logs and partial exports that merge into an existing model sidecar.
 - **Local model assistant**: bilingual local model search, MPN normalisation, category filtering, parameter allow-listing, unit and range validation, a difference preview, safe derivation and save-as-user-model, and content-checked undo. An optional OpenAI-compatible endpoint is disabled by default and restricted to HTTPS or localhost.
-- **Correctness fixes**: the guide's retired-model count was refreshed, report rows with identical timestamps have a stable order, explicit parameter keys match longest-first, uppercase `M` means mega in V/A/W units, IndexedDB transactions reject on abort, and a failed new-file write removes its partial file.
+- **Correctness fixes**: the guide's retired-model wording distinguishes the historical 10,952 total from the current 3,094 retired records, report rows with identical timestamps have a stable order, explicit parameter keys match longest-first, uppercase `M` means mega in V/A/W units, IndexedDB transactions reject on abort, and a failed new-file write removes its partial file.
 
 Not included or not verified here: a full translation of every UI and documentation string, a live call to an external LLM, and end-to-end installation/startup or cross-tab save/undo testing. The OSV audit still reports 7 packages / 8 advisories, and the remaining licence gaps and `unknown` model sources are documented rather than declared resolved.
 
+## Support the project
+
+BetterSPICE is free and open source, and it stays that way. It keeps going whether anyone donates or not: nothing in the app is locked, and nothing will be.
+
+If it saved you time and you want to chip in, you can. A bug report, a circuit that doesn't simulate right, or telling a friend helps just as much.
+
+<p>
+  <a href="https://github.com/sponsors/arwidcool"><img src="docs/readme/brand/sponsor-github.svg" alt="Sponsor on GitHub"></a>
+  <a href="https://ko-fi.com/betterspice"><img src="docs/readme/brand/sponsor-kofi.svg" alt="One-off gift on Ko-fi"></a>
+</p>
+
+Donations pay for my time on BetterSPICE and for running the site and the web app. Thank you. Arwid
+
 ## What's new
 
-The 1.0.0 and older entries below are the **original upstream release notes by Arwid Vasilev and contributors**, retained unchanged for attribution and version history. The changes specific to this modified fork are listed in [Changes in this modified version](#changes-in-this-modified-version).
+The 1.1.0 and older entries below are the **original upstream release notes by Arwid Vasilev and contributors**, retained for attribution and version history. The changes specific to this modified fork are listed in [Changes in this modified version](#changes-in-this-modified-version).
+
+**1.1.0** (Windows, macOS, Ubuntu, Arch and the AppImage, NixOS follows when built). **Suggest a feature**: Help > Suggest a feature sends what you would like to the developer, with up to 3 pictures (PNG, JPEG or WebP, at most 2 MB each, shrunk below 1 MB). The dialog shows every field before Send. **Datasheet status on every model**: an amber Unverified tag on the 145,941 models not yet checked, Corrected from datasheet on the 737 fixed from it. **Live view speed you can trust**: the toolbar, banner and status bar say how fast the live view really runs and the step it takes. **Safer SPICE runs**: only reviewed lines of circuit and model files reach ngspice, and File > Export SPICE netlist writes the deck Simulate runs. **ngspice help for your system** when it is missing, and a Go back text that says releases since 0.6.0 are patches. Fixes: Simulate in the web app on long runs of large circuits, false live start-up kicks, vendor counter models, Save As over another design. The full list is in [docs/release/1.1.0-notes.txt](docs/release/1.1.0-notes.txt).
 
 **1.0.0** (Windows, macOS, Ubuntu, Arch and the AppImage, NixOS follows shortly). **Report a problem**: Help > Report a problem sends what happened, with the version, the system and the diagnostics, to the developer, from the desktop app and the web app. The dialog shows every field before Send, and the circuit, a picture, the part list and a contact address go only when you tick them. **Physical quantities are signals**: a motor's speed, angle, torque and back-EMF, a relay's armature, a thermistor's temperature and other part readouts can be probed, plotted, measured and read by agents in their own unit. **Duty cycle in %** on the pulse source, its labels and the switching parts. **More vendor models in the live view**: nearly 2,000 dual diodes, bridges and diode arrays, behavioural sources (B, E and G VALUE or TABLE) as the new part bsrc, closer op-amp and comparator stand-ins. **Back after a crash or an update**: the next start offers to reopen the circuits, File > Recover unsaved circuits keeps copies for 7 days, the Updates dialog shows the way back, and an update cut off half way is put back. **Updates once a day** from a signed file on bspicesim.com, with GitHub as the fallback. **Datasheet checked marks** on 9,294 models. Helper models and test benches left the library, which holds 160,784 models. **More right results** (4k7 values, ngspice source names, DC sweep of a sine with a phase, gain margin of a conditionally stable loop, MOSFET level 2 and 3) and **a bug hunt and code review** that fixed more than 80 problems.
 
@@ -532,7 +555,7 @@ The 1.0.0 and older entries below are the **original upstream release notes by A
 
 **0.2.4** (Windows). `bspice app`: the BetterSPICE window driven from the command line, one command for each of the 37 agent tools, with JSON output, `--help` for every command, and `status`, `watch` and `batch`. An agent's event feed now notices when the window closes.
 
-**0.2.3** (Windows). AI agents connect to the BetterSPICE window also when they run under a packaged app such as Claude, and build the circuit there step by step while you watch. An agent that cannot reach the window says so instead of editing a file nobody sees, and its wires go around other parts' pins instead of through them.
+**0.2.3** (Windows). AI agents connect to the BetterSPICE window also when they run under a packaged app such as Claude, and build the circuit there step by step while you watch. An agent that cannot reach the window reports that and stops instead of editing a file nobody sees, and its wires go around other parts' pins instead of through them.
 
 **0.2.2.** The first Mac build, for Apple Silicon, with a Full installer that includes the model library. The Part Wizard offers each of its 132 part types only the packages it really comes in. Any other name can still be typed, and an unusual package saved earlier stays visible with a warning.
 
@@ -543,8 +566,8 @@ The 1.0.0 and older entries below are the **original upstream release notes by A
 ## Known limits
 
 - Mac builds are made on Codemagic's Apple Silicon Macs, started by hand for each release, and every release since 0.5.0 ships for macOS too. There the Full installer puts all 207,849 library files in place and a TI vendor model simulates from them, but no one has used it on their own Mac yet, and the in-app update has not been tried on a Mac. Its ngspice runs on one thread, and the TI follower reads 1.0001127213997085 V, 51 picovolts from the other systems.
-- Datasheet-checked models are 5.8 % of the library today (see [How accurate is it](#how-accurate-is-it-and-what-that-does-not-mean)). The rest is "works", not "matches the datasheet". The stored fits of a part come from the vendor model.
-- PSpice-encrypted TI models need PSpice for TI, on Windows or under Wine on Linux. Without it they use fitted models, and BetterSPICE says so.
+- Datasheet-checked models are 9.2 % of the library today (see [How accurate is it](#how-accurate-is-it-and-what-that-does-not-mean)). The rest is "works", not "matches the datasheet". The stored fits of a part come from the vendor model.
+- PSpice-encrypted TI models need PSpice for TI, on Windows or under Wine on Linux. Without it they use fitted models, and the run's warnings name them.
 - Linux packages are built and tested on Ubuntu 24.04 and current Arch, on a virtual display. The 1.0.0 Debian and Arch patches were applied there to the real 0.2.0 and 0.2.1 packages, and the patched app started and found the update. The AppImage update was built the same way but not run. Other distributions, a real GPU and Wayland are not tested.
 - The Auto maximum step reads the circuit's sources, edges, PWM, time constants and the rings an inductor makes with the capacitance of the semiconductors on its node. It never asks for more than 50,000 steps over the stop time, so a ring too fast for that is left alone, and an oscillator timed by a threshold, such as a neon lamp, reads about 1 % slow: type a smaller step for those.
 - After a patch on Arch, installing a newer package may need `--overwrite /usr/lib/BetterSPICE/update.json`.

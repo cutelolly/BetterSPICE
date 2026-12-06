@@ -21,11 +21,14 @@ The window around the editor. `App.tsx` assembles it: menu bar (`MenuBar.tsx`), 
 | `LegalNotices.tsx` | Offline About licence summary and local reader for packaged legal texts and dependency notices. |
 | `LiveKickNotice.tsx` | The start-up kick offer over the schematic for circuits that could oscillate. |
 | `LiveQualityBanner.tsx` | Banner shown when the live view does not run exactly at the set timebase. |
+| `liveSpeed.ts` | The one source of the live view's speed and step texts: circuit time per second, the multiple of the timebase, the edge-bound wording and the status-bar step. Used by the toolbar note, its tooltip, the banner and the status bar. |
 | `MenuBar.tsx` | The menu bar and its fly-out submenus (`MENUS`, `MenuItems`). |
 | `Modal.tsx` | Modal behaviour for dialogs: focus, Tab trap, Enter and Esc. |
 | `Palette.tsx` | The command palette (Ctrl+K): search over commands and library models. |
 | `PhoneNotice.tsx` | Notice on a phone-wide window, where the full editor does not fit. |
 | `ReportProblem.tsx` | Help > Report a problem: shows every field that would be sent. |
+| `SuggestFeature.tsx` | Help > Suggest a feature: the same send path with kind suggestion and up to 3 pictures. |
+| `suggestPictures.ts` | Shrinks a chosen picture below 1 MB (longest side 1920 px, JPEG or small PNG) in the browser. |
 | `Resizer.tsx` | Drag handles between panes, each driving a CSS variable. |
 | `ScrollTabs.tsx` | A tab strip that scrolls with arrows when it is wider than its room. |
 | `StatusBar.tsx` | The status bar with key hints. |

@@ -1,7 +1,7 @@
 import { computed } from '@preact/signals';
 import { badgeDiags, emptySheet } from './CanvasSlot';
-import { dt, usPerStep, nodeCount, fps, engineName, halted, running } from './adapters';
-import { eng } from './format';
+import { dt, liveMeanDt, usPerStep, nodeCount, fps, engineName, halted, running } from './adapters';
+import { statusStep } from './liveSpeed';
 import { runCommand, hotkeyOf, hotkeyParen } from './commands';
 
 /** a command key and what it does, as the user has the key now; nothing when the command has no key */
@@ -21,7 +21,7 @@ import { tr, trf } from '@/i18n/tr';
 /** The accurate engine as the backend reports it (desktop: ngspice found or not, from app_info). */
 const accurate = computed(() => {
   if (!isDesktop()) return { text: t('shell.builtInEngine'), ok: true, tip: trf('In the browser Simulate{hotkey} runs the built-in engine, ngspice comes with the desktop app', { hotkey: hotkeyParen('sim.simulate') }) };
-  const i = appInfo.value as { mode?: string; ngspiceFound?: boolean; ngspice?: string; pspice?: PspiceInfo };
+  const i = appInfo.value as { mode?: string; ngspiceFound?: boolean; ngspice?: string; ngspiceFix?: string; pspice?: PspiceInfo };
   // PSpice: Cadence-encrypted vendor models only (under Wine on Linux); without it those parts use fitted models
   const ps = i.pspice;
   const psText = !ps ? '' : ps.found ? ` · ${t('shell.pspiceFound')}` : ` · ${t('shell.noPspice')}`;
@@ -29,7 +29,7 @@ const accurate = computed(() => {
     ? trf(' PSpice found ({path}{wine}): parts with Cadence-encrypted vendor models run in PSpice.', { path: ps.path ?? 'pspice.exe', wine: ps.via === 'wine' ? trf(', run under Wine {version}', { version: ps.wine ?? '' }).trimEnd() : '' })
     : trf(' PSpice not found: parts with Cadence-encrypted vendor models (badge "Needs PSpice") use their fitted behavioural models (approximate). {steps}', { steps: ps.steps ?? '' }).trimEnd();
   if (i.mode !== 'desktop') return { text: t('shell.checking'), ok: true, tip: tr('Asking the desktop app whether ngspice is installed') };
-  if (i.ngspiceFound === false) return { text: t('shell.ngspiceNotFound'), ok: false, tip: trf('{detail}. Circuits with vendor subcircuit models cannot run in Simulate until ngspice.dll is next to betterspice.exe (vendor\\ngspice\\bin) or BSPICE_NGSPICE points to its folder. The installer ships it.', { detail: i.ngspice ?? tr('ngspice is missing') }) };
+  if (i.ngspiceFound === false) return { text: t('shell.ngspiceNotFound'), ok: false, tip: trf('{detail}. Circuits with vendor subcircuit models cannot run in Simulate without it. {fix}', { detail: i.ngspice ?? tr('ngspice not found'), fix: i.ngspiceFix ?? tr('Reinstall BetterSPICE, or set BSPICE_NGSPICE to the ngspice library or its folder.') }) };
   return { text: `${i.ngspice?.replace(/^ngspice-?/i, 'ngspice ') ?? 'ngspice'} ${t('shell.ngspiceReady')}${psText}`, ok: true, tip: trf('Simulate{hotkey} runs ngspice for circuits with vendor models.{pspice}', { hotkey: hotkeyParen('sim.simulate'), pspice: psTip }) };
 });
 
@@ -78,7 +78,7 @@ export function StatusBar() {
       <span title={accurate.value.tip} class={accurate.value.ok ? undefined : 'warn'}>{t('shell.accurateEngine')} <b>{accurate.value.text}</b></span>
       {modelNote.value.generic.length > 0 && <span class="warn" title={trf('The live view has no fitted values for the vendor model of {parts}, so it runs a generic device there; {simulate}. Open Diagnostics for each part.', { parts: modelNote.value.generic.join(', '), simulate: isDesktop() ? tr('Simulate (F5) runs the vendor model') : tr('in the browser Simulate (F5) does too, the desktop app runs the vendor model') })}>{tr('Live view')} <b>{trf('generic model: {parts}', { parts: modelNote.value.generic.join(', ') })}</b></span>}
       {modelNote.value.retired.length > 0 && <span class="warn" title={trf('The catalog model of {parts} was retired because it does not run, so Simulate cannot load it. Open Diagnostics for the reason.', { parts: modelNote.value.retired.join(', ') })}>{tr('Retired model')} <b>{modelNote.value.retired.join(', ')}</b></span>}
-      <span class="opt">{t('shell.step')} <b>{eng(dt.value, 's')}</b></span><span class="opt">{t('shell.cost')} <b>{usPerStep.value && !emptySheet.value ? usPerStep.value.toFixed(1) + ` ${t('shell.threadUnit')}` : '–'}</b></span>
+      <span class="opt" title={tr(statusStep(dt.value, running.value ? liveMeanDt.value : 0).title)}>{t('shell.step')} <b>{statusStep(dt.value, running.value ? liveMeanDt.value : 0).text}</b></span><span class="opt">{t('shell.cost')} <b>{usPerStep.value && !emptySheet.value ? usPerStep.value.toFixed(1) + ` ${t('shell.threadUnit')}` : '–'}</b></span>
       <span class="opt">{t('shell.nodes')} <b>{nodeCount.value}</b></span>
       <span class="opt opt-wide" title={threadsTip()}>
         {lastRunThreads.value != null && <>{threadsLabel(lastRunThreads.value, lastRunKind.value).lead} <b>{threadsLabel(lastRunThreads.value, lastRunKind.value).count}</b> {threadsLabel(lastRunThreads.value, lastRunKind.value).note && `${threadsLabel(lastRunThreads.value, lastRunKind.value).note} `}· </>}

@@ -82,8 +82,6 @@ function diag(code: string, message: string, fix: string, parts: string[] = [], 
 
 /** devices/mod.rs is_passthrough: the part types whose pins hold a floating net without making it an error (checks.rs) */
 const PASSTHROUGH = new Set(['probe', 'label', 'conn', 'sw', 'switch', 'net_tie', 'jumper', 'testpoint', 'tp', 'mount', 'subckt', 'fuse', 'relay', 'relay_latch']);
-/** the voltage sources (devices.ts VSrc): their accept reads the branch current at the solution */
-const SOL_TYPES = new Set(['vdc', 'vsin', 'vpulse', 'vpwl', 'vfunc', 'vsquare']);
 /** the part types heat() gives a junction temperature */
 const HEAT_TYPES = new Set(['reg', 'vref', 'opamp']);
 export class JsEngine implements LiveEngine {
@@ -113,6 +111,11 @@ export class JsEngine implements LiveEngine {
   private pinZero: number[][] = [];
   iters = 0;
   private gmin = GMIN;
+  /** the share of the independent sources (engine.rs srcfact): below 1 only in dcRetry's source stepping */
+  private srcFact = 1;
+  /** dcRetry's pseudo-transient continuation: the solution every net is tied to through the stepping gmin (engine.rs
+   *  ptran_ref), else null */
+  private ptranRef: Float64Array | null = null;
   /** the restart of a first step too near singular puts GMIN_SAFE on every node, not only on the weak nets */
   private gminAll = false;
   /** the nets without a DC path to ground (engine.rs weak_nets), which get gmin */
@@ -201,13 +204,13 @@ export class JsEngine implements LiveEngine {
     this.freezeStates();
   }
 
-  /** The parts' integration states at the present solution (engine.rs: the states the last load recorded). */
-  private collect(c: Ctx, ch: Ctx | null = null): number {
+  /** The parts' integration states at the present solution (engine.rs: the states its load at the solution recorded). */
+  private collect(c: Ctx): number {
     const r = this.rec, own = this.recOwner;
     r.n = 0;
     for (const k of this.lteIdx) {
       const d = this.devs[k], n0 = r.n;
-      d.lte(ch && this.atLoadDev[k] ? ch : c, r);
+      d.lte(c, r);
       for (let k = n0; k < r.n; k++) own[k] = d;
     }
     const n = r.n;
@@ -446,8 +449,68 @@ export class JsEngine implements LiveEngine {
       }
     }
     set(g0, all0);
-    if (!ok) this.x.set(start);
-    return ok;
+    if (ok) return true;
+    // engine.rs dc_solve_with, after gmin stepping: source stepping, then the pseudo-transient continuation. An OTA whose
+    // output current source runs into its 0.8 V compliance tanh behind 1 kOhm made Newton cycle between the two sides of
+    // the knee, and gmin stepping stopped at a fold of its path (gmin 4.7e-4 S); the WASM engine solves it by source
+    // stepping (before, this engine gave up with W_OP and started at 0 V)
+    if (this.sourceStep() || this.ptranStep()) return true;
+    this.x.set(start);
+    return false;
+  }
+  /** One DC Newton solve (engine.rs newton in Mode::Dc): a step of the operating point at OP_DT. */
+  private dcNewton(): boolean { return this.stepOnce(OP_DT, true) === null; }
+  /** engine.rs dc_solve_with, 3: source stepping. Every independent source at srcfact of its value (devices.ts Ctx sf),
+   *  from 0, by 0.1 grown 1.5 times after each solve and cut to a quarter after a failure (from the last solution), at most
+   *  400 tries, until the whole value. */
+  private sourceStep(): boolean {
+    this.x.fill(0);
+    try {
+      this.srcFact = 0;
+      if (!this.dcNewton()) return false;
+      const good = this.x.slice();
+      let f = 0, df = 0.1;
+      for (let tries = 1; tries <= 400 && df >= 1e-5; tries++) {
+        const fn = Math.min(f + df, 1);
+        this.srcFact = fn;
+        if (this.dcNewton()) {
+          f = fn; good.set(this.x);
+          if (f >= 1) return true;
+          df *= 1.5;
+        } else { this.x.set(good); df *= 0.25; }
+      }
+      return false;
+    } finally { this.srcFact = 1; }
+  }
+  /** engine.rs dc_solve_with, 4: the pseudo-transient continuation. Every net is tied to the last solution through a
+   *  conductance g (from 1 S): a solve cuts it to 0.2 of itself (0.7 when it took 6 iterations or more), a failure goes
+   *  back to the last solution with 4 times g (up to 1 kS); below 1 pS the solve without it is the point. */
+  private ptranStep(): boolean {
+    const g0 = this.gmin, all0 = this.gminAll;
+    const set = (g: number, all: boolean) => { this.gmin = g; this.gminAll = all; this.linDirty = true; this.factorValid = false; };
+    this.x.fill(0);
+    const good = this.x.slice();
+    let g = 1;
+    try {
+      for (let k = 0; k < 600; k++) {
+        this.ptranRef = good;
+        set(g, true);
+        if (this.dcNewton()) {
+          good.set(this.x);
+          if (g < 1e-12) {
+            this.ptranRef = null;
+            set(g0, all0);
+            return this.dcNewton();
+          }
+          g *= this.iters < 6 ? 0.2 : 0.7;
+        } else {
+          this.x.set(good);
+          g *= 4;
+          if (g > 1e3) break;
+        }
+      }
+      return false;
+    } finally { this.ptranRef = null; set(g0, all0); }
   }
   /** The DC solve of operatingPoint: the pseudo-transient with the discrete states held. False when a step fails. */
   private dcSolve(dt0 = Math.min(this._dt, OP_DT)): boolean {
@@ -629,12 +692,6 @@ export class JsEngine implements LiveEngine {
     this.logDevs = this.devs.filter(d => typeof (d as Talker).takeLog === 'function');
     // the parts a frame asks for extras: an own extra(), or a junction temperature (heat())
     this.extraDevs = this.devs.filter(d => d.hasExtra || d.part.type === 'reg' || d.part.type === 'vref' || d.part.type === 'opamp');
-    // engine.rs records every integration state at the last Newton load: every part but those with a discrete state (which
-    // decide at the solution) takes its states and history at that iterate. A voltage source has no state: its accept gives
-    // only its current, which Rust reports at the solution (Device::pin_currents at x); taken at the last load it was one
-    // Newton update behind (4 uA off the supply of a multiplier whose output stage converges slowly, where the solution
-    // itself was within 3e-16 A of WASM's)
-    this.atLoadDev = this.devs.map(d => !SOL_TYPES.has(d.part.type) && (d.atLoad || (!d.discrete && !DISCRETE.has(d.part.type))));
     this.oldDevs = this.devs.filter(d => (d.iter || d.nl) && !d.rust);
     this.zDevs = this.devs.filter(d => owns(d, 'stampZ'));
     this.nlDevs = this.devs.filter(d => owns(d, 'stampNL'));
@@ -642,6 +699,7 @@ export class JsEngine implements LiveEngine {
     this.msDevs = this.devs.filter(d => owns(d, 'maxStep'));
     this.bpDevs = this.devs.filter(d => owns(d, 'nextBreakpoint'));
     this.lteIdx = this.devs.flatMap((d, k) => (owns(d, 'lte') ? [k] : []));
+    this.solDevs = this.devs.filter(d => owns(d, 'lte') && owns(d, 'stampNL'));
     this.heatDev = this.devs.map(d => HEAT_TYPES.has(d.part.type));
     this.linDirty = true;
     this.factorValid = false;
@@ -860,8 +918,11 @@ export class JsEngine implements LiveEngine {
   /** the parts on engine.rs newton's device interface (limitLoad, converged) and the others with update() */
   private rustDevs: Dev[] = [];
   private extraDevs: Dev[] = [];
-  /** per part: lte() and accept() at the iterate of the last Newton load (engine.rs States), else at the solution */
-  private atLoadDev: boolean[] = [];
+  /** the nonlinear parts that own integration states: loaded once more at a converged transient solution (engine.rs
+   *  load_states_at_solution), into the scratch matrix solA */
+  private solDevs: Dev[] = [];
+  private solA = new Float64Array(0);
+  private solZ = new Float64Array(0);
   private oldDevs: Dev[] = [];
   private rbuf = new Float64Array(0);
   /** work buffers of stepOnce (the matrix without the nonlinear stamps, the two iterates before the solve) */
@@ -894,13 +955,13 @@ export class JsEngine implements LiveEngine {
 
   /** One step of size dt. Returns null on success or the worst device on Newton failure. `op`: a step of the operating
    *  point (operatingPoint): backward Euler at the present time, which does not move, held parts not accepted. */
-  private stepOnce(dt: number, op = false, be = false, locate = false, judge: ((c: Ctx, ev: boolean, ch: Ctx | null) => boolean) | null = null, iterMax = 0, gear?: [number, number, number]): { dev: Dev | null; singular: number; event?: boolean; lte?: boolean } | null {
+  private stepOnce(dt: number, op = false, be = false, locate = false, judge: ((c: Ctx, ev: boolean) => boolean) | null = null, iterMax = 0, gear?: [number, number, number]): { dev: Dev | null; singular: number; event?: boolean; lte?: boolean } | null {
     const S = this.S;
     if (S === 0) { if (!op) this.t += dt; return null; }
     const t = op ? this.t : this.t + dt;
     const g = op ? undefined : gear;
     const trap = op || be || g ? false : this.trap;
-    const c: Ctx = { S, A: this.A, z: this.z, x: this.x, t, dt, trap, gear: g, dc: op, ms: this._dt, xp: this.xPrev, tp: this.t };
+    const c: Ctx = { S, A: this.A, z: this.z, x: this.x, t, dt, trap, gear: g, dc: op, ms: this._dt, xp: this.xPrev, tp: this.t, sf: this.srcFact };
     const ga = g ? g[0] : 0;
     if (this.linDirty || dt !== (this as any)._linDt || trap !== (this as any)._linTrap || ga !== (this as any)._linGear) { this.buildLinear(c, dt); (this as any)._linDt = dt; (this as any)._linTrap = trap; (this as any)._linGear = ga; this.factorValid = false; }
     this.xPrev.set(this.x);
@@ -968,6 +1029,10 @@ export class JsEngine implements LiveEngine {
         if (!this.lu.factor(this.A, S, z && !hit)) { back(); return { dev: null, singular: this.lu.failCol }; }
       }
       for (const d of this.zDevs) d.stampZ(c);
+      // engine.rs newton (ptran_ref): the pseudo-transient continuation ties every net to the last solution through the
+      // stepping conductance (gmin on every net, buildLinear)
+      const pr = this.ptranRef;
+      if (pr && this.gminAll) for (let r = 0; r < nodes; r++) this.z[r] += this.gmin * pr[r];
       this.lu.solve(this.z, this.x);
       const refined = !op && (iter >= 2 || refineAlways);
       if (refined) this.solveNoise = this.refine();
@@ -1032,15 +1097,22 @@ export class JsEngine implements LiveEngine {
     this.iters = iter + 1;
     if (!conv) { back(); return { dev: worst, singular: -1 }; }
     for (let k = 0; k < S; k++) if (!isFinite(this.x[k])) { back(); return { dev: worst, singular: -1 }; }
+    // engine.rs load_states_at_solution: after a converged transient solve the parts that own integration states load once
+    // more at the solution (their last load was at the iterate before it), so the charges, the limiting memory and the
+    // values their accept reads are the solution's; the matrix of that load is thrown away
+    if (!op && this.hasIter && this.solDevs.length) {
+      if (this.solA.length !== S * S) { this.solA = new Float64Array(S * S); this.solZ = new Float64Array(S); }
+      this.solA.fill(0); this.solZ.fill(0);
+      const sc: Ctx = { ...c, A: this.solA, z: this.solZ };
+      for (const d of this.solDevs) if (d.nl) { if (d.rust) d.limitLoad(sc, false); d.stampNL(sc); }
+    }
     // engine.rs step: a part whose discrete state this solution changes cuts the step (to EVENT_TOL), so the change
     // happens at the crossing, not up to a whole step after it
     const ev = locate && this.evDevs.some(d => d.event(c));
     if (ev && dt > EVENT_TOL) { back(); return { dev: null, singular: -1, event: true }; }
-    // the iterate the last Newton load used (engine.rs: the integration states of a nonlinear solve are recorded by its
-    // last load, at that iterate; a linear solve reloads at its solution)
-    const ch: Ctx | null = !op && this.hasIter ? { ...c, x: xg } : null;
-    // engine.rs step: the truncation check of the solved step (the states before accept), which may turn it down
-    if (judge && judge(c, ev, ch)) { back(); return { dev: null, singular: -1, lte: true }; }
+    // engine.rs step: the truncation check of the solved step (the states before accept), which may turn it down. Every
+    // part's integration states are taken at the solution (engine.rs load_states_at_solution loads them there)
+    if (judge && judge(c, ev)) { back(); return { dev: null, singular: -1, lte: true }; }
     this.t = t;
     for (let k = 0; k < this.devs.length; k++) {
       const d = this.devs[k];
@@ -1048,7 +1120,7 @@ export class JsEngine implements LiveEngine {
       if (op && OP_NO_EDGE.has(d.part.type)) {
         // the clock level is taken, no edge acted on: the stored bit and the outputs stay
         const s = d.save(); d.accept(c); d.restore({ ...s, lastClk: (d.save() as { lastClk: boolean }).lastClk });
-      } else d.accept(ch && this.atLoadDev[k] ? ch : c);
+      } else d.accept(c);
       if (!op && this.heatDev[k]) this.heat(d, c);
       if (d.matrixChanged) { d.matrixChanged = false; if (!d.perStep) this.linDirty = true; this.factorValid = false; }
     }
@@ -1155,8 +1227,8 @@ export class JsEngine implements LiveEngine {
     let last: { dev: Dev | null; singular: number } | null = null;
     // the truncation estimates of the step being solved (engine.rs hl and the order-2 h2)
     let hl = Infinity, h2 = Infinity, trap = false, gear: [number, number, number] | undefined;
-    const judge = (c: Ctx, ev: boolean, ch: Ctx | null): boolean => {
-      this.collect(c, ch);
+    const judge = (c: Ctx, ev: boolean): boolean => {
+      this.collect(c);
       hl = forced ? Infinity : this.lteStep(h, trap || !!gear);
       h2 = Infinity;
       if (hl <= 0.9 * h && !ev && !atMin) return true;

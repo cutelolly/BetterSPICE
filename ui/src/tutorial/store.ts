@@ -1,13 +1,14 @@
 // Tutorial state: where the user is, what is remembered between runs, and every way of moving through a tour.
 // Remembered per install in localStorage (`bs.tour`): that the welcome was shown, the Quick intro finished, and the Full
 // tour's chapter, step and finished chapters. Nothing about the user's circuits is stored here.
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import type { Chapter, Step } from './types';
 import { QUICK } from './steps-quick';
 import { CHAPTERS } from './steps-full';
 import { enterPractice, leavePractice, inPractice, makeCtx } from './practice';
 import { showToast } from '@/state/ui';
 import { languageChoicePending, t } from '@/i18n';
+import { welcomeOpened, welcomeSkipped, tourOnScreen } from '@/state/startGate';
 
 export type Kind = 'quick' | 'full';
 export interface Pos { kind: Kind; ch: number; i: number }
@@ -150,9 +151,14 @@ export function maybeWelcome(): boolean {
     chooser.value = 'language';
     return true;
   }
-  if (saved.peek().seen) return false;
+  if (saved.peek().seen) {
+    welcomeSkipped();
+    return false;
+  }
   persist({ ...saved.peek(), seen: true });
   chooser.value = 'welcome';
+  tourOnScreen.value = true;
+  welcomeOpened();
   return true;
 }
 
@@ -189,10 +195,15 @@ export function finishLanguageChoice(): void {
   if (!reopen && !saved.peek().seen) {
     persist({ ...saved.peek(), seen: true });
     chooser.value = 'welcome';
+    tourOnScreen.value = true;
+    welcomeOpened();
     return;
   }
   chooser.value = null;
 }
+
+// What's new waits for the Welcome: it is out of the way once neither the welcome nor a tour started from it is on screen.
+effect(() => { tourOnScreen.value = !!chooser.value || !!pos.value; });
 
 /**
  * 关闭首次欢迎页，并显示后续可再次打开教程的提示。

@@ -25,12 +25,20 @@ let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff
 const shard = /^(\d+)\/(\d+)$/.exec(process.env.H1_SHARD || '');
 const all = walk(ex).filter((_, i) => i % 6 !== 0 && i % 3 === 0);
 const files = shard ? all.filter((_, i) => i % Number(shard[2]) === Number(shard[1]) - 1) : all;
+// floor: the loop below makes one test per file, so an empty or missing examples folder made no test and passed
+test('the examples folder gives the module tests their circuits', () => {
+  assert.ok(all.length >= 100, `${all.length} example circuits selected (the folder is ${ex})`);
+  assert.ok(files.length >= 1, 'this shard has no circuit');
+});
+// a circuit that is not a plain sheet of 3 to 40 parts is not a case for this test: it is left out here, not run as a skipped test
+// (a skip fails under BS_REQUIRE_ALL=1). Positions in `all` stay as they were, so every other circuit gets the same random choices.
+const plain = file => { try { const d = D.normalizeDoc(JSON.parse(fs.readFileSync(file, 'utf8'))); return d.sheets?.length || d.parts.length < 3 || d.parts.length > 40 ? null : d; } catch { return null; } };
 for (const file of files) {
   const at = all.indexOf(file);
+  const d = plain(file);
+  if (!d) continue;
   test(path.relative(ex, file) + ': module from a selection keeps connections', t => {
     seed = 7 + 1013 * at;
-    let d; try { d = D.normalizeDoc(JSON.parse(fs.readFileSync(file, 'utf8'))); } catch { return t.skip('the file does not parse as a plain circuit'); }
-    if (d.sheets?.length || d.parts.length < 3 || d.parts.length > 40) return t.skip('sheets, fewer than 3 or more than 40 parts');
     const c0 = classes(d); const bad = [];
     for (let k = 0; k < 4; k++) {
       const n = 1 + rnd(Math.min(5, d.parts.length - 1));

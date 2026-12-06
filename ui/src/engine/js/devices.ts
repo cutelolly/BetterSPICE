@@ -32,6 +32,8 @@ export interface Ctx {
   /** the solution and time at the start of this step (Rust AcceptCtx x_prev, t_prev) */
   xp?: Float64Array;
   tp?: number;
+  /** the share of the independent sources of the DC solve's source stepping (Rust LoadCtx srcfact): 1 but there */
+  sf?: number;
 }
 
 /** The integration states of a solved step (engine.rs States: q[0] and c[0]): every charge or flux of the parts with its
@@ -166,11 +168,6 @@ export abstract class Dev {
   /** The part follows engine.rs newton with the Rust device interface: limitLoad before its stamps, converged after the
    *  solve, instead of update(). */
   rust = false;
-  /** Its integration states (and the history its accept keeps) are taken at the point of the last Newton load, as
-   *  engine.rs records them (LoadCtx::integrate in the last load, States::rotate at accept): the engine gives lte() and
-   *  accept() the iterate the last stamps used. A linear part's last load is that iterate, a part on the Rust interface
-   *  stamped there (no junction was limited in a converged iteration). */
-  atLoad = false;
   /** Whether the part has a discrete state (an own event()): its accept() decides at the solution, so it keeps c.x. */
   get discrete(): boolean { return this.event !== Dev.prototype.event; }
   /** Whether the part gives frame extras (an own extra()). */
@@ -223,7 +220,6 @@ class Res extends Dev {
 /** First symbol of an isolated ground domain: r_iso in parallel with c_iso (backward Euler) to the main ground.
  *  JsEngine creates it for one symbol per domain. */
 export class IsoGnd extends Dev {
-  atLoad = true;
   spec: ParamSpec = { r_iso: { def: 1e9, gt: 0 }, c_iso: { def: 1e-11, min: 0 } };
   // passive.rs IsoGnd: c_iso is a Cap2, integrated by the engine's rule like every capacitor (trapezoidal; it was backward
   // Euler here), and one of the engine's integration states
@@ -259,7 +255,6 @@ class Pot extends Dev {
   }
 }
 class Cap extends Dev {
-  atLoad = true;
   spec: ParamSpec = { c: { def: 1e-6, gt: 0 }, ic: { def: undefined }, esr: { def: 0, min: 0 } };
   /** vprev: the voltage of the capacitance itself (behind the ESR), iprev: its current, v2: its voltage one accepted point
    *  before vprev (Gear-2) */
@@ -304,7 +299,6 @@ class Cap extends Dev {
   restore(s: any) { if (Array.isArray(s)) { this.vprev = s[0]; this.iprev = s[1]; } else if (typeof s === 'number') this.vprev = s; }
 }
 class Ind extends Dev {
-  atLoad = true;
   spec: ParamSpec = { l: { def: 1e-3, gt: 0 }, ic: { def: undefined }, dcr: { def: 0, min: 0 } };
   /** iprev: the current, vprev: the voltage across the inductance itself (without the DCR drop, the flux's derivative),
    *  i2: the current one accepted point before iprev (Gear-2) */
@@ -337,7 +331,6 @@ class Ind extends Dev {
   restore(s: any) { if (Array.isArray(s)) { this.iprev = s[0]; this.vprev = s[1]; if (s.length >= 3) this.i2 = s[2]; } else if (typeof s === 'number') this.iprev = s; }
 }
 class Xfmr extends Dev {
-  atLoad = true;
   spec: ParamSpec = { lp: { def: 1e-3, gt: 0 }, ratio: { def: 1, gt: 0 }, k: { def: 0.999, min: 0, max: 0.99999 } };
   nBranch = 2;
   i1 = 0; i2 = 0;
@@ -572,7 +565,7 @@ abstract class VSrc extends Dev {
     const rs = this.rs();
     if (rs) at(c, r, r, -rs);
   }
-  stampZ(c: Ctx) { c.z[this.br] += this.value(c.t + this.tshift); }
+  stampZ(c: Ctx) { c.z[this.br] += this.value(c.t + this.tshift) * (c.sf ?? 1); }
   accept(c: Ctx) { const i = c.x[this.br]; this.pinI[0] = i; this.pinI[1] = -i; }
   /** the wave's own corner after its local time u (none for a DC source) */
   waveBp(_u: number): number { return Infinity; }
@@ -694,8 +687,8 @@ class Battery extends Dev {
   // Norton equivalent: emf / r in parallel with r
   stampA(c: Ctx) { stG(c, this.n[0], this.n[1], this.chem ? this.ge(c)[0] : 1 / this.p.r); }
   stampZ(c: Ctx) {
-    if (!this.chem) { stI(c, this.n[1], this.n[0], this.p.v / this.p.r); return; }
-    const [g, e] = this.ge(c), emf = this.ocv(this.soc) + this.vp * e;
+    if (!this.chem) { stI(c, this.n[1], this.n[0], this.p.v * (c.sf ?? 1) / this.p.r); return; }
+    const [g, e] = this.ge(c), emf = this.ocv(this.soc) * (c.sf ?? 1) + this.vp * e;
     this.gLast = g; this.emfLast = emf;
     stI(c, this.n[1], this.n[0], g * emf);
   }
@@ -722,7 +715,7 @@ abstract class ISrc extends Dev {
   rp() { const v = Number(this.part.p?.rp); return isFinite(v) && v > 0 ? v : 0; }
   stampA(c: Ctx) { const rp = this.rp(); if (rp) stG(c, this.n[0], this.n[1], 1 / rp); }
   // current leaves the + pin into the circuit: flows - -> + inside the source
-  stampZ(c: Ctx) { this.cur = this.value(c.t + this.tshift); stI(c, this.n[1], this.n[0], this.cur); }
+  stampZ(c: Ctx) { this.cur = this.value(c.t + this.tshift) * (c.sf ?? 1); stI(c, this.n[1], this.n[0], this.cur); }
   waveBp(_u: number): number { return Infinity; }
   nextBreakpoint(t: number) { return this.waveBp(t + this.tshift) - this.tshift; }
   accept(c: Ctx) {
@@ -975,7 +968,7 @@ class Vref extends Dev {
   }
   stampA(c: Ctx) { if (!this.shunt) stG(c, this.n[0], this.n[1], 1 / this.p.rout); }
   stampZ(c: Ctx) {
-    if (!this.shunt) stI(c, this.n[1], this.n[0], this.veff() / this.p.rout);
+    if (!this.shunt) stI(c, this.n[1], this.n[0], this.veff() * (c.sf ?? 1) / this.p.rout);
     else if (this.p.iref) stI(c, this.n[2], this.n[1], this.p.iref); // the ref pin draws its bias current, out of the anode
   }
   stampNL(c: Ctx) {
@@ -1085,7 +1078,6 @@ class ModelJunction extends Junction {
   igTo(v: number) { const [i, g] = this.md.dc(this.T, v, 1e-12); this.gi = i; this.gg = g; }
 }
 class Diode extends Dev {
-  atLoad = true;
   spec: ParamSpec = { is: { def: 1e-14, gt: 0 }, n: { def: 1, gt: 0 }, rs: { def: 0, min: 0 }, bv: { def: Infinity, gt: 0 }, ibv: { def: 1e-3 }, cj0: { def: 0 }, tt: { def: 0 } };
   nl = true; iter = true;
   j = new Junction();
@@ -1316,7 +1308,6 @@ function depletion(v: number, cz: number, pot: number, mj: number, fc: number): 
   return [cz * f1 + cz / f2 * (f3 * (v - fv) + (mj / (2 * pot)) * (v * v - fv * fv)), cz / f2 * (f3 + mj * v / pot)];
 }
 class Bjt extends Dev {
-  atLoad = true;
   // The Gummel-Poon subset of the Rust engine (devices/semi/bjt.rs, ngspice bjtload.c) at the nominal temperature:
   // IS, BF, BR, NF, NR, VAF, VAR, IKF, IKR, ISE / NE, ISC / NC, RB, RE, RC, depletion charges CJE / VJE / MJE and
   // CJC / VJC / MJC with FC, transit times TF and TR, gmin across both junctions. The JS model before had no Early
@@ -1329,9 +1320,14 @@ class Bjt extends Dev {
     rb: { def: 0, min: 0 }, re: { def: 0, min: 0 }, rc: { def: 0, min: 0 },
     cje: { def: 0, min: 0 }, vje: { def: 0.75, gt: 0 }, mje: { def: 0.33, min: 0 }, cjc: { def: 0, min: 0 }, vjc: { def: 0.75, gt: 0 }, mjc: { def: 0.33, min: 0 },
     fc: { def: 0.5, min: 0 }, tf: { def: 0, min: 0 }, tr: { def: 0, min: 0 },
+    // variant prebias (DTC114 / MMUN2211, DEVICES_EXT.md): R1 in the base lead, R2 from the inner base to the emitter
+    r1: { def: 10e3, min: 0 }, r2: { def: 10e3, min: 0 },
   };
   nl = true; iter = true;
   pol = 1;
+  /** variant prebias as bjt.rs PreBias: the transistor's base is an inner node behind R1 (rb not used), R2 (0 = none)
+   *  from it to the emitter pin. The JS model ran the plain transistor, without either resistor (the 1.6 parity run). */
+  pb = false; g1 = 0; g2 = 0;
   be = new Junction(); bc = new Junction();
   cbe = new JCapState(); cbc = new JCapState();
   ivaf = 0; ivar = 0; iikf = 0; iikr = 0;
@@ -1354,15 +1350,17 @@ class Bjt extends Dev {
     this.p.fc = Math.min(this.p.fc, 0.9999);
     this.be.set(this.p.is, this.p.nf, Infinity); this.bc.set(this.p.is, this.p.nr, Infinity);
     this.vcritB = VT * Math.log(VT / (Math.SQRT2 * this.p.is));
-    this.nInternal = (this.p.rc > 0 ? 1 : 0) + (this.p.rb > 0 ? 1 : 0) + (this.p.re > 0 ? 1 : 0);
+    this.pb = this.part.variant === 'prebias';
+    if (this.pb) { this.g1 = 1 / Math.max(this.p.r1, 1e-3); this.g2 = this.p.r2 > 0 ? 1 / this.p.r2 : 0; }
+    this.nInternal = (this.p.rc > 0 ? 1 : 0) + (this.p.rb > 0 && !this.pb ? 1 : 0) + (this.p.re > 0 ? 1 : 0) + (this.pb ? 1 : 0);
   }
   /** the intrinsic collector, base and emitter (internal nodes behind RC, RB, RE) */
   nodes(): [number, number, number] {
     let k = 0;
     const c = this.p.rc > 0 ? this.internal[k++] : this.n[0];
-    const b = this.p.rb > 0 ? this.internal[k++] : this.n[1];
+    const b = this.pb ? -1 : this.p.rb > 0 ? this.internal[k++] : this.n[1];
     const e = this.p.re > 0 ? this.internal[k++] : this.n[2];
-    return [c, b, e];
+    return [c, this.pb ? this.internal[k] : b, e];
   }
   /** bjt.rs eval: collector and base currents, their derivatives and the charges at the junction voltages (polarity frame) */
   op(vbe: number, vbc: number) {
@@ -1394,7 +1392,8 @@ class Bjt extends Dev {
   stampA(c: Ctx) {
     const [ci, bi, ei] = this.nodes();
     if (this.p.rc > 0) stG(c, this.n[0], ci, 1 / this.p.rc);
-    if (this.p.rb > 0) stG(c, this.n[1], bi, 1 / this.p.rb);
+    if (this.pb) { stG(c, this.n[1], bi, this.g1); if (this.g2 > 0) stG(c, bi, this.n[2], this.g2); }
+    else if (this.p.rb > 0) stG(c, this.n[1], bi, 1 / this.p.rb);
     if (this.p.re > 0) stG(c, this.n[2], ei, 1 / this.p.re);
   }
   stampNL(c: Ctx) {
@@ -1459,6 +1458,8 @@ class Bjt extends Dev {
     }
     // pin currents into the part (the series resistances carry the same currents)
     this.pinI = [P * (o.cc - ibc), P * (o.cb + ibe + ibc), -P * (o.cc + o.cb + ibe)];
+    // prebias: the base pin carries R1's current, the emitter pin also R2's (bjt.rs PreBias pin_currents)
+    if (this.pb) { const vbi = nv(c, nb), i2 = this.g2 * (vbi - nv(c, this.n[2])); this.pinI[1] = this.g1 * (nv(c, this.n[1]) - vbi); this.pinI[2] -= i2; }
   }
   lte(c: Ctx, out: LteRec) {
     if (!this.hasQ()) return;
@@ -1563,7 +1564,6 @@ const MOS_STAMPS: [number, number][] = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], 
  *  their temperature update (beta J1; they ran on the level 1 equations before). The model before F17 had the channel, a
  *  body diode and the gate capacitors only: no bulk junctions, no RD from Rds(on), a voltage test of its own in Newton. */
 class Mos extends Dev {
-  atLoad = true;
   spec: ParamSpec = { vto: { def: 2 }, kp: { def: 0.1, gt: 0 }, lambda: { def: 0.01, min: 0 }, bodyDiode: { def: 0 }, cgs: { def: 0 }, cgd: { def: 0 }, rds_on: { def: undefined } };
   nl = true; iter = true; rust = true;
   ty = 1;
@@ -2505,8 +2505,9 @@ export const sigmoid = (x: number) => (x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.ex
 export const softplus = (x: number) => (x > 30 ? x : x < -30 ? Math.exp(x) : Math.log1p(Math.exp(x)));
 const sclamp = (x: number, lo: number, hi: number, w: number) => (hi <= lo ? 0.5 * (lo + hi) : smin2(smax2(x, lo, Math.min(w, 0.25 * (hi - lo))), hi, Math.min(w, 0.25 * (hi - lo))));
 /** device.rs FdBlock: an N-node block stamped by its linearisation at the iterate (the Jacobian by forward differences).
- *  `f(v, out)` gives the current into the block at each node (out zero on entry). */
-export function fdStamp(c: Ctx, nodes: number[], v: number[], f: (v: number[], out: FdOut) => void): void {
+ *  `f(v, out)` gives the current into the block at each node (out zero on entry). `rel` is the difference step per volt:
+ *  1e-6, or 1e-9 for a block whose currents turn over within microvolts (common.rs FdLim::fine, the ldo). */
+export function fdStamp(c: Ctx, nodes: number[], v: number[], f: (v: number[], out: FdOut) => void, rel = 1e-6): void {
   // work arrays kept per block size, typed, and the context's fields read once: the same operations in the same order
   // (zero-filled arrays made or filled on every call, and the context read in the inner loop, cost 4x the block's own
   // currents)
@@ -2517,7 +2518,7 @@ export function fdStamp(c: Ctx, nodes: number[], v: number[], f: (v: number[], o
   for (let col = 0; col < n; col++) {
     const cn = nodes[col];
     if (cn === 0) continue;
-    const vc = v[col], d = 1e-6 * Math.max(Math.abs(vc), 1);
+    const vc = v[col], d = rel * Math.max(Math.abs(vc), 1);
     v[col] = vc + d;
     for (let r = 0; r < n; r++) i1[r] = 0;
     f(v, i1); v[col] = vc;
@@ -3645,7 +3646,6 @@ function multiWindings(variant: string | undefined, p: Record<string, number>): 
   }
 }
 class XfmrMulti extends Dev {
-  atLoad = true;
   spec: ParamSpec = { lp: { def: 1e-3, gt: 0 }, ratio: { def: 1, gt: 0 }, ratio2: { def: undefined, gt: 0 }, ratio_aux: { def: 0.2, gt: 0 }, k: { def: undefined, min: 0, max: 1 }, rp: { def: 0, min: 0 }, rs: { def: 0, min: 0 }, n: { def: 100, gt: 0 } };
   // analog.rs XfmrMulti: coupled windings, L_i = lp n_i^2, M_ij = k sqrt(L_i L_j) (k 0.999, flyback 0.98), each a branch with
   // its resistance (rp on the first, rs on the others, at least 1 uOhm) and its flux sum_j M_ij i_j
@@ -4144,7 +4144,9 @@ class TlHist {
   nextBp(t: number) { for (const x of this.bps) if (x > t) return x; return Infinity; }
 }
 class TLine extends Dev {
-  spec: ParamSpec = { len: { def: undefined }, z0: { def: undefined }, td: { def: 0, min: 0 }, vf: { def: 0.66 }, r: { def: 0, min: 0 }, g: { def: 0, min: 0 }, rref: { def: 1e-3, min: 0 } };
+  // len 1 m and z0 50 Ohm when not given (DEVICES_EXT.md, tline_geom.rs defaults for ideal): the JS line was left open
+  // without them while the WASM engine ran the default line (the 1.6 parity run)
+  spec: ParamSpec = { len: { def: 1 }, z0: { def: 50 }, td: { def: 0, min: 0 }, vf: { def: 0.66 }, r: { def: 0, min: 0 }, g: { def: 0, min: 0 }, rref: { def: 1e-3, min: 0 } };
   perStep = true;
   ok = false; z0 = 50; td = 1e-9;
   hist = new TlHist(1e-9, 1e-9);
@@ -4378,7 +4380,8 @@ class Ldo extends Dev {
     this.lv = v.slice();
     // a DC solve is the steady state (input low-pass = input): no ripple term
     const lp = c.dc ? NaN : this.lpIn, ss = this.ss(c.t, !!c.dc);
-    fdStamp(c, nd, v, (vv, o) => this.cur(vv, o, lp, ss));
+    // power.rs Ldo: FdLim::fine, the 1e-9 V difference step (the pass element turns over within 5 uV)
+    fdStamp(c, nd, v, (vv, o) => this.cur(vv, o, lp, ss), 1e-9);
   }
   update(c: Ctx) {
     if (!this.ok) return 0;
@@ -4547,6 +4550,15 @@ class Bvd extends Dev {
     const ppm = xtal ? num('ppm', 0) : 0;
     for (const [k, x] of [['freq', freq], [xtal ? 'esr' : 'rm', esr], ['cm', cm]] as [string, number][]) if (!(x > 0)) errs.push(`${this.id}: ${k} = ${x} is invalid. Allowed range: ${k} > 0.`);
     if (errs.length) { this.ok = false; return errs; }
+    // osc.rs cm_check: the motional capacitance is a small part of the shunt capacitance (cm < c0 + cl)
+    if (!(cm < c0 + cl)) {
+      const fmt = (x: number) => (x === 0 || (Math.abs(x) >= 1e-3 && Math.abs(x) < 1e6) ? String(Math.round(x * 1e9) / 1e9) : x.toExponential().replace('e+', 'e'));
+      const both = xtal ? 'c0 + cl' : 'c0 + cl_int / 2';
+      this.ok = false;
+      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (${this.part.type}) parameter cm = ${fmt(cm)} must be below ${both} = ${fmt(c0 + cl)}: the motional capacitance is a small part of the shunt capacitance.`, fix: `Set ${this.id} cm below ${fmt(c0 + cl)} (crystals have a few fF, ceramic resonators a few pF), or raise c0 or ${xtal ? 'cl' : 'cl_int'}.`, severity: 'error' }];
+      return errs;
+    }
+    this.ok = true; this.loadDiags = [];
     this.fs = freq * (1 + ppm * 1e-6) / (1 + cm / (2 * (c0 + cl)));
     this.Lm = 1 / ((2 * Math.PI * this.fs) ** 2 * cm);
     this.esr = esr; this.cmv = cm; this.c0v = c0;

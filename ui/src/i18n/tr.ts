@@ -14,8 +14,14 @@ import { locale } from './core';
 /** 英文原文到中文译文的运行时只读映射。 */
 const phrases = new Map<string, string>();
 
-/** 各业务领域维护的完整英文短句词典；文件名按 phrases-<领域>.json 约定。 */
-const modules = import.meta.glob('./phrases-*.json', { eager: true, import: 'default' }) as Record<string, Record<string, unknown>>;
+/**
+ * 各业务领域维护的完整英文短句词典；文件名按 phrases-<领域>.json 约定。
+ * Vite 在构建时静态展开 glob；Node 原生测试没有该 API，此时使用空表并回退英文原文，
+ * 让只验证英文格式/行为的模块（例如 liveSpeed.ts）无需先启动 Vite 也能导入。
+ */
+const modules = (typeof import.meta.glob === 'function'
+  ? import.meta.glob('./phrases-*.json', { eager: true, import: 'default' })
+  : {}) as Record<string, Record<string, unknown>>;
 
 for (const table of Object.values(modules)) {
   for (const [english, chinese] of Object.entries(table)) {

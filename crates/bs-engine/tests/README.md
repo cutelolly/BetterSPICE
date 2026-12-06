@@ -1,6 +1,6 @@
 # bs-engine tests (`crates/bs-engine/tests/`)
 
-Integration tests of the engine, one file per topic. Most build a small circuit from a part list with the helpers in `common/mod.rs` (`net`, `v`, `wave`, `close`) and compare the result with a hand calculation, a closed form or a number recorded from ngspice. Files named `ext_*.rs` cover the extension devices of `src/devices/ext`, `live*.rs` the live view, `review_*.rs` regression reviews of the engine core and `mcu_*.rs` the MCU language. A few files are their own test binary on purpose, because cancel and progress state are process-wide. Tests marked `#[ignore]` (benchmarks and the imported boards) run only with `--ignored`. Run all of them with `cargo test -p bs-engine`.
+Integration tests of the engine, one file per topic. Most build a small circuit from a part list with the helpers in `common/mod.rs` (`net`, `v`, `wave`, `close` for volt-scale values, `close_rel` and `close_rel_floor` for currents and other small values) and compare the result with a hand calculation, a closed form or a number recorded from ngspice. Files named `ext_*.rs` cover the extension devices of `src/devices/ext`, `live*.rs` the live view, `review_*.rs` regression reviews of the engine core and `mcu_*.rs` the MCU language. A few files are their own test binary on purpose, because cancel and progress state are process-wide. Tests marked `#[ignore]` (benchmarks and the imported boards) run only with `--ignored`. Run all of them with `cargo test -p bs-engine`.
 
 ## Files
 
@@ -16,6 +16,7 @@ Integration tests of the engine, one file per topic. Most build a small circuit 
 | `bypass.rs` | A part bypassed open or short gives the same bits as the circuit with the part deleted or replaced by a wire, in operating point, transient, AC and live. |
 | `ccsources.rs` | Current-controlled sources (CCVS, CCCS) against hand calculations and their SPICE export. |
 | `ce_engine.rs` | Regressions from an engine bug hunt: operating point and transient cases that once failed. |
+| `close_rel.rs` | The relative helpers `close_rel` and `close_rel_floor` against `close`: a 10x error on 1 uA and a dead 1 mA supply pass `close` and fail `close_rel`. |
 | `cmc_curve.rs` | The common mode choke from impedance curves: the fit, phase rebuilt from magnitude, refusal of bad tables, and the network in AC and in time. |
 | `cmc_real_parts.rs` | The common mode choke from the typical impedance graphs of three real chokes (`tests/data/cmc_real_parts.json`). |
 | `ctrl_edit.rs` | Live code edits of a `ctrl` block keep its script state and PWM timing. |
@@ -75,6 +76,10 @@ Integration tests of the engine, one file per topic. Most build a small circuit 
 | `fx4_device_derivs.rs` | The BJT's bias-dependent base resistance has its derivative in the matrix, so the small-signal gain matches the DC sweep. |
 | `gear2.rs` | Gear-2 integration: second order, less damping than backward Euler, and the trapezoidal rule untouched. |
 | `generic_astable_live.rs` | An astable multivibrator of generic transistors runs in the live view without Newton cycling. |
+| `golden_values.rs` | The engine reader of value text (`parse_value`, `parse_rkm`, `part_value`) reads every text in `tests/fixtures/values.json` to the same number as the UI reader. |
+| `parity_sources.rs` | Audit item 1.6: `devices/sources.rs` `Wave` gives every [time, value] sample of `tests/fixtures/parity-sources.json` (SIN, PULSE, square, function generator, EXP, SFFM, AM, PWL), the file the UI copy is checked against too. |
+| `parity_measure.rs` | Audit item 1.6: `measure.rs` gives the value, unit and verdict of every measurement in `tests/fixtures/parity-measure.json` (closed-form waveforms), the file the UI copy is checked against too. |
+| `parity_hier.rs` | Audit item 1.6: `hier.rs` flattening and the netlister give the nets of every document in `tests/fixtures/parity-hier.json`, the file the editor's flatten and topology are checked against too. |
 | `graphics_entries.rs` | A graphics entry needs a `kind` and an `[x, y]` position, as the app's editor reads it. |
 | `hb_newton_walk.rs` | A transient failure that ngspice does not have: a Darlington pair cut off at once when a switch opens. |
 | `hh_dc_sweep_lowpass.rs` | A DC sweep point of a regulator is its operating point, with the input low-pass in steady state. |
@@ -84,6 +89,7 @@ Integration tests of the engine, one file per topic. Most build a small circuit 
 | `hl_live_hunt.rs` | Regressions for findings in the live engine. |
 | `hu2_identity.rs` | The live view at Simulate's step gives Simulate's numbers to the last bit, on a set of circuits. |
 | `hunt_hk.rs` | Engine regressions found against closed forms. |
+| `ic3_param_edges.rs` | The causes of the red `ext_param_edges` cases one by one: a gas sensor curve with no finite Rs and a crystal with cm at or above c0 + cl are refused, a live gas edit keeps the variant curve, an ldo with IN and OUT on the same edge and an inamp at gbw 1 PHz step normally. |
 | `ics.rs` | Analog IC macromodels: op-amp, comparator with hysteresis, reference, LDO, buck, 555, logic gates, flip-flop, counter, `pwmgen` and `ctrl`. |
 | `iso_ground.rs` | Isolated grounds: a `gnd` part with a `net` name is its own domain, tied to the main ground only through its isolation barrier. |
 | `iso_parts.rs` | Isolating parts with two grounds: the isolated DC/DC and the isolated gate driver. |
@@ -148,7 +154,9 @@ Integration tests of the engine, one file per topic. Most build a small circuit 
 | `selfheat_direct_temp.rs` | A self-heating part sets its junction temperature directly (`Device::set_temp`) with the same bits as a rebuild. |
 | `semi_models.rs` | Every circuit in `tests/circuits/semi` solves and its operating point matches the recorded ngspice numbers in `golden.json`. |
 | `seq_logic.rs` | Sequential logic parts: truth tables, edges, asynchronous inputs, and their electrical model against the `dff`. |
+| `sheet_paths.rs` | Where a sheet file is read from: relative to the parent's folder, `..` included. A path with a drive, share or root is refused and not read, and so is a sheet file over 64 MB. |
 | `spice_names.rs` | A source written with ngspice's parameter names is read as BetterSPICE's, and a part that sets both is told which one is used. |
+| `states_at_solution.rs` | The integration states of a converged transient step and of the operating point are the solution's: a current step into C and a diode against its closed form (second order in the step), and a diode with a diffusion charge that stays at its operating point. |
 | `stress.rs` | Overstress warnings: each code with a circuit that triggers it and one that must not. |
 | `subckt.rs` | Generic subcircuit or IC: no model, vendor model, behavioural equivalent. |
 | `temperature.rs` | The circuit temperature `sim.temp` against hand calculations with the SPICE temperature equations and datasheet tempcos. |
@@ -172,5 +180,5 @@ Integration tests of the engine, one file per topic. Most build a small circuit 
 | Folder | What it holds |
 |---|---|
 | `circuits/` | Circuit files the tests load, with `semi/` (ngspice reference circuits and the recorded numbers) and `hier/` (hierarchy cases). |
-| `common/` | Helpers shared by the test files. |
+| `common/` | Helpers shared by the test files: circuit builders, readers and the closeness checks (`close`, `close_rel`, `close_rel_floor`). |
 | `data/` | Reference data the tests read (`cmc_real_parts.json`). |

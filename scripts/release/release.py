@@ -4,7 +4,7 @@
   stage [--out DIR]       update.json with the read-only token, for the builds to carry beside the app. The token comes from
                           ~/.betterspice/update_token.txt (read-only, this repo only; none needed once the repo is public). No token: the file says so
                           and the app can't check by itself (a patch file still installs).
-  publish --version V --commit C --dir DIR [--notes-file F] [--prerelease] [--dry-run]
+  publish --version V --commit C --dir DIR [--notes-file F] [--prerelease] [--dry-run] [--allow-stale-version REASON]
                           one release, tag betterspice-v<V>: every package found in DIR, app.json and its signature, checked by
                           name against the rules below. A draft until everything has arrived.
   add --version V --commit C --dir DIR   more packages on a release that is out, and a new signed app.json listing everything in DIR
@@ -176,9 +176,42 @@ def check_no_mentions(notes):
         sys.exit(f'release notes mention GitHub users {sorted(set(bad))}: put them in backticks')
 
 
+def check_notices():
+    # a release goes out only with THIRD-PARTY-NOTICES.md matching Cargo.lock and ui/package-lock.json (tools/gen_notices.py)
+    gen = pathlib.Path(__file__).resolve().parents[2] / 'tools' / 'gen_notices.py'
+    r = subprocess.run([sys.executable, '-I', str(gen), '--check'], capture_output=True, text=True, timeout=180)
+    if r.returncode != 0:
+        sys.exit('third-party notices check failed: ' + (r.stdout + r.stderr).strip())
+
+
+def check_version_sweep(version, reason):
+    """No release goes out while an old version or an old figure is still in the repo or the website source
+    (tools/release/version_sweep.py). --allow-stale-version REASON goes ahead and logs the reason."""
+    root = pathlib.Path(__file__).resolve().parents[2]
+    cmd = [sys.executable, '-I', str(root / 'tools' / 'release' / 'version_sweep.py'), '--to', version]
+    site = os.environ.get('BS_SITE_STAGING', '')
+    if site:
+        cmd += ['--site', site]
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300, stdin=subprocess.DEVNULL, cwd=root)
+    if r.returncode == 0:
+        print(r.stdout.strip().splitlines()[-1])
+        return
+    log = root / '.claude' / 'version-sweep-override.log'
+    if reason:
+        with open(log, 'a', encoding='utf-8') as f:
+            f.write(f"{datetime.datetime.now().isoformat(timespec='seconds')} publish {version}: {reason}"+chr(10))
+        print(f'version sweep failed, going on because of --allow-stale-version ({reason}); logged in {log}')
+        return
+    tail = chr(10).join((r.stdout + r.stderr).strip().splitlines()[-12:])
+    sys.exit('version sweep failed: the old version or an old figure is still named (details: python tools/release/version_sweep.py --to ' + version + ')' + chr(10) + tail + chr(10) + 'Fix them, or go on with --allow-stale-version "<reason>".')
+
+
 def cmd_publish(a):
     notes = open(a.notes_file, encoding='utf-8').read().strip() if a.notes_file else a.notes
     check_no_mentions(notes)
+    check_notices()
+    if not a.dry_run:
+        check_version_sweep(a.version, a.allow_stale_version)
     m = manifest(a.version, a.commit[:8], a.dir, notes, a.min_from)
     check_no_token(m, a.dir)
     for p in m['packages']:
@@ -219,19 +252,74 @@ def cmd_publish(a):
     return 0
 
 
+def merge_manifest(old, new, assets, sums):
+    """The manifest `add` signs: every package of the release's current signed app.json, plus the ones in DIR (a package
+    with the same asset name is replaced by the new one). Each kept package is checked against the release: its asset must
+    be on the release with the same size, and its sha256 must be the one in the release's SHA256SUMS.txt (a package missing
+    there or differing refuses the add, so a damaged old entry is never signed again). Pure: no network."""
+    size = {x['name']: x['size'] for x in assets}
+    listed = {}
+    for ln in (sums or '').splitlines():
+        parts = ln.split()
+        if len(parts) == 2:
+            listed[parts[1].lstrip('*')] = parts[0].lower()
+    fresh = {p['asset'] for p in new['packages']}
+    kept = []
+    for p in old.get('packages', []):
+        n = p['asset']
+        if n in fresh:
+            continue
+        if n not in size:
+            sys.exit(f'{n} is in the release app.json but not on the release: not signed again')
+        if size[n] != p['size']:
+            sys.exit(f"{n}: the release has {size[n]} bytes, its app.json entry {p['size']}: not signed again")
+        if listed.get(n) != p['sha256'].lower():
+            sys.exit(f'{n}: its sha256 in app.json does not match SHA256SUMS.txt on the release: not signed again')
+        kept.append(p)
+    merged = dict(new)
+    merged['packages'] = kept + list(new['packages'])
+    return merged
+
+
+class _NoAuthRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        r = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if r is not None:
+            r.headers.pop('Authorization', None)
+            r.unredirected_hdrs.pop('Authorization', None)
+        return r
+
+
+def fetch_asset(tok, asset):
+    """The text of one small release asset (app.json, SHA256SUMS.txt). The token is not sent on to the storage host."""
+    req = urllib.request.Request(asset['url'], headers={'Accept': 'application/octet-stream', 'User-Agent': 'BetterSPICE-release', 'Authorization': f'Bearer {tok}'})
+    try:
+        with urllib.request.build_opener(_NoAuthRedirect).open(req, timeout=120) as r:
+            return r.read().decode('utf-8')
+    except urllib.error.HTTPError as e:
+        sys.exit(f"GET {asset['name']}: HTTP {e.code}")
+
+
 def cmd_add(a):
-    """More packages on a release that is out: the new files first, then a new signed app.json that lists everything in DIR."""
+    """More packages on a release that is out: the new files first, then a new signed app.json that lists every package already on the release plus the ones in DIR."""
     tok = write_token()
     rel = next((r for r in releases(tok) if r['tag_name'] == TAG + a.version), None)
     if not rel:
         sys.exit(f'no release {TAG + a.version}')
     notes = open(a.notes_file, encoding='utf-8').read().strip() if a.notes_file else a.notes
     check_no_mentions(notes)
-    m = manifest(a.version, a.commit[:8], a.dir, notes, a.min_from)
-    check_no_token(m, a.dir)
+    check_notices()
+    new_m = manifest(a.version, a.commit[:8], a.dir, notes, a.min_from)
+    check_no_token(new_m, a.dir)
     have = {x['name']: x for x in rel['assets']}
+    if 'app.json' in have:
+        old_m = json.loads(fetch_asset(tok, have['app.json']))
+        sums = fetch_asset(tok, have['SHA256SUMS.txt']) if 'SHA256SUMS.txt' in have else ''
+        m = merge_manifest(old_m, new_m, rel['assets'], sums)
+    else:
+        m = new_m
     up = f"{UPLOADS}/repos/{REPO}/releases/{rel['id']}/assets?name="
-    for p in m['packages']:
+    for p in new_m['packages']:
         if p['asset'] in have:
             if have[p['asset']]['size'] != p['size']:
                 sys.exit(f"{p['asset']} is on the release with another size: not replaced")
@@ -323,6 +411,7 @@ def main():
     p.add_argument('--bs-patch', default='bs-patch')
     p.add_argument('--prerelease', action='store_true')
     p.add_argument('--dry-run', action='store_true')
+    p.add_argument('--allow-stale-version', default='', metavar='REASON', help='publish although the version sweep fails; the reason is logged')
     q = sub.add_parser('add')
     q.add_argument('--version', required=True)
     q.add_argument('--commit', required=True)

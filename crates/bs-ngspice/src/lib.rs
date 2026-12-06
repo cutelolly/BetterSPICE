@@ -14,8 +14,10 @@
 //! Vendor models are run with `ngbehavior=ltpsa` (LTspice + PSpice compatibility).
 #![allow(clippy::missing_safety_doc)]
 
+pub mod deck_allow;
 mod pool;
 pub mod crtquiet;
+pub mod testing;
 pub use pool::{fresh_runs, remote_runs, set_parallel, set_worker_command, worker_main};
 
 use libloading::Library;
@@ -915,55 +917,91 @@ const DLL_NAME: &str = "libngspice.dylib";
 #[cfg(all(unix, not(target_os = "macos")))]
 const DLL_NAME: &str = "libngspice.so";
 
-/// Where the DLL is looked for: `$BSPICE_NGSPICE` (file or folder), then `vendor/ngspice/bin`
-/// in the current directory or any ancestor, then any ancestor of the executable, then the
-/// executable's folder (bundled app). Linux packages (.deb, AppImage) keep it in the app's resource folder
-/// `<exe dir>/../lib/BetterSPICE/vendor/ngspice/bin`; the system's `libngspice.so.0` (distro package) is the last resort.
+/// The fix of an ngspice library that is missing or does not load (E_NGSPICE_MISSING), for one system: `os` is
+/// `std::env::consts::OS` ("windows", "macos"; any other is Linux). `code`: NG_DLL_MISSING, NG_DLL_LOAD, NG_SYMBOL or
+/// NG_INIT. One source for the CLI, the MCP server and the app.
+pub fn fix_for(code: &str, os: &str) -> &'static str {
+    match (os, code) {
+        ("windows", "NG_DLL_LOAD") => "Check that libomp140.x86_64.dll is next to ngspice.dll, or reinstall BetterSPICE (source checkout: scripts/fetch-ngspice.ps1 -Force).",
+        ("windows", "NG_SYMBOL") => "Use the ngspice shared-library package (ngspice-47_dll_64.7z), not the console ngspice.exe.",
+        ("windows", _) => "Reinstall BetterSPICE, or set BSPICE_NGSPICE to ngspice.dll or its folder (source checkout: scripts/fetch-ngspice.ps1).",
+        ("macos", "NG_DLL_LOAD") => "Reinstall BetterSPICE. The library must be built for this Mac and validly signed (codesign -v).",
+        ("macos", "NG_SYMBOL") => "Use ngspice built as a shared library (--with-ngshared), or reinstall BetterSPICE.",
+        ("macos", _) => "Reinstall BetterSPICE, or set BSPICE_NGSPICE to libngspice.dylib or its folder.",
+        (_, "NG_DLL_LOAD") => "Check it is the 64-bit libngspice.so for this system (ldd lists what it lacks), or reinstall BetterSPICE.",
+        (_, "NG_SYMBOL") => "Use ngspice built as a shared library (--with-ngshared), or reinstall BetterSPICE.",
+        _ => "Reinstall BetterSPICE, install your distribution's libngspice0, or set BSPICE_NGSPICE to libngspice.so or its folder.",
+    }
+}
+
+/// [`fix_for`] a missing library, on this system: the hint shown wherever ngspice is not found.
+pub fn missing_fix() -> &'static str {
+    fix_for("NG_DLL_MISSING", std::env::consts::OS)
+}
+
+/// The ngspice library: the first of [`library_places`] that is a file.
 pub fn find_library() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("BSPICE_NGSPICE") {
-        let p = PathBuf::from(p);
-        if p.is_file() {
-            return Some(p);
-        }
-        if p.join(DLL_NAME).is_file() {
-            return Some(p.join(DLL_NAME));
+    library_places().into_iter().find(|p| p.is_file())
+}
+
+/// Every place the ngspice library is loaded from, in order. A fixed list of absolute paths: the working folder is
+/// never one of them, and neither is any folder above the program (a circuit opened from a folder runs with that folder
+/// as the working folder, and the folders above a program are not part of its install).
+/// 1. `$BSPICE_NGSPICE`, an absolute path: the library itself, or the folder holding it. Empty or relative is ignored.
+/// 2. The program's folder: the library next to the program, or in its `vendor/ngspice/bin` (the Windows install).
+/// 3. Linux packages (deb, AppImage): `<exe dir>/../lib/BetterSPICE/vendor/ngspice/bin`. The Mac app:
+///    `Contents/Resources/vendor/ngspice/bin`.
+/// 4. A source checkout's `vendor/ngspice/bin` (scripts/fetch-ngspice.ps1): for a program in the checkout's own
+///    `target` folder, and in debug builds (tests with CARGO_TARGET_DIR elsewhere) the checkout this crate was built from.
+/// 5. Linux: the system's `libngspice.so.0` (distro package).
+pub fn library_places() -> Vec<PathBuf> {
+    places(std::env::var_os("BSPICE_NGSPICE").map(PathBuf::from), std::env::current_exe().ok().as_deref())
+}
+
+/// `vendor/ngspice/bin` below an install folder or a source checkout.
+fn vendor_bin(root: &Path) -> PathBuf {
+    root.join("vendor").join("ngspice").join("bin")
+}
+
+/// [`library_places`] for a given `BSPICE_NGSPICE` value and program path.
+fn places(env: Option<PathBuf>, exe: Option<&Path>) -> Vec<PathBuf> {
+    let mut v = vec![];
+    if let Some(p) = env.filter(|p| p.is_absolute()) {
+        v.push(p.join(DLL_NAME));
+        v.insert(0, p);
+    }
+    if let Some(dir) = exe.filter(|e| e.is_absolute()).and_then(Path::parent) {
+        v.push(dir.join(DLL_NAME));
+        v.push(vendor_bin(dir).join(DLL_NAME));
+        // Linux bundles: /usr/bin/betterspice + /usr/lib/BetterSPICE/vendor/ngspice/bin (deb, AppImage)
+        #[cfg(all(unix, not(target_os = "macos")))]
+        v.push(vendor_bin(&dir.join("..").join("lib").join("BetterSPICE")).join(DLL_NAME));
+        // the Mac app: BetterSPICE.app/Contents/MacOS/betterspice + Contents/Resources/vendor/ngspice/bin
+        #[cfg(target_os = "macos")]
+        v.push(vendor_bin(&dir.join("..").join("Resources")).join(DLL_NAME));
+        if let Some(root) = checkout_of_target(dir) {
+            v.push(vendor_bin(&root).join(DLL_NAME));
         }
     }
-    let mut starts = vec![];
-    if let Ok(c) = std::env::current_dir() {
-        starts.push(c);
-    }
-    if let Ok(e) = std::env::current_exe() {
-        if let Some(d) = e.parent() {
-            if d.join(DLL_NAME).is_file() {
-                return Some(d.join(DLL_NAME));
-            }
-            starts.push(d.to_path_buf());
-            // Linux bundles: /usr/bin/betterspice + /usr/lib/BetterSPICE/vendor/ngspice/bin (deb, AppImage)
-            #[cfg(all(unix, not(target_os = "macos")))]
-            starts.push(d.join("..").join("lib").join("BetterSPICE"));
-            // the Mac app: BetterSPICE.app/Contents/MacOS/betterspice + Contents/Resources/vendor/ngspice/bin
-            #[cfg(target_os = "macos")]
-            starts.push(d.join("..").join("Resources"));
-        }
-    }
-    for s in starts {
-        let mut cur: Option<&Path> = Some(&s);
-        while let Some(d) = cur {
-            let cand = d.join("vendor").join("ngspice").join("bin").join(DLL_NAME);
-            if cand.is_file() {
-                return Some(cand);
-            }
-            cur = d.parent();
-        }
+    // tests and debug builds: the checkout this crate was compiled from (not in release builds, which ship)
+    #[cfg(debug_assertions)]
+    if let Some(root) = Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent) {
+        v.push(vendor_bin(root).join(DLL_NAME));
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     for c in ["/usr/lib/x86_64-linux-gnu/libngspice.so.0", "/usr/lib/aarch64-linux-gnu/libngspice.so.0", "/usr/lib64/libngspice.so.0", "/usr/lib/libngspice.so.0", "/usr/local/lib/libngspice.so"] {
-        if Path::new(c).is_file() {
-            return Some(PathBuf::from(c));
-        }
+        v.push(PathBuf::from(c));
     }
-    None
+    v
+}
+
+/// The source checkout of a program built into its `target` folder: `dir` is `<checkout>/target/<profile>`, its
+/// `deps`, or one more level (`target/<triple>/<profile>`, the tier runner's `target/pinned/<stamp>`), and
+/// `<checkout>/Cargo.toml` exists. None for any other folder, so an installed program never reaches this.
+fn checkout_of_target(dir: &Path) -> Option<PathBuf> {
+    let target = dir.ancestors().skip(1).take(3).find(|a| a.file_name().is_some_and(|n| n == "target"))?;
+    let root = target.parent()?;
+    root.join("Cargo.toml").is_file().then(|| root.to_path_buf())
 }
 
 /// `codemodel` commands for the XSPICE code models next to the library (`<dll dir>/lib/ngspice/*.cm`) when the
@@ -1088,8 +1126,8 @@ impl NgSpice {
             None => {
                 return Err(err(
                     "NG_DLL_MISSING",
-                    format!("{DLL_NAME} was not found (looked in $BSPICE_NGSPICE and vendor/ngspice/bin above the working directory and the executable)."),
-                    "Run `powershell -ExecutionPolicy Bypass -File scripts/fetch-ngspice.ps1`, or set BSPICE_NGSPICE to the DLL path.",
+                    format!("{DLL_NAME} was not found (looked in $BSPICE_NGSPICE, next to the program and in its vendor/ngspice/bin)."),
+                    missing_fix(),
                 ))
             }
         };
@@ -1124,7 +1162,7 @@ impl NgSpice {
             err(
                 "NG_DLL_LOAD",
                 format!("Cannot load {}: {e}.", path.display()),
-                "Check it is the 64-bit ngspice shared library and that libomp140.x86_64.dll sits next to it (rerun scripts/fetch-ngspice.ps1 -Force).",
+                fix_for("NG_DLL_LOAD", std::env::consts::OS),
             )
         })?;
         macro_rules! sym {
@@ -1133,7 +1171,7 @@ impl NgSpice {
                     err(
                         "NG_SYMBOL",
                         format!("{} has no entry point {}: {e}.", path.display(), $name),
-                        "Use the ngspice shared-library package (ngspice-47_dll_64.7z), not the console ngspice.exe build.",
+                        fix_for("NG_SYMBOL", std::env::consts::OS),
                     )
                 })?;
                 *s
@@ -1151,10 +1189,11 @@ impl NgSpice {
         let cur_plot: FnCurPlot = sym!(FnCurPlot, "ngSpice_CurPlot");
         let all_vecs: FnAllVecs = sym!(FnAllVecs, "ngSpice_AllVecs");
         let _ = shared();
-        // ngspice_Init runs `.spiceinit` / `spice.rc` from the working folder, and a circuit opened by double click runs
-        // with its own folder as the working folder: a file lying next to it could run any command (`shell`). The
-        // folder changes only when there is such a file, since other threads may be reading relative paths.
-        let back = std::env::current_dir().ok().filter(|d| d.join(".spiceinit").exists() || d.join("spice.rc").exists());
+        // ngspice_Init runs `.spiceinit` / `spice.rc` from the working folder, and `spinit` from there when SPICE_LIB_DIR
+        // has none, and a circuit opened by double click runs with its own folder as the working folder: a file lying
+        // next to it could run any command (`shell`). The folder changes only when there is such a file, since other
+        // threads may be reading relative paths.
+        let back = std::env::current_dir().ok().filter(|d| [".spiceinit", "spice.rc", "spinit"].iter().any(|f| d.join(f).exists()));
         if back.is_some() {
             if let Some(dir) = path.parent() {
                 let _ = std::env::set_current_dir(dir);
@@ -1173,7 +1212,7 @@ impl NgSpice {
             let _ = std::env::set_current_dir(d);
         }
         if rc != 0 {
-            return Err(err("NG_INIT", format!("ngSpice_Init in {} returned {rc}.", path.display()), "Reinstall ngspice with scripts/fetch-ngspice.ps1 -Force."));
+            return Err(err("NG_INIT", format!("ngSpice_Init in {} returned {rc}.", path.display()), fix_for("NG_INIT", std::env::consts::OS)));
         }
         let ng = NgSpice { _lib: lib, path, command, circ, running, get_vec, cur_plot, all_vecs, lock: Mutex::new(()) };
         // XSPICE code models the spinit could not load (installed copy on another computer, Linux build)
@@ -1290,10 +1329,24 @@ fn error_lines(lines: &[String]) -> Vec<String> {
 static DECK_SCRIPTS: AtomicBool = AtomicBool::new(false);
 /// How many deck lines the last [`Session::load_netlist`] left out ([`without_scripts`]), for the run's warning.
 static LEFT_OUT: AtomicUsize = AtomicUsize::new(0);
+/// Why they were left out (each reason once), for the same warning.
+static LEFT_WHY: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Let the decks of this process run ngspice scripts and `.include` files (the user's own deck on the command line).
 pub fn allow_deck_scripts(on: bool) {
     DECK_SCRIPTS.store(on, Ordering::SeqCst);
+}
+
+/// A deck as Simulate gives it to ngspice: the lines [`Session::load_netlist`] leaves out of circuit and model file
+/// decks are comments. A netlist written for the user (File > Export SPICE netlist, `bspice export-spice`) goes through
+/// this, so it is the deck Simulate runs and nothing more.
+pub fn without_deck_scripts(deck: &str) -> String {
+    let lines: Vec<&str> = deck.lines().collect();
+    let mut out = without_scripts(&lines).0.join("\n");
+    if deck.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 /// Does the deck, after its title line, have an element card at the top level? An operating point of a deck without one
@@ -1324,37 +1377,13 @@ fn reads_file(line: &str) -> bool {
     first.starts_with(".inc") || (first.starts_with(".lib") && low.split_whitespace().count() >= 2)
 }
 
-/// The deck with every line that makes ngspice do anything but simulate turned into a comment, and how many there
+/// The deck with every line that is not on the allowlist of [`deck_allow`] turned into a comment, and how many there
 /// were. A deck is built from a circuit file and vendor model files, which come from other people, and ngspice runs
-/// whatever a `.control` block says: `shell`, `source`, `write`, a DLL through `d_cosim`. Left out: `.control` ...
-/// `.endc`, `*#` command lines, a first line `*ng_script`, `.include` / `.inc` / `.lib <file>` (they bring in lines
-/// nobody checked; bs-models inlines the definitions it needs) and `d_cosim`. ngspice matches these as prefixes of
-/// the first word, in any case.
+/// whatever a `.control` block says (`shell`, `source`, `write`), includes files, and has code models that read files
+/// (`filesource`, `d_source`, `d_state`, `table2D`, `table3D`) or start programs (`d_process`, `d_cosim`). Only the
+/// element cards, dot cards, model types and options on the lists in [`deck_allow`] reach ngspice.
 fn without_scripts<S: AsRef<str>>(lines: &[S]) -> (Vec<String>, usize) {
-    let mut out = Vec::with_capacity(lines.len());
-    let (mut block, mut n) = (false, 0);
-    for (i, l) in lines.iter().enumerate() {
-        let l = l.as_ref();
-        let low = l.trim_start().to_ascii_lowercase();
-        let first = low.split_whitespace().next().unwrap_or("");
-        let script = if block {
-            block = !first.starts_with(".endc");
-            true
-        } else if i == 0 {
-            low.starts_with("*ng_script") // the title line: nothing else on it is a card
-        } else if first.starts_with(".control") {
-            block = true;
-            true
-        } else {
-            l.starts_with("*#") || reads_file(l) || low.contains("d_cosim")
-        };
-        if script {
-            n += 1;
-            out.push(format!("* left out: {l}"));
-        } else {
-            out.push(l.to_string());
-        }
-    }
+    let (out, n, _) = deck_allow::filter(lines);
     (out, n)
 }
 
@@ -1413,8 +1442,11 @@ impl Session {
             LEFT_OUT.store(0, Ordering::SeqCst);
             lines.iter().map(|l| l.as_ref().to_string()).collect()
         } else {
-            let (kept, n) = without_scripts(lines);
+            let (kept, n, why) = deck_allow::filter(lines);
             LEFT_OUT.store(n, Ordering::SeqCst);
+            if let Ok(mut w) = LEFT_WHY.lock() {
+                *w = why;
+            }
             kept
         };
         if !has_element(&lines) {
@@ -1764,12 +1796,21 @@ mod moving_tests {
 
 /// Frees one vector of the current plot in ngspice (`unlet name`, measured: each 5-million-point vector gives its 40 MB
 /// back at once; a quoted name is not found) once it is copied out. A name ngspice's command line cannot take as one
-/// word is left for `destroy all`.
+/// word ([`is_command_word`]) is left for `destroy all`.
 fn unlet_vector(s: &Session, raw: &str) {
-    if raw.is_empty() || raw.chars().any(|c| c.is_whitespace() || "\"';`$&|<>".contains(c)) {
+    if !is_command_word(raw) {
         return;
     }
     let _ = s.ng.raw_command(&format!("unlet {raw}"));
+}
+
+/// True when ngspice's command line takes `name` (a result vector's name, from the deck's node names) as one word,
+/// unchanged: printable ASCII only, and none of the characters its command line acts on (measured with `echo`, item
+/// 0.8: `,` splits a word, `{`/`}` expand, a leading `~` becomes a home folder, `;` starts a command, `<`/`>`
+/// redirect, `&` stands alone, `$` and the back quote substitute, quotes join words; `!` stays out as history
+/// substitution would act on it).
+pub fn is_command_word(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_graphic() && !"\"';`$&|<>,{}~!".contains(c))
 }
 
 fn normalise_vec_name(raw: &str) -> (String, String) {
@@ -2041,7 +2082,8 @@ pub(crate) fn run_local(netlist: &str, analysis: Option<&str>) -> Result<NgWaves
         .collect();
     let left_out = LEFT_OUT.load(Ordering::SeqCst);
     if left_out > 0 {
-        warnings.push(format!("warning: {left_out} line(s) of the deck were left out: BetterSPICE does not run ngspice scripts (.control), .include cards or d_cosim from circuit and model files."));
+        let why = LEFT_WHY.lock().map(|w| w.join("; ")).unwrap_or_default();
+        warnings.push(format!("warning: {left_out} line(s) of the deck were left out, as BetterSPICE gives ngspice only the cards on its allowed list: {why}."));
     }
     let plot = s.current_plot();
     let names = s.vector_names(Some(&plot));
@@ -2140,11 +2182,7 @@ mod tests {
     }
 
     fn available() -> bool {
-        if find_library().is_none() {
-            eprintln!("skipping: ngspice DLL not found (run scripts/fetch-ngspice.ps1)");
-            return false;
-        }
-        true
+        crate::testing::ngspice_present("bs-ngspice lib.rs unit test")
     }
 
     /// Result names: node voltages V(NAME), branch and saved device currents I(ELEMENT), subcircuit-internal
@@ -2186,6 +2224,73 @@ mod tests {
         assert_eq!(strip_verbatim(PathBuf::from(r"\\?\C:\a b\ngspice.dll")), PathBuf::from(r"C:\a b\ngspice.dll"));
         assert_eq!(strip_verbatim(PathBuf::from(r"\\?\UNC\srv\share\ngspice.dll")), PathBuf::from(r"\\srv\share\ngspice.dll"));
         assert_eq!(strip_verbatim(PathBuf::from(r"C:\plain\ngspice.dll")), PathBuf::from(r"C:\plain\ngspice.dll"));
+    }
+
+    /// The library is loaded only from fixed absolute places, in the documented order (manual, "ngspice for vendor
+    /// models": BSPICE_NGSPICE, next to the app, vendor\ngspice\bin, and the install layouts of src-tauri/tauri.bundle.json,
+    /// the Linux packages and the Mac app). Nothing relative (that is the working folder) and nothing above the program.
+    #[test]
+    fn library_places_are_the_fixed_absolute_places() {
+        let base = std::env::temp_dir().join("bs-library-places");
+        let app = base.join("Apps").join("BetterSPICE");
+        let exe = app.join(if cfg!(windows) { "betterspice.exe" } else { "betterspice" });
+        let env = base.join("ngspice-47");
+        let vendor = |d: &Path| d.join("vendor").join("ngspice").join("bin").join(DLL_NAME);
+        #[allow(unused_mut)]
+        let mut want = vec![env.clone(), env.join(DLL_NAME), app.join(DLL_NAME), vendor(&app)];
+        #[cfg(all(unix, not(target_os = "macos")))]
+        want.push(vendor(&app.join("..").join("lib").join("BetterSPICE")));
+        #[cfg(target_os = "macos")]
+        want.push(vendor(&app.join("..").join("Resources")));
+        let got = places(Some(env.clone()), Some(&exe));
+        assert_eq!(&got[..want.len()], &want[..]);
+        // after those only the checkout this test was built from (debug build) and the Linux system library
+        let checkout = vendor(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap());
+        for p in &got[want.len()..] {
+            assert!(*p == checkout || p.starts_with("/usr/"), "unexpected place {}", p.display());
+        }
+        for p in &got {
+            assert!(p.is_absolute(), "relative place {}", p.display());
+            assert!(!p.starts_with(&base) || p.starts_with(&app) || p.starts_with(&env), "place above the program: {}", p.display());
+        }
+        // an empty or relative BSPICE_NGSPICE (it would be read against the working folder) and a relative program path
+        for bad in ["", "vendor/ngspice/bin", DLL_NAME] {
+            let got = places(Some(PathBuf::from(bad)), Some(&exe));
+            assert_eq!(got.first(), Some(&app.join(DLL_NAME)), "BSPICE_NGSPICE={bad:?}");
+            assert!(got.iter().all(|p| p.is_absolute()), "BSPICE_NGSPICE={bad:?}");
+        }
+        assert!(places(None, Some(Path::new("betterspice.exe"))).iter().all(|p| p.is_absolute()));
+    }
+
+    /// A program in a checkout's own `target` folder finds the checkout's `vendor/ngspice/bin`. An installed program
+    /// (no `target` folder right above it with a `Cargo.toml` beside it) does not look above its own folder.
+    #[test]
+    fn a_checkout_is_found_only_from_its_own_target_folder() {
+        let base = std::env::temp_dir().join(format!("bs-checkout-of-target-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let co = base.join("co");
+        for d in ["target/release/deps", "target/pinned/1", "target/x86_64-unknown-linux-gnu/release/deps", "target/a/b/c/d"] {
+            std::fs::create_dir_all(co.join(d)).unwrap();
+        }
+        std::fs::create_dir_all(base.join("Apps").join("BetterSPICE")).unwrap();
+        let without = checkout_of_target(&co.join("target").join("release"));
+        std::fs::write(co.join("Cargo.toml"), "[workspace]
+").unwrap();
+        let cases = [
+            ("target/release", true),
+            ("target/release/deps", true),
+            ("target/pinned/1", true),
+            ("target/x86_64-unknown-linux-gnu/release/deps", true),
+            ("target/a/b/c/d", false), // four levels below target: not a cargo output folder
+        ];
+        let got: Vec<_> = cases.iter().map(|(d, _)| checkout_of_target(&co.join(d))).collect();
+        let installed = checkout_of_target(&base.join("Apps").join("BetterSPICE"));
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(without, None, "no Cargo.toml beside target");
+        for ((d, yes), g) in cases.iter().zip(got) {
+            assert_eq!(g, yes.then(|| co.clone()), "{d}");
+        }
+        assert_eq!(installed, None);
     }
 
     /// A failed load (wrong path, DLL not installed yet) used to be cached for the life of the process: after
@@ -2292,6 +2397,43 @@ mod tests {
         assert_eq!((n, out[3].as_str()), (3, "* left out: .end"));
         assert_eq!(without_scripts(&["*ng_script", "shell calc"]).1, 1);
         assert_eq!(without_scripts(&["t", "V1 a 0 1", ".op", ".end"]).1, 0);
+    }
+
+    /// The XSPICE code models that start a program (`d_process`, digital.cm) are left out like `d_cosim`, in any case
+    /// and on continuation lines, inside a subcircuit too. Other code models stay.
+    #[test]
+    fn code_models_that_start_programs_are_left_out() {
+        let deck = [
+            "* t",
+            "R1 a 0 1k",
+            ".subckt S clk o",
+            "ap1 clk [o] [o] pr",
+            ".model pr d_process(process_file=\"x\")",
+            ".ends",
+            ".MODEL PR2 D_PROCESS (process_file=\"x\" process_params=[\"y\"])",
+            ".model pr3",
+            "+ d_process process_file=\"x\"",
+            ".model buf d_buffer(rise_delay=1n fall_delay=1n)",
+            ".end",
+        ];
+        let (out, _) = without_scripts(&deck);
+        // a card and its continuation lines are one card: `.model pr3` goes with its type
+        for i in [4, 6, 7, 8] {
+            assert!(out[i].starts_with("* left out: "), "{i}: {}", out[i]);
+        }
+        for i in [0, 1, 2, 3, 5, 9, 10] {
+            assert_eq!(out[i], deck[i], "{i}");
+        }
+    }
+
+    /// A written netlist is the deck as Simulate runs it: the same lines left out, the circuit and the final line
+    /// break kept.
+    #[test]
+    fn a_written_deck_leaves_out_what_the_run_leaves_out() {
+        let deck = "* t\nV1 a 0 1\n.subckt S x\nR1 x 0 1k\n.control\nshell calc\n.endc\n.ends\n.include x.lib\n.end\n";
+        let out = without_deck_scripts(deck);
+        assert_eq!(out, "* t\nV1 a 0 1\n.subckt S x\nR1 x 0 1k\n* left out: .control\n* left out: shell calc\n* left out: .endc\n.ends\n* left out: .include x.lib\n.end\n");
+        assert_eq!(without_deck_scripts("* t\nR1 a 0 1k"), "* t\nR1 a 0 1k");
     }
 
     /// A circuit or model file must not run commands: the marker file stays absent, the circuit still runs and the

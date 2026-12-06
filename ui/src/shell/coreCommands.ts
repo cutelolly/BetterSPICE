@@ -60,11 +60,16 @@ async function exportNetlist() {
   const fl = hasSheets(r) ? flatten(r) : null;
   const d = fl ? fl.doc : withAuxLabels(r);
   // sheets whose contents are not loaded (a file that was never opened) are missing from the netlist: say so
-  const gone = fl?.missing.length
+  const gone = (fl?.missing.length
     ? (fl.missing.length > 1
       ? trf(' · sheets {names} not loaded, left out', { names: fl.missing.join(', ') })
       : trf(' · sheet {names} not loaded, left out', { names: fl.missing.join(', ') }))
-    : '';
+    : '')
+    + (fl?.refused.length
+      ? (fl.refused.length > 1
+        ? trf(' · sheet ids {names} with a slash, colon or backslash, left out', { names: fl.refused.join(', ') })
+        : trf(' · sheet id {names} with a slash, colon or backslash, left out', { names: fl.refused.join(', ') }))
+      : '');
   const name = (docTitle.value || r.name || 'circuit').replace(/\.bsc$/i, '').replace(/[\\/:*?"<>|]+/g, '_') + '.cir';
   try {
     const { exportSpiceNetlist, notExported } = await import('@/engine/wasm');
@@ -421,6 +426,7 @@ export function registerCoreCommands() {
     { id: 'help.updates', label: 'Check for updates…', menuPath: 'Help/Check for updates', group: 1, enabled: inWindow, disabledHint: UPDATE_HINT, run: () => checkForUpdates() },
     { id: 'help.autoUpdates', label: 'Check for updates automatically', menuPath: 'Help/Check for updates automatically', group: 1, enabled: inWindow, disabledHint: UPDATE_HINT, run: () => { setAutoCheck(!autoCheck.peek()); showToast(autoCheck.peek() ? 'BetterSPICE asks the update server once when it starts.' : 'BetterSPICE no longer asks for updates by itself. Help > Check for updates still does.', 6000); }, checked: () => autoCheck.value },
     { id: 'help.report', label: 'Report a problem…', menuPath: 'Help/Report a problem', group: 2, run: () => openDialog('problem') },
+    { id: 'help.suggest', label: 'Suggest a feature…', menuPath: 'Help/Suggest a feature', group: 2, run: () => openDialog('suggest') },
     { id: 'help.patch', label: 'Install patch file…', menuPath: 'Help/Install patch file', group: 1, enabled: inWindow, disabledHint: UPDATE_HINT, run: () => { void installPatchFile(); } },
     { id: 'help.logFolder', label: 'Open log folder', menuPath: 'Help/Open log folder', group: 2, enabled: inWindow, disabledHint: 'The log belongs to the BetterSPICE window. In a browser tab the errors are in the browser console (F12).', run: () => { void import('./appExit').then(m => m.openLogFolder()); } },
     { id: 'help.about', label: 'About BetterSPICE', hotkey: 'Ctrl+Alt+H', menuPath: 'Help/About', group: 2, run: () => openDialog('about') },

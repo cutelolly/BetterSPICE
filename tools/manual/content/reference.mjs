@@ -3,7 +3,7 @@ import { tbl, k, note, bullets, steps, example, fields, code, ref, esc, fig, m }
 
 // ------------------------------------------------------------------ files and formats
 export const files = () => `
-<p>BetterSPICE keeps everything in plain JSON text files that you can read, diff and keep in version control. All three formats are UTF-8. A file saved by Notepad with a byte-order mark opens normally. UTF-16, binary files and files over 64 MB are refused with a message that says so. Keys BetterSPICE doesn’t know are kept when a file is saved, so other tools can store their own data.</p>
+<p>BetterSPICE keeps everything in plain JSON text files that you can read, diff and keep in version control. All three formats are UTF-8. A file saved by Notepad with a byte-order mark opens normally. UTF-16, binary files and files over 64 MB are refused with a message that names the cause. Keys BetterSPICE doesn’t know are kept when a file is saved, so other tools can store their own data.</p>
 ${tbl(['Extension', 'What it is', 'Opened by'], [
   ['<code>.bsc</code>', 'A circuit', 'Double-click, ' + m('File', 'Open') + ', the command line, AI agents'],
   ['<code>.bspart</code>', 'A part: identity, datasheet values, pins, optional symbol and SPICE model', 'Double-click (adds to My parts), the Part Wizard, <code>bspice parts</code>'],
@@ -149,7 +149,7 @@ ${bullets([
   'The app listens on <code>ws://127.0.0.1:47800</code>, on this computer only. <code>BSPICE_PORT</code> changes the port for both the app and the agent.',
   'The agent needs the key in <code>%APPDATA%\\BetterSPICE\\agent-token</code>, which the MCP server reads by itself. Treat it as a secret.',
   'The agent\'s name, shown as <b>AI · <i>name</i></b>, is <code>BSPICE_AGENT_NAME</code>, else the name the agent reports, else <i>agent</i>.',
-  'If the app isn’t running, the tools work on files ("headless"). If the app is running but the connection fails, every result says so: <i>"Note: this ran headless on files, NOT in the BetterSPICE window: …"</i>',
+  'If the app isn’t running, the tools work on files ("headless"). If the app is running but the connection fails, every result carries this note: <i>"Note: this ran headless on files, NOT in the BetterSPICE window: …"</i>',
 ])}
 <h3>What you see while an agent works</h3>
 ${fig('ai-presence', 'An agent at work: the top bar says what it is doing, its cursor marks the part, and Activity logs each edit.')}
@@ -203,7 +203,7 @@ ${tbl(['Topic', 'Rule'], [
 ${tbl(['Command', 'Options', 'What it does'], [
   ['<code>validate &lt;file|folder&gt;…</code>', '', 'Checks circuits without simulating: ground, floating nets, source loops, pins, parameters. A folder is searched for .bsc files. Exit 1 on any error.'],
   ['<code>op &lt;file&gt;</code>', '--out', 'DC operating point: net names, node voltages, pin currents and power per part.'],
-  ['<code>tran &lt;file&gt;</code>', '--stop, --max-step, --out', 'Transient. Defaults from the file\'s sim.simulate, max step stop/1000.'],
+  ['<code>tran &lt;file&gt;</code>', '--stop, --max-step, --probes, --out', 'Transient. Defaults from the file\'s sim.simulate, max step stop/1000. <code>--probes</code> takes signal names split at the commas outside brackets (<code>"V(OUT),@M1[rpm]"</code>) and keeps only those signals at every step, in a vendor-model (ngspice) run too (from 1.1.0).'],
   ['<code>ac &lt;file&gt;</code>', '--source, --fstart (1), --fstop (1 MHz), --ppd (20), --out', 'AC sweep: magnitude in dB and phase per signal, relative to a 1 V stimulus on the source.'],
   ['<code>dc &lt;file&gt;</code>', '--source, --start, --stop, --step, --out', 'DC sweep of a source.'],
   ['<code>render &lt;file&gt;</code>', '--png (required), --scale (20)', 'A PNG picture of the schematic.'],

@@ -21,6 +21,11 @@ Build the binaries first and point `CARGO_TARGET_DIR` at a folder on a separate 
 | `harness.sh` | Builds the real-app harness exe at a commit with a private Tauri identifier and debug port, so it never meets the installed app. |
 | `identity.py` | The identity check: the engine of one commit gives bit-identical results to a reference commit, on the FMA and the no-FMA path. |
 | `linux-smoke.py` | Runs the Linux smoke test of the app and the CLI in a throwaway WSL distro that is removed afterwards. |
+| `loud_skips_check.py` | Self check of the loud skips: with ngspice hidden a ngspice test fails under `BS_REQUIRE_ALL=1` and skips with a SKIPPED line without it. With ngspice it passes. Run by the entry `ib4-loud-skips`. |
+| `mutation_gate.py` | Release gate of rule RL-3.01: runs `tools/mutation` on the current commit (each planted engine bug of `verification/mutations/set.txt` built and verified, about 70 min) and fails unless all of them are caught. `--check FILE` judges an existing `kill-table.md`. Run by the weekly entry `mutation-gate` (`tiers.d/rl301-mutation.json`), alone. |
+| `netlist_guard.py` | Netlist-diff guard (audit item 2.3): exports the ngspice netlist of every example (4 workers) and compares it with `tools/netlist-golden/*.cir`. A change prints the circuit and a diff. `--update` rewrites the goldens. Run by the entry `netlist-guard`. |
+| `netlist_guard_edits.mjs` | Edit guard (audit item 2.3): rotate, mirror, move and paste on every example, connections compared before and after, against `tools/netlist-golden/edits.txt`. Run by the entry `edit-guard`. |
+| `fuzz_night.sh` | Fuzzing night run (audit item 2.2): the six cargo-fuzz targets of `fuzz/`, 30 minutes each (`FUZZ_MINUTES`), one job, in a WSL distro on D: (`FUZZ_DISTRO`, default `wp5lin`). Corpus and crash files under `D:/BetterSPICE-temp/fuzz`. Exit 1 lists the crash files. Fixed crash files move to `fixed/<target>/` with a `.fixed` note naming the fixing commit. Each night replays them first and a crash there is a REGRESSION. Run by the entry `fuzz-night`. |
 | `perf-thresholds.json` | The release limits and minimums of the performance tests. |
 | `perf.py` | The performance tests P1 to P15: warm-up, repeats, minimum or median, a quiet-machine flag and baseline compare. |
 | `realexe-list.json` | The real-app scripts that `realexe.py` runs, with the serial ones and the quick-tier smoke set marked. |
@@ -30,7 +35,7 @@ Build the binaries first and point `CARGO_TARGET_DIR` at a folder on a separate 
 | `selftest.py` | Self test of the runner with fake entries. |
 | `tiers.json` | The base tier entries. |
 | `ui-tests.json` | The lists of UI node test files: heavy ones left out of the quick tier, and the sharded file. |
-| `ui_tests.py` | Runs `ui/tests/*.test.mjs` through `node --test` from those lists (quick, heavy, all, shard k/n). |
+| `ui_tests.py` | Runs `ui/tests/*.test.mjs` through `node --test` from those lists (quick, heavy, all, shard k/n). Builds the WASM package when it is missing and stops with exit 2 if it cannot (`BS_ALLOW_NO_WASM=1` opts out, never under `BS_REQUIRE_ALL=1`). Under `BS_REQUIRE_ALL=1` a skipped node test fails the run. |
 | `wsl.py` | Runs the Linux cargo tests and UI node tests in a throwaway WSL distro of its own name and removes it again. |
 
 ## Folders
@@ -56,6 +61,8 @@ Exit codes: 0 ok, 1 a P0 step failed, 2 preflight failed, 3 a P0 step skipped un
 Parsers: `verify` counts SKIP and APPROX rows as skips. `verify-approx` reads its "N / M fixtures measured, K skipped" line: a skipped fixture is a skip, and "FAIL: no fixture was measured" is a failure. A suite line whose `ms` is missing or not a number, a command that is not a program, or an output the runner cannot read is that step's error, so no lane waits for ever. A timed-out item of the live suite has its whole process tree stopped by PID.
 
 ## Rules that came from bugs
+
+* `BS_REQUIRE_ALL=1` (item 1.2): every skip is a failure. `run_tier.py` sets it for every entry of every tier (an outer value wins, `BS_REQUIRE_ALL=0` shows a run with skips). Rust tests that need ngspice start with `bs_ngspice::require_ngspice!();`, other skips use `bs_ngspice::skip_test!("reason")`. Without the switch they print `SKIPPED (set BS_REQUIRE_ALL=1 ...)` on stderr.
 
 * D22: a test that returns early prints `<reason>: skipped` and the runner moves it from pass to skip. `#[ignore]` counts as a skip. A step that ran no check is "skipped".
 * D23: the preflight compares `bspice` (version and mtime), the WASM package and the harness exe with the sources. It exports the fresh binary to every child as `BSPICE_BIN`, `BSPICE` and `BSPICE_EXE`, so no test falls back to an old `target/release`.

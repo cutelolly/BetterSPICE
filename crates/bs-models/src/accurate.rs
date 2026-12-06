@@ -675,7 +675,9 @@ pub fn accurate_deck(c: &Circuit, base_dir: &Path, analyses: &[&str]) -> Result<
 }
 
 /// The netlist File > Export SPICE netlist writes for a circuit with vendor models: the deck Simulate runs, without an
-/// analysis card. `None` when the circuit has no such part (the plain export is the same netlist then).
+/// analysis card. `None` when the circuit has no such part (the plain export is the same netlist then). The lines the
+/// run leaves out of model text (`.control` blocks and the rest, [`bs_ngspice::without_deck_scripts`]) are comments
+/// here too.
 pub fn export_deck_json(json: &str, base_dir: &Path) -> Result<Option<String>, Vec<Diag>> {
     // a circuit that does not load (no ground, a bad file) has no deck to splice: the app's plain export reads it
     // again and says the real cause. Returning the load errors here showed up as "The vendor models could not be read".
@@ -683,7 +685,7 @@ pub fn export_deck_json(json: &str, base_dir: &Path) -> Result<Option<String>, V
     if !needs_accurate(&c) {
         return Ok(None);
     }
-    Ok(Some(accurate_deck(&c, base_dir, &[])?.0))
+    Ok(Some(bs_ngspice::without_deck_scripts(&accurate_deck(&c, base_dir, &[])?.0)))
 }
 
 /// One ngspice option assignment from a circuit file (`rshunt=1e10`): a letter-led name, `=`, a plain value.
@@ -1166,7 +1168,29 @@ fn ng_result(analysis: &str, netlist: impl serde::Serialize, w: bs_ngspice::NgWa
 
 /// `params.probes`: the probed signals as result names.
 fn probe_names(params: &serde_json::Value) -> Vec<String> {
-    params.get("probes").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default()
+    match params.get("probes") {
+        Some(serde_json::Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect(),
+        // `bspice tran --probes V(OUT),I(L1)` hands the list over as one text: split at the commas outside brackets
+        // (an auto-named net holds one, `V(N@8,0)`), as the built-in engine's list is read
+        Some(serde_json::Value::String(t)) => {
+            let (mut out, mut depth, mut cur) = (vec![], 0i32, String::new());
+            for ch in t.chars() {
+                match ch {
+                    '(' | '[' => depth += 1,
+                    ')' | ']' => depth -= 1,
+                    ',' if depth <= 0 => {
+                        out.push(std::mem::take(&mut cur));
+                        continue;
+                    }
+                    _ => {}
+                }
+                cur.push(ch);
+            }
+            out.push(cur);
+            out.into_iter().map(|w| w.trim().to_string()).filter(|w| !w.is_empty()).collect()
+        }
+        _ => vec![],
+    }
 }
 
 /// Renames the series of each tap's source in a run result (`waves.series`) to the tap's names (a copy per extra
@@ -1284,7 +1308,7 @@ fn simulate_accurate_tapped(json: &str, analysis: &str, params: &serde_json::Val
     let taps = pin_taps(&c, &probe_names(params));
     let (mut deck, mut diags) = prepare_tapped(&c, base_dir, ac.as_deref(), false, &taps)?;
     // a long run saves only the probed signals (params.probes, result names) so the result stays transferable
-    let probes: Vec<String> = params.get("probes").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
+    let probes: Vec<String> = probe_names(params);
     let points = estimated_points(&card);
     let full = save_list(&c, &deck, ac.is_some());
     let total = full.len();
@@ -2124,6 +2148,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The written netlist is the deck Simulate runs: a `.control` block in a part's own model text (inside its
+    /// subcircuit and after it) is a comment there too, and the subcircuit itself stays.
+    #[test]
+    fn export_deck_leaves_out_control_blocks() {
+        let dir = std::env::temp_dir().join(format!("bs_export_ctl_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = ".subckt LOAD a b\nR1 a b 4k\n.control\necho inside\n.endc\n.ends\n.control\necho after\n.endc\n";
+        let json = format!(r#"{{"bsc":1,"name":"t","sim":{{}},"parts":[{{"id":"V1","type":"vdc","pins":[[0,0],[0,8]],"p":{{"v":8}}}},{{"id":"G","type":"gnd","pins":[[0,8]]}},
+          {{"id":"U1","type":"subckt","pins":[[0,0],[0,8]],"p":{{"model":"LOAD","pinmap":[0,1],"modelText":{}}}}}],"wires":[],"labels":[],"probes":[]}}"#, serde_json::to_string(text).unwrap());
+        let deck = super::export_deck_json(&json, &dir).unwrap().expect("a part with its own model text needs the deck");
+        // ngspice runs the lines from a `.control` card to `.endc` as commands (first word, any case, any indent)
+        let card = |l: &str| l.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+        assert!(!deck.lines().any(|l| card(l).starts_with(".control") || card(l).starts_with(".endc") || card(l) == "echo"), "{deck}");
+        assert!(deck.lines().any(|l| l.trim() == "R1 a b 4k") && deck.contains("XU1"), "{deck}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Probed pins of multi-pin parts get a zero-volt source in series with that pin only: a vendor subcircuit pin (after
     /// its pin map), a vendor .model transistor and a built-in transistor the exporter writes; asked by name or number.
     #[test]
@@ -2247,7 +2288,7 @@ R1 a b 4k
         u.dedup();
         assert_eq!(u.len(), names.len(), "{deck}");
         assert!(deck.lines().any(|l| l.starts_with("XU1_2 ")) && deck.lines().any(|l| l.starts_with("DD1_2 ")), "{deck}");
-        if bs_ngspice::find_library().is_some() {
+        if bs_ngspice::testing::ngspice_present("bs-models accurate.rs test") {
             let r = simulate_accurate(&doc, "op", &serde_json::json!({}), &dir).unwrap_or_else(|d| panic!("{d:?}"));
             let w: bs_ngspice::NgWaves = serde_json::from_value(r["waves"].clone()).unwrap();
             assert!((w.get("V(OUT)").unwrap().values[0] - 7.5).abs() < 1e-6, "{:?}", w.get("V(OUT)"));
@@ -2385,7 +2426,7 @@ R1 vcc vee 10k
         let saves = save_list(&c, &deck, false);
         assert!(!saves.iter().any(|s| s == "@c1[i]"), "{saves:?}");
         assert!(saves.iter().any(|s| s == "@r2[i]") && saves.iter().any(|s| s == "@r3[i]"), "{saves:?}");
-        if bs_ngspice::find_library().is_some() {
+        if bs_ngspice::testing::ngspice_present("bs-models accurate.rs test") {
             let r = simulate_accurate(json, "tran", &serde_json::json!({}), &dir).unwrap_or_else(|e| panic!("{e:?}"));
             let w: bs_ngspice::NgWaves = serde_json::from_value(r["waves"].clone()).unwrap();
             let out = w.get("V(OUT)").expect("V(OUT)");
@@ -2418,7 +2459,7 @@ R1 vcc vee 10k
         assert!(deck.contains(".model DV D(IS=1n N=1.5)"), "{deck}");
         assert!(deck.contains("XU1 ") && deck.contains(" BUF\n") && deck.contains(".subckt BUF"), "{deck}");
         assert!(!deck.contains("DM_D1"), "{deck}");
-        if bs_ngspice::find_library().is_some() {
+        if bs_ngspice::testing::ngspice_present("bs-models accurate.rs test") {
             let w = bs_ngspice::run_ngspice(&deck, None).unwrap_or_else(|e| panic!("{e}\n{deck}"));
             // U1 buffers V1 (1 V) into R2
             let v = w.get("V(OUT)").unwrap_or_else(|| panic!("no V(OUT) in {deck}")).values[0];
@@ -2437,7 +2478,7 @@ R1 vcc vee 10k
         assert!(saves2.contains(&"@c2[i]".to_string()) && saves2.contains(&"i(l3)".to_string()) && saves2.contains(&"@dd1[id]".to_string()) && saves2.contains(&"i(v1)".to_string()), "{saves2:?}");
         assert!(!saves2.iter().any(|x| x.contains("_esr") || x.contains("_dcr")), "{saves2:?}");
         assert!(save_cards(&c, &deck, true).find('@').is_none(), "AC run saves no device currents");
-        if bs_ngspice::find_library().is_some() {
+        if bs_ngspice::testing::ngspice_present("bs-models accurate.rs test") {
             let json_t = json.replacen("\"name\":\"acc\"", "\"name\":\"acc\",\"sim\":{\"simulate\":{\"stop\":1e-3,\"maxStep\":1e-5}}", 1);
             let r = simulate_accurate(&json_t, "tran", &serde_json::json!({}), &dir).unwrap_or_else(|e| panic!("{e:?}"));
             let w: bs_ngspice::NgWaves = serde_json::from_value(r["waves"].clone()).unwrap();
@@ -2464,7 +2505,7 @@ R1 vcc vee 10k
         assert!((estimated_points(".dc V1 0 5 0.5") - 11.0).abs() < 1e-9);
         assert!((estimated_points(".ac dec 20 1e0 1e6") - 121.0).abs() < 1e-9);
         assert!((estimated_points(".options method=gear\n.tran 1e-6 1e0 0 1e-6 uic") - 1.5e6).abs() < 1.0);
-        if bs_ngspice::find_library().is_some() {
+        if bs_ngspice::testing::ngspice_present("bs-models accurate.rs test") {
             // the setup's integration method and "start from initial conditions" reach the deck
             let short = json.replacen("\"name\":\"acc\"", "\"name\":\"acc\",\"sim\":{\"simulate\":{\"stop\":1e-3,\"maxStep\":1e-5}}", 1);
             let g = simulate_accurate(&short, "tran", &serde_json::json!({"method": "gear", "uic": "yes"}), &dir).unwrap_or_else(|e| panic!("{e:?}"));
@@ -2477,13 +2518,17 @@ R1 vcc vee 10k
             let t = simulate_accurate(&short, "tran", &serde_json::json!({"method": "trap", "uic": "no"}), &dir).unwrap_or_else(|e| panic!("{e:?}"));
             assert!(!t["netlist"].as_str().unwrap().contains(".options method") && !t["netlist"].as_str().unwrap().contains(" uic"));
         }
+        // a `--probes` text splits at the commas outside brackets; an array is read as it is
+        assert_eq!(probe_names(&serde_json::json!({"probes": "V(OUT), I(R2),V(N@8,0)"})), vec!["V(OUT)", "I(R2)", "V(N@8,0)"]);
+        assert_eq!(probe_names(&serde_json::json!({"probes": ["V(OUT)", "I(R2)"]})), vec!["V(OUT)", "I(R2)"]);
+        assert!(probe_names(&serde_json::json!({})).is_empty());
         let full = save_list(&c, &deck, false);
         let probes = vec!["V(out)".to_string(), "I(R2)".to_string(), "V(NOPE)".to_string()];
         assert_eq!(save_for_run(full.clone(), &probes, 10.0), (full.clone(), false));
         let (k, narrowed) = save_for_run(full.clone(), &probes, 1e7);
         assert!(narrowed && k == vec!["v(OUT)".to_string(), "@r2[i]".to_string()], "{k:?}");
         assert_eq!(save_for_run(full.clone(), &[], 1e7), (full, false), "no probes: keep everything");
-        if bs_ngspice::find_library().is_some() {
+        if bs_ngspice::testing::ngspice_present("bs-models accurate.rs test") {
             let long = json.replacen("\"name\":\"acc\"", "\"name\":\"acc\",\"sim\":{\"simulate\":{\"stop\":1,\"maxStep\":1e-6}}", 1);
             let r = simulate_accurate(&long, "tran", &serde_json::json!({"probes": ["V(OUT)", "I(R2)"]}), &dir).unwrap_or_else(|e| panic!("{e:?}"));
             let w: bs_ngspice::NgWaves = serde_json::from_value(r["waves"].clone()).unwrap();
@@ -2503,6 +2548,10 @@ R1 vcc vee 10k
             assert_eq!(wl.get("V(OUT)").unwrap().values, wa.get("V(OUT)").unwrap().values, "the same values");
             let d = less["diags"].as_array().unwrap().iter().find(|d| d["code"] == "W_SAVE_PROBES").expect("says so");
             assert!(d["message"].as_str().unwrap().starts_with("Keep less: only the 2 probed signals were kept, each at every step"), "{d}");
+            // the command line hands `--probes` over as one text (`bspice tran --probes V(OUT),I(R2)`): the same two signals
+            let text = simulate_accurate(&short, "tran", &serde_json::json!({"probes": "V(OUT),I(R2)", "keepLess": true}), &dir).unwrap_or_else(|e| panic!("{e:?}"));
+            let wt: bs_ngspice::NgWaves = serde_json::from_value(text["waves"].clone()).unwrap();
+            assert_eq!(wt.series.len(), 2, "probes as one text: {:?}", wt.series.iter().map(|s| &s.name).collect::<Vec<_>>());
             // keepAll wins
             let both = simulate_accurate(&short, "tran", &serde_json::json!({"probes": ["V(OUT)"], "keepLess": true, "keepAll": true}), &dir).unwrap_or_else(|e| panic!("{e:?}"));
             let wb: bs_ngspice::NgWaves = serde_json::from_value(both["waves"].clone()).unwrap();

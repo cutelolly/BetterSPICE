@@ -7,8 +7,7 @@
 #
 # One-time setup in Codemagic (codemagic.io, Apps > Add application > GitHub > this repo, "codemagic.yaml"):
 #   Teams > Global variables and secrets (or the app's Environment variables): a group named `GithubBetterSpiceCompile` with the secret
-#   GH_TOKEN = a GitHub fine-grained token for this repo only, Contents: Read and write (it downloads the catalog and the
-#   model library from the build-inputs release and uploads the packages to mac-builds).
+#   GH_TOKEN = a GitHub fine-grained token for this repo only, Contents: Read and write (it downloads the model library from the build-inputs release and uploads the packages to mac-builds).
 # Start a build: Start new build > workflow "macOS build" > branch main. Optional variables when starting it:
 #   RUN_TESTS=true    the engine tests (about 12 minutes more)
 #   UPDATE_TEST=true  install an older build and let it update itself from the newest published release (about 8 minutes)
@@ -59,23 +58,20 @@ workflows:
             bash scripts/installer/build-ngspice-macos.sh vendor/ngspice/bin 3
             touch vendor/ngspice/bin/.built-47-$H
           fi
-      - name: The current catalog (not in git, kept on the private build-inputs release)
+      - name: The catalog (committed in git under ui/public/catalog, nothing to download)
         script: |
-          T=$(mktemp -d)
-          gh release download build-inputs -R "$GH_REPO" -p catalog.tar.gz -D "$T"
-          rm -rf ui/public/catalog
-          tar xzf "$T/catalog.tar.gz" -C ui/public
+          test -f ui/public/catalog/categories.json
           ls ui/public/catalog | wc -l
       - name: An empty update.json (the read token never goes in a package)
         script: |
           mkdir -p target/update-stage
           printf '{"repo":"arwidcool/BetterSPICE","token":""}' > target/update-stage/update.json
       - name: Compile the command line
-        script: cargo build --release -p bs-cli
+        script: cargo build --locked --release -p bs-cli
       - name: Engine tests
         script: |
           if [ "$RUN_TESTS" = "true" ]; then
-            cargo test --release -p bs-update -p bs-ngspice -p bs-engine --no-fail-fast
+            cargo test --locked --profile quick -p bs-update -p bs-ngspice -p bs-engine --no-fail-fast
           else
             echo "skipped (start the build with RUN_TESTS=true to run them)"
           fi
@@ -91,6 +87,8 @@ workflows:
           test -f "$APP/Contents/Resources/vendor/ngspice/bin/libngspice.dylib"
           "$APP/Contents/MacOS/bspice" --version
           mkdir -p shots
+          # the bundled ngspice loads under the hardened runtime (signatures, entitlement, a divider in bspice ngspice)
+          (set -o pipefail; bash tools/qa/mac-ngspice-check.sh "$APP" | tee shots/ngspice-check.txt) || exit 1
           "$APP/Contents/MacOS/betterspice" > shots/app.log 2>&1 &
           PID=$!
           sleep 20
@@ -145,6 +143,8 @@ workflows:
           echo "installed library: $(find "/Library/Application Support/BetterSPICE/models" -type f | wc -l | tr -d ' ') files"
           node tools/qa/vendor-follower.cjs /Applications/BetterSPICE.app/Contents/MacOS/bspice | tee shots/vendor.txt
           grep -q "RESULT V(OUT) final=1.0001127" shots/vendor.txt
+          # the installed app's bspice runs ngspice (1.0.0 failed here: library validation refused libngspice.dylib)
+          (set -o pipefail; bash tools/qa/mac-ngspice-check.sh /Applications/BetterSPICE.app | tee shots/ngspice-installed.txt) || exit 1
       - name: Update test, an older build updates itself from the newest release
         script: |
           if [ "$UPDATE_TEST" != "true" ]; then echo "skipped (start the build with UPDATE_TEST=true to run it)"; exit 0; fi

@@ -478,7 +478,7 @@
   "Insulation resistance": "绝缘电阻",
   "Operating temperature range": "工作温度范围",
   "Aging rate": "老化率",
-  "ESR vs frequency": "ESR—频率曲线",
+  "ESR vs frequency": "ESR 与频率的关系曲线",
   "Capacitance change vs DC bias": "电容量变化—直流偏置曲线",
   "Capacitance change vs temperature": "电容量变化—温度曲线",
   "Mode (−1 = inverter, 2 = doubler)": "模式（−1 = 反相，2 = 倍压）",

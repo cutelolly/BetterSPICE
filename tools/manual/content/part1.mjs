@@ -27,11 +27,13 @@ ${tbl(['Location', 'What it holds'], [
 <h3>ngspice for vendor models</h3>
 <p>Simulate runs circuits with vendor subcircuit models (op-amps, regulators, current-sense amplifiers, references) in ngspice-47 through <code>ngspice.dll</code>. The installer ships it. BetterSPICE looks for it in this order:</p>
 ${steps([
-  'The folder named by the environment variable <code>BSPICE_NGSPICE</code>.',
-  'Next to <code>betterspice.exe</code>.',
+  'The place named by the environment variable <code>BSPICE_NGSPICE</code>, as a full path to the library or its folder. An empty or relative value is ignored.',
+  'Next to the program, or in its <code>vendor\\ngspice\\bin</code> (the Windows install). The Linux packages and the Mac app have their own folders inside the install.',
   'In <code>vendor\\ngspice\\bin</code> of a source checkout. <code>scripts\\fetch-ngspice.ps1</code> downloads it there.',
+  'On Linux, the system\'s <code>libngspice.so.0</code> (the distribution package).',
 ])}
-<p>The status bar says <b>ngspice 47 ready</b> when it's found and <b>ngspice not found</b> when it's not. Without ngspice, Simulate still runs circuits made only of built-in parts and discrete vendor models (diodes, transistors) in the BetterSPICE engine. A circuit that needs ngspice stops with a banner, <code>E_NGSPICE_MISSING</code>, and never fails silently.</p>
+<p>That is a fixed list. The working folder and the folders above the program are never searched, so a circuit opened from a folder cannot bring its own ngspice.</p>
+<p>The status bar says <b>ngspice 47 ready</b> when it's found and <b>ngspice not found</b> when it's not. From 1.1.0 the message and the status bar tooltip give the fix for this system. On Windows: reinstall, or set <code>BSPICE_NGSPICE</code> to <code>ngspice.dll</code> or its folder. On macOS: reinstall (the library must be built for this Mac and validly signed), or set it to <code>libngspice.dylib</code>. On Linux: reinstall, install your distribution's <code>libngspice0</code>, or set it to <code>libngspice.so</code>. The command line and the agent tools give the same text. Without ngspice, Simulate still runs circuits made only of built-in parts and discrete vendor models (diodes, transistors) in the BetterSPICE engine. A circuit that needs ngspice stops with a banner, <code>E_NGSPICE_MISSING</code>, and never fails silently.</p>
 <h3>PSpice for TI</h3>
 <p>Some Texas Instruments models are encrypted by Cadence and only PSpice can read them. If PSpice for TI is installed (free from ti.com, default folder <code>C:\\Cadence\\PSpiceTI</code>), Simulate runs those models in PSpice, hidden, and shows the result like any other run. The progress line says <b>Simulating in PSpice (encrypted vendor models)</b>. The environment variable <code>BSPICE_PSPICE</code> points to another installation, or turns PSpice off when set to <code>0</code>. ${ref('accurate#PSpice for encrypted models')} explains the limits.</p>
 <h3>The browser version</h3>
@@ -67,6 +69,7 @@ ${tbl(['Feature', 'Desktop window', 'Installed app in the browser', 'Browser ver
   ['Autosave and recovery of unsaved circuits', 'Yes', 'Yes, a copy of its own', 'Yes'],
   ['Check for updates, install patch file', 'Yes', 'No, from the window', 'No, a tab says when a newer build is published'],
   ['Help, Report a problem with Send', 'Yes', 'Yes', 'Yes'],
+  ['Help, Suggest a feature with Send', 'Yes', 'Yes', 'Yes'],
   ['Short links in the Share dialog, Your short links with Delete', 'No, the link holds the circuit', 'No, the link holds the circuit', 'Yes'],
   ['A phone-wide screen offers the viewer', 'No', 'No', 'Yes'],
 ])}
@@ -169,18 +172,18 @@ ${tbl(['Setting', 'Key', 'What changes'], [
 <p>Short messages (toasts) appear at the top right of the canvas, up to three at a time. A coloured rule marks the kind: red for a failure. Some carry one button, such as <b>Undo</b> after Clear activity log, or <b>Place now</b> after a part is saved to My parts. Click a message to close it. It stays while the pointer is over it. Every message is also listed in Activity as a <b>notice</b>, so you can read it again later.</p>
 ${fig('t1-duplicate-toast', 'A message at the top right of the canvas: probing a net twice adds nothing.', '', { width: 120, crop: false })}
 <h3>What's new</h3>
-<p>A short panel lists what a version brings. It opens by itself once, on the first start after the app's version changed, and it waits for any open dialog to close first. Close it with <b>Close</b> or ${k('Esc')}. ${m('Help', 'What\'s new')} opens it at any time. A patch release without notes shows nothing.</p>
-${fig('whatsnew', 'The What\'s new panel for version 0.8.3.', 'narrow', { crop: false })}
+<p>A short panel lists what a version brings. It opens by itself once, on the first start after the app's version changed. On the very first start of a computer the welcome card (see the guided tours) comes first and What's new opens after it closes. Any other open dialog is waited for too. Close it with <b>Close</b> or ${k('Esc')}. ${m('Help', 'What\'s new')} opens it at any time. A patch release without notes shows nothing.</p>
+${fig('whatsnew', 'The What\'s new panel for version 1.1.0.', 'narrow', { crop: false })}
 <h3>Pop-out windows</h3>
 <p>The whole dock, any scope, all scopes together and the Analysis view can each move into their own window, which you can put on a second monitor. They show the same live data, with no copying. Close the window or press <b>Dock back</b> to return it. Keys pressed in a pop-out, such as Ctrl+R, reach the main window. Pop-outs close when the app closes.</p>
 <h3>Start where you left off</h3>
-<p>The tabs you had open come back at the next start, in the same order, with the tab you were on in front. Saved files are read again from disk, and a file that is gone is skipped with a note. Examples and unsaved circuits come back from their kept text, still marked unsaved, and a note says so: <i>"Reopened N unsaved circuit(s) from &lt;time&gt;. Save to keep it."</i> With nothing to reopen, the app starts with a blank sheet. ${m('File', 'Reopen the last session on start')} turns this off, for a blank start every time.</p>
+<p>The tabs you had open come back at the next start, in the same order, with the tab you were on in front. Saved files are read again from disk, and a file that is gone is skipped with a note. Examples and unsaved circuits come back from their kept text, still marked unsaved, and a note reads <i>"Reopened N unsaved circuit(s) from &lt;time&gt;. Save to keep it."</i> With nothing to reopen, the app starts with a blank sheet. ${m('File', 'Reopen the last session on start')} turns this off, for a blank start every time.</p>
 <h3>Autosave and recovery</h3>
 <p>Every circuit with unsaved changes is copied to the app's storage 1.5 seconds after each change. If the app or the computer stops, the next start reopens those circuits in their own tabs, marked unsaved, with the message <i>"Recovered N unsaved circuit(s) from &lt;date&gt;. Save to keep it."</i></p>
 <p>In the desktop app, closing the window with unsaved tabs asks <b>Save before closing BetterSPICE?</b> with <b>Save</b>, <b>Don't save</b> and <b>Cancel</b>. Save saves every unsaved tab, asking for a name where there's none.</p>
 <p><b>After a crash.</b> When BetterSPICE ended without closing (it crashed, it was stopped, the computer lost power, or the browser tab crashed), the next start asks first. <b>Reopen</b> brings back the circuits that were open, with their unsaved edits. <b>Start fresh</b> opens a blank sheet and keeps the unsaved copies for 7 days: ${m('File', 'Recover unsaved circuits')} reopens them in that time. After a normal close nothing is asked.</p>
 <p><b>Two browser tabs.</b> Each tab of the web app keeps its own autosave copy, so a second tab never takes over the first one's unsaved work. Unsaved circuits a closed tab left come back at the next start, beside the stored session.</p>
-<p><b>The open file deleted or moved.</b> When another program deletes, renames or moves the open file, the desktop app says so, <i>"&lt;name&gt; was deleted or moved on disk. The circuit is still open here and is now unsaved"</i>, and marks the circuit unsaved: Save writes it back to the same path, Save as puts it somewhere else. A program that saves by deleting and writing the file again does not raise it. A file over 1.5 MB opens under a busy note with a spinner.</p>
+<p><b>The open file deleted or moved.</b> When another program deletes, renames or moves the open file, the desktop app reports <i>"&lt;name&gt; was deleted or moved on disk. The circuit is still open here and is now unsaved"</i>, and marks the circuit unsaved: Save writes it back to the same path, Save as puts it somewhere else. A program that saves by deleting and writing the file again does not raise it. A file over 1.5 MB opens under a busy note with a spinner.</p>
 ${caution("Don't save cannot be undone.", "<b>Don't save</b> discards your unsaved changes and also deletes the autosave copy, so BetterSPICE cannot recover the circuit at the next start. Choose <b>Cancel</b> to go back to your work, or <b>Save</b> to keep it.")}
 <h3>Report a problem</h3>
 <p>${m('Help', 'Report a problem')} sends a bug report to the developer, from the desktop app and the web app. Write what happened in the box. Below it the dialog shows everything <b>Send</b> sends: your text, the version, the build (desktop app or web app), the system and the diagnostics text.</p>
@@ -192,6 +195,19 @@ ${tbl(['Box (each starts off)', 'What it adds'], [
   ['Add an address so the developer can answer', 'An email address or GitHub name.'],
 ])}
 <p>Nothing leaves the computer until you press Send. The result line then says the report was sent, with its number, or why it was not. <b>Copy the report</b> copies the text and <b>Open the issue page</b> opens a GitHub issue with the text filled in: neither sends anything. The report goes to report.bspicesim.com, is read only by the developer and is deleted from the service once it is on the developer's PC.</p>
+<h3>Suggest a feature</h3>
+<p>${m('Help', 'Suggest a feature')} (under Report a problem) sends a wish to the developer, from the desktop app and the web app. Write what you would like in the first line, and under it what it would help you do. The box <b>This is what will be sent</b> shows every field and picture that <b>Send</b> sends: your text, the version, the build and the system. No diagnostics and no log go with a suggestion.</p>
+${fig('suggest-dialog', 'The Suggest a feature dialog with one picture added: the two text boxes, the three tick boxes, the picture with its Remove button and the text that will be sent.', '', { width: 105 })}
+${tbl(['Control', 'What it does'], [
+  ['What would you like?', 'One line, up to 200 characters, for example <i>a Smith chart for the S-parameter plot</i>. Send stays off until it holds text.'],
+  ['What would it help you do?', 'What you are trying to build or measure, and what is hard today.'],
+  ['Attach the open circuit file', 'The circuit as its file, so the developer sees the circuit you mean. Off at the start.'],
+  ['Attach a picture of the schematic', 'A picture of the schematic on screen, shown in the dialog. Off at the start.'],
+  ['Add an address so the developer can answer', 'An email address or GitHub name. Off at the start.'],
+  ['Add pictures (up to 3)', 'PNG, JPEG or WebP files, at most 2 MB each. Each is shrunk below 1 MB before it is sent. A thumbnail shows each one, with a <b>Remove</b> button. A fourth picture, a bigger file or another type is refused with the reason next to the button.'],
+  ['Copy the text', 'Copies the same text. Nothing is sent.'],
+])}
+<p>Nothing leaves the computer until you press <b>Send</b>. The result line then gives the suggestion number, or says why it was not sent. The suggestion goes to report.bspicesim.com, is read only by the developer and is deleted from the service once it is on the developer's PC.</p>
 `;
 
 // ------------------------------------------------------------------ 05
@@ -240,6 +256,7 @@ const DESC = {
   'view.plotDrawing.gpu': 'The Analysis plot always draws on the graphics card (WebGL2).', 'view.plotDrawing.cpu': 'The Analysis plot draws on the processor: compatible, slower with many traces.',
   'sim.predictor': 'Starts each time step of a Simulate transient from a point extrapolated from the last two steps. Off by default: faster on some smooth analog circuits, not exact (' + ref('analysis-view#Newton predictor') + ').',
   'file.recoverKept': 'Reopens the unsaved circuits that Start fresh kept aside after a crash, for 7 days (' + ref('window#Autosave and recovery') + ').',
+  'help.suggest': 'Sends a wish to the developer: one line, what it would help you do, up to 3 pictures, and only what you tick of the circuit, a picture of the schematic and your address. Nothing is sent before Send (' + ref('window#Suggest a feature') + ').',
   'help.report': 'Sends a problem report to the developer: your text, the version, the system and the diagnostics, and only what you tick of the circuit, a picture and your address. Nothing is sent before Send (' + ref('window#Report a problem') + ').',
   'help.autoUpdates': 'Ticked (the default): BetterSPICE looks for a newer version at most once a day. Unticked: only Check for updates asks. Desktop app.',
   'help.claude': 'Lets Claude work in this tab of the web app, after you allow it. Web app.', 'help.notices': 'The third-party parts of the web app and their licences. Web app.',

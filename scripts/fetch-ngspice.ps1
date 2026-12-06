@@ -2,7 +2,7 @@
 # and unpack it into vendor/ngspice/bin (gitignored):
 #   vendor/ngspice/bin/ngspice.dll
 #   vendor/ngspice/bin/share/ngspice/scripts/spinit   (SPICE_LIB_DIR = vendor/ngspice/bin/share/ngspice)
-#   vendor/ngspice/bin/lib/ngspice/*.cm               (XSPICE code models)
+#   vendor/ngspice/bin/lib/ngspice/*.cm               (XSPICE code models, loaded by bs-ngspice: spinit names none)
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/fetch-ngspice.ps1 -DllSha256 <hex> -ConsoleSha256 <hex> [-Force]
 # Environment alternatives: NGSPICE47_DLL_SHA256 and NGSPICE47_CONSOLE_SHA256.
 # The official SourceForge page consulted on 2026-12-05 publishes sizes but no SHA-256; no unverified default is embedded.
@@ -67,19 +67,23 @@ function Assert-ArchiveSha256 {
 
 <#
 .SYNOPSIS
-用 UTF-8 无 BOM 写回 spinit，并把官方 C:/Spice64 代码模型目录替换为当前安装目录。
+用 UTF-8 无 BOM 写回 spinit，替换旧代码模型目录并删除 codemodel/osdi 自动加载行。
 .DESCRIPTION
 背景/约束：旧实现使用 ASCII 编码，当前 vendor 路径含中文等非 ASCII 字符时会被写成 '?'，导致 ngspice
 找不到 .cm 模型。本函数按严格 UTF-8 解码原文（官方 spinit 为 ASCII，因此兼容），保留其余字符和换行，
-再以 UTF8Encoding(false) 写回，不添加 BOM。若原文不是合法 UTF-8，则抛错而不是静默损坏原内容。
+再以 UTF8Encoding(false) 写回，不添加 BOM。官方包中的 codemodel/osdi 行含有 C:/Spice64 绝对路径，
+即使替换为本机路径也会把安装目录写进配置；1.1.0 起这些行必须移除，由 bs-ngspice 在 spinit 未命名
+代码模型时自行加载 <dest>/lib/ngspice/*.cm。若原文不是合法 UTF-8，则抛错而不是静默损坏原内容。
 .PARAMETER Path
 spinit 文件的完整路径；函数只修改这一个文件。
 .PARAMETER LibraryDir
-已经转换为正斜杠的 lib/ngspice 绝对路径，可包含中文、空格或 Unicode 字符；不会对正则元字符做解释。
+已经转换为正斜杠的 lib/ngspice 绝对路径，可包含中文、空格或 Unicode 字符；用于替换其他历史路径引用，
+不会对 String.Replace 的参数做正则解释。
 .OUTPUTS
-无返回值。
+无返回值；成功时 spinit 已原地更新，codemodel/osdi 加载行不再存在。
 .EXCEPTION
-文件不存在、不是合法 UTF-8、读取或写入失败时抛出异常；写入采用同目录临时文件再替换，失败时删除临时文件。
+文件不存在、不是合法 UTF-8、读取或写入失败时抛出异常；写入采用同目录临时文件再替换，失败时清理临时文件，
+不保证保留原文件权限之外的 ACL。
 .EXAMPLE
 Update-SpinitUtf8 -Path 'D:/模型/vendor/ngspice/bin/share/ngspice/scripts/spinit' -LibraryDir 'D:/模型/vendor/ngspice/bin/lib/ngspice'
 #>
@@ -95,6 +99,9 @@ function Update-SpinitUtf8 {
   $strictUtf8 = New-Object System.Text.UTF8Encoding($false, $true)
   $text = $strictUtf8.GetString($bytes, $offset, $bytes.Length - $offset)
   $updated = $text.Replace('C:/Spice64/lib/ngspice', $LibraryDir)
+  # 与 PowerShell 的 -match 不同，显式使用 IgnoreCase；只删除真正以 codemodel/osdi 指令开头的行，
+  # 不碰以 '*' 开头的注释，也不重排其他配置或改变其余行的换行风格。
+  $updated = [regex]::Replace($updated, '(?im)^[ \t]*(?:codemodel|osdi)(?:\s|$)[^\r\n]*(?:\r?\n|$)', '')
   $temp = Join-Path ([System.IO.Path]::GetDirectoryName($Path)) ('spinit.' + [guid]::NewGuid().ToString('N') + '.tmp')
   $backup = "$temp.backup"
   try {
@@ -116,14 +123,15 @@ function Update-SpinitUtf8 {
 
 <#
 .SYNOPSIS
-在隔离的系统临时目录中运行哈希拒绝和中文 spinit 编码回归探针。
+在隔离的系统临时目录中运行哈希拒绝、spinit 编码和绝对代码模型路径清理探针。
 .DESCRIPTION
 背景/约束：这些测试不需要网络、7-Zip、ngspice 二进制或 vendor 目录；只清理本次 GUID 创建的临时目录。
-测试覆盖错误 SHA-256 必须抛出、正确 SHA-256 必须通过，以及中文路径替换后无 BOM、无 '?'、原中文注释保留。
+测试覆盖错误 SHA-256 必须抛出、正确 SHA-256 必须通过，以及中文路径替换后无 BOM、无 '?'、原中文注释保留；
+同时验证 codemodel/osdi 指令行被移除、同名注释不被误删，避免旧自测只覆盖编码而漏掉 1.1.0 安全行为。
 .PARAMETER Root
 本次测试独占的临时目录；由调用方创建和清理，不能传入用户文档或 vendor 目录。
 .OUTPUTS
-成功时输出通过的断言数量；失败时抛出异常。
+成功时输出通过的断言说明；失败时抛出异常。
 .EXCEPTION
 任一断言失败或文件读写失败时抛出异常，进程以非零退出码结束。
 .EXAMPLE
@@ -151,7 +159,7 @@ function Invoke-FetchSelfTest {
   }
 
   $spinit = Join-Path $Root 'spinit'
-  $original = "# 中文注释必须保留`r`nload C:/Spice64/lib/ngspice/model.cm`r`n"
+  $original = "# 中文注释必须保留`r`nload C:/Spice64/lib/ngspice/model.cm`r`n  codemodel C:/Spice64/lib/ngspice/xspice.cm`r`nOSDI C:/Spice64/lib/ngspice/osdi.dll`r`n* codemodel lines in comments stay`r`n"
   [System.IO.File]::WriteAllText($spinit, $original, (New-Object System.Text.UTF8Encoding($false)))
   $libDir = 'D:/模型/模拟器 BetterSPICE/vendor/ngspice/bin/lib/ngspice'
   Update-SpinitUtf8 -Path $spinit -LibraryDir $libDir
@@ -163,8 +171,10 @@ function Invoke-FetchSelfTest {
   if (-not $outText.Contains($libDir)) { throw '中文 lib/ngspice 路径未完整写入。' }
   if ($outText.Contains('?')) { throw 'spinit 中文路径被替换成问号。' }
   if (-not $outText.Contains('中文注释必须保留')) { throw 'spinit 原有非 ASCII 内容被破坏。' }
-  if ($outText.Contains('C:/Spice64/lib/ngspice')) { throw '旧 C:/Spice64 路径未替换。' }
-  Write-Host 'SELFTEST PASS: wrong-hash rejected; right-hash accepted; UTF-8 no-BOM Chinese spinit preserved.'
+  if ($outText.Contains('C:/Spice64/lib/ngspice')) { throw '旧 C:/Spice64 路径未替换或代码模型行未移除。' }
+  if ($outText -match '(?im)^\s*(codemodel|osdi)\s') { throw 'codemodel/osdi 加载指令未全部移除。' }
+  if (-not $outText.Contains('* codemodel lines in comments stay')) { throw '以 * 开头的 codemodel 注释被误删。' }
+  Write-Host 'SELFTEST PASS: hash checks; UTF-8 no-BOM Chinese spinit; codemodel/osdi lines removed and comments kept.'
 }
 
 if ($SelfTest) {
@@ -274,10 +284,13 @@ try {
     if (-not (Test-Path (Join-Path $dest $need))) { throw "$need is still missing in $dest; ngspice.dll cannot load without it. Check the contents of $conFile." }
   }
 
-  # The packaged spinit loads code models from C:/Spice64; point it at our copy using lossless UTF-8.
+  # The packaged spinit loads code models (.cm) and OSDI models (.osdi) from absolute paths (C:/Spice64/lib/ngspice). Those
+  # lines are dropped, as in the Linux and macOS builds: bs-ngspice loads <dest>/lib/ngspice/*.cm itself when spinit names
+  # none (codemodel_fallback), so no absolute folder ends up in spinit or in the installer. The UTF-8 helper also keeps
+  # non-ASCII comments and any other local content intact instead of down-converting the whole file to ASCII.
   $spinit = Join-Path $dest 'share/ngspice/scripts/spinit'
   if (Test-Path $spinit) {
-    $libDir = (Join-Path $dest 'lib/ngspice') -replace '\\', '/'
+    $libDir = (Join-Path $dest 'lib/ngspice').Replace('\', '/')
     Update-SpinitUtf8 -Path $spinit -LibraryDir $libDir
   }
   Set-Content -Path (Join-Path $dest 'VERSION.txt') -Value "ngspice-$version from $url`r`nSHA256 $file $dllHash`r`nSHA256 $conFile $conHash" -Encoding ascii

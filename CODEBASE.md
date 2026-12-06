@@ -295,6 +295,7 @@ made ngspice call its exit handler, goes to a separate worker process (`crates/b
 | UI tests | `ui/tests/*.test.mjs`, pure modules loaded in Node | `node --test ui/tests/<name>.test.mjs`, or `python tools/test/ui_tests.py` |
 | Engine against ngspice | `verification/circuits` and the examples | `bspice verify verification/circuits` |
 | The real app | `tools/qa` (scripts that drive the built app), `tools/qa/ui-suite`, `tools/qa/live` | entries in the tiers, each script's header says how to start it |
+| Supply chain (crates with known advisories, licences, sources) | `deny.toml` and `.cargo/audit.toml` at the root, entries `supply-deny` and `supply-audit` in `tools/test/tiers.d/ia5.json` | `cargo deny check` and `cargo audit` (install: `cargo install --locked cargo-deny cargo-audit`). Run in the prerelease and weekly tiers. |
 | Writing and READMEs | `tools/voice`, `tools/codedocs` | `node tools/voice/check.mjs`, `node tools/codedocs/check.mjs` (both run in `ui/tests/voice-lint.test.mjs`) |
 
 ## Building
@@ -315,7 +316,7 @@ newer (`scripts/ensure-wasm.mjs`).
   curves. Only Simulate runs the vendor file, in ngspice. A vendor subcircuit without an equivalent is an IC box whose pins
   the live view leaves open.
 - **What needs ngspice.** Simulate with vendor models, `bspice verify`, the model validation and the catalog pipeline.
-  Without the ngspice library these say so, and the ngspice tests skip. PSpice-encrypted models need PSpice for TI,
+  Without the ngspice library these report that it is missing, and the ngspice tests skip. PSpice-encrypted models need PSpice for TI,
   which runs on Windows or under Wine.
 - **Desktop only.** The full vendor library and ngspice, the native live engine (`bs-live`), the local control API and
   `bspice mcp` against the open window, updates and patches, save in place. The web app runs the built-in engine with

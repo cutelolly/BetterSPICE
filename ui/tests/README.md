@@ -1,6 +1,6 @@
 # UI unit and regression tests (`ui/tests/`)
 
-These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/tests/<name>.test.mjs` and uses the `node:test` runner. Most load modules from `ui/src` through the hook in `ts-hooks.mjs`, which lets plain node read `.ts` files whose imports have no extension. The full set runs through `python tools/test/ui_tests.py quick|heavy|all` (the lists are in `tools/test/ui-tests.json`). Many files pin one fixed bug and say so in their first comment. Some need a built `bspice` (`BSPICE_BIN`) or a WASM package and print a skip when they are missing. `tol-band-hooks.mjs` is a second module hook, and `value-text-table.json` is a data table. The subfolder `fixtures/` holds input files and `j6/` holds the part-type parity checks (see [j6](j6/README.md)).
+These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/tests/<name>.test.mjs` and uses the `node:test` runner. Most load modules from `ui/src` through the hook in `ts-hooks.mjs`, which lets plain node read `.ts` files whose imports have no extension. The full set runs through `python tools/test/ui_tests.py quick|heavy|all` (the lists are in `tools/test/ui-tests.json`). Many files pin one fixed bug and name it in their first comment. Some need a built `bspice` (`BSPICE_BIN`) or a WASM package and print a skip when they are missing. `tol-band-hooks.mjs` is a second module hook, and `value-text-table.json` is a data table. The subfolder `fixtures/` holds input files and `j6/` holds the part-type parity checks (see [j6](j6/README.md)).
 
 ## Files
 
@@ -13,6 +13,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `about-legal.test.mjs` | Desktop and Web About attribution, licence terms, offline notice entries and explicit dependency-license gaps. |
 | `app-exit.test.mjs` | File > Quit and Help > Open log folder exist, and Quit words the unsaved-work question like the window's close prompt. |
 | `auto-step.test.mjs` | The Auto maximum step of a transient: rounding and the text it shows. |
+| `autosave-failed-kept.test.mjs` | A crash copy that does not reopen stays kept when a later copy fails too: the kept copies are added to, never replaced. |
 | `autosave-dup-tab.test.mjs` | A duplicated browser tab gets its own tab id, so two tabs never overwrite one autosave copy. |
 | `autosave-two-tabs.test.mjs` | A second browser tab leaves the first one alone, and a stopped tab's autosave copy is recovered. |
 | `axis-digits.test.mjs` | Axis tick labels and readout digits stay readable on a large value that moves by tiny amounts. |
@@ -65,9 +66,16 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `file-watch-event.test.mjs` | A late change event of a file watched before is ignored, and file name matching ignores case and slash direction. |
 | `fit.test.mjs` | Vertical fit to the visible time window shared by the Analysis plot and the paused scope. |
 | `flatnames.test.mjs` | Names that look like hierarchy paths stay apart in the flat document and agree with the CLI's flattening. |
+| `flatten-sheet-id.test.mjs` | A sheet id with a slash, colon or backslash is left out of the app's flat circuit, as bs-engine's hier.rs leaves it out, and the sheet op refuses one (else "A/B" and B inside A shared parts and nets). |
 | `fuse-label.test.mjs` | A fuse's value label and its double-click edit the same quantity (rating, opening temperature or trip current). |
 | `fuse-pop.test.mjs` | A blown fuse, tripped breaker or tripped PPTC draws open with its word and a flash, in the editor and the JS engine. |
 | `geometry-big-graphic.test.mjs` | A huge circle, long line or diagonal wire does not slow label placement, and labels still clear big graphics. |
+| `golden-values.test.mjs` | The UI reader of value text (`engineValue`, `partNum`) reads every text in `tests/fixtures/values.json` to the same number as the Rust reader. |
+| `parity-sources.test.mjs` | Audit item 1.6: the JS engine's sources and `engine/sourcewave.ts` give every sample of `tests/fixtures/parity-sources.json`, the file `devices/sources.rs` is checked against too. |
+| `parity-measure.test.mjs` | Audit item 1.6: `panels/measure/measure.ts` (and the scope's `traceStats` for frequency and duty) give every value, unit and verdict of `tests/fixtures/parity-measure.json`, the file `measure.rs` is checked against too. |
+| `parity-hier.test.mjs` | Audit item 1.6: `editor/flatten.ts` and `engine/topology.ts` give the nets of every document in `tests/fixtures/parity-hier.json`, the file `hier.rs` is checked against too. |
+| `parity-docops.test.mjs` | Audit item 1.6: `editor/docops.ts` gives every document of `tests/fixtures/parity-docops.json`, the file `crates/bs-cli/tests/parity_docops.rs` reads for the headless `doc.rs`. |
+| `parity-devices.test.mjs` | Audit item 1.6: every device type and variant the WASM engine lists in `capabilities()` runs on a reference circuit through the WASM and the JS engine, which must agree (`tests/fixtures/parity-devices.json`). `BSPICE_PARITY_ONLY`, `BSPICE_PARITY_SHARD`, `BSPICE_PARITY_REPORT` and `BSPICE_PARITY_DUMP` narrow, split and record a run. Needs the WASM package. |
 | `guide-data.test.mjs` | The in-app guide's text handling: section ids, search over the manual's sections and entities in plain text. |
 | `guide-fresh.test.mjs` | `ui/public/guide/guide.json` equals what the manual sources write now. |
 | `h1-fuzz.test.mjs` | Turn, mirror and move of a whole document keeps what is connected to what, and the inverse restores it. |
@@ -94,6 +102,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `hx1-quit.test.mjs` | Quit and closing the window with unsaved work: the unsaved tabs reach the close prompt and Save saves them. |
 | `i18n-core.test.mjs` | English and Chinese key parity, placeholders, plural branches, interpolation, missing-key fallback and stored-language recovery. |
 | `i4-vcvs-default.test.mjs` | A controlled source added or placed without a variant is the plain one-control source with the usual four pins. |
+| `ic3-param-edges.test.mjs` | The JS fallback twins of the `ic3_param_edges.rs` fixes: gas curve check and live edit, crystal cm below c0 + cl, the ldo fine difference step and the inamp slew range floor. |
 | `import-exts-hx3.test.mjs` | The file types File > Import offers, a dropped file and the importer accept are the same list, including `.eprj2`. |
 | `inspector-nudge.test.mjs` | Keyboard nudging in the Inspector (step sizes with Shift and Ctrl), field headings and the reset rule. |
 | `iso-two-grounds.test.mjs` | Isolating parts (isolated DC/DC, isolated gate driver) have two grounds, and older files keep their symbol. |
@@ -104,7 +113,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `js-fallback-f17.test.mjs` | JS fallback MOSFET level 1 and Newton convergence against the Rust engine's rules. |
 | `js-fallback-f5.test.mjs` | JS fallback against the Rust engine's rules: start at the operating point, comparator output and more. |
 | `js-fallback-f9.test.mjs` | JS fallback against closed forms: trapezoidal capacitors and inductors with ESR and DCR, thermal voltage, Gummel-Poon BJT. |
-| `js-fallback-fx2.test.mjs` | When the last gmin step fails the JS fallback keeps the gmin solution and says so, as the WASM engine does. |
+| `js-fallback-fx2.test.mjs` | When the last gmin step fails the JS fallback keeps the gmin solution and reports it, as the WASM engine does. |
 | `js-fallback-hm1.test.mjs` | JS fallback edits while running against the WASM engine, and the circuit's own continuity. |
 | `js-fallback-hm2.test.mjs` | The JS fallback's Rhai subset against Rhai as `ctrl.rs` runs it: strings, strict variables and statements. |
 | `js-fallback-j1.test.mjs` | Part types ported to the JS engine (vco, pid, amux, relay, logic chips, pwmctl, MOSFET levels) against closed forms. |
@@ -115,6 +124,8 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `js-fallback-j6.test.mjs` | Part types the JS engine could not run before, each as a small circuit in both engines. |
 | `js-freq-phase.test.mjs` | The JS fallback keeps a source's phase when its frequency or period is edited while running. |
 | `js-mos-derivs.test.mjs` | The JS MOSFET levels 1 to 3 use the conductances of the Rust engine, which are the derivatives of the drain current. |
+| `js-op-bldc-hall.test.mjs` | The bldc Hall sensors and their supply load the DC point in the JS engine, against the root of the supply equation. |
+| `js-op-source-step.test.mjs` | When gmin stepping fails, the JS operating point steps the sources (then the pseudo-transient continuation), as the WASM engine does: an OTA in its output knee against the root of its equations. |
 | `js-source-freq-range.test.mjs` | The JS engine refuses a source frequency above 1e15 Hz at load, with the WASM engine's wording. |
 | `js-sparse-lu-f18.test.mjs` | The JS fallback's sparse LU gives the same bits as the dense LU over thousands of MNA-like matrices. |
 | `key-nets.test.mjs` | Key nets for the empty scope's probe suggestions: output, labelled nets, rails, switching nodes and input. |
@@ -124,6 +135,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `label-turn.test.mjs` | A net label's flag side follows a turn or mirror of the selection, and a move leaves it. |
 | `led-glow.test.mjs` | An LED's glow follows its current: visible when dim, a solid body with a halo at full current. |
 | `live-keep.test.mjs` | A capacitor edited while the live view runs keeps its voltage and an inductor its current (JS engine). |
+| `live-speed-text.test.mjs` | The live view says how fast it runs (circuit time per second and the multiple of the timebase) from one function that the toolbar, its tooltip and the banner share. |
 | `live-legend-op.test.mjs` | The New look's voltage legend scale and the operating point label placement. |
 | `live-native.test.mjs` | The native live engine's page side: reply format, exact float arguments and kept rows between calls. |
 | `live-suite-killtree.test.mjs` | The live suite stops a timed-out item by killing the worker's whole process tree by PID. |
@@ -145,6 +157,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `mos-presets.test.mjs` | The Set from rating presets of a generic N-channel MOSFET and the hint that names them. |
 | `mosfet-caps.test.mjs` | A generic MOSFET or IGBT is placed with the capacitances of a real part of its class, and older parts keep theirs. |
 | `net-label-pin.test.mjs` | Moving a net label leaves every other label's flag where it is, also after reopening. |
+| `netlist-export-notes.test.mjs` | File > Export SPICE netlist through the WASM engine: the note of parts left out stays one comment line, whatever their ids and types hold. |
 | `no-wasm-analyses.test.mjs` | With the WASM engine not loaded, AC, DC sweep, noise, pole-zero and loop gain say what is missing and why. |
 | `noise-pz.test.mjs` | Noise and pole-zero analyses in the UI: band integration, result shapes, setup defaults and refusals. |
 | `noteops.test.mjs` | An in-place note edit writes one op list, so it is one undo step. |
@@ -181,6 +194,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `references.test.mjs` | Several kept reference runs in the Analysis view: names, colours and dropping the oldest. |
 | `reopen-identical.test.mjs` | A file reopened and saved again is byte-identical to what was saved, wires included. |
 | `report-options.test.mjs` | File > Generate report: section order, what the session has run, and the options given to the builder. |
+| `report-plot-svg.test.mjs` | The browser report's waveform plot keeps a probe's colour and unit from the file inside their own attribute and text. |
 | `report-problem.test.mjs` | Help > Report a problem and the update-check switch: diagnostics hold no circuit content unless ticked. |
 | `report-send.test.mjs` | Report Send: the body holds only what the dialog shows, optional boxes start off and only Send sends. |
 | `report-stats.test.mjs` | Report waveform statistics: mean and RMS are time-weighted on uneven steps. |
@@ -190,18 +204,23 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `run-memory.test.mjs` | The run notice's memory warning and the pre-run point count of an ngspice transient. |
 | `run-step.test.mjs` | A Simulate run shows as numbered steps, each with its own progress, and never leaves a full bar behind. |
 | `save-keeps-strings.test.mjs` | Save keeps the text typed inside strings in code. |
+| `save-sheet-files-agent.test.mjs` | Every Save writes the modules kept in their own files: the agent's `save_circuit` too, and a Save as whose dialog returns on another tab saves its own tab's modules. |
 | `scale-limits.test.mjs` | Min and max typed for a plot's y axis: reading the fields and the axis they set. |
 | `seg7mux.test.mjs` | Four-digit seven-segment lighting: LED currents from pin currents and the persistence average. |
+| `series-on-crossed-wire.test.mjs` | A part put in series on a wire at computed points (the diode quick fix's 330 Ω, the PCB calculators' series parts) keeps its pins off a wire that crosses there, so no net is joined. |
 | `session-restore.test.mjs` | Start-up session restore: what is kept per tab and what a restart reopens. |
 | `setup-check.test.mjs` | A setup the run would refuse is named before the run starts. |
 | `share-codec.test.mjs` | Share links: encode and decode give back the same circuit for every example, and a cut link says what is wrong. |
+| `share-save-copy.test.mjs` | Share > Save .bsc writes a whole copy (modules inside) and leaves the open circuit unsaved and on its own file. |
 | `sheet-blank.test.mjs` | The Empty sheet hint shows only while nothing is drawn, and a sheet with only power flags is not blank. |
+| `sheet-file-paths.test.mjs` | A module's own file is read, opened and saved only by a path relative to the circuit's folder (`..` included), never by a path with a drive, share or root. |
 | `slider-ramp.test.mjs` | A dragged slider ramps the live engine linearly over the run time since the previous value. |
 | `slider-range-keep.test.mjs` | An Inspector slider's Min, Max and Log belong to the part and add no undo step. |
 | `soft-range.test.mjs` | A far-out value such as 1e99 ohm warns under the field, and normal values do not. |
 | `spectrum.test.mjs` | The live FFT tab: windows, FFT against a direct DFT, units, averaging, peaks and distortion figures. |
 | `spice-elems.test.mjs` | Parts whose ids clean up to one ngspice element name are renamed by the exporter's rule. |
 | `spice-names.test.mjs` | A source written with ngspice parameter names opens with BetterSPICE's names, as the engine reads them. |
+| `suggest-feature.test.mjs` | Help > Suggest a feature: the body holds only the ticked parts and at most 3 pictures, a picture over 2 MB or of a wrong type is refused, only Send sends, and the report Worker takes the suggestion. |
 | `temp-sweep.test.mjs` | Temperature step and corners of the parameter step: lists, ranges, limits and one circuit copy per temperature. |
 | `themes.test.mjs` | The Graphite, Slate and Gray themes meet WCAG AA, and the New look's colours follow the light canvas. |
 | `time-left.test.mjs` | The progress line's numbers: percent held under 100 while working, and time left with the wrap-up. |
@@ -215,6 +234,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `tour-integrity.test.mjs` | The tours are data with unique shaped step ids, titles, bodies and wait texts for every Try-it step. |
 | `trace-record.test.mjs` | The scope's recording: reads at any zoom cost a screenful, zooming loses no detail and memory stays bounded. |
 | `trace-stats-uneven.test.mjs` | The mean of a fast logic signal in the scope statistics is time-weighted and independent of step spacing. |
+| `tran-all-big.test.mjs` | A full transient past the JSON text limit (about 28 million values) gives every signal at every step, and `tranArrays` matches `tran` bit for bit. |
 | `tran-frame.test.mjs` | The readouts' frame out of a finished transient: interpolated at the playhead, NaN when not saved. |
 | `ts-hooks.mjs` | Module hook for the tests: lets plain node load `src/*.ts` files whose imports have no extension. |
 | `turn-four.test.mjs` | Four quarter turns of a whole selection put every part, wire and label back where it was. |
@@ -232,6 +252,9 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `voice-lint.test.mjs` | Runs the voice lint over the UI strings, generated pages, Rust messages, docs, examples, What's new, CODEBASE.md and the folder READMEs (zero hits), and checks that every source folder has a complete README.md. |
 | `w2b-generic-params.test.mjs` | Datasheet fields of the generic voltage reference, op-amp, comparator and power block in the Inspector. |
 | `w2b-js-parity.test.mjs` | The JS engine honours the datasheet keys of the generic reference, op-amp, comparator, 555, power block and gates. |
+| `w3f-module-files.test.mjs` | Module files: a nested module is found next to the file that names it, and Save As never writes over another design's module file. |
+| `w3f-sheet-depth.test.mjs` | Sheets nested more than 16 levels deep are left out with a diagnostic, as bspice does, and later sheets keep their own diagnostics. |
+| `w3f-wizard-draft-tabs.test.mjs` | The Part Wizard keeps one draft per tab. |
 | `wave-draw.test.mjs` | Column bands for many traces equal the one-column-at-a-time range. |
 | `web-catalog.test.mjs` | The web build's catalog filter keeps allowed sources only and drops encrypted models. |
 | `web-claude.test.mjs` | Connect Claude: pairing codes and relay logic of the Worker side, and the tab side's result shaping. |
@@ -242,6 +265,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `web-report-worker.test.mjs` | The bug report Worker run offline against a real SQLite database: what is stored and what is left out. |
 | `web-share-delete.test.mjs` | A short share link can be deleted by the browser that made it, with the right key only. |
 | `web-share-preview.test.mjs` | Bot detection and the share preview page of the Worker, and the tags in the web build's head. |
+| `welcome-first.test.mjs` | Start order: the Welcome tutorial first, What's new after it closes. |
 | `whatsnew.test.mjs` | What's new after an update: versions are read from the forms the app writes, shown once per version change. |
 | `wizard-curves.test.mjs` | Part Wizard curves: units, pasted tables, point checks, digitizer calibration and fits. |
 | `wizard-packages.test.mjs` | Which packages each kind of part offers, and that every package the table names exists. |

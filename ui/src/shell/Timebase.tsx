@@ -6,7 +6,8 @@ import { parseValue } from '@/editor/inline';
 import { speed, sim } from './adapters';
 import { eng } from './format';
 import { hotkeyParen } from './commands';
-import { dt as liveDt, dtBase, liveQuality, liveRate, liveSimplified, running, setLiveQuality } from '@/state/sim';
+import { runSpeedLong, runSpeedShort } from './liveSpeed';
+import { dt as liveDt, dtBase, liveMeanDt, liveQuality, liveRate, liveSimplified, running, setLiveQuality } from '@/state/sim';
 import type { LiveQuality } from '@/engine/live/protocol';
 
 import { TB_UNITS, TB_MIN, TB_MAX, tbUnitFor, snapMant, tbSpan, rollTimebase, dragLg } from './timebaseRoll';
@@ -107,7 +108,7 @@ export function Timebase() {
 
 /** Live quality (engine/live/core.ts): what the live view may give up to keep the timebase. Simulate never changes. */
 export const QUALITIES: [LiveQuality, string, string][] = [
-  ['exact', 'Exact', 'Exact (default): the circuit as drawn, at its own step. If this computer cannot run it at the timebase, the view runs slower and says so.'],
+  ['exact', 'Exact', 'Exact (default): the circuit as drawn, at its own step. If this computer cannot run it at the timebase, the view runs slower and says by how much (circuit time per second, and as a multiple of the timebase).'],
   ['balanced', 'Balanced', 'Balanced: keeps the timebase by raising the live step above the circuit\'s own. Fast edges, ringing and MHz ripple are drawn coarser.'],
   ['fast', 'Fast', 'Fast: as Balanced, and sine sources too fast for the timebase are held at their average (each one is marked). The fastest and the least exact.'],
 ];
@@ -125,21 +126,21 @@ function QualitySelect() {
 /** What the live view does at this timebase: falls behind it (any quality), or keeps it with reduced accuracy
  *  (Balanced / Fast: a raised step, sources held at their average). The banner over the canvas says the same in full. */
 export function liveState() {
-  const d = liveDt.value, b = dtBase.value, sp = speed.value, rate = liveRate.value, q = liveQuality.value;
+  const d = liveDt.value, b = dtBase.value, sp = speed.value, rate = liveRate.value, q = liveQuality.value, mean = liveMeanDt.value;
   const raised = q !== 'exact' && b > 0 && d > b * 1.01;
   const held = liveSimplified.value;
-  return { d, b, sp, rate, q, raised, held, behind: running.value && rate > 0 && rate < 0.8 * sp, reduced: running.value && (raised || held.list.length > 0) };
+  return { d, b, sp, rate, q, mean, raised, held, behind: running.value && rate > 0 && rate < 0.8 * sp, reduced: running.value && (raised || held.list.length > 0) };
 }
 
 function TimebaseNote() {
   if (!running.value) return null;
   const s = liveState();
   if (s.behind) {
-    return <span class="tb-note tb-behind" title={trf('The live view covers {rate} per second, not the {set} set: this circuit needs more engine steps per second than this computer can run (fast sources, switching edges or ringing keep each step short).', { rate: eng(s.rate, 's', 3), set: eng(s.sp, 's', 3) }) + (s.q === 'exact' ? tr(' Live quality Balanced or Fast keeps the timebase with reduced accuracy.') : tr(' Lower the timebase, or run Simulate (F5) for the full time.'))}>{tr('runs at')} {eng(s.rate, 's', 2)}{tr('/s')}</span>;
+    return <span class="tb-note tb-behind" title={trf('The live view runs at {speed}, not the full timebase: this circuit needs more engine steps per second than this computer can run (fast sources, switching edges or ringing keep each step short).', { speed: runSpeedLong(s.rate, s.sp) }) + (s.q === 'exact' ? tr(' Live quality Balanced or Fast keeps the timebase with reduced accuracy.') : tr(' Lower the timebase, or run Simulate (F5) for the full time.'))}>{tr(runSpeedShort(s.rate, s.sp))}</span>;
   }
   if (s.reduced) {
     const parts = [s.raised ? trf('step {time}', { time: eng(s.d, 's', 2) }) : '', s.held.list.length ? trf('{count} averaged', { count: s.held.list.length }) : ''].filter(Boolean).join(' · ');
-    return <span class="tb-note tb-behind" title={trf('Reduced accuracy (Live quality {quality}): see the banner over the schematic.', { quality: qualityName(s.q) })}>{parts}</span>;
+    return <span class="tb-note tb-behind" title={trf('Reduced accuracy (Live quality {quality}), running at {speed}: see the banner over the schematic.', { quality: qualityName(s.q), speed: runSpeedLong(s.rate, s.sp) })}>{parts}</span>;
   }
   return null;
 }

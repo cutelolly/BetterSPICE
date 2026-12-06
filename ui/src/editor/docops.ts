@@ -247,6 +247,15 @@ const onSegInside = (p: Pt, w: BscWire) => {
   return false;
 };
 
+/** True when a pin put at `q`, inside the wire `own`, would land on another wire that crosses `own` there without a
+ *  junction: the pin splits that wire and joins its net to the net of `own`. A part put in series on a wire (a quick
+ *  fix, a calculator) checks its pin points with this. */
+export function crossedAt(wires: readonly (readonly number[])[], own: readonly number[], q: Pt): boolean {
+  if (!onSegInside(q, own as BscWire)) return false;
+  const same = (w: readonly number[]) => (w[0] === own[0] && w[1] === own[1] && w[2] === own[2] && w[3] === own[3]) || (w[0] === own[2] && w[1] === own[3] && w[2] === own[0] && w[3] === own[1]);
+  return wires.some(w => !same(w) && (onSegInside(q, w as BscWire) || eqPt([w[0], w[1]], q) || eqPt([w[2], w[3]], q)));
+}
+
 /** While a long batch of plain additions is applied (a paste or a duplicate of hundreds of parts is one op per part,
  *  wire and label), each op would normalize the whole document again: quadratic, 18 s for 1600 parts. The batch
  *  turns this on, the ops skip their own normalization and the caller normalizes once at the end. */
@@ -1133,6 +1142,8 @@ function checkOp(op: Op) {
       if (o.part.at !== undefined) needPt(o.part.at, 'part.at');
       break;
     case 'wire': case 'bus': needPt(o.a, `${op.op}.a`); needPt(o.b, `${op.op}.b`); break;
+    // the document's own structure is changed by the element ops, never set whole (doc.rs refuses the same keys)
+    case 'doc': need(!['bsc', 'parts', 'wires', 'labels', 'probes'].includes(o.key), `doc cannot set "${o.key}": use the add, wire, label, probe, move and del ops`, o.key); break;
     case 'move': need(Number.isInteger(o.dx ?? 0) && Number.isInteger(o.dy ?? 0), 'move dx and dy must be whole grid units', [o.dx, o.dy]); break;
     case 'set': if (o.key === 'pins') need(Array.isArray(o.value) && o.value.every(isGridPt), 'pins must be [x, y] integer grid points', o.value);
       else if (typeof o.key === 'string' && o.key !== 'pkg' && RATING_KEYS.includes(o.key)) need(o.value === undefined || o.value === null || (typeof o.value === 'number' && o.value > 0 && isFinite(o.value)), `${o.key} is a rating: a number above 0`, o.value);
@@ -1140,7 +1151,8 @@ function checkOp(op: Op) {
     case 'label': need(isName(o.name), 'label needs a name', o.name); needPt(o.at, 'label.at'); break;
     case 'power': if (o.net !== undefined) need(isName(o.net), 'power.net must be a net name', o.net); needPt(o.at, 'power.at'); if (o.v !== undefined && o.v !== null) needVolts(o.v, 'power.v'); break;
     case 'global': case 'port': need(isName(o.name), `${op.op} needs a name`, o.name); needPt(o.at, `${op.op}.at`); break;
-    case 'sheet': need(!!o.sheet && isName(o.sheet.name), 'sheet needs a name', o.sheet); needPt(o.sheet.at, 'sheet.at'); if (o.sheet.size !== undefined) needPt(o.sheet.size, 'sheet.size'); break;
+    case 'sheet': need(!!o.sheet && isName(o.sheet.name), 'sheet needs a name', o.sheet); needPt(o.sheet.at, 'sheet.at');
+      need(o.sheet.id === undefined || (typeof o.sheet.id === 'string' && !/[\\/:]/.test(o.sheet.id)), 'sheet.id must be letters and digits (S1), without a slash, colon or backslash', o.sheet.id); if (o.sheet.size !== undefined) needPt(o.sheet.size, 'sheet.size'); break;
     case 'busEntry': needPt(o.at, 'busEntry.at'); needPt(o.to, 'busEntry.to'); break;
     case 'bypass':
       need(Array.isArray(o.ids) && o.ids.length > 0 && o.ids.every((x: unknown) => typeof x === 'string'), 'bypass needs ids: the part ids', o.ids);

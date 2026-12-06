@@ -1,6 +1,6 @@
 # Model pipeline tests (`crates/bs-models/tests/`)
 
-Integration tests for `bs-models`. Most of them reduce a construct that broke a catalog entry to a few lines and check that the converted deck runs in ngspice and gives the vendor model's value. Tests that need ngspice, PSpice or a vendor library skip themselves when it is not installed. Run all with `cargo test -p bs-models`.
+Integration tests for `bs-models`. Most of them reduce a construct that broke a catalog entry to a few lines and check that the converted deck runs in ngspice and gives the vendor model's value. Tests that need ngspice, PSpice or a vendor library skip themselves with a SKIPPED line when it is not installed (`bs_ngspice::require_ngspice!()`), and fail instead under `BS_REQUIRE_ALL=1`. Run all with `cargo test -p bs-models`.
 
 ## Files
 
@@ -8,7 +8,7 @@ Integration tests for `bs-models`. Most of them reduce a construct that broke a 
 |---|---|
 | `accurate_big.rs` | Accurate-mode Simulate of a big vendor-model circuit saves only the circuit's own nets and branch currents. Ignored by default. |
 | `accurate_cancel.rs` | Cancelling an accurate-mode run stops it with "Simulation cancelled." and the next run works. |
-| `accurate_converge.rs` | A transient that stops with "timestep too small" is re-run once with ngspice's standard convergence aids and says so. |
+| `accurate_converge.rs` | A transient that stops with "timestep too small" is re-run once with ngspice's standard convergence aids and reports the retry. |
 | `accurate_converted.rs` | Simulate runs models whose raw text ngspice rejects but whose converted deck runs, including power MOSFETs with thermal pins. |
 | `bench_fit.rs` | Device-class benches fit the part: MOSFET subcircuits, polarity, `BV=0` diodes, regulators by pin name. |
 | `conv_dialect.rs` | Each dialect construct that broke a catalog entry converts to ngspice-native text and keeps its meaning. |
@@ -37,3 +37,5 @@ Integration tests for `bs-models`. Most of them reduce a construct that broke a 
 | Folder | What it holds |
 |---|---|
 | `fixtures/` | Small model libraries (`bench/ic.lib`, `kinds.lib`, `power_mos.lib`) used by the bench tests. |
+| `w3f_exit_handler.rs` | A deck that calls the ngspice exit handler is flagged fatal, so the worker restarts before the next model. |
+| `w3f_store.rs` | `equiv --force` keeps a stored fit until a real result replaces it, and an unreadable shard stops equiv and validate instead of being overwritten. |
