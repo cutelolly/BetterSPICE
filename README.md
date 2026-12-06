@@ -3,6 +3,14 @@
 </p>
 
 <p align="center">
+  <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+> **Modified fork, not the official release.** This copy is maintained at [cutelolly/BetterSPICE](https://github.com/cutelolly/BetterSPICE). The original author and licensor is **Arwid Vasilev** ([@arwidcool](https://github.com/arwidcool)) and the upstream project is [arwidcool/BetterSPICE](https://github.com/arwidcool/BetterSPICE). The changes made in this fork are listed under [Original author and this modified version](#original-author-and-this-modified-version). They are not part of the original BetterSPICE 1.0.0 release and should not be read as an official upstream release or as endorsed by the original author.
+>
+> Based on BetterSPICE, https://github.com/arwidcool/BetterSPICE
+
+<p align="center">
   <b>A circuit simulator that runs while you draw, and answers to ngspice when you need the number.</b><br>
   Wires show voltage and current as you edit, and microcontrollers run your program inside the circuit.<br>
   One key runs a full transient, AC or DC analysis on the same schematic.<br>
@@ -451,7 +459,30 @@ The setups are not code-signed yet, so Windows SmartScreen asks once, and on a M
 
 A patch only goes forward. To go back to the version you had, the Updates dialog offers **Go back to <version>** and opens that release's page. On Windows, Debian and Arch the releases since 0.6.0 hold patches only: install the 0.5.0 full setup, then the patch of the version you want, for example the 0.9.0 patch (docs/INSTALL.md, Updates).
 
+## Original author and this modified version
+
+### Original author: Arwid Vasilev
+
+BetterSPICE was created and is maintained upstream by **Arwid Vasilev** ([@arwidcool](https://github.com/arwidcool)), and the original project is <https://github.com/arwidcool/BetterSPICE>. He is the licensor named in [LICENSE](LICENSE). The simulator engine, live view, analyses, importers, model library integration, microcontroller support, calculators, examples, desktop and web applications, update system and the 1.0.0 release described below are his work and that of the upstream contributors.
+
+The upstream baseline of this copy is commit [`0d925e0`](https://github.com/arwidcool/BetterSPICE/commit/0d925e03e9d02bd9a162702235cc1a372f7718a6), dated 5 December 2026. The version history under [What's new](#whats-new) is the **original author's release history**; it is not a list of changes made by this fork.
+
+### Changes in this modified version
+
+This copy is a modified fork maintained at [cutelolly/BetterSPICE](https://github.com/cutelolly/BetterSPICE), not an official upstream release. The following changes were made here on top of `0d925e0` on 6 December 2026 and are **not** part of the original BetterSPICE 1.0.0 release:
+
+- **Local service and archive safety**: request method/host/origin/token and size checks run before the body is read; connections receive read timeouts; the model-library unpacker enforces entry, path and expanded-size limits, rejects links and Windows reparse points, and counts entries with unusable names.
+- **ngspice download integrity**: both downloaded archives require SHA-256 verification, and the console package replaces the ngspice DLL together with its dependent files.
+- **Licensing and model inventory**: desktop and web legal/third-party notices, an About entry and bundle-time validation were added; the reproducible inventory records 160,784 catalog models, 109,562 non-empty descriptions and 583 browser models, while 71 `unknown` sources remain excluded and 7 crates still lack local licence texts.
+- **Chinese interface and translation workflow**: English/Chinese language selection and persistence, translated menus, commands, toasts, primary panels and all guided-tour steps and chapters, plus first-run language confirmation. A separate translation CLI supports manifests, protected SPICE/code tokens, cached hash validation, failure logs and partial exports that merge into an existing model sidecar.
+- **Local model assistant**: bilingual local model search, MPN normalisation, category filtering, parameter allow-listing, unit and range validation, a difference preview, safe derivation and save-as-user-model, and content-checked undo. An optional OpenAI-compatible endpoint is disabled by default and restricted to HTTPS or localhost.
+- **Correctness fixes**: the guide's retired-model count was refreshed, report rows with identical timestamps have a stable order, explicit parameter keys match longest-first, uppercase `M` means mega in V/A/W units, IndexedDB transactions reject on abort, and a failed new-file write removes its partial file.
+
+Not included or not verified here: a full translation of every UI and documentation string, a live call to an external LLM, and end-to-end installation/startup or cross-tab save/undo testing. The OSV audit still reports 7 packages / 8 advisories, and the remaining licence gaps and `unknown` model sources are documented rather than declared resolved.
+
 ## What's new
+
+The 1.0.0 and older entries below are the **original upstream release notes by Arwid Vasilev and contributors**, retained unchanged for attribution and version history. The changes specific to this modified fork are listed in [Changes in this modified version](#changes-in-this-modified-version).
 
 **1.0.0** (Windows, macOS, Ubuntu, Arch and the AppImage, NixOS follows shortly). **Report a problem**: Help > Report a problem sends what happened, with the version, the system and the diagnostics, to the developer, from the desktop app and the web app. The dialog shows every field before Send, and the circuit, a picture, the part list and a contact address go only when you tick them. **Physical quantities are signals**: a motor's speed, angle, torque and back-EMF, a relay's armature, a thermistor's temperature and other part readouts can be probed, plotted, measured and read by agents in their own unit. **Duty cycle in %** on the pulse source, its labels and the switching parts. **More vendor models in the live view**: nearly 2,000 dual diodes, bridges and diode arrays, behavioural sources (B, E and G VALUE or TABLE) as the new part bsrc, closer op-amp and comparator stand-ins. **Back after a crash or an update**: the next start offers to reopen the circuits, File > Recover unsaved circuits keeps copies for 7 days, the Updates dialog shows the way back, and an update cut off half way is put back. **Updates once a day** from a signed file on bspicesim.com, with GitHub as the fallback. **Datasheet checked marks** on 9,294 models. Helper models and test benches left the library, which holds 160,784 models. **More right results** (4k7 values, ngspice source names, DC sweep of a sine with a phase, gain margin of a conditionally stable loop, MOSFET level 2 and 3) and **a bug hunt and code review** that fixed more than 80 problems.
 
