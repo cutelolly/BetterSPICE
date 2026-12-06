@@ -335,9 +335,13 @@ fn create_text_file(path: &str, text: &str) -> Result<(), String> {
         Err(e) => return Err(format!("Cannot create {path}: {e}.")),
     };
     use std::io::Write as _;
-    file.write_all(text.as_bytes())
-        .and_then(|()| file.flush())
-        .map_err(|e| format!("Cannot write new file {path}: {e}"))?;
+    // create_new 已占位；写入失败时必须删除这个半截文件，否则重试会被误报为“已存在”，
+    // 用户库里也会留下无法解析的坏条目。
+    if let Err(e) = file.write_all(text.as_bytes()).and_then(|()| file.flush()) {
+        drop(file);
+        let _ = std::fs::remove_file(&p);
+        return Err(format!("Cannot write new file {path}: {e}"));
+    }
     Ok(())
 }
 

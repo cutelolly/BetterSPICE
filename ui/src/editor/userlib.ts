@@ -93,11 +93,24 @@ const idbStore: Store = {
   where: 'IndexedDB (this browser)',
   async list() {
     const db = await idb();
-    return new Promise((res, rej) => { const q = db.transaction(OS).objectStore(OS).getAll(); q.onsuccess = () => res((q.result || []).map((x: any) => ({ file: x.file, text: x.text }))); q.onerror = () => rej(q.error); });
+    return new Promise((res, rej) => {
+      const t = db.transaction(OS);
+      const q = t.objectStore(OS).getAll();
+      q.onsuccess = () => res((q.result || []).map((x: any) => ({ file: x.file, text: x.text })));
+      q.onerror = () => rej(q.error);
+      // 事务被强制中止（版本变更、连接关闭）时请求不一定报错，必须让调用方结束等待。
+      t.onabort = () => rej(t.error ?? new DOMException('The list transaction was aborted.', 'AbortError'));
+    });
   },
   async write(file, text) {
     const db = await idb();
-    await new Promise<void>((res, rej) => { const t = db.transaction(OS, 'readwrite'); t.objectStore(OS).put({ file, text, mtime: Date.now() }); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+    await new Promise<void>((res, rej) => {
+      const t = db.transaction(OS, 'readwrite');
+      t.objectStore(OS).put({ file, text, mtime: Date.now() });
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error ?? new DOMException('The write transaction was aborted.', 'AbortError'));
+    });
   },
   async create(file, text) {
     const db = await idb();
@@ -105,10 +118,12 @@ const idbStore: Store = {
       const t = db.transaction(OS, 'readwrite');
       const store = t.objectStore(OS);
       const request = store.get(file);
+      // 用显式标志区分“确有名冲突”和“事务异常中止”，不再用请求结果猜测。
+      let exists = false;
       request.onsuccess = () => {
         if (request.result !== undefined) {
+          exists = true;
           t.abort();
-          rej(new UserPartExistsError(file));
           return;
         }
         store.add({ file, text, mtime: Date.now() });
@@ -116,14 +131,20 @@ const idbStore: Store = {
       t.oncomplete = () => res();
       t.onerror = () => rej(t.error ?? new Error('Cannot create the user part.'));
       t.onabort = () => {
-        if (t.error) rej(t.error);
-        else if (!request.result) rej(new UserPartExistsError(file));
+        if (exists) { rej(new UserPartExistsError(file)); return; }
+        rej(t.error ?? new DOMException('The create transaction was aborted.', 'AbortError'));
       };
     });
   },
   async remove(file) {
     const db = await idb();
-    await new Promise<void>((res, rej) => { const t = db.transaction(OS, 'readwrite'); t.objectStore(OS).delete(file); t.oncomplete = () => res(); t.onerror = () => rej(t.error); });
+    await new Promise<void>((res, rej) => {
+      const t = db.transaction(OS, 'readwrite');
+      t.objectStore(OS).delete(file);
+      t.oncomplete = () => res();
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error ?? new DOMException('The remove transaction was aborted.', 'AbortError'));
+    });
   },
   async removeIfText(file, expectedText) {
     const db = await idb();
