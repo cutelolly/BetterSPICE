@@ -8,7 +8,7 @@ const { test } = await import('node:test');
 const assert = (await import('node:assert/strict')).default;
 const { eng } = await import('../src/shell/format.ts');
 const { niceTicks } = await import('../src/panels/analysis/decimate.ts');
-const { tickLabels, tickDigits, OFFSET_DIGITS } = await import('../src/panels/analysis/axisLabels.ts');
+const { tickLabels, tickDigits, frequencyRangeLabels, OFFSET_DIGITS } = await import('../src/panels/analysis/axisLabels.ts');
 const { readDigits, readout, stepDigits } = await import('../src/shell/readDigits.ts');
 
 const plain = s => s.replace(/⁠/g, '').replace(/ /g, ' ');
@@ -148,6 +148,24 @@ test('readout: Auto keeps each readout\'s default, a number gives that many digi
   assert.equal(plain(readout(-1.2345678e-6, 'A')), '-1.23457 µA');
   assert.equal(v, 15.0579922634);
   readDigits.value = 0;
+});
+
+test('frequency range endpoints stay distinct and finite as the visible span zooms in', () => {
+  const wide = frequencyRangeLabels(440000, 480000);
+  assert.match(plain(wide.left), /440(\.\d+)? kHz/);
+  assert.match(plain(wide.right), /480(\.\d+)? kHz/);
+  assert.notEqual(plain(wide.left), plain(wide.right));
+
+  for (const [lo, hi] of [[961400, 961401], [961400.1, 961400.2], [8e9, 8e9 + 12.5], [20, 20.000001]]) {
+    const r = frequencyRangeLabels(lo, hi);
+    assert.notEqual(plain(r.left), plain(r.right), `${lo}..${hi}: ${r.left} | ${r.right}`);
+    assert.match(plain(r.left), /Hz/);
+    assert.match(plain(r.right), /Hz/);
+    assert.ok(r.digits >= 4 && r.digits <= 15);
+  }
+  const bad = frequencyRangeLabels(NaN, 1);
+  assert.equal(bad.left, '–');
+  assert.equal(bad.right, '–');
 });
 
 test('the − / + control steps 3 to 9, Auto sits at 4', () => {

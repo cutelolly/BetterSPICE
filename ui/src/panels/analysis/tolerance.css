@@ -1,5 +1,9 @@
-/* Tolerance analysis result: summary, cloud of runs, histogram with yield, sensitivity bars, statistics table. */
-.tol { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px 16px; display: flex; flex-direction: column; gap: 14px; }
+/* Tolerance analysis result: summary, cloud of runs, histogram with yield, sensitivity bars, statistics table.
+   The plot body is a relative container rather than a flex column, so anchor this report to its bounds and let the
+   report itself scroll. Without the anchors its content height grows past the measure panel and the status bar. */
+.tol { position: absolute; inset: 0; overflow: auto; padding: 10px 14px 16px; display: flex; flex-direction: column; gap: 14px; }
+/* Keep every section at its natural content height: the fixed-height report scrolls instead of compressing cards. */
+.tol > * { flex: 0 0 auto; }
 .tol-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; color: var(--muted); font-size: 12px; }
 .tol-sum b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .tol-yield { font-size: 13px; padding: 2px 10px; border-radius: var(--radius-surface); font-weight: 700; color: var(--on-accent); background: var(--ok); }

@@ -64,6 +64,33 @@ function fixedLabels(vals: number[], step: number, unit: string, signed: boolean
 }
 
 /**
+ * 生成频率图视窗左右端点的可读标签。
+ *
+ * 背景/约束：用户放大频谱后，固定 3～4 位有效数字会把左右端点显示成同一个频率。
+ * 本函数按可视跨度增加有效数字，并额外保留 1 位；它只服务于频率轴新增的固定范围行，
+ * 不改变原有刻度行的 tickLabels 行为，也不处理时间或其他 X 单位。
+ *
+ * @param lo 可视范围左端的真实频率，单位 Hz。
+ * @param hi 可视范围右端的真实频率，单位 Hz；必须大于 lo。
+ * @returns 左右标签和实际有效位数；输入非有限或范围无效时返回占位符，不抛出异常。
+ * @example
+ * frequencyRangeLabels(440000, 480000);
+ * // { left: '440 kHz', right: '480 kHz', digits: 4 }（空格可能为窄空格）
+ * frequencyRangeLabels(961400, 961401).left !== frequencyRangeLabels(961400, 961401).right; // true
+ */
+export function frequencyRangeLabels(lo: number, hi: number): { left: string; right: string; digits: number } {
+  if (!isFinite(lo) || !isFinite(hi) || !(hi > lo)) return { left: '–', right: '–', digits: 4 };
+  // 从 4 位开始增加，直到两个端点的实际显示文本可区分；宽范围因此不会出现无意义的 10.0000 Hz 尾零。
+  for (let digits = 4; digits <= 15; digits++) {
+    const left = eng(lo, 'Hz', digits);
+    const right = eng(hi, 'Hz', digits);
+    if (left !== right) return { left, right, digits };
+  }
+  // 接近 Number 精度极限时保留尾零并使用 17 位，避免两端退化成同一个字符串。
+  return { left: eng(lo, 'Hz', 17, true), right: eng(hi, 'Hz', 17, true), digits: 17 };
+}
+
+/**
  * Labels for linear `ticks` (ascending, evenly spaced, as niceTicks makes them) in `unit`. Plain engineering labels with
  * the digits the step needs while those are at most `maxDigits` significant digits and each passes `fits` (the label's
  * room at the axis); else an offset: `base` (the ticks' common leading digits, rounded down) and labels "+12 µV" that add
