@@ -398,16 +398,19 @@ export async function collectExports(manifest, cache, context, outputDir, option
     if (previous.schemaVersion !== 1 || previous.targetLang !== context.targetLang) {
       throw new Error('现有 sidecar 的 schema 或目标语言不一致，拒绝合并局部导出');
     }
-    if (previous.sourceManifestHash && manifest.manifestHash
-      && previous.sourceManifestHash !== manifest.manifestHash) {
-      throw new Error('现有 sidecar 对应不同 manifest，拒绝自动合并；请先重新生成完整导出');
+    // 只有两侧 manifest 哈希都存在、格式合法且完全相等时才允许合并；缺失哈希不能当成“一致”，
+    // 否则会把其他清单的旧译文挂到当前哈希下。
+    const currentManifestHash = manifest.manifestHash;
+    if (typeof currentManifestHash !== 'string' || !/^[0-9a-f]{64}$/.test(currentManifestHash)
+      || previous.sourceManifestHash !== currentManifestHash) {
+      throw new Error('现有 sidecar 的 manifest 哈希缺失或不一致，拒绝自动合并；请先重新生成完整导出');
     }
     if (!previous.translations || typeof previous.translations !== 'object' || Array.isArray(previous.translations)
       || !Array.isArray(previous.entries)) {
       throw new Error('现有 sidecar 缺少有效的 translations 或 entries，拒绝合并');
     }
-    // entry 是导出译文的稳定索引。先保留非本次来源的 entry，再用本次结果按 key 替换，
-    // 最后严格由有效 entry 重建 translations，避免删除字段时误伤同模型其他分片，也保留其他成果。
+    // entry 是导出译文的稳定索引：先保留全部旧 entry（包括本次筛选范围内但缓存暂时缺失的 key，
+    // 其源文哈希未变时旧译文仍然有效），再用本次命中项按 key 覆盖，最后由有效 entry 重建 translations。
     const entriesByKey = new Map();
     for (const entry of previous.entries) {
       if (!entry || typeof entry.key !== 'string' || typeof entry.modelId !== 'string'
@@ -415,14 +418,15 @@ export async function collectExports(manifest, cache, context, outputDir, option
         throw new Error('现有 sidecar 含无效 entry，拒绝合并');
       }
       if (entriesByKey.has(entry.key)) throw new Error(`现有 sidecar 含重复 entry key：${entry.key}`);
-      if (!wantedSources.has(entry.sourcePath)) entriesByKey.set(entry.key, entry);
+      entriesByKey.set(entry.key, entry);
     }
     for (const entry of modelEntries) entriesByKey.set(entry.key, entry);
     mergedEntries = [...entriesByKey.values()];
     mergedDescriptions = {};
     for (const entry of mergedEntries) {
-      const fields = wantedSources.has(entry.sourcePath) ? descriptions : previous.translations;
-      const translated = fields[entry.modelId]?.[entry.field];
+      // 本次缓存命中优先；未命中则沿用旧 sidecar 中同一 key 的译文。
+      const translated = descriptions[entry.modelId]?.[entry.field]
+        ?? previous.translations[entry.modelId]?.[entry.field];
       if (typeof translated !== 'string' || translated.length === 0) {
         throw new Error(`现有 sidecar entry 缺少对应译文，拒绝合并：${entry.key}`);
       }

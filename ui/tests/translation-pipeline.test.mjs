@@ -1061,6 +1061,22 @@ test('局部导出合并 sidecar 时保留其他分片', async function testPart
     await assert.rejects(collectExports(manifest, cache, context, paths.translatedDocs, {
       rootDir: root, kinds: ['model-description'], sourcePaths: [first.sourcePath], existingSidecar: { ...previous, targetLang: 'en' },
     }), /目标语言不一致/);
+    // 本次筛选范围内但缓存未命中的旧 key（例如缓存被清理）必须保留旧译文，而不是被静默删除。
+    const pending = structuredClone(previous);
+    pending.entries.push({ key: 'pending-key', modelId: 'id:stable-1', field: 'pending', sourcePath: first.sourcePath });
+    pending.translations['id:stable-1'] = { ...pending.translations['id:stable-1'], pending: '旧译文仍有效' };
+    const kept = await collectExports(manifest, cache, context, paths.translatedDocs, {
+      rootDir: root, kinds: ['model-description'], sourcePaths: [first.sourcePath], existingSidecar: pending,
+    });
+    assert.ok(kept.sidecar.entries.some(entry => entry.key === 'pending-key'));
+    assert.equal(kept.sidecar.translations['id:stable-1'].pending, '旧译文仍有效');
+    // 缺失或不合法的 manifest 哈希不能被当作“一致”，否则会把其他清单译文挂到当前哈希下。
+    await assert.rejects(collectExports(manifest, cache, context, paths.translatedDocs, {
+      rootDir: root, kinds: ['model-description'], sourcePaths: [first.sourcePath], existingSidecar: { ...previous, sourceManifestHash: null },
+    }), /manifest 哈希/);
+    await assert.rejects(collectExports(manifest, cache, context, paths.translatedDocs, {
+      rootDir: root, kinds: ['model-description'], sourcePaths: [first.sourcePath], existingSidecar: { ...previous, sourceManifestHash: 'not-a-hash' },
+    }), /manifest 哈希/);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
