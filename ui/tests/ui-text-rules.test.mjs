@@ -22,7 +22,21 @@ const files = [];
   }
 })(SRC);
 
-/** Every piece of text in the tree: { at: 'panels/x.tsx:12', kind: 'string'|'jsx'|'attr'|'template'|'json', s } */
+/**
+ * 收集源码或 JSON 中所有用户可见文本及其语法上下文。
+ *
+ * 背景：中文分支把大量 JSX 正文和属性改成了 `{tr('English')}` / `title={trf(...)}`，
+ * 若只统计原生 JSXText 和 JSXAttribute 字符串，自检会误以为扫描为空，并漏掉短按钮文案
+ * 的标点检查。因此，`tr`/`trf` 的首个字符串参数在 JSX 表达式容器中归类为 `jsx`，
+ * 在 JSX 属性中归类为 `attr`；其他字符串仍为 `string`，扫描范围不缩小。
+ *
+ * @param {string} file 相对或绝对源码路径；JSON 与 TS/TSX 均可。
+ * @returns {Array<{at: string, kind: string, s: string, line?: string}>} 文本片段列表，
+ * kind 为 `string`、`jsx`、`attr`、`template` 或 `json`。
+ * @throws 源码无法按 TypeScript/JSX 解析时抛出包含文件和行号的 Error；JSON 解析失败时返回空列表。
+ * @example
+ * texts('src/shell/StatusBar.tsx'); // 包含 title={tr(...)} 的 attr 与正文中的 jsx 文本
+ */
 function texts(file) {
   const rel = path.relative(SRC, file).replace(/\\/g, '/'), code = fs.readFileSync(file, 'utf8'), out = [];
   if (file.endsWith('.json')) {
@@ -33,21 +47,33 @@ function texts(file) {
   let ast;
   try { ast = parse(code, { sourceType: 'module', plugins: ['typescript', 'jsx'], errorRecovery: true }); } catch (e) { throw new Error(`${rel}: ${e.message}`); }
   const at = n => `${rel}:${n.loc.start.line}`;
-  (function walk(n, parent) {
+  (function walk(n, parent, ancestors) {
     if (!n || typeof n.type !== 'string') return;
     switch (n.type) {
       case 'ImportDeclaration': case 'ExportAllDeclaration': return;
-      case 'StringLiteral': if (!(parent?.type === 'ImportDeclaration' || parent?.type === 'ExportNamedDeclaration' || parent?.type === 'TSLiteralType' || parent?.type === 'ObjectProperty' && parent.key === n && !parent.computed)) out.push({ at: at(n), kind: parent?.type === 'JSXAttribute' ? 'attr' : 'string', s: n.value, parentType: parent?.type, line: code.split('\n')[n.loc.start.line - 1] }); break;
+      case 'StringLiteral': {
+        const excluded = parent?.type === 'ImportDeclaration' || parent?.type === 'ExportNamedDeclaration' || parent?.type === 'TSLiteralType' || parent?.type === 'ObjectProperty' && parent.key === n && !parent.computed;
+        if (!excluded) {
+          const localized = parent?.type === 'CallExpression' && parent.callee?.type === 'Identifier'
+            && /^(tr|trf)$/.test(parent.callee.name) && parent.arguments[0] === n;
+          const inAttribute = localized && ancestors.some(a => a.type === 'JSXAttribute');
+          const inJsx = localized && ancestors.some(a => a.type === 'JSXExpressionContainer');
+          const kind = parent?.type === 'JSXAttribute' || inAttribute ? 'attr' : inJsx ? 'jsx' : 'string';
+          out.push({ at: at(n), kind, s: n.value, parentType: parent?.type, line: code.split('\n')[n.loc.start.line - 1] });
+        }
+        break;
+      }
       case 'TemplateElement': out.push({ at: at(n), kind: 'template', s: n.value.cooked ?? n.value.raw, line: code.split('\n')[n.loc.start.line - 1] }); break;
       case 'JSXText': if (n.value.trim()) out.push({ at: at(n), kind: 'jsx', s: n.value.replace(/\s+/g, ' ').trim() }); break;
       default:
     }
+    const chain = [...ancestors, n];
     for (const k of Object.keys(n)) {
       if (k === 'loc' || k === 'leadingComments' || k === 'trailingComments' || k === 'innerComments') continue;
       const v = n[k];
-      if (Array.isArray(v)) v.forEach(c => c && typeof c.type === 'string' && walk(c, n)); else if (v && typeof v.type === 'string') walk(v, n);
+      if (Array.isArray(v)) v.forEach(c => c && typeof c.type === 'string' && walk(c, n, chain)); else if (v && typeof v.type === 'string') walk(v, n, chain);
     }
-  })(ast.program, null);
+  })(ast.program, null, []);
   return out;
 }
 
