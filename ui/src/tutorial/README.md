@@ -13,5 +13,6 @@ The Quick intro, the Full tour and the first-open welcome (Help menu). The tours
 | `steps-full.ts` | The Full tour: eleven chapters of steps. |
 | `steps-quick.ts` | The Quick intro: eight steps. |
 | `store.ts` | Tour state and remembered progress, and every way of moving through a tour. |
+| `tour-text.ts` | Chinese titles and bodies for every tour step and chapter, keyed by step id. |
 | `tutorial.css` | Styles of the overlay, card and chooser. |
 | `types.ts` | The tutorial data model. |

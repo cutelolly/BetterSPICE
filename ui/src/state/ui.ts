@@ -150,9 +150,13 @@ export function logActivity(author: Author | 'notice', summary: string, partIds:
  */
 export function showToast(text: string, ms = 2400, opts: { kind?: ToastKind; action?: ToastAction; link?: ToastLink } = {}) {
   const plain = plainToastText(text);
-  // 必须在翻译前识别英文错误词，同时识别直接传入的中文错误；否则“保存失败”会被误判为 info。
-  const detectedKind: ToastKind = /\b(failed|cannot|could not|error|refused|not found)\b/i.test(plain)
-    || /(失败|错误|无法|未找到|拒绝)/.test(plain) ? 'error' : 'info';
+  // 成功类消息（Saved/Copied/已保存…）可能提到名为 error-amp 的文件，不能只凭一个单词判成错误；
+  // 先排除成功前缀，再识别英文错误词（含 errors/failures 复数）和中文错误词。
+  const successPrefix = /^(Saved|Copied|Cleared)\b/i.test(plain) || /^(已保存|已复制|已清除)/.test(plain);
+  const detectedKind: ToastKind = !successPrefix && (
+    /\b(failed|cannot|could not|errors?|failures?|refused|not found)\b/i.test(plain)
+    || /(失败|错误|无法|未找到|拒绝)/.test(plain)
+  ) ? 'error' : 'info';
   text = translateToast(plain);
   // long messages (failures with their reason) stay long enough to read: about 45 ms per character, up to 10 s
   ms = Math.max(ms, Math.min(10000, 1000 + text.length * 45), opts.action ? 6000 : 0);

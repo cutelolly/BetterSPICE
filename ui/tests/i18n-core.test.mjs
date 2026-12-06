@@ -10,7 +10,7 @@ const vite = await createServer({ root: path.join(here, '..'), appType: 'custom'
 after(() => vite.close());
 const { en } = await vite.ssrLoadModule('/src/i18n/en.ts');
 const { zh } = await vite.ssrLoadModule('/src/i18n/zh.ts');
-const { formatMessage, readStoredLanguage, hasChosenLanguage, isLanguage, setLanguage } = await vite.ssrLoadModule('/src/i18n/core.ts');
+const { formatMessage, readStoredLanguage, hasChosenLanguage, isLanguage, setLanguage, languageChoicePending } = await vite.ssrLoadModule('/src/i18n/core.ts');
 
 /**
  * 提取消息模板中的占位符名称。
@@ -54,6 +54,9 @@ test('非法存储语言回退英文，合法值读取；e2e 始终英文', () =
   assert.equal(hasChosenLanguage({ getItem: () => JSON.stringify({ language: 'zh' }) }), true, '旧版合法 language 视为已有偏好');
   assert.equal(hasChosenLanguage({ getItem: () => JSON.stringify({ language: 'zh', languageChosen: true }) }), true);
   assert.equal(hasChosenLanguage({ getItem: () => '{bad json' }), false);
+  // 首次语言页直接接受默认英语也必须结束待选择状态，否则每次启动都会重新弹卡。
+  setLanguage('en');
+  assert.equal(languageChoicePending.peek(), false);
 });
 
 test('中文错误 Toast 保持 error 级别，显式 kind 优先', async () => {
@@ -66,5 +69,15 @@ test('中文错误 Toast 保持 error 级别，显式 kind 优先', async () => 
   assert.equal(ui.toasts.peek().at(-1).kind, 'info');
   ui.showToast('Unknown result', 2400, { kind: 'warn' });
   assert.equal(ui.toasts.peek().at(-1).kind, 'warn');
+  setLanguage('en');
+});
+
+test('成功文案提到 error-amp 不误判为错误，复数 failures 仍判错误', async () => {
+  const ui = await vite.ssrLoadModule('/src/state/ui.ts');
+  setLanguage('zh');
+  ui.showToast('Saved error-amp.lib');
+  assert.equal(ui.toasts.peek().at(-1).kind, 'info');
+  ui.showToast('2 failures while saving');
+  assert.equal(ui.toasts.peek().at(-1).kind, 'error');
   setLanguage('en');
 });

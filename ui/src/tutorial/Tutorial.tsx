@@ -474,7 +474,7 @@ function LanguageChooser() {
         <div class="tut-wf">
           {reopen && <button class="tut-quiet" onClick={() => finishLanguageChoice()}>{t('common.cancel')}</button>}
           <span class="grow" />
-          <button class="btn2 pri" data-first={!reopen ? true : undefined} onClick={() => finishLanguageChoice()}>{t('language.confirm')}</button>
+          <button class="btn2 pri" data-first={!reopen ? true : undefined} onClick={() => { setLanguage(locale.value); finishLanguageChoice(); }}>{t('language.confirm')}</button>
         </div>
       </div>
     </div>
