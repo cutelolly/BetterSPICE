@@ -95,22 +95,24 @@ fn token_path() -> PathBuf {
     crate::commands::config_dir().join("browser-token")
 }
 
+/// Generate this install's browser-mode access token from the operating system's CSPRNG.
+///
+/// 背景：旧实现混合 `RandomState`、时间戳和 PID，输出可被推测，不能作为控制 API 的全权凭证。
+/// 这里复用 `bs_cli` 的 CSPRNG 实现，与 Agent 令牌保持同一安全等级。
+///
+/// 安全失败模式：随机源不可用时**终止启动**，绝不回退到时间种子或空串。空令牌会让
+/// `token_matches(None, "")` 意外通过，把控制 API 暴露给任何本地进程；崩溃比放行安全。
+///
+/// @returns 64 个小写十六进制字符的随机令牌。
+/// @throws 操作系统随机源失败时 panic，并在消息中说明原因。
+/// @example
+/// let t = random_token();
+/// assert_eq!(t.len(), 64);
 fn random_token() -> String {
-    use std::collections::hash_map::RandomState;
-    use std::hash::{BuildHasher, Hasher};
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    (0..4u64)
-        .map(|i| {
-            let mut h = RandomState::new().build_hasher();
-            h.write_u64(i);
-            h.write_u128(t);
-            h.write_u32(std::process::id());
-            format!("{:016x}", h.finish())
-        })
-        .collect()
+    match bs_cli::hub::try_random_token() {
+        Ok(token) => token,
+        Err(e) => panic!("BetterSPICE browser mode cannot generate a secure access token: {e}"),
+    }
 }
 
 /// The token of this install (created on first use).

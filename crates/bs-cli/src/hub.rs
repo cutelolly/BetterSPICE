@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -152,15 +152,34 @@ pub trait UiLink: Send + Sync {
     fn send(&self, req: &UiRequest) -> Result<(), String>;
 }
 
+/// One connected control-API socket's non-secret diagnostic state.
+///
+/// The management UI turns a snapshot of this structure into its client list. It intentionally stores names and
+/// timing only: the bearer token, Authorization header and full request parameters are never retained here.
 struct Client {
     id: u64,
     tx: Sender<String>,
     subs: Option<HashSet<String>>, // None = not subscribed
     last_frame: Option<Instant>,
+    /// Percent-decoded/sanitized Agent name from the URL or `hello`; defaults to "agent" before authentication.
+    agent: String,
+    /// MCP `clientInfo.name` (or `bspice app`) when the CLI supplies it, independent of the display Agent name.
+    client_name: Option<String>,
+    /// MCP `clientInfo.version`, used only for display and never for protocol negotiation.
+    client_version: Option<String>,
+    /// Monotonic connection start; converted to whole seconds in snapshots.
+    connected_at: Instant,
+    /// Whether this socket completed URL/header or JSON-RPC token authentication.
+    authenticated: bool,
+    /// "url", "bearer", "hello/auth" or null while unauthenticated.
+    auth_source: Option<String>,
+    /// Loopback peer port for distinguishing multiple processes with the same display name.
+    peer_port: Option<u16>,
 }
 
 pub struct Hub {
-    token: String,
+    /// Current bearer secret. Every comparison takes this lock so rotation cannot race an auth request.
+    token: Mutex<String>,
     pub token_path: Option<PathBuf>,
     /// Accept a UI connection on `/ui` (relay mode).
     accept_ui_ws: bool,
@@ -175,20 +194,56 @@ pub struct Hub {
     max_unauth: AtomicUsize,
     max_auth: AtomicUsize,
     auth_deadline_ms: AtomicU64,
+    /// Incremented by [`Hub::shutdown`]. Accept and connection loops capture their generation and exit when it changes,
+    /// so restarting the listener cannot accidentally revive sockets from the previous generation.
+    generation: AtomicU64,
+    /// Incremented by token rotation. Agent sockets capture this separately so the listener and editor bridge survive.
+    token_generation: AtomicU64,
+    /// True while the accept thread owns a bound listener. Restart waits for this before binding the same port again.
+    listener_active: AtomicBool,
+    /// Port of the active listener, or 0 while stopped. Unlike the requested port this is observable by management UI.
+    bound_port: AtomicU16,
+    /// Under desktop restart/stop only. It serialises listener replacement and prevents two starts sharing one Hub.
+    lifecycle: Mutex<()>,
 }
 
-fn random_token() -> String {
-    use std::collections::hash_map::RandomState;
-    use std::hash::{BuildHasher, Hasher};
-    let mut s = String::new();
-    for i in 0..4u64 {
-        let mut h = RandomState::new().build_hasher();
-        h.write_u64(i);
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
-        h.write_u32(std::process::id());
-        s.push_str(&format!("{:016x}", h.finish()));
-    }
-    s
+/// Generate a 256-bit bearer token from the operating system's cryptographic random source.
+///
+/// Background: the previous implementation used `RandomState` hashes seeded per map plus time and PID. That is not a
+/// designed secret generator. `getrandom` uses BCryptGenRandom on Windows and `/dev/urandom` elsewhere; 32
+/// random bytes are encoded as 64 lowercase hexadecimal characters, safe in a URL query and `Authorization: Bearer`.
+///
+/// # Returns
+/// A 64-character hexadecimal string. If the OS cannot supply randomness this compatibility wrapper returns an empty
+/// string; callers creating or rotating a token must use [`try_random_token`] and reject that failure instead.
+///
+/// # Example
+/// ```
+/// let token = bs_cli::hub::random_token();
+/// assert_eq!(token.len(), 64);
+/// ```
+pub fn random_token() -> String {
+    try_random_token().unwrap_or_default()
+}
+
+/// Generate a token and surface operating-system randomness failures to first-run/rotation commands.
+///
+/// # Returns
+/// `Ok(hex)` with 32 fresh random bytes; `Err` contains a user-readable explanation and no partial secret.
+///
+/// # Errors
+/// Returns the underlying `getrandom` error when the operating system CSPRNG is unavailable.
+///
+/// # Example
+/// ```
+/// let token = bs_cli::hub::try_random_token().expect("OS randomness");
+/// assert_eq!(token.len(), 64);
+/// assert!(token.bytes().all(|b| b.is_ascii_hexdigit()));
+/// ```
+pub fn try_random_token() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::getrandom(&mut bytes).map_err(|e| format!("The operating system could not generate a random access token: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// The app's settings folder: `%APPDATA%/BetterSPICE` (Windows), `$XDG_CONFIG_HOME|~/.config/BetterSPICE` elsewhere
@@ -239,7 +294,13 @@ fn token_in(p: &std::path::Path) -> Option<String> {
 pub fn load_or_create_token() -> Result<(String, PathBuf), String> {
     let p = token_path();
     let old = old_token_path();
-    let t = token_in(&p).or_else(|| old.as_deref().and_then(token_in)).unwrap_or_else(random_token);
+    let t = match token_in(&p).or_else(|| old.as_deref().and_then(token_in)) {
+        Some(t) => t,
+        None => try_random_token()?,
+    };
+    if t.is_empty() {
+        return Err("Cannot create an empty BetterSPICE access token.".into());
+    }
     for f in std::iter::once(&p).chain(old.iter()) {
         if token_in(f).as_deref() == Some(t.as_str()) {
             private_to_user(f);
@@ -278,6 +339,53 @@ fn private_to_user(p: &std::path::Path) {
 /// Token for clients (MCP server): the shared file, else the one older app versions write.
 pub fn read_token() -> Option<String> {
     token_in(&token_path()).or_else(|| old_token_path().and_then(|o| token_in(&o)))
+}
+
+/// Atomically write a newly generated token to every location read by current and older CLI clients.
+///
+/// The primary path follows `BSPICE_AGENT_TOKEN` and the normal user profile rule. When that variable is absent the
+/// legacy `%APPDATA%/BetterSPICE/agent-token` copy is updated too, matching [`load_or_create_token`]. Tests with an
+/// explicit token path never touch the real legacy copy.
+///
+/// # Parameters
+/// - `token`: exact non-empty secret to persist; no whitespace is appended.
+///
+/// # Returns
+/// `Ok(())` after the primary file and any best-effort legacy mirror are written.
+///
+/// # Errors
+/// Returns an error if the primary directory cannot be created or its token cannot be replaced. Legacy mirror errors
+/// are logged but do not fail rotation because current clients read the primary path.
+///
+/// # Example
+/// ```no_run
+/// let token = bs_cli::hub::try_random_token()?;
+/// bs_cli::hub::write_token(&token)?;
+/// # Ok::<(), String>(())
+/// ```
+pub fn write_token(token: &str) -> Result<(), String> {
+    if token.len() < 16 || token.chars().any(char::is_whitespace) {
+        return Err("Refusing to save an invalid access token: expected at least 16 non-whitespace characters.".into());
+    }
+    let p = token_path();
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d).map_err(|e| format!("Cannot create {}: {e}.", d.display()))?;
+    }
+    crate::fsx::write_text(&p, token).map_err(|e| format!("Cannot write the agent token file {}: {e}.", p.display()))?;
+    private_to_user(&p);
+
+    // The legacy APPDATA mirror is best effort. In isolated tests or restricted profiles it may be unwritable even
+    // though the primary BSPICE_AGENT_TOKEN path is valid; failing after the primary write would make the command
+    // report an error while the running Hub has already switched to the new secret.
+    if let Some(old) = old_token_path().filter(|old| old != &p) {
+        let mirrored = old.parent().and_then(|d| std::fs::create_dir_all(d).ok()).and_then(|_| crate::fsx::write_text(&old, token).ok());
+        if mirrored.is_some() {
+            private_to_user(&old);
+        } else {
+            eprintln!("BetterSPICE: could not update the legacy token copy {} (only older bspice versions read it)", old.display());
+        }
+    }
+    Ok(())
 }
 
 /// Percent-encode everything but RFC 3986 unreserved characters (UTF-8 bytes), for a URL query value.
@@ -339,7 +447,7 @@ fn ui_origin_ok(o: &str) -> bool {
 impl Hub {
     pub fn new(token: String, token_path: Option<PathBuf>, accept_ui_ws: bool, app_name: &str) -> Arc<Hub> {
         Arc::new(Hub {
-            token,
+            token: Mutex::new(token),
             token_path,
             accept_ui_ws,
             ui: Mutex::new(None),
@@ -353,11 +461,130 @@ impl Hub {
             max_unauth: AtomicUsize::new(MAX_UNAUTH),
             max_auth: AtomicUsize::new(MAX_AUTH),
             auth_deadline_ms: AtomicU64::new(AUTH_DEADLINE.as_millis() as u64),
+            generation: AtomicU64::new(0),
+            token_generation: AtomicU64::new(0),
+            listener_active: AtomicBool::new(false),
+            bound_port: AtomicU16::new(0),
+            lifecycle: Mutex::new(()),
         })
     }
 
-    pub fn token(&self) -> &str {
-        &self.token
+    /// Read the current secret for an explicit local management "show/copy token" request.
+    ///
+    /// # Returns
+    /// A cloned token. Normal status/client snapshot APIs must not call this; only the deliberate reveal/copy IPC may.
+    ///
+    /// # Example
+    /// ```
+    /// let hub = bs_cli::hub::Hub::new("0123456789abcdef".into(), None, false, "test");
+    /// assert_eq!(hub.token(), "0123456789abcdef");
+    /// ```
+    pub fn token(&self) -> String {
+        self.token.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Return a stable, non-reversible identifier for the current token.
+    ///
+    /// The first 12 hexadecimal characters of SHA-256 let the UI detect that a displayed secret was rotated without
+    /// exposing the secret itself. This is a fingerprint, not a replacement password.
+    pub fn token_fingerprint(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(self.token().as_bytes());
+        digest.iter().take(6).map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Compare a supplied secret with the current token while holding the same lock used by rotation.
+    fn token_matches(&self, supplied: &str) -> bool {
+        let expected = self.token.lock().unwrap_or_else(|e| e.into_inner());
+        // Constant-time-ish equality avoids an early-exit byte comparison on the loopback auth path. Length differs
+        // still leaks through the length check, which is not useful to a remote loopback attacker.
+        if expected.len() != supplied.len() {
+            return false;
+        }
+        let mut diff = 0u8;
+        for (a, b) in expected.as_bytes().iter().zip(supplied.as_bytes()) {
+            diff |= a ^ b;
+        }
+        diff == 0
+    }
+
+    /// Replace the token and close every Agent socket authenticated by an older generation.
+    ///
+    /// The listener stays bound and the editor `/ui` link is untouched. Each connection loop captures the token epoch;
+    /// advancing it makes old Agent sockets exit within their 25 ms read timeout. Requests already forwarded to the
+    /// editor are deliberately not cancelled: their originating stdio caller may disappear, but an in-progress draw or
+    /// simulation in the user's window should not be aborted merely because the secret was rotated.
+    ///
+    /// # Parameters
+    /// - `new_token`: already persisted secret. Persistence is deliberately the caller's responsibility so a failed
+    ///   token-file write cannot leave the running process using a secret that CLI clients cannot read.
+    ///
+    /// # Returns
+    /// Number of Agent client records cleared, including unauthenticated sockets.
+    pub fn rotate_token(&self, new_token: String) -> usize {
+        {
+            *self.token.lock().unwrap_or_else(|e| e.into_inner()) = new_token;
+        }
+        self.token_generation.fetch_add(1, Ordering::SeqCst);
+        let mut clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
+        let old = clients.len();
+        // Connection loops compare their captured token epoch and exit. Clearing the shared list makes the UI count
+        // immediately correct; each thread removes its own id during unwind.
+        clients.clear();
+        old
+    }
+
+    /// Snapshot connected Agent/CLI clients for the management UI.
+    ///
+    /// # Returns
+    /// One JSON object per socket with `id`, `agent`, `clientName`, `clientVersion`, `authenticated`, `authSource`,
+    /// `subscribed`, `subscriptions`, `connectedSeconds`, `peerPort` and `kind`. No token or message content is included.
+    pub fn client_list(&self) -> Vec<Value> {
+        let now = Instant::now();
+        let clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
+        let mut rows: Vec<Value> = clients.iter().map(|c| {
+            let mut subs: Vec<&String> = c.subs.as_ref().map(|s| s.iter().collect()).unwrap_or_default();
+            subs.sort();
+            json!({
+                "id": c.id,
+                "agent": c.agent,
+                "clientName": c.client_name,
+                "clientVersion": c.client_version,
+                "authenticated": c.authenticated,
+                "authSource": c.auth_source,
+                "subscribed": c.subs.is_some(),
+                "subscriptions": subs,
+                "connectedSeconds": now.duration_since(c.connected_at).as_secs(),
+                "peerPort": c.peer_port,
+                "kind": if c.client_name.as_deref() == Some("bspice app") { "cli" } else { "mcp" },
+            })
+        }).collect();
+        rows.sort_by_key(|v| v["id"].as_u64().unwrap_or(0));
+        rows
+    }
+
+    /// Update display metadata for one connection after `hello`, MCP initialize or `_meta` discovery.
+    ///
+    /// # Parameters
+    /// - `id`: Hub connection id supplied internally to `handle`.
+    /// - `agent`: display name; sanitized again before storage.
+    /// - `client_name`: optional MCP client implementation name.
+    /// - `client_version`: optional version; control characters and excess length are removed.
+    ///
+    /// # Returns
+    /// No value. Unknown ids (for example after rotation) are ignored.
+    pub fn update_client(&self, id: u64, agent: &str, client_name: Option<&str>, client_version: Option<&str>) {
+        let mut clients = self.clients.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(c) = clients.iter_mut().find(|c| c.id == id) {
+            c.agent = sanitize_agent(agent);
+            if let Some(name) = client_name {
+                c.client_name = Some(sanitize_agent(name));
+            }
+            if let Some(version) = client_version {
+                let v: String = version.chars().filter(|c| !c.is_control()).take(40).collect();
+                if !v.is_empty() { c.client_version = Some(v); }
+            }
+        }
     }
 
     /// Install the UI link (Tauri). `ready` turns true when the bridge announces itself (`bridge.ready` event).
@@ -469,7 +696,16 @@ impl Hub {
                 if let Some(a) = params.get("agent").and_then(|v| v.as_str()) {
                     *agent = sanitize_agent(a);
                 }
+                let client_name = params.pointer("/clientInfo/name").and_then(|v| v.as_str());
+                let client_version = params.pointer("/clientInfo/version").and_then(|v| v.as_str());
+                self.update_client(client, agent, client_name, client_version);
                 Ok(self.hello(agent))
+            }
+            "clientInfo" => {
+                let client_name = params.get("name").and_then(|v| v.as_str());
+                let client_version = params.get("version").and_then(|v| v.as_str());
+                self.update_client(client, agent, client_name, client_version);
+                Ok(json!({"ok": true}))
             }
             "ping" => Ok(json!("pong")),
             "subscribe" => {
@@ -511,30 +747,119 @@ impl Hub {
     }
 
     /// Start listening on 127.0.0.1:`port` (background thread). Errors name the port and the likely cause.
+    ///
+    /// The listener uses a nonblocking accept loop so [`Hub::shutdown`] can stop it without leaking a thread
+    /// blocked in `accept`. Relay and CLI callers create one Hub for the process and never restart it; desktop
+    /// management uses [`Hub::restart`] after [`Hub::shutdown`].
     pub fn listen(self: &Arc<Self>, port: u16) -> Result<(), String> {
-        let l = TcpListener::bind(("127.0.0.1", port)).map_err(|e| {
-            format!("Cannot listen on 127.0.0.1:{port}: {e}. Another BetterSPICE window or `bspice serve` probably owns the port. Close it or pass --port.")
-        })?;
+        // 用 CAS 一次完成“检查 + 占位”：两个并发 listen 不会同时看到 false 后重复绑定同一端口。
+        if self.listener_active.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return Err("The control API is already listening. Stop it before starting another listener.".into());
+        }
+        let generation = self.generation.load(Ordering::SeqCst);
+        let l = match TcpListener::bind(("127.0.0.1", port)) {
+            Ok(l) => l,
+            Err(e) => {
+                self.listener_active.store(false, Ordering::SeqCst);
+                return Err(format!("Cannot listen on 127.0.0.1:{port}: {e}. Another BetterSPICE window or `bspice serve` probably owns the port. Close it or choose another port."));
+            }
+        };
+        if let Err(e) = l.set_nonblocking(true) {
+            self.listener_active.store(false, Ordering::SeqCst);
+            return Err(format!("Cannot make the control API listener nonblocking: {e}."));
+        }
         let hub = self.clone();
-        std::thread::Builder::new()
+        self.bound_port.store(port, Ordering::SeqCst);
+        if let Err(e) = std::thread::Builder::new()
             .name("bs-agent-accept".into())
             .spawn(move || {
-                for s in l.incoming().flatten() {
-                    let h = hub.clone();
-                    let Some(slot) = Slot::take(&hub) else {
-                        // too many connections that have not authenticated: drop this one without a thread
-                        continue;
-                    };
-                    if let Err(e) = std::thread::Builder::new().name("bs-agent-conn".into()).spawn(move || h.connection(s, slot)) {
-                        eprintln!("BetterSPICE control API: cannot start a thread for a new connection ({e}). It was dropped");
+                loop {
+                    if hub.generation.load(Ordering::SeqCst) != generation {
+                        break;
+                    }
+                    match l.accept() {
+                        Ok((s, _)) => {
+                            let h = hub.clone();
+                            let Some(slot) = Slot::take(&hub) else {
+                                // too many connections that have not authenticated: drop this one without a thread
+                                continue;
+                            };
+                            if let Err(e) = std::thread::Builder::new().name("bs-agent-conn".into()).spawn(move || h.connection(s, slot, generation)) {
+                                eprintln!("BetterSPICE control API: cannot start a thread for a new connection ({e}). It was dropped");
+                            }
+                        }
+                        Err(e) if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::TimedOut => {
+                            std::thread::sleep(Duration::from_millis(25));
+                        }
+                        Err(e) => {
+                            eprintln!("BetterSPICE control API: accept failed: {e}");
+                            break;
+                        }
                     }
                 }
-            })
-            .map_err(|e| format!("Cannot start the control API thread: {e}."))?;
+                // Release the socket before publishing listener_active=false; otherwise wait_until_stopped() could
+                // allow an immediate rebind on Windows while `l` is still alive for the last few closure instructions.
+                drop(l);
+                hub.bound_port.store(0, Ordering::SeqCst);
+                hub.listener_active.store(false, Ordering::SeqCst);
+            }) {
+            self.bound_port.store(0, Ordering::SeqCst);
+            self.listener_active.store(false, Ordering::SeqCst);
+            return Err(format!("Cannot start the control API thread: {e}."));
+        }
         Ok(())
     }
 
-    fn connection(self: Arc<Self>, stream: TcpStream, mut slot: Slot) {
+    /// Stop accepting new connections and ask existing agent/UI loops to exit. The UI's Tauri link stays installed,
+    /// so a subsequent [`Hub::listen`] can forward requests to the same window. Pending requests receive an error.
+    ///
+    /// This is asynchronous at socket level: connection threads notice the flag within their 25 ms read timeout.
+    /// Call [`Hub::wait_until_stopped`] before rebinding the same port. The method is safe to call when not listening.
+    pub fn shutdown(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.fail_pending("the control API was stopped by the user");
+        // Wake threads blocked sending an event as well as their periodic socket reads. Dropping the senders makes
+        // drain() see a disconnected channel; the socket read timeout then ends the loop.
+        // 关闭流程不能因其他线程 panic 而再次 panic：中毒锁仍可安全清空/置空。
+        self.clients.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        if self.accept_ui_ws {
+            let mut ui = self.ui.lock().unwrap_or_else(|e| e.into_inner());
+            *ui = None;
+            self.ui_ready.store(false, Ordering::SeqCst);
+        }
+    }
+
+    /// Wait for the accept thread to release its socket, at most `timeout`. Returns false if a thread did not exit in
+    /// time; the caller must not claim that a port change succeeded in that case.
+    pub fn wait_until_stopped(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while self.listener_active.load(Ordering::SeqCst) {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
+    /// Whether a live accept loop currently owns the listener.
+    pub fn is_listening(&self) -> bool {
+        self.listener_active.load(Ordering::SeqCst)
+    }
+
+    /// Actual bound port, or `None` while stopped. A failed bind never leaves a stale port in this value.
+    pub fn bound_port(&self) -> Option<u16> {
+        let port = self.bound_port.load(Ordering::SeqCst);
+        (self.is_listening() && port != 0).then_some(port)
+    }
+
+    /// Serialise a desktop configuration change. Callers should hold the returned guard across shutdown, wait, bind
+    /// and configuration persistence so two UI requests cannot interleave.
+    pub fn lifecycle_lock(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.lifecycle.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn connection(self: Arc<Self>, stream: TcpStream, mut slot: Slot, generation: u64) {
         // a client that connects and says nothing held a thread for good, and one that stops reading blocked its thread
         // in `send` while its events piled up in memory: the handshake has a deadline, and a stuck write ends the connection
         let _ = stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
@@ -543,6 +868,7 @@ impl Hub {
         let mut query = HashMap::new();
         let mut origin: Option<String> = None;
         let mut bearer: Option<String> = None;
+        let peer_port = stream.peer_addr().ok().map(|a| a.port());
         let cb = |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
             path = req.uri().path().to_string();
             query = parse_query(req.uri().query().unwrap_or(""));
@@ -551,7 +877,10 @@ impl Hub {
             Ok(resp)
         };
         let Ok(mut ws) = tungstenite::accept_hdr_with_config(stream, cb, Some(ws_config(PRE_AUTH_MESSAGE, PRE_AUTH_MESSAGE))) else { return };
-        let token_ok = query.get("token").map(|t| t == &self.token).unwrap_or(false) || bearer.as_deref() == Some(self.token.as_str());
+        let query_token_ok = query.get("token").is_some_and(|t| self.token_matches(t));
+        let bearer_token_ok = bearer.as_deref().is_some_and(|t| self.token_matches(t));
+        let token_ok = query_token_ok || bearer_token_ok;
+        let auth_source = if query_token_ok { Some("url".to_string()) } else if bearer_token_ok { Some("bearer".to_string()) } else { None };
         // Browsers always send Origin; reject cross-site pages that are not local.
         if let Some(o) = &origin {
             if !origin_is_local(o) && !token_ok {
@@ -572,7 +901,7 @@ impl Hub {
                     c.max_message_size = Some(AUTH_MESSAGE);
                     c.max_frame_size = Some(AUTH_FRAME);
                 });
-                self.ui_connection(ws);
+                self.ui_connection(ws, generation);
             } else {
                 let _ = ws.close(None);
             }
@@ -590,17 +919,45 @@ impl Hub {
                 c.max_frame_size = Some(AUTH_FRAME);
             });
         }
-        self.agent_connection(ws, token_ok, agent, slot);
+        self.agent_connection(ws, token_ok, agent, slot, generation, auth_source, peer_port);
     }
 
-    fn agent_connection(self: Arc<Self>, mut ws: WebSocket<TcpStream>, mut authed: bool, mut agent: String, mut slot: Slot) {
+    fn agent_connection(
+        self: Arc<Self>,
+        mut ws: WebSocket<TcpStream>,
+        mut authed: bool,
+        mut agent: String,
+        mut slot: Slot,
+        generation: u64,
+        auth_source: Option<String>,
+        peer_port: Option<u16>,
+    ) {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = channel::<String>();
-        self.clients.lock().unwrap().push(Client { id, tx: tx.clone(), subs: None, last_frame: None });
+        let token_generation = self.token_generation.load(Ordering::SeqCst);
+        self.clients.lock().unwrap_or_else(|e| e.into_inner()).push(Client {
+            id,
+            tx: tx.clone(),
+            subs: None,
+            last_frame: None,
+            agent: agent.clone(),
+            client_name: None,
+            client_version: None,
+            connected_at: Instant::now(),
+            authenticated: authed,
+            auth_source: auth_source.clone(),
+            peer_port,
+        });
         let _ = ws.get_ref().set_read_timeout(Some(Duration::from_millis(25)));
         let deadline = Instant::now() + Duration::from_millis(self.auth_deadline_ms.load(Ordering::SeqCst));
         // Requests are handled on worker threads so a slow UI call never blocks events or other requests.
         loop {
+            if self.generation.load(Ordering::SeqCst) != generation
+                || self.token_generation.load(Ordering::SeqCst) != token_generation
+            {
+                let _ = ws.close(None);
+                break;
+            }
             if !authed && Instant::now() >= deadline {
                 // an idle unauthenticated socket held a thread for good (OR2 A1)
                 let _ = ws.send(Message::text(json!({"jsonrpc":"2.0","id":null,"error":{"code":E_AUTH,"message":"Not authenticated in time: the connection was closed. Connect with ?token=<token> or call auth {token} within a few seconds."}}).to_string()));
@@ -636,13 +993,17 @@ impl Hub {
                     };
                     let params = v.get("params").cloned().unwrap_or(Value::Null);
                     if !authed {
-                        if method == "auth" && params.get("token").and_then(|t| t.as_str()) == Some(self.token.as_str()) {
+                        if method == "auth" && params.get("token").and_then(|t| t.as_str()).is_some_and(|t| self.token_matches(t)) {
                             if !slot.promote() {
                                 let _ = tx.send(json!({"jsonrpc":"2.0","id":rid,"error":{"code":E_AUTH,"message":"Too many connections to the BetterSPICE control API."}}).to_string());
                                 let _ = drain(&mut ws, &rx);
                                 break;
                             }
                             authed = true;
+                            if let Some(c) = self.clients.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|c| c.id == id) {
+                                c.authenticated = true;
+                                c.auth_source = Some("jsonrpc".into());
+                            }
                             ws.set_config(|c| {
                                 c.max_message_size = Some(AUTH_MESSAGE);
                                 c.max_frame_size = Some(AUTH_FRAME);
@@ -653,7 +1014,7 @@ impl Hub {
                             continue;
                         }
                     }
-                    if method == "hello" || method == "auth" || method == "subscribe" || method == "unsubscribe" || method == "ping" {
+                    if method == "hello" || method == "auth" || method == "clientInfo" || method == "subscribe" || method == "unsubscribe" || method == "ping" {
                         let r = self.handle(id, &mut agent, &method, params);
                         if !rid.is_null() {
                             let _ = tx.send(rpc_response(&rid, r).to_string());
@@ -686,7 +1047,7 @@ impl Hub {
     }
 
     /// Relay mode: a browser tab is the UI. Requests go out as JSON-RPC requests; replies and events come back.
-    fn ui_connection(self: Arc<Self>, mut ws: WebSocket<TcpStream>) {
+    fn ui_connection(self: Arc<Self>, mut ws: WebSocket<TcpStream>, generation: u64) {
         let (tx, rx) = channel::<String>();
         struct WsLink(Mutex<Sender<String>>);
         impl UiLink for WsLink {
@@ -700,6 +1061,10 @@ impl Hub {
         eprintln!("bspice serve: browser UI connected");
         let _ = ws.get_ref().set_read_timeout(Some(Duration::from_millis(25)));
         loop {
+            if self.generation.load(Ordering::SeqCst) != generation {
+                let _ = ws.close(None);
+                break;
+            }
             match ws.read() {
                 Ok(Message::Text(t)) => {
                     let Ok(v) = serde_json::from_str::<Value>(&t) else { continue };
@@ -831,6 +1196,19 @@ mod token_tests {
 mod conn_tests {
     use super::*;
 
+    /// Verify the CSPRNG-backed token format and two independent samples.
+    ///
+    /// # Returns
+    /// No value; panics on a short/non-hex token or the negligible-probability duplicate sample.
+    #[test]
+    fn random_tokens_are_256_bit_hex_and_distinct() {
+        let a = try_random_token().expect("OS randomness");
+        let b = try_random_token().expect("OS randomness");
+        assert_eq!(a.len(), 64);
+        assert!(a.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
+
     fn free_port() -> u16 {
         TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port()
     }
@@ -924,5 +1302,94 @@ mod conn_tests {
             }
         }
         assert!(batch, "an authenticated client's big message was not answered");
+    }
+
+    /// Verify desktop management can stop and restart the same Hub on the same port.
+    ///
+    /// Background: the original accept loop blocked indefinitely and had no shutdown path. This regression test binds
+    /// an ephemeral port, opens an authenticated WebSocket, stops the Hub, waits for socket release and rebinds. It
+    /// also checks that a stale connection cannot survive into the new listener generation.
+    ///
+    /// # Returns
+    /// No value; panics if shutdown takes too long, the port cannot be rebound, or status is inaccurate.
+    ///
+    /// # Example
+    /// `cargo test -p bs-cli hub::conn_tests::stop_and_restart_releases_the_port`.
+    #[test]
+    fn stop_and_restart_releases_the_port() {
+        let hub = Hub::new("tok".into(), None, false, "t");
+        let port = free_port();
+        hub.listen(port).unwrap();
+        assert_eq!(hub.bound_port(), Some(port));
+        let mut old = connect(port);
+        old.send(Message::text(json!({"jsonrpc":"2.0","id":1,"method":"auth","params":{"token":"tok"}}).to_string())).unwrap();
+        let _ = old.read();
+        hub.shutdown();
+        assert!(hub.wait_until_stopped(Duration::from_secs(2)), "accept thread did not stop");
+        assert!(!hub.is_listening());
+        assert_eq!(hub.bound_port(), None);
+        hub.listen(port).unwrap();
+        assert_eq!(hub.bound_port(), Some(port));
+        let mut fresh = connect(port);
+        fresh.send(Message::text(json!({"jsonrpc":"2.0","id":1,"method":"auth","params":{"token":"tok"}}).to_string())).unwrap();
+        let reply = fresh.read().unwrap().into_text().unwrap();
+        assert!(reply.contains("\"result\""), "fresh connection did not authenticate: {reply}");
+        hub.shutdown();
+        assert!(hub.wait_until_stopped(Duration::from_secs(2)));
+    }
+
+    /// Verify live client metadata and token rotation without a listener restart.
+    ///
+    /// The old socket must close, the port must remain bound, a new token must authenticate and its MCP identity must
+    /// appear in `client_list`. This test uses only in-memory tokens and never reads or writes the user token file.
+    #[test]
+    fn client_metadata_and_rotation_disconnect_old_clients_only() {
+        let hub = Hub::new("0123456789abcdef".into(), None, false, "t");
+        let port = free_port();
+        hub.listen(port).unwrap();
+        let mut old = connect(port);
+        old.send(Message::text(json!({"jsonrpc":"2.0","id":1,"method":"auth","params":{"token":"0123456789abcdef"}}).to_string())).unwrap();
+        assert!(old.read().unwrap().into_text().unwrap().contains("\"result\""));
+        old.send(Message::text(json!({
+            "jsonrpc": "2.0", "id": 2, "method": "hello",
+            "params": {"agent": "Claude", "clientInfo": {"name": "claude-code", "version": "2.1"}}
+        }).to_string())).unwrap();
+        let reply = old.read().unwrap().into_text().unwrap();
+        assert!(reply.contains("\"result\""), "hello failed: {reply}");
+        std::thread::sleep(Duration::from_millis(100));
+        let rows = hub.client_list();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["agent"], "Claude");
+        assert_eq!(rows[0]["clientName"], "claude-code");
+        assert_eq!(rows[0]["clientVersion"], "2.1");
+        assert_eq!(rows[0]["authenticated"], true);
+        assert_eq!(rows[0]["authSource"], "jsonrpc");
+        assert!(rows[0]["peerPort"].as_u64().is_some());
+
+        assert_eq!(hub.rotate_token("fedcba9876543210".into()), 1);
+        assert_eq!(hub.bound_port(), Some(port), "rotation must not rebind");
+        let _ = old.read(); // close or an I/O error; either proves the socket was terminated
+        let mut rejected = connect(port);
+        rejected.send(Message::text(json!({"jsonrpc":"2.0","id":1,"method":"auth","params":{"token":"0123456789abcdef"}}).to_string())).unwrap();
+        let reply = rejected.read().unwrap().into_text().unwrap();
+        assert!(reply.contains("\"error\""), "old token was accepted after rotation: {reply}");
+
+        let mut fresh = connect(port);
+        fresh.send(Message::text(json!({"jsonrpc":"2.0","id":1,"method":"auth","params":{"token":"fedcba9876543210"}}).to_string())).unwrap();
+        assert!(fresh.read().unwrap().into_text().unwrap().contains("\"result\""));
+        fresh.send(Message::text(json!({"jsonrpc":"2.0","id":2,"method":"hello","params":{"agent":"Codex","clientInfo":{"name":"codex","version":"9"}}}).to_string())).unwrap();
+        let reply = fresh.read().unwrap().into_text().unwrap();
+        assert!(reply.contains("\"result\""), "new token failed: {reply}");
+        std::thread::sleep(Duration::from_millis(100));
+        let rows = hub.client_list();
+        assert!(rows.iter().all(|r| r["agent"] != "Claude"), "old authenticated record remains: {rows:?}");
+        let codex = rows.iter().find(|r| r["agent"] == "Codex").expect("new client missing");
+        assert_eq!(codex["authSource"], "jsonrpc");
+        assert_eq!(codex["clientName"], "codex");
+        // The rejected old-token socket remains briefly in the unauthenticated handshake list until its deadline.
+        assert!(rows.iter().any(|r| r["authenticated"] == false), "failed-auth socket should be visible as pending: {rows:?}");
+        assert_ne!(hub.token_fingerprint(), "");
+        hub.shutdown();
+        assert!(hub.wait_until_stopped(Duration::from_secs(2)));
     }
 }

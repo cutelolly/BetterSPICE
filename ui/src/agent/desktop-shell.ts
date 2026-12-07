@@ -4,6 +4,7 @@
 import { effect, signal } from '@preact/signals';
 import * as C from '../state/circuit';
 import * as D from './desktop';
+import { controlApiWarning } from './controlStatus';
 import { tr, trf } from '@/i18n/tr';
 import { locale } from '@/i18n/core';
 
@@ -121,7 +122,7 @@ export async function startDesktopShell() {
     appInfo.value = { ...info, mode: 'desktop' };
     // the release app has no console: a control API that could not start (port taken) must be said here
     const api = info?.controlApi;
-    if (api && api.listening === false) await toast(trf('AI agents cannot connect: the control API is off ({error}). Details: {log}', { error: api.error ?? tr('not started'), log: info.logFile ?? 'betterspice.log' }));
+    if (controlApiWarning(api)) await toast(trf('AI agents cannot connect: the control API is off ({error}). Details: {log}', { error: api.error ?? tr('not started'), log: info.logFile ?? 'betterspice.log' }));
   } catch (e) { console.warn('app_info failed', e); appInfo.value = { ...appInfo.peek(), mode: 'desktop', engine: `unknown (app_info failed: ${e})` }; }
 
   // recent files

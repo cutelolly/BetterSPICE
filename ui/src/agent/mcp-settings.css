@@ -1,0 +1,93 @@
+/* Tools > MCP / Agent connections. Scoped under .mcp-settings so no shared form styles are changed. */
+.mcp-settings { width: 720px; height: min(760px, calc(100vh - 32px)); overflow: hidden; }
+.mcp-settings .dlg-h { gap: 10px; }
+.mcp-settings .dlg-h .x { margin-left: auto; }
+.mcp-state {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--rule);
+  color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.mcp-state i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.mcp-state.running { color: var(--ok, #2f9e44); border-color: color-mix(in srgb, var(--ok, #2f9e44) 45%, var(--rule)); }
+.mcp-state.stopped { color: var(--muted); }
+.mcp-state.starting { color: var(--warn); }
+/* 标题和页脚固定，表单独占剩余高度；flex:1 + min-height:0 是主体在 flex 弹窗内可滚动的必要条件。 */
+.mcp-body {
+  flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; padding: 0 22px 18px; display: flex; flex-direction: column; gap: 16px;
+}
+/* 区块保持自然高度，不参与压缩；否则内容可能被压扁或越过页脚，而不是撑出主体滚动范围。 */
+.mcp-section { flex: none; border: 1px solid var(--rule); padding: 13px 14px; min-width: 0; }
+.mcp-section h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.mcp-stats { display: grid; grid-template-columns: 1.5fr .8fr .8fr; gap: 8px; }
+.mcp-stats > div { min-width: 0; background: color-mix(in srgb, var(--rule) 28%, transparent); padding: 8px 10px; }
+.mcp-stats span { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+.mcp-stats b { display: block; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.mcp-actions .grow { flex: 1; }
+.mcp-hint { color: var(--muted); font-size: 11px; line-height: 1.45; margin: 8px 0 0; }
+.mcp-note { font-size: 12px; line-height: 1.45; margin: 9px 0 0; overflow-wrap: anywhere; }
+.mcp-note.bad { color: var(--danger); }
+.mcp-note.warn { color: var(--warn); }
+.mcp-note.ok { color: var(--ok, #2f9e44); }
+.mcp-check { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; margin-bottom: 11px; }
+.mcp-grid { display: grid; grid-template-columns: 150px 1fr; gap: 12px; }
+.mcp-grid label > span, .mcp-command > span { display: block; color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.mcp-grid input, .mcp-command input { width: 100%; height: 30px; color: var(--text); }
+.mcp-settings input:disabled, .mcp-settings textarea:disabled { opacity: .55; cursor: default; }
+.mcp-settings input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; flex: none; }
+.mcp-command { display: block; margin-top: 11px; }
+.mcp-paths { display: flex; flex-direction: column; gap: 3px; margin-top: 11px; color: var(--muted); font-size: 10px; }
+.mcp-paths span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-snippet-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mcp-snippet-head h3 { margin-bottom: 6px; }
+.mcp-snippet-head .mcp-hint { margin: 0 0 6px; }
+.mcp-json {
+  width: 100%; height: auto; min-height: 178px; resize: vertical;
+  font-family: ui-monospace, Consolas, "Cascadia Mono", monospace;
+  font-size: 11px; line-height: 1.45; padding: 9px 10px; tab-size: 2; white-space: pre; overflow: auto;
+  color: var(--text); background: var(--ground); outline: none;
+}
+.mcp-json:focus { border-color: var(--accent); }
+.mcp-copied { color: var(--ok, #2f9e44); font-size: 11px; }
+/* Secret field: no monospace selection of the whole dialog, and enough width for 64 hex characters. */
+.mcp-token-row { display: flex; align-items: center; gap: 8px; }
+.mcp-token-value {
+  flex: 1 1 auto; min-width: 0; height: 30px; color: var(--text);
+  font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; font-size: 11px;
+}
+.mcp-token-value.masked { -webkit-text-security: disc; text-security: disc; }
+.mcp-token-row .btn2 { flex: none; }
+.mcp-settings .btn2.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--rule)); }
+.mcp-rotate-confirm { margin-top: 10px; padding: 9px 11px; border-left: 2px solid var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent); }
+.mcp-rotate-confirm p { margin: 0; font-size: 12px; line-height: 1.5; }
+.mcp-rotate-confirm .mcp-actions { margin-top: 7px; }
+.mcp-empty { margin: 2px 0 0; padding: 12px 10px; border: 1px dashed var(--rule); color: var(--muted); font-size: 12px; text-align: center; }
+.mcp-client-wrap { max-height: 210px; overflow: auto; border: 1px solid var(--rule); }
+.mcp-clients { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
+.mcp-clients th {
+  position: sticky; top: 0; z-index: 1; padding: 7px 9px; background: var(--raised); color: var(--muted);
+  font-size: 10px; font-weight: 600; text-align: left; text-transform: uppercase; letter-spacing: .035em;
+}
+.mcp-clients th:first-child { width: 38%; }
+.mcp-clients th:nth-child(2) { width: 20%; }
+.mcp-clients th:nth-child(3) { width: 25%; }
+.mcp-clients th:last-child { width: 17%; }
+.mcp-clients td { padding: 8px 9px; border-top: 1px solid var(--rule); color: var(--muted); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-client-name b, .mcp-client-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-client-name b { color: var(--text); font-size: 12px; font-weight: 600; }
+.mcp-client-name span { margin-top: 2px; font-size: 10px; }
+.mcp-auth { color: var(--muted); }
+.mcp-auth.ok { color: var(--ok, #2f9e44); }
+.mcp-auth.pending { color: var(--warn); }
+.mcp-duration { font-variant-numeric: tabular-nums; }
+@media (max-width: 620px) {
+  .mcp-stats { grid-template-columns: 1fr; }
+  .mcp-grid { grid-template-columns: 1fr; }
+  .mcp-token-row { flex-wrap: wrap; }
+  .mcp-token-value { flex-basis: 100%; }
+  .mcp-clients th:nth-child(3), .mcp-clients td:nth-child(3) { display: none; }
+  .mcp-clients th:first-child { width: 60%; }
+  .mcp-clients th:nth-child(2) { width: 25%; }
+  .mcp-clients th:last-child { width: 15%; }
+  .mcp-settings { width: calc(100vw - 32px); }
+}

@@ -317,24 +317,88 @@ const RNET: SymDef = {
   },
 };
 const CMC: SymDef = {
-  leads: s => [L(0, s.pins[0], [-18, -40]), L(1, s.pins[1], [18, -40]), L(2, s.pins[2], [-18, 40]), L(3, s.pins[3], [18, 40])],
-  bbox: () => [-22, -48, 22, 48],
+  /**
+   * 生成共模扼流圈两组绕组与四个固定引脚之间的正交引线。
+   *
+   * 背景：引脚表固定为 a1(-40,-40)、b1(40,-40)、a2(-40,40)、b2(40,40)，
+   * 绕组移至 y=-20 和 y=20 后，必须保留从原引脚到绕组端部的连接。
+   * 上组两端经 x=±18 的竖直线接到引脚，下组同理；不改变引脚编号和坐标。
+   *
+   * @param s 当前符号状态；s.pins[0..3] 依次对应 a1、b1、a2、b2。
+   * @returns 四条带引脚编号的折线路径，每条路径均从实际引脚出发。
+   * @throws 引脚缺失时会产生无效路径；正常 cmc 变体始终提供四个引脚。
+   * @example
+   * const leads = CMC.leads!(canonicalState('cmc'));
+   */
+  leads: s => [
+    L(0, s.pins[0], [-18, -40], [-18, -20]), L(1, s.pins[1], [18, -40], [18, -20]),
+    L(2, s.pins[2], [-18, 40], [-18, 20]), L(3, s.pins[3], [18, 40], [18, 20]),
+  ],
+  leadWidth: 2,
+  bbox: () => [-24, -30, 24, 30],
+  /**
+   * 绘制上下两个水平绕组、共用双磁芯线和同名端圆点。
+   *
+   * 背景：旧实现把绕组放在 y=±40，而磁芯线位于 y=±6，导致两者视觉上
+   * 分离。现将绕组放在 y=-20/+20，两条磁芯线放在 y=-6/+6，使两组
+   * 绕组共享同一磁芯；两个圆点均位于对应绕组左端外侧，表示同名端。
+   *
+   * @param pen 画布或 SVG 画笔；绕组使用引脚 0→1、2→3 的渐变色。
+   * @returns 无返回值；四条绕组弧线、两条磁芯线和两个圆点写入 pen。
+   * @throws 本函数不主动捕获画笔异常。
+   * @example
+   * CMC.draw(pen, canonicalState('cmc'));
+   */
   draw(pen) {
-    for (const [y, a, b, up] of [[-40, 0, 1, true], [40, 2, 3, false]] as [number, number, number, boolean][]) {
+    for (const [y, a, b, up] of [[-20, 0, 1, true], [20, 2, 3, false]] as [number, number, number, boolean][]) {
       pen.begin(); pen.M(-18, y);
       for (let k = 0; k < 4; k++) pen.A(-13.5 + k * 9, y, 4.5, Math.PI, 0, !up);
       pen.stroke(grad(a, b, -18, 0, 18, 0), 2);
     }
     line(pen, 'body', 1.5, [-18, -6], [18, -6]); line(pen, 'body', 1.5, [-18, 6], [18, 6]);
-    dot(pen, -20, -48, 2); dot(pen, -20, 32, 2);
+    dot(pen, -22, -27, 2.2); dot(pen, -22, 13, 2.2);
   },
 };
 const CAP3: SymDef = {
-  leads: s => [L(0, s.pins[0], [-20, 0]), L(1, s.pins[1], [20, 0]), L(2, s.pins[2], [0, 14])],
-  bbox: () => [-20, -4, 20, 16],
-  draw(pen) {
-    line(pen, grad(0, 1, -20, 0, 20, 0), 2.5, [-20, 0], [20, 0]);
-    pen.begin(); pen.M(-12, 14); pen.Q(0, 6, 12, 14); pen.stroke(2, 2);
+  /**
+   * 生成三端馈通电容的输入、输出和接地引线。
+   *
+   * 背景：in/out 位于 x=±40、y=0，gnd 位于 x=0、y=40；主导体在
+   * x=±20 之间由 draw 接续，接地引线从下极板中点 y=12 延伸到引脚。
+   * 不增加任何游离的板端引线或第四个连接点。
+   *
+   * @param s 当前符号状态；s.pins 顺序固定为 in、out、gnd，单位 px。
+   * @returns 三条带引脚编号的引线路径，分别对应输入、输出和接地。
+   * @throws 引脚缺失时 L 会收到 undefined 并在绘制时暴露错误；正常器件始终提供三端。
+   * @example
+   * const leads = CAP3.leads!(canonicalState('cap3'));
+   */
+  leads: s => [L(0, s.pins[0], [-20, 0]), L(1, s.pins[1], [20, 0]), L(2, s.pins[2], [0, 12])],
+  leadWidth: 2,
+  // bbox 必须覆盖贯通导体 x=±20（draw 中 -20→20）和接地支路到 y=12；只取极板 ±10 会让
+  // 命中测试和标签避让漏掉导体两端。四周各留 2 px 线宽余量。
+  bbox: () => [-22, -4, 22, 16],
+  /**
+   * 绘制贯通导体、连接节点、电容双极板和接地支路。
+   *
+   * 背景：输入与输出由同一水平导体连接，中点节点向下接到上极板；
+   * 下极板接 gnd。两块极板为等长水平线，替代原先两端游离的弧线，
+   * 避免被误认为额外引脚。节点圆点明确表示导体与上极板的电气连接。
+   *
+   * @param pen 画布或 SVG 画笔；主导体使用引脚 0→1 渐变，接地极板使用引脚 2 颜色。
+   * @param s 当前符号状态；本实现不读取参数，保留参数是为了符合 SymDef.draw 签名。
+   * @returns 无返回值；所有图形以 2 px 线宽写入画笔。
+   * @throws 本函数不主动抛出异常；画笔实现错误会向上传递。
+   * @example
+   * CAP3.draw(pen, canonicalState('cap3'));
+   */
+  draw(pen, s) {
+    line(pen, grad(0, 1, -20, 0, 20, 0), 2, [-20, 0], [20, 0]);
+    line(pen, 0, 2, [0, 0], [0, 8]);
+    line(pen, 0, 2, [-8, 8], [8, 8]);
+    line(pen, 2, 2, [-8, 12], [8, 12]);
+    dot(pen, 0, 0, 2.4, 0);
+    void s;
   },
 };
 const XFMR_MULTI: SymDef = {
@@ -403,13 +467,42 @@ const BRIDGE: SymDef = {
   },
 };
 const DIODE2: SymDef = {
+  /**
+   * 生成双二极管各引脚到图形的引线。
+   *
+   * @param s 当前符号状态；cc/ca 的第三脚为公共端，series 的第三脚为中点，
+   *          dual 的四个引脚分别属于两个隔离二极管。
+   * @returns 每个引脚对应的水平或垂直引线路径，不改变引脚顺序。
+   * @throws 引脚缺失时可能产生无效路径；正常变体的引脚表与名称顺序一致。
+   * @example
+   * const leads = DIODE2.leads!(canonicalState('diode2', 'cc'));
+   */
   leads: s => s.pins.map((p, k) => L(k, p, p[1] === 40 ? [p[0], 4] : [p[0] < 0 ? -24 : 24, p[1]])),
+  leadWidth: 2,
   bbox: () => [-26, -28, 26, 28],
+  /**
+   * 绘制共阴、共阳、串联或隔离双二极管。
+   *
+   * 背景：cc/ca 的两个二极管在 x=8 的公共竖线上连接，并在 (8,0)
+   * 增加实心圆点，明确第三脚与公共竖线的连接；series 保留中点圆点；
+   * dual 的两对器件相互隔离，不添加公共连接点。
+   *
+   * @param pen 画布或 SVG 画笔；二极管与公共线使用对应引脚颜色。
+   * @param s 当前符号状态，variant 为 cc、ca、series 或 dual。
+   * @returns 无返回值；图形及必要的连接圆点写入 pen。
+   * @throws 本函数不主动抛出异常；未知 variant 按隔离双管绘制。
+   * @example
+   * DIODE2.draw(pen, canonicalState('diode2', 'ca'));
+   */
   draw(pen, s) {
     const v = s.variant || 'cc';
-    if (v === 'cc') { diodeGlyph(pen, [-24, -20], [8, -20], 0); diodeGlyph(pen, [-24, 20], [8, 20], 1); line(pen, 2, 2, [8, -20], [8, 20]); line(pen, 2, 2, [8, 0], [24, 0]); }
-    else if (v === 'ca') { diodeGlyph(pen, [8, -20], [-24, -20], 0); diodeGlyph(pen, [8, 20], [-24, 20], 1); line(pen, 2, 2, [8, -20], [8, 20]); line(pen, 2, 2, [8, 0], [24, 0]); }
-    else if (v === 'series') { diodeGlyph(pen, [-24, 0], [0, 0], 0); diodeGlyph(pen, [0, 0], [24, 0], 2); line(pen, 1, 2, [0, 0], [0, 4]); dot(pen, 0, 0, 2.4); }
+    if (v === 'cc') {
+      diodeGlyph(pen, [-24, -20], [8, -20], 0); diodeGlyph(pen, [-24, 20], [8, 20], 1);
+      line(pen, 2, 2, [8, -20], [8, 20]); line(pen, 2, 2, [8, 0], [24, 0]); dot(pen, 8, 0, 2.6, 2);
+    } else if (v === 'ca') {
+      diodeGlyph(pen, [8, -20], [-24, -20], 0); diodeGlyph(pen, [8, 20], [-24, 20], 1);
+      line(pen, 2, 2, [8, -20], [8, 20]); line(pen, 2, 2, [8, 0], [24, 0]); dot(pen, 8, 0, 2.6, 2);
+    } else if (v === 'series') { diodeGlyph(pen, [-24, 0], [0, 0], 0); diodeGlyph(pen, [0, 0], [24, 0], 2); line(pen, 1, 2, [0, 0], [0, 4]); dot(pen, 0, 0, 2.4); }
     else { diodeGlyph(pen, [-24, -20], [24, -20], 0); diodeGlyph(pen, [-24, 20], [24, 20], 2); }
   },
 };
@@ -482,12 +575,29 @@ const PHOTOTR: SymDef = {
 };
 
 /* ------------------------------------------------------------ logic gates (IEEE shapes, any input count) */
+/**
+ * 解析扩展逻辑门的变体并计算主体几何参数。
+ *
+ * 背景：gate 的变体同时包含输入数量、施密特/三态后缀和可选电源脚；
+ * AND、OR 与缓冲器的右端并不相同，反相气泡必须接在各自轮廓之外。
+ * 本函数只读取变体和引脚表，不修改器件参数或引脚坐标。
+ *
+ * @param s 当前符号状态；variant 形如 nand2_p、xor2、inv_st 或 tri_inv。
+ * @returns 包含 fn（功能名）、ins（输入数）、H（半高）、neg（是否反相）、
+ *          right（门体右端 x）和 outEnd（输出引线/气泡外缘 x）的对象，单位 px。
+ * @throws 本函数不主动抛出异常；s.pins 缺失时后续过滤可能抛出 TypeError，正常调用均提供引脚数组。
+ * @example
+ * const g = gateGeom(canonicalState('gate', 'nand2'));
+ * // g.right === 32, g.outEnd === 40
+ */
 function gateGeom(s: SymState) {
   const v = (s.variant || 'nand2').replace(/_p$/, '');
   const fn = v.replace(/\d+$/, '');
   const ins = s.pins.filter((_, k) => k < s.pins.length && /^in/.test(GN(s)[k])).length;
   const H = /buf|inv/.test(fn) ? 20 : Math.max(24, (ins - 1) * 20 + 12);
-  return { fn, ins, H, neg: /^(nand|nor|xnor|inv|inv_st|tri_inv)$/.test(fn) };
+  const neg = /^(nand|nor|xnor|inv|inv_st|tri_inv)$/.test(fn);
+  const right = /and/.test(fn) ? 32 : /or/.test(fn) ? 28 : 24;
+  return { fn, ins, H, neg, right, outEnd: neg ? right + 8 : right };
 }
 function GN(s: SymState): string[] {
   const v = s.variant || 'nand2';
@@ -498,21 +608,59 @@ function GN(s: SymState): string[] {
   if (/_p$/.test(v)) names.push('VCC', 'GND');
   return names;
 }
-const orX = (y: number, H: number) => { const t = (y / H + 1) / 2; return -24 + 24 * t * (1 - t); };
+/**
+ * 计算扩展 OR/NOR/XOR/XNOR 门背弧在输入高度上的横坐标。
+ *
+ * 背景：主体背弧从 (-24,-H) 经控制点 (-12,0) 到 (-24,H)，其 y 随参数
+ * 线性变化，而 x=-24+24t(1-t)。XOR/XNOR 还在左侧 8 px 处绘制同形外弧，
+ * 因此输入引线需止于外弧，避免穿过两条弧线。
+ *
+ * @param y 输入引脚的本地纵坐标（px）。
+ * @param H 门体半高（px），由 gateGeom 按输入数量计算且大于 0。
+ * @param exclusive true 表示 XOR/XNOR，需额外向左偏移 8 px。
+ * @returns 输入引线主体侧终点的 x 坐标（px）。
+ * @throws 本函数不主动抛出异常；H=0 时会得到非有限值，正常门体 H 至少为 20。
+ * @example
+ * const x = orX(-20, 32, false); // NOR 上方输入的背弧交点
+ */
+const orX = (y: number, H: number, exclusive: boolean) => {
+  const t = Math.max(0, Math.min(1, (y / H + 1) / 2));
+  return -24 + 24 * t * (1 - t) - (exclusive ? 8 : 0);
+};
 const GATE: SymDef = {
+  /**
+   * 按扩展门的引脚名生成输入、输出、三态使能和电源引脚引线。
+   *
+   * @param s 当前符号状态；引脚顺序必须与 ext-pins.ts 的 gate 变体表一致。
+   * @returns 每个引脚对应的引线路径；输出止于气泡外缘，输入止于实际门弧。
+   * @throws 引脚数量超出 GN(s) 名称表时按 undefined 名称进入输入分支，正常变体不会出现此情况。
+   * @example
+   * const leads = GATE.leads!(canonicalState('gate', 'nor3'));
+   */
   leads: s => {
     const names = GN(s), g = gateGeom(s);
     return s.pins.map((p, k) => {
       const nm = names[k];
-      if (nm === 'out') return L(k, p, [g.neg ? 32 : 24, 0]);
+      if (nm === 'out') return L(k, p, [g.outEnd, 0]);
       if (nm === 'oe') return L(k, p, [0, -10]);
       if (nm === 'VCC') return L(k, p, [-20, /buf|inv/.test(g.fn) ? -18 : -g.H]);
       if (nm === 'GND') return L(k, p, [-20, /buf|inv/.test(g.fn) ? 18 : g.H]);
-      const x = /or/.test(g.fn) ? orX(p[1], g.H) - (g.fn.startsWith('x') ? 8 : 0) : -24;
+      const x = /or/.test(g.fn) ? orX(p[1], g.H, g.fn.startsWith('x')) : -24;
       return L(k, p, [x, p[1]]);
     });
   },
-  bbox: s => { const g = gateGeom(s); return [-34, -g.H - 2, 35, g.H + 2]; },
+  leadWidth: 2,
+  bbox: s => { const g = gateGeom(s); return [-34, -g.H - 2, g.outEnd + 3, g.H + 2]; },
+  /**
+   * 绘制扩展门的 IEEE 轮廓、施密特标记、XOR 外弧和输出反相气泡。
+   *
+   * @param pen 画布或 SVG 画笔。
+   * @param s 当前符号状态；用于确定门功能、半高和反相位置。
+   * @returns 无返回值；门体和气泡统一使用 2 px 线宽，施密特标记保留较细线宽。
+   * @throws 本函数不主动捕获画笔异常；无效状态导致的几何错误会向上传递。
+   * @example
+   * GATE.draw(pen, canonicalState('gate', 'inv_st'));
+   */
   draw(pen, s) {
     const g = gateGeom(s), H = g.H, st = 'body' as Style;
     if (/buf|inv/.test(g.fn)) {
@@ -524,7 +672,7 @@ const GATE: SymDef = {
       pen.begin(); pen.M(-24, -H); pen.Q(8, -H, 28, 0); pen.Q(8, H, -24, H); pen.Q(-12, 0, -24, -H); pen.stroke(st, 2);
       if (g.fn.startsWith('x')) { pen.begin(); pen.M(-32, -H); pen.Q(-20, 0, -32, H); pen.stroke(st, 2); }
     }
-    if (g.neg) { pen.begin(); pen.circle(/buf|inv/.test(g.fn) ? 28 : 28, 0, 4); pen.stroke(st, 2); }
+    if (g.neg) { pen.begin(); pen.circle(g.right + 4, 0, 4); pen.stroke(st, 2); }
   },
 };
 

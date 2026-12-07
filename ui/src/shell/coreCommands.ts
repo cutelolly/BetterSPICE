@@ -13,6 +13,7 @@ import { currentSpeed, setCurrentSpeed, energyView, energyAverage, setEnergyAver
 import { fitCurrentSpeed } from './currentSpeed';
 import { bandOn, bandEvery, toggleBand, setBandEvery } from '@/state/band';
 import { resetLayout } from './Resizer';
+import { dialogCloseBlocked } from './modalClose';
 import { registerAll, hotkeyParen, type Command } from './commands';
 import { registerCalcCommands } from '@/calc/commands';
 import {
@@ -167,8 +168,15 @@ function cyclePane(d: number) {
 }
 
 function escape() {
-  // a dialog that waits for an answer (Connect Claude's Allow or Deny) is not closed by Esc, like a click beside it
-  if (dialog.value) { if (!document.querySelector('[role="dialog"][data-answer-required]')) closeDialog(); return; }
+  // 等待回答（Connect Claude 的 Allow/Deny）或忙碌/安装中的对话框不能被 Esc 关闭。
+  // 与 Modal 注入的右上角叉号共用 data-answer-required / data-close-disabled 规则，
+  // 避免“叉号隐藏了但 Esc 仍能关闭”的不一致。
+  if (dialog.value) {
+    const d = document.querySelector<HTMLElement>('[role="dialog"]');
+    const blocked = !!d && dialogCloseBlocked(d.hasAttribute('data-answer-required'), d.hasAttribute('data-close-disabled'));
+    if (!blocked) closeDialog();
+    return;
+  }
   if (openMenu.value) { openMenu.value = null; return; }
   if (agentPresence.value) { takeOver(); return; }
   // a placing or drawing tool goes first: after a drop the new part is selected, and Esc only cleared that while the tool
@@ -388,6 +396,7 @@ export function registerCoreCommands() {
     { id: 'tools.myParts', label: 'My parts (library)', hotkey: 'Ctrl+Alt+M', menuPath: 'Tools/My parts', group: 0, run: showMyParts },
     { id: 'tools.search', label: 'Search models and parts', hotkey: '/', menuPath: 'Tools/Search', group: 0, run: () => { showPane('lib'); requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#lib-search')?.focus()); } },
     { id: 'tools.modelAssistant', label: 'Find similar models / derive a copy…', menuPath: 'Tools/Model assistant', group: 0, run: () => { void import('@/panels/model-assistant/ModelAssistant').then(m => m.openModelAssistant()); } },
+    { id: 'tools.mcpSettings', label: 'MCP / Agent connections…', menuPath: 'Tools/MCP & Agent connections', group: 0, enabled: () => isDesktop(), disabledHint: 'MCP connection management requires the local BetterSPICE desktop app or its browser mode.', run: () => openDialog('mcp') },
     // PARKED: the demo edits the open circuit (RL, C1) and was never confirmed for the release. Off unless switched on (shell/parked.ts).
     ...(parkedOn('aiDemo') ? [{ id: 'tools.aiDemo', label: 'Simulate an AI agent session (demo)', hotkey: 'Ctrl+Alt+I', menuPath: 'Tools/AI demo', group: 1, run: aiDemo }] : []),
     { id: 'tools.clearActivity', label: 'Clear activity log', hotkey: 'Ctrl+Alt+L', menuPath: 'Tools/Clear activity', group: 1, run: () => {
