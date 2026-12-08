@@ -1,6 +1,6 @@
 // 本地模型助手对话框：自然语言找相似模型，确认差异后另存为独立用户零件。
 // 所有目录扫描、参数解析和校验均在本机完成；不向 LLM 或其他外部服务发送数据。
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { closeDialog, dialog, rememberPref, showToast } from '@/state/ui';
 import { t } from '@/i18n';
@@ -38,7 +38,8 @@ rememberPref('modelAssistantLlmService', llmServicePrefs, value => {
  * 打开助手并带入当前库搜索词。
  *
  * 背景/约束：只更新内存中的 assistantQuery 和共享 dialog signal，不访问网络、不持久化查询内容；
- * 对话框组件挂载后由用户点击“查找”才加载目录分片。
+ * 面板仍在主窗口内渲染，标题栏可自由拖动，不使用额外的操作系统窗口。
+ * 组件挂载后由用户点击“查找”才加载目录分片。
  *
  * @param query 预填的自然语言或 MPN，最长保留前 500 个字符；默认空字符串。
  * @returns 无返回值；调用完成后 assistantQuery 已更新且 dialog='assistant'。
@@ -93,9 +94,79 @@ function warningText(code: string): string {
   return code;
 }
 
-/** 模型助手主组件：管理查询、候选、参数草稿、校验错误和保存状态。 */
+/**
+ * 模型助手主组件：管理查询、候选、参数草稿、校验错误和保存状态。
+ *
+ * @param props.popout 独立窗口的 Popout id；主窗口模态回退时省略。
+ * 传入后取消和保存成功会调用 dockBack 关闭独立窗口；省略时沿用 closeDialog 关闭模态框。
+ * @returns 可渲染的模型助手表单；搜索、参数编辑和保存逻辑在两种宿主中完全相同。
+ * @example
+ * <ModelAssistant />;                 // 主窗口模态回退
+ * <ModelAssistant popout={3} />;      // 独立 OS 窗口
+ */
 export function ModelAssistant() {
   const [step, setStep] = useState<Step>('search');
+  /** 面板相对居中位置的拖动偏移（像素）；只影响显示位置，不写偏好也不改布局尺寸。 */
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  /** 正在拖动时的起点快照；null 表示未拖动。用 ref 避免快速移动时读到过期的渲染状态。 */
+  const dragFrom = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+
+  /**
+   * 开始拖动模型助手面板。
+   *
+   * 背景/约束：只响应鼠标左键（或触摸/笔的主按钮），把指针捕获到标题栏，使指针移出标题栏后
+   * 仍持续收到移动事件；不阻止表单输入，因为事件只绑定在标题行。面板仍在主窗口内，不使用
+   * 额外的操作系统窗口。
+   *
+   * @param e 标题栏上的 pointerdown 事件。
+   * @returns 无返回值；成功时记录起点并捕获指针，非左键时不做任何事。
+   * @throws 不抛异常；浏览器不支持指针捕获时拖动仍可进行，只是移出标题栏后会中断。
+   * @example
+   * <div onPointerDown={beginDrag} />
+   */
+  function beginDrag(e: PointerEvent) {
+    if (e.button !== 0) return;
+    dragFrom.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+  }
+
+  /**
+   * 根据指针位移更新面板位置。
+   *
+   * 背景/约束：偏移量相对面板初始居中位置累加，不做边界钳制，允许面板移出可视区后拖回；
+   * 只有 beginDrag 记录过起点时才更新，避免普通移动事件误触发。
+   *
+   * @param e 标题栏上的 pointermove 事件。
+   * @returns 无返回值；拖动中更新 offset，未拖动时忽略。
+   * @throws 不抛异常。
+   * @example
+   * <div onPointerMove={moveDrag} />
+   */
+  function moveDrag(e: PointerEvent) {
+    const from = dragFrom.current;
+    if (!from) return;
+    setOffset({ x: from.ox + e.clientX - from.x, y: from.oy + e.clientY - from.y });
+  }
+
+  /**
+   * 结束拖动并释放指针捕获。
+   *
+   * 背景/约束：pointerup 与 pointercancel 共用，确保窗口失焦或触摸取消时不会残留拖动状态。
+   * 保留当前 offset，面板停在用户放置的位置；关闭面板后偏移随组件卸载重置。
+   *
+   * @param e 标题栏上的 pointerup 或 pointercancel 事件。
+   * @returns 无返回值；清空拖动起点并尽力释放指针捕获。
+   * @throws 不抛异常；释放已失效的捕获由可选调用与浏览器自身容错处理。
+   * @example
+   * <div onPointerUp={endDrag} onPointerCancel={endDrag} />
+   */
+  function endDrag(e: PointerEvent) {
+    if (!dragFrom.current) return;
+    dragFrom.current = null;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
+  }
   const [query, setQuery] = useState(assistantQuery.peek());
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -113,8 +184,29 @@ export function ModelAssistant() {
   const [llmBusy, setLlmBusy] = useState(false);
   const [llmRationale, setLlmRationale] = useState('');
   const [llmController, setLlmController] = useState<AbortController | null>(null);
+  // Each model selection and component lifetime gets its own generation. A response from an earlier model must never
+  // merge into the current form or clear the busy state of the request that replaced it.
+  const llmGeneration = useRef(0);
+  const llmAbortRef = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
 
-  useEffect(() => { void loadCatalog(); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    void loadCatalog();
+    return () => {
+      mounted.current = false;
+      llmGeneration.current++;
+      llmAbortRef.current?.abort();
+      llmAbortRef.current = null;
+    };
+  }, []);
+
+  function cancelLlmRequest() {
+    llmGeneration.current++;
+    llmAbortRef.current?.abort();
+    llmAbortRef.current = null;
+    if (mounted.current) { setLlmBusy(false); setLlmController(null); }
+  }
 
   /**
    * 执行本地候选检索；按识别出的类别按需加载分片，只有型号或无法分类时才加载全库。
@@ -149,6 +241,9 @@ export function ModelAssistant() {
    * 加密、损坏或没有标准器件映射的子电路会被阻止，避免猜测引脚和复制不可用模型。
    */
   async function chooseModel(model: Model) {
+    // Leaving the parameter step or choosing another model invalidates its pending AI response immediately.
+    cancelLlmRequest();
+    setLlmRationale('');
     setBusy(true); setErrors([]);
     try {
       if (model.status === 'enc' || model.issue) throw new Error(t('assistant.errorUnsafeCandidate'));
@@ -247,14 +342,20 @@ export function ModelAssistant() {
    */
   async function requestAiSuggestions() {
     if (!selected || !device) return;
+    // A second explicit request replaces the first; only the newest generation may touch the form or busy state.
+    cancelLlmRequest();
+    const generation = llmGeneration.current;
+    const selection = selected.mpn;
     setLlmBusy(true); setErrors([]);
     const controller = new AbortController();
+    llmAbortRef.current = controller;
     setLlmController(controller);
     try {
       const result = await requestLlmSuggestions(llm, {
         mpn: selected.mpn, manufacturer: selected.mfr, description: selected.desc,
         type: device.type, variant: device.variant, query,
       }, defs, fetch, controller.signal);
+      if (!mounted.current || generation !== llmGeneration.current || selected.mpn !== selection) return;
       setValues(old => {
         const next = { ...old };
         for (const change of result.changes) next[change.key] = String(change.value);
@@ -262,10 +363,14 @@ export function ModelAssistant() {
       });
       setLlmRationale(result.rationale || t('assistant.llmNoRationale'));
     } catch (e) {
+      if (!mounted.current || generation !== llmGeneration.current || controller.signal.aborted) return;
       setErrors([assistantErrorText(e instanceof Error ? e.message : String(e))]);
     } finally {
-      setLlmBusy(false);
-      setLlmController(current => current === controller ? null : current);
+      if (mounted.current && generation === llmGeneration.current) {
+        setLlmBusy(false);
+        setLlmController(current => current === controller ? null : current);
+      }
+      if (llmAbortRef.current === controller) llmAbortRef.current = null;
     }
   }
 
@@ -323,69 +428,77 @@ export function ModelAssistant() {
   }
 
   return (
-    <div class="dlg model-assistant" role="dialog" aria-labelledby="model-assistant-title" style={{ width: 'min(920px, 94vw)', maxHeight: '88vh', overflow: 'auto' }}>
-      <h2 id="model-assistant-title">{t('assistant.title')} <span class="badge">{t('assistant.badge')}</span></h2>
-      <p class="note">{t('assistant.intro')}</p>
-      {step === 'search' && <>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input id="assistant-query" value={query} onInput={e => setQuery((e.target as HTMLInputElement).value)}
-            onKeyDown={e => { if (e.key === 'Enter') void runSearch(); }}
-            placeholder={t('assistant.queryPlaceholder')} aria-label={t('assistant.queryLabel')} style={{ flex: 1 }} />
-          <button class="btn2 pri" disabled={busy} onClick={() => void runSearch()}>{busy ? t('assistant.searching') : t('assistant.search')}</button>
+    <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
+      <div class="dlg model-assistant" role="dialog" aria-labelledby="model-assistant-title"
+        style={{ width: 'min(920px, 94vw)', maxHeight: '88vh', transform: `translate(${offset.x}px, ${offset.y}px)` }}>
+        <div class="assistant-h" title={t('assistant.dragTip')}
+          onPointerDown={beginDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+          <h2 id="model-assistant-title">{t('assistant.title')} <span class="badge">{t('assistant.badge')}</span></h2>
         </div>
-        {status && <p class="note" role="status">{status}</p>}
-        {!!candidates.length && <div class="table-wrap" style={{ marginTop: 12 }}>
-          <table class="data-table"><thead><tr><th>{t('assistant.candidateMpn')}</th><th>{t('assistant.candidateCategory')}</th><th>{t('assistant.candidateReasons')}</th><th>{t('assistant.candidateRisks')}</th><th /></tr></thead>
-            <tbody>{candidates.map(c => <tr key={c.model.id ?? c.model.mpn}>
-              <td><b>{c.model.mpn}</b><br /><small>{c.model.mfr}</small><br /><small>{c.model.desc?.slice(0, 180)}</small></td>
-              <td>{c.model.kind}</td>
-              <td>{c.reasons.map(r => r.code === 'mpn' ? t('assistant.reasonMpn') : r.code === 'category' ? t('assistant.reasonCategory', { kind: r.params?.kind }) : r.code === 'spec' ? t('assistant.reasonSpec', { spec: r.params?.spec }) : r.code === 'pins' ? t('assistant.reasonPins', { count: r.params?.count }) : r.code === 'verified' ? t('assistant.reasonVerified') : r.code === 'term' ? t('assistant.reasonTerm', { term: r.params?.term }) : r.code).join(' · ')}</td>
-              <td>{c.warnings.length ? c.warnings.map(warningText).join(' ') : t('assistant.reviewNeeded')}</td>
-              <td><button class="btn2 sm" disabled={busy} onClick={() => void chooseModel(c.model)}>{t('assistant.select')}</button></td>
-            </tr>)}</tbody></table>
-        </div>}
-      </>}
-      {step === 'edit' && selected && device && <>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <button class="btn2 sm" onClick={() => setStep('search')}>{t('assistant.back')}</button>
-          <b>{selected.mpn}</b><span>{device.type}{device.variant ? ` / ${device.variant}` : ''}</span>
-        </div>
-        <p class="note">{t('assistant.derivativeNote')}</p>
-        <label>{t('assistant.newMpn')}<input value={mpn} maxLength={64} onInput={e => setMpn((e.target as HTMLInputElement).value)} style={{ width: '100%' }} /></label>
-        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-          <input value={changeText} onInput={e => setChangeText((e.target as HTMLInputElement).value)} placeholder={t('assistant.changePlaceholder')} aria-label={t('assistant.changeLabel')} style={{ flex: 1 }} />
-          <button class="btn2" onClick={applyLanguageChanges}>{t('assistant.parseChanges')}</button>
-        </div>
-        <div class="table-wrap" style={{ maxHeight: '34vh', overflow: 'auto', marginTop: 10 }}>
-          <table class="data-table"><thead><tr><th>{t('assistant.parameter')}</th><th>{t('assistant.originalValue')}</th><th>{t('assistant.newValueOptional')}</th><th>{t('assistant.unitRange')}</th></tr></thead>
-            <tbody>{defs.map(def => <tr key={def.key}><td><code>{def.key}</code></td><td>{formatValue(device.params[def.key], def.unit)}</td>
-              <td>{def.options?.length ? <select value={values[def.key] ?? ''} onChange={e => setValues({ ...values, [def.key]: (e.target as HTMLSelectElement).value })}>
-                <option value="">{t('assistant.noChangeOption', { value: formatValue(device.params[def.key]) })}</option>
-                {def.options.map(o => <option value={o}>{o}</option>)}</select> :
-                <input value={values[def.key] ?? ''} inputMode="decimal" placeholder={formatValue(device.params[def.key])} onInput={e => setValues({ ...values, [def.key]: (e.target as HTMLInputElement).value })} aria-label={t('assistant.newValueFor', { key: def.key })} />}</td>
-              <td><small>{[def.unit, def.min !== undefined ? trf('min {value}', { value: def.min }) : '', def.max !== undefined ? trf('max {value}', { value: def.max }) : ''].filter(Boolean).join(' · ')}</small></td></tr>)}</tbody></table>
-        </div>
-        {!!diff.length && <details open><summary>{t('assistant.diffPreview', { count: diff.length })}</summary><ul>{diff.map(row => <li><code>{row.key}</code>: {formatValue(row.before)} → {formatValue(row.after)}</li>)}</ul></details>}
-        <details open={llmOpen} onToggle={e => setLlmOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 10 }}>
-          <summary>{t('assistant.llmSummary')}</summary>
-          <p class="note">{t('assistant.llmPrivacy', { count: defs.length })}</p>
-          <label><input type="checkbox" checked={llm.enabled} onChange={e => setLlm({ ...llm, enabled: (e.target as HTMLInputElement).checked })} /> {t('assistant.llmEnable')}</label>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
-            <input value={llm.baseUrl} onInput={e => { const baseUrl = (e.target as HTMLInputElement).value; setLlm({ ...llm, baseUrl }); llmServicePrefs.value = { ...llmServicePrefs.value, baseUrl }; }} placeholder={t('assistant.llmBasePlaceholder')} aria-label={t('assistant.llmBaseUrl')} />
-            <input value={llm.model} onInput={e => { const model = (e.target as HTMLInputElement).value; setLlm({ ...llm, model }); llmServicePrefs.value = { ...llmServicePrefs.value, model }; }} placeholder={t('assistant.llmModelPlaceholder')} aria-label={t('assistant.llmModel')} />
-            <input type="password" autoComplete="off" value={llm.apiKey} onInput={e => setLlm({ ...llm, apiKey: (e.target as HTMLInputElement).value })} placeholder={t('assistant.apiKeyPlaceholder')} aria-label={t('assistant.apiKey')} style={{ gridColumn: '1 / -1' }} />
+        <div class="assistant-body">
+        <p class="note">{t('assistant.intro')}</p>
+        {step === 'search' && <>
+          <div class="assistant-search">
+            <input id="assistant-query" class="input" value={query} onInput={e => setQuery((e.target as HTMLInputElement).value)}
+              onKeyDown={e => { if (e.key === 'Enter') void runSearch(); }}
+              placeholder={t('assistant.queryPlaceholder')} aria-label={t('assistant.queryLabel')} />
+            <button class="btn2 pri" disabled={busy} onClick={() => void runSearch()}>{busy ? t('assistant.searching') : t('assistant.search')}</button>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button class="btn2" disabled={llmBusy || !llm.enabled} onClick={() => void requestAiSuggestions()}>{llmBusy ? t('assistant.requesting') : t('assistant.requestAi')}</button>
-            {llmBusy && <button class="btn2" onClick={() => llmController?.abort()}>{t('assistant.cancelRequest')}</button>}
+          {status && <p class="note" role="status">{status}</p>}
+          {!!candidates.length && <div class="table-wrap assistant-candidates-wrap">
+            <table class="data-table assistant-candidates"><thead><tr><th>{t('assistant.candidateMpn')}</th><th>{t('assistant.candidateCategory')}</th><th>{t('assistant.candidateReasons')}</th><th>{t('assistant.candidateRisks')}</th><th /></tr></thead>
+              <tbody>{candidates.map(c => <tr key={c.model.id ?? c.model.mpn}>
+                <td><b>{c.model.mpn}</b><small>{c.model.mfr}</small><small>{c.model.desc?.slice(0, 180)}</small></td>
+                <td class="assistant-kind">{c.model.kind}</td>
+                <td>{c.reasons.map(r => r.code === 'mpn' ? t('assistant.reasonMpn') : r.code === 'category' ? t('assistant.reasonCategory', { kind: r.params?.kind }) : r.code === 'spec' ? t('assistant.reasonSpec', { spec: r.params?.spec }) : r.code === 'pins' ? t('assistant.reasonPins', { count: r.params?.count }) : r.code === 'verified' ? t('assistant.reasonVerified') : r.code === 'term' ? t('assistant.reasonTerm', { term: r.params?.term }) : r.code).join(' · ')}</td>
+                <td>{c.warnings.length ? c.warnings.map(warningText).join(' ') : t('assistant.reviewNeeded')}</td>
+                <td><button class="btn2 sm" disabled={busy} onClick={() => void chooseModel(c.model)}>{t('assistant.select')}</button></td>
+              </tr>)}</tbody></table>
+          </div>}
+        </>}
+        {step === 'edit' && selected && device && <>
+          <div class="assistant-edit-head">
+            <button class="btn2 sm" onClick={() => { cancelLlmRequest(); setStep('search'); }}>{t('assistant.back')}</button>
+            <b>{selected.mpn}</b><span>{device.type}{device.variant ? ` / ${device.variant}` : ''}</span>
           </div>
-          {llmRationale && <p class="note">{llmRationale}</p>}
-        </details>
-      </>}
-      {!!errors.length && <div class="error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{errors.join('\n')}</div>}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-        <button class="btn2" onClick={closeDialog}>{t('assistant.close')}</button>
-        {step === 'edit' && <button class="btn2 pri" disabled={saving || busy} onClick={() => void saveDerived()}>{saving ? t('assistant.saving') : t('assistant.save')}</button>}
+          <p class="note">{t('assistant.derivativeNote')}</p>
+          <label class="assistant-field">{t('assistant.newMpn')}<input class="input" value={mpn} maxLength={64} onInput={e => setMpn((e.target as HTMLInputElement).value)} /></label>
+          <div class="assistant-change" style={{ marginTop: 8 }}>
+            <input class="input" value={changeText} onInput={e => setChangeText((e.target as HTMLInputElement).value)} placeholder={t('assistant.changePlaceholder')} aria-label={t('assistant.changeLabel')} />
+            <button class="btn2" onClick={applyLanguageChanges}>{t('assistant.parseChanges')}</button>
+          </div>
+          <div class="table-wrap assistant-params-wrap">
+            <table class="data-table assistant-params"><thead><tr><th>{t('assistant.parameter')}</th><th>{t('assistant.originalValue')}</th><th>{t('assistant.newValueOptional')}</th><th>{t('assistant.unitRange')}</th></tr></thead>
+              <tbody>{defs.map(def => <tr key={def.key}><td><code>{def.key}</code></td><td>{formatValue(device.params[def.key], def.unit)}</td>
+                <td>{def.options?.length ? <select class="input" value={values[def.key] ?? ''} onChange={e => setValues({ ...values, [def.key]: (e.target as HTMLSelectElement).value })}>
+                  <option value="">{t('assistant.noChangeOption', { value: formatValue(device.params[def.key]) })}</option>
+                  {def.options.map(o => <option value={o}>{o}</option>)}</select> :
+                  <input class="input" value={values[def.key] ?? ''} inputMode="decimal" placeholder={formatValue(device.params[def.key])} onInput={e => setValues({ ...values, [def.key]: (e.target as HTMLInputElement).value })} aria-label={t('assistant.newValueFor', { key: def.key })} />}</td>
+                <td><small>{[def.unit, def.min !== undefined ? trf('min {value}', { value: def.min }) : '', def.max !== undefined ? trf('max {value}', { value: def.max }) : ''].filter(Boolean).join(' · ')}</small></td></tr>)}</tbody></table>
+          </div>
+          {!!diff.length && <details open><summary>{t('assistant.diffPreview', { count: diff.length })}</summary><ul>{diff.map(row => <li><code>{row.key}</code>: {formatValue(row.before)} → {formatValue(row.after)}</li>)}</ul></details>}
+          <details open={llmOpen} onToggle={e => setLlmOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 10 }}>
+            <summary>{t('assistant.llmSummary')}</summary>
+            <p class="note">{t('assistant.llmPrivacy', { count: defs.length })}</p>
+            <label class="assistant-check"><input type="checkbox" checked={llm.enabled} onChange={e => setLlm({ ...llm, enabled: (e.target as HTMLInputElement).checked })} /> {t('assistant.llmEnable')}</label>
+            <div class="assistant-llm-grid">
+              <input class="input" value={llm.baseUrl} onInput={e => { const baseUrl = (e.target as HTMLInputElement).value; setLlm({ ...llm, baseUrl }); llmServicePrefs.value = { ...llmServicePrefs.value, baseUrl }; }} placeholder={t('assistant.llmBasePlaceholder')} aria-label={t('assistant.llmBaseUrl')} />
+              <input class="input" value={llm.model} onInput={e => { const model = (e.target as HTMLInputElement).value; setLlm({ ...llm, model }); llmServicePrefs.value = { ...llmServicePrefs.value, model }; }} placeholder={t('assistant.llmModelPlaceholder')} aria-label={t('assistant.llmModel')} />
+              <input class="input assistant-api-key" type="password" autoComplete="off" value={llm.apiKey} onInput={e => setLlm({ ...llm, apiKey: (e.target as HTMLInputElement).value })} placeholder={t('assistant.apiKeyPlaceholder')} aria-label={t('assistant.apiKey')} />
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button class="btn2" disabled={llmBusy || !llm.enabled} onClick={() => void requestAiSuggestions()}>{llmBusy ? t('assistant.requesting') : t('assistant.requestAi')}</button>
+              {llmBusy && <button class="btn2" onClick={cancelLlmRequest}>{t('assistant.cancelRequest')}</button>}
+            </div>
+            {llmRationale && <p class="note">{llmRationale}</p>}
+          </details>
+        </>}
+        {!!errors.length && <div class="error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{errors.join('\n')}</div>}
+        </div>
+        <div class="assistant-actions">
+          <button class="btn2" onClick={closeDialog}>{t('assistant.close')}</button>
+          {step === 'edit' && <button class="btn2 pri" disabled={saving || busy} onClick={() => void saveDerived()}>{saving ? t('assistant.saving') : t('assistant.save')}</button>}
+        </div>
       </div>
     </div>
   );

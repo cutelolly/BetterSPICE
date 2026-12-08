@@ -6,6 +6,10 @@ The link between the webview and the outside. `bridge.ts` is the in-webview side
 
 | File | What it does |
 |---|---|
+| `McpSettingsDialog.tsx` | MCP listener settings, token reveal, copying and rotation, and client configuration snippets. |
+| `controlStatus.ts` | Shared control-API status formatting and connection state. |
+| `mcpLogs.ts` | MCP log tail parsing, timestamps, filtering helpers and secret redaction for display, copying and diagnostics. |
+| `mcp-settings.css` | Styles of the MCP settings and log dialog. |
 | `bridge.ts` | In-webview side of the AI control API: receives agent requests, runs them against the circuit and simulation state, returns results. |
 | `desktop-shell.ts` | Desktop-only shell glue: recent files, files opened from the system, the unsaved-changes prompt on close and About versions. No-ops in the browser. |
 | `desktop.ts` | Typed wrappers over the desktop app's Tauri commands (`isDesktop`, `tauriInvoke`, `openFile`, `pickFile` and others). |

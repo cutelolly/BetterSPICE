@@ -88,7 +88,7 @@ test('P1 audit round: every key the controller and driver engines read has a lab
     const have = keys({ type, p: {} });
     for (const k of ks) assert.ok(have.includes(k), `${type} ${k}`);
     for (const d of paramDefs({ type, p: {} })) {
-      assert.ok(d.label && d.unit !== undefined || d.options || d.key.includes('_') || true);
+      assert.ok(d.label, `${type} ${d.key} has no label`);
       assert.ok(!/[;!]|—/.test(d.label + (d.note ?? '')), `${type} ${d.key} text`);
     }
   }

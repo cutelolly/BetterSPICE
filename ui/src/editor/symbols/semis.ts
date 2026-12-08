@@ -13,7 +13,37 @@ function triangle(pen: Pen, x0: number, x1: number, h = 8) { pen.begin(); pen.M(
 export const semis: Record<string, SymDef> = {
   diode: {
     body: 16, half: 10,
-    box: s => (s.variant === 'zener' || s.variant === 'tvs' || s.variant === 'tvs_bi' ? [s.variant === 'zener' ? -8 : -12, -12, 12, 12] : s.variant === 'schottky' || s.variant === 'varactor' ? [-8, -9, 13, 9] : [-8, -9, 9, 9]),
+    /**
+     * 指定二极管左右引线的主体侧起点。
+     *
+     * 背景：普通二极管的阴极竖线位于 x=8，引线从 8 向外绘制；变容管
+     * 在 x=12 增加第二块电容板。若右引线仍从 8 开始，会穿过 8..12
+     * 之间的电容间隙并与两块板相交。变容管改为从最外侧板 x=12 起线，
+     * 使导线只与外板右缘相接，不进入电容图形内部；x=13 是极板 2 px
+     * 描边的外缘，避免引线覆盖极板本身。
+     *
+     * @param s 当前符号状态；仅 variant === 'varactor' 使用 x=13 的右起点。
+     * @returns [左引线终点 x, 右引线起点 x]，单位 px；普通变体为 [-8, 8]。
+     * @throws 本函数不主动抛出异常。
+     * @example
+     * const ends = semis.diode.leadEnds!(canonicalState('diode', 'varactor')); // [-8, 13]
+     */
+    leadEnds: s => [-8, s.variant === 'varactor' ? 13 : 8],
+    box: s => (s.variant === 'zener' || s.variant === 'tvs' || s.variant === 'tvs_bi' ? [s.variant === 'zener' ? -8 : -12, -12, 12, 12] : s.variant === 'schottky' || s.variant === 'varactor' ? [-8, -9, 14, 9] : [-8, -9, 9, 9]),
+    /**
+     * 绘制二极管三角形、阴极标记及各变体的附加符号。
+     *
+     * 背景：triangle 从 x=-8 到 x=8；zener、schottky、tvs 和 varactor
+     * 在同一二极管基础上增加各自的阴极或电容标记。本函数不绘制外部
+     * 引线，引线起点由 leadEnds 按变体提供。
+     *
+     * @param pen 画布或 SVG 画笔；主路径使用引脚 0→1 渐变和引脚 1 颜色。
+     * @param s 当前符号状态，variant 决定稳压、肖特基、TVS 或变容结构。
+     * @returns 无返回值；图形直接追加到 pen。
+     * @throws 本函数不主动捕获画笔异常。
+     * @example
+     * semis.diode.draw(pen, canonicalState('diode', 'varactor'));
+     */
     draw(pen, s) {
       const g = grad(0, 1, -8, 0, 8, 0);
       const v = s.variant || 'rectifier';
@@ -61,26 +91,62 @@ export const semis: Record<string, SymDef> = {
 };
 
 /* ------------------------------------------------------------ BJT */
+/**
+ * 计算 BJT 发射极引线和箭头的共同几何参数。
+ *
+ * 普通 NPN/PNP 保留原有箭头位置。达林顿 NPN 的箭头移到发射极斜线末端：
+ * 尖端与 (20,24) 折点重合，底边中心向基极方向退回 9 px。内部引线只画到
+ * 底边中心，不再从实心箭头内部穿过并伸出尖端，避免视觉上出现“直线超出
+ * 三角形”。引线端点就是箭头底边，因此两者之间不会留下空隙。
+ *
+ * @param pnp true 表示 PNP，箭头朝向基极；false 表示 NPN，箭头朝向发射极。
+ * @param variant 当前三极管变体；仅 darlington + NPN 使用末端箭头。
+ * @returns 箭头尖端、底边中心以及发射极斜线的内侧终点，均为局部坐标。
+ */
+function bjtEmitterGeometry(pnp: boolean, variant?: string) {
+  const ex = 20, ey = 24, bx = -8, by = 8;
+  const ux = ex - bx, uy = ey - by, length = Math.hypot(ux, uy);
+  const dx = ux / length, dy = uy / length;
+  const dir = pnp ? -1 : 1;
+  const atOuterEnd = !pnp && variant === 'darlington';
+  // 尖端 = 圆心参数 t 的位置再沿方向前进 5 px。令 t=(L-5)/L，尖端恰好落在外端折点。
+  const t = atOuterEnd ? (length - 5) / length : pnp ? 0.3 : 0.8;
+  const px = bx + ux * t, py = by + uy * t;
+  const tip: [number, number] = [px + dir * dx * 5, py + dir * dy * 5];
+  const base: [number, number] = [px - dir * dx * 4, py - dir * dy * 4];
+  return {
+    dx, dy, dir, tip, base, atOuterEnd,
+    leadInnerEnd: atOuterEnd ? base : [bx, by] as [number, number],
+  };
+}
+
 function bjt(pnp: boolean): SymDef {
   return {
-    leads: s => [
-      { pin: 0, pts: [s.pins[0], [20, -24], [-8, -8]] },
-      { pin: 1, pts: [s.pins[1], [-10, 0]] },
-      { pin: 2, pts: [s.pins[2], [20, 24], [-8, 8]] },
-    ],
+    leads: s => {
+      const emitter = bjtEmitterGeometry(pnp, s.variant);
+      return [
+        { pin: 0, pts: [s.pins[0], [20, -24], [-8, -8]] },
+        { pin: 1, pts: [s.pins[1], [-10, 0]] },
+        // 达林顿只保留引脚到末端折点的外部竖线；基极到箭头底边的内部斜线
+        // 在 draw 中单独绘制，避免同一条斜线穿过实心箭头并伸出尖端。
+        { pin: 2, pts: emitter.atOuterEnd
+          ? [s.pins[2], [20, 24]]
+          : [s.pins[2], [20, 24], emitter.leadInnerEnd] },
+      ];
+    },
     bbox: s => [s.variant === 'darlington' ? -17 : s.variant === 'prebias' ? -36 : -12, -26, 22, 26],
     draw(pen, s) {
-      pen.begin(); pen.M(-10, -16); pen.L(-10, 16); pen.stroke(1, 3);
+      pen.begin(); pen.M(-10, -16); pen.L(-10, 16); pen.stroke(1, 2);
       if (s.variant === 'darlington') { pen.begin(); pen.M(-15, -12); pen.L(-15, 12); pen.stroke(1, 1.6); }
       if (s.variant === 'prebias') { pen.begin(); pen.rect(-34, -3.5, 14, 7); pen.stroke('body', 1.4); }
-      // emitter arrow on the e lead: (-8, 8) -> (20, 24)
-      const ex = 20, ey = 24, bx = -8, by = 8;
-      const t = pnp ? 0.3 : 0.8;
-      const px = bx + (ex - bx) * t, py = by + (ey - by) * t;
-      const ux = (ex - bx), uy = (ey - by), L = Math.hypot(ux, uy), dx = ux / L, dy = uy / L;
-      const dir = pnp ? -1 : 1;
-      const tipx = px + dir * dx * 5, tipy = py + dir * dy * 5;
-      const bxx = px - dir * dx * 4, byy = py - dir * dy * 4;
+      const emitter = bjtEmitterGeometry(pnp, s.variant);
+      const [tipx, tipy] = emitter.tip;
+      const [bxx, byy] = emitter.base;
+      const { dx, dy } = emitter;
+      if (emitter.atOuterEnd) {
+        // 从基极发射极起点画到箭头底边中心后停止；三角形内部不再有贯穿直线。
+        pen.begin(); pen.M(-8, 8); pen.L(bxx, byy); pen.stroke(2, 2);
+      }
       pen.begin(); pen.M(tipx, tipy); pen.L(bxx - dy * 4.5, byy + dx * 4.5); pen.L(bxx + dy * 4.5, byy - dx * 4.5); pen.Z(); pen.fill(2);
     },
   };

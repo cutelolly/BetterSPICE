@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import './notes-chip.css';
+import { Icon } from '@/shell/icons';
 import { tr } from '@/i18n/tr';
 
 /** One note per sentence of a joined note string ("A. B (and 3 more warnings)" gives two). */
@@ -40,7 +41,7 @@ export function NotesChip({ items, label }: { items: NoteItem[]; label?: string 
       </button>
       {open && at && (
         <div ref={pane} class="an-notes-pane" role="dialog" aria-label={tr('Notes about this result')} data-testid="an-notes-pane" style={{ right: Math.max(8, window.innerWidth - at.x) + 'px', top: at.y + 'px' }}>
-          <div class="an-notes-head"><b>{tr('Notes about this result')}</b><button class="btn2 sm" aria-label={tr('Close the notes')} onClick={() => { setOpen(false); btn.current?.focus(); }}>{tr('Close')}</button></div>
+          <div class="an-notes-head"><b>{tr('Notes about this result')}</b><button type="button" class="modal-x" aria-label={tr('Close the notes')} title={tr('Close')} onClick={() => { setOpen(false); btn.current?.focus(); }}><Icon name="close" size={15} /></button></div>
           <ul>{items.map(i => <li key={i.key}>{i.body ?? i.text}</li>)}</ul>
         </div>
       )}

@@ -39,8 +39,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Install nodemailer
-        run: npm install --no-audit --no-fund
+      - name: Install nodemailer from the lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Test the release-notes parser and mail renderer
+        run: npm test
       - name: Mail the list
         env:
           VERSION: ${{ inputs.version }}

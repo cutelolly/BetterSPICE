@@ -319,14 +319,29 @@ function strokeG(pen: Pen, g: SymGraphic, style: Style) {
     case 'circle': { const c = P(g.at); pen.circle(c[0], c[1], g.r * G); break; }
     case 'arc': { const c = P(g.at); pen.A(c[0], c[1], g.r * G, (g.start * Math.PI) / 180, (g.end * Math.PI) / 180); break; }
     case 'text': {
-      pen.text(g.text, g.at[0] * G, g.at[1] * G, { size: (Number(g.size) || 0.5) * G, weight: Math.min(900, Math.max(100, Number(g.weight) || 500)), align: g.align === 'left' || g.align === 'right' ? g.align : 'center', style: g.style === 'value' ? 'value' : 'label' });
+      pen.text(g.text, g.at[0] * G, g.at[1] * G, { size: (Number(g.size) || 0.5) * G, weight: Math.min(900, Math.max(100, Number(g.weight) || 500)), align: g.align === 'left' || g.align === 'right' ? g.align : 'center', style: g.style === 'value' ? 'value' : 'label', centerM: g.centerM === true });
       return;
     }
   }
   pen.stroke(style, w, dash);
 }
 
-/** Build the renderer definition for a symbol with a device pin mapping. */
+/**
+ * 根据符号文档和器件引脚映射构建自定义符号的绘制定义。
+ *
+ * 背景：导入或用户绘制的逻辑符号可能包含反相圆圈、时钟输入和未使用引脚。
+ * 引脚的外侧坐标与方向由 symLayout 统一计算；本函数只映射器件引脚编号，
+ * 不改变符号文档中的图形、引脚名称、编号或电气连接。已映射引线、未使用
+ * 普通引线、反相圆圈和时钟标记统一使用 2 px，避免与矩形主体线宽不一致。
+ *
+ * @param sym 符号文档，包含图形、引脚、主体和标题等本地坐标数据。
+ * @param map 器件引脚映射；main 与 aux 将符号引脚序号映射到器件引脚序号。
+ * @returns 可供 drawSymbol 使用的 SymDef，包括引线、包围盒和主体绘制函数。
+ * @throws 符号布局数据损坏时可能由 symLayout 抛出异常；正常文档在加载时已完成校验或规范化。
+ * @example
+ * const def = userSymDef(logicSymbolDoc, { main: [0, 1, 2], aux: [] });
+ * drawSymbol(pen, def, state);
+ */
 export function userSymDef(sym: SymbolDoc, map: PinMap): SymDef {
   const L = symLayout(sym);
   const devOf = new Map<number, number>();
@@ -339,6 +354,7 @@ export function userSymDef(sym: SymbolDoc, map: PinMap): SymDef {
     return [pl.at, [pl.end[0] - pl.dir[0] * back, pl.end[1] - pl.dir[1] * back]];
   };
   return {
+    leadWidth: 2,
     leads: () => {
       const out: Lead[] = [];
       L.pins.forEach((pl, si) => { const k = devOf.get(si); if (k !== undefined) out.push({ pin: k, pts: leadPts(pl) }); });
@@ -354,14 +370,14 @@ export function userSymDef(sym: SymbolDoc, map: PinMap): SymDef {
         if (!mapped) {
           // pins the model does not use: grey lead; no-connect pins get an X instead of a connection point
           const pts = leadPts(pl);
-          pen.begin(); pen.M(pts[0][0], pts[0][1]); pen.L(pts[1][0], pts[1][1]); pen.stroke('label', pl.pin.role === 'nc' ? 1.5 : 2.5);
+          pen.begin(); pen.M(pts[0][0], pts[0][1]); pen.L(pts[1][0], pts[1][1]); pen.stroke('label', pl.pin.role === 'nc' ? 1.5 : 2);
           if (pl.pin.role === 'nc') { pen.begin(); pen.M(ax - 4, ay - 4); pen.L(ax + 4, ay + 4); pen.M(ax + 4, ay - 4); pen.L(ax - 4, ay + 4); pen.stroke('label', 1.5); }
         }
         const sh = pl.pin.shape;
-        if (sh === 'inverted' || sh === 'inverted_clock') { pen.begin(); pen.circle(pl.end[0] - pl.dir[0] * 4, pl.end[1] - pl.dir[1] * 4, 4); pen.stroke('body', 1.5); }
+        if (sh === 'inverted' || sh === 'inverted_clock') { pen.begin(); pen.circle(pl.end[0] - pl.dir[0] * 4, pl.end[1] - pl.dir[1] * 4, 4); pen.stroke('body', 2); }
         if (sh === 'clock' || sh === 'inverted_clock') {
           const [ex, ey] = pl.end, [dx, dy] = pl.dir, px = -dy, py = dx;
-          pen.begin(); pen.M(ex + px * 5, ey + py * 5); pen.L(ex + dx * 7, ey + dy * 7); pen.L(ex - px * 5, ey - py * 5); pen.stroke('body', 1.5);
+          pen.begin(); pen.M(ex + px * 5, ey + py * 5); pen.L(ex + dx * 7, ey + dy * 7); pen.L(ex - px * 5, ey - py * 5); pen.stroke('body', 2);
         }
         if (pl.name) pen.text(pl.pin.name, pl.name.x, pl.name.y, { size: PIN_NAME_SIZE, weight: 500, align: pl.name.align, style: 'label', along: true });
         if (pl.num) pen.text(pl.pin.number, pl.num.x, pl.num.y, { size: PIN_NUM_SIZE, weight: 500, align: pl.num.align, style: 'label', along: true });

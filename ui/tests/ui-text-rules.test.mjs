@@ -131,7 +131,8 @@ test('the semicolon and exclamation rules would catch the two known escapes (the
 // rules allow there (VOICE.md P3). A SPICE comment line (an exported netlist's "* ...") is netlist text, not a message.
 const V = await import('../../tools/voice/texts.mjs');
 const { proseOf } = await import('../../tools/voice/lint.mjs');
-const pageT = V.pageTexts().filter(t => V.looksProse(t.s) && !/charset=|^\s*export |createElement\(/.test(t.s));
+// A template that begins with executable JavaScript is an inline script, not page prose. Its semicolons are syntax.
+const pageT = V.pageTexts().filter(t => V.looksProse(t.s) && !/charset=|^\s*export |createElement\(|^\s*\(\(\)\s*=>|^\s*\(\s*\)\s*=>|^\s*\(\(\)\s*\{/.test(t.s));
 const rustT = V.rustTexts().filter(t => V.looksProse(t.s));
 const SEMI_RUST = /^(src-tauri\/src|crates\/(bs-cli|bs-import|bs-engine|bs-update|bs-parts)\/src)\//;
 // not prose: a PowerShell line bs-patch runs, an HTTP content type

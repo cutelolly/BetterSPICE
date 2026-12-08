@@ -1155,12 +1155,12 @@ export class JsEngine implements LiveEngine {
     const flushNotes = () => { if (this.notes.length) { rep.diags.push(...this.notes); this.notes.length = 0; } };
     // a program halted by its debugger holds the circuit where it is until debug resumes it (live.rs advance)
     if (this.dbgDevs.length && this.debugHalted()) { flushNotes(); rep.wallMs = performance.now() - t0; return rep; }
+    // live.rs advance steps until t reaches the requested target. A final adaptive step may overshoot it, so do not
+    // discard a positive remainder shorter than dt: callers use that remainder to finish a requested interval.
     const dt = this._dt;
-    // whole live steps, as before (the caller carries the remainder); the last step may end past them, as live.rs advance
-    // steps while t is short of the target (after an event the steps are shorter and do not land on the live step grid)
-    const n = Math.floor(simSec / dt + 1e-9);
-    const tStart = this.t, target = tStart + n * dt;
+    const tStart = this.t, target = tStart + Math.max(0, simSec);
     let k = 0;
+    // Keep the original step-grid epsilon: tightening it creates extra tiny final steps that differ from WASM.
     while (target - this.t > 1e-9 * dt) {
       let r = this.step();
       if (r === 'restart') continue;

@@ -21,7 +21,7 @@ export function CrashPrompt() {
   const choice = trf('Reopen brings back the circuits that were open, with their unsaved edits. Start fresh opens a blank sheet and keeps the copies for {days} days: File > Recover unsaved circuits reopens them.', { days: KEEP_DAYS });
   return (
     <div class="backdrop">
-      <div class="dlg update crash-prompt" role="dialog" aria-label={title} data-testid="crash-prompt">
+      <div class="dlg update crash-prompt" role="dialog" aria-label={title} data-testid="crash-prompt" data-answer-required>
         <div class="dlg-h"><h2>{title}</h2></div>
         <div class="about-b">
           <p>{what}</p>

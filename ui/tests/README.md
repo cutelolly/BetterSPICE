@@ -7,6 +7,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | File | What it does |
 |---|---|
 | `agent-api-takeover-hx3.test.mjs` | `docs/AGENT_API.md` documents both meanings of the error code -32001, including the Take over refusal. |
+| `agent-status.test.mjs` | MCP control status, connection labels and settings validation in the desktop bridge. |
 | `aliases.test.mjs` | Old catalog ids resolve to their keeper through alias chains, retired entries are reported, and cycles leave the id unchanged. |
 | `analysis-panes.test.mjs` | The panes of the transient plot: currents on the right axis, automatic plan, placing a trace by its unit. |
 | `analysis-view.test.mjs` | Analysis view options: hidden and removed traces, chosen colours and the pane layouts. |
@@ -154,6 +155,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `model-assistant-integration.test.mjs` | Derived op-amp and regulator documents pass the real `bspartToDraft` path with vendor references removed. |
 | `model-assistant-llm.test.mjs` | Optional AI URL and payload limits, schema validation, prompt-injection containment, cancellation, secret handling and display-error translation. |
 | `modules.test.mjs` | Modules (subcircuit sheets with named, directed pins): creating with chosen pins, pin ops and label ties. |
+| `modal-close.test.mjs` | Stacked dialogs close in the correct order and restore focus without discarding the underlying document. |
 | `mos-presets.test.mjs` | The Set from rating presets of a generic N-channel MOSFET and the hint that names them. |
 | `mosfet-caps.test.mjs` | A generic MOSFET or IGBT is placed with the capacitances of a real part of its class, and older parts keep theirs. |
 | `net-label-pin.test.mjs` | Moving a net label leaves every other label's flag where it is, also after reopening. |
@@ -221,6 +223,7 @@ These are the UI's node tests. Each `*.test.mjs` file runs with `node --test ui/
 | `spice-elems.test.mjs` | Parts whose ids clean up to one ngspice element name are renamed by the exporter's rule. |
 | `spice-names.test.mjs` | A source written with ngspice parameter names opens with BetterSPICE's names, as the engine reads them. |
 | `suggest-feature.test.mjs` | Help > Suggest a feature: the body holds only the ticked parts and at most 3 pictures, a picture over 2 MB or of a wrong type is refused, only Send sends, and the report Worker takes the suggestion. |
+| `symbol-geometry.test.mjs` | Pin and body geometry of generated symbols stays on the grid and preserves connection points. |
 | `temp-sweep.test.mjs` | Temperature step and corners of the parameter step: lists, ranges, limits and one circuit copy per temperature. |
 | `themes.test.mjs` | The Graphite, Slate and Gray themes meet WCAG AA, and the New look's colours follow the light canvas. |
 | `time-left.test.mjs` | The progress line's numbers: percent held under 100 while working, and time left with the wrap-up. |

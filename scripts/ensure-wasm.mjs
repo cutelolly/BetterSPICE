@@ -21,10 +21,12 @@ const r = isWin
 if (r.status !== 0) {
   const stale = existsSync(pkg);
   console.error(`[ensure-wasm] WASM build failed. ${stale ? 'The UI keeps the OLD engine package (older than the engine sources)' : 'There is no engine package: the UI falls back to the slower JS engine'}. Fix: run scripts/build-wasm.ps1 and read its error.`);
-  // `npm run build` (the desktop release, `tauri build`) must not ship a stale or missing engine without anyone
-  // noticing; `npm run dev` goes on so the UI can still be worked on. BSPICE_ALLOW_STALE_WASM=1 overrides.
-  if (process.env.npm_lifecycle_event === 'prebuild' && process.env.BSPICE_ALLOW_STALE_WASM !== '1') {
-    console.error('[ensure-wasm] stopping the build. Set BSPICE_ALLOW_STALE_WASM=1 to build with the current package anyway.');
+  // Every production build entry must stop rather than package a stale/missing engine. `predev` goes on so the UI can
+  // still be worked on. BSPICE_ALLOW_STALE_WASM=1 is an explicit release escape hatch for all build entries.
+  const lifecycle = process.env.npm_lifecycle_event ?? '';
+  const productionBuild = /^prebuild(?::|$)/.test(lifecycle);
+  if (productionBuild && process.env.BSPICE_ALLOW_STALE_WASM !== '1') {
+    console.error(`[ensure-wasm] stopping ${lifecycle}. Set BSPICE_ALLOW_STALE_WASM=1 to build with the current package anyway.`);
     process.exit(1);
   }
 }

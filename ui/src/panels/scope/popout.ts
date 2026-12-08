@@ -7,6 +7,7 @@
 // Closing a pop-out window docks its content back.
 import { signal, computed } from '@preact/signals';
 import { showToast, viewMode, dialog } from '@/state/ui';
+import { tr, trf } from '@/i18n/tr';
 
 export interface Popout {
   id: number;
@@ -46,7 +47,19 @@ function copyRootAttrs(from: HTMLElement, to: HTMLElement) {
   for (const a of Array.from(from.attributes)) to.setAttribute(a.name, a.value);
 }
 
-/** Open a pop-out window; `scopes` = scope indices to move into it (kind 'scopes'). Returns its id or null. */
+/**
+ * 创建独立的弹出窗口，并把指定面板通过 Preact Portal 渲染到新文档。
+ *
+ * 背景：窗口共享主页面的 JS 状态和信号，不复制仿真数据。窗口标题和弹窗拦截提示
+ * 走统一翻译入口；调用方显式传入的 title 已由调用方负责本地化，这里不再重复翻译。
+ *
+ * @param kind 弹出内容类型：dock、scopes、analysis、modules 或 guide。
+ * @param scopes kind 为 scopes 时移动的示波器索引；其他类型可省略。
+ * @param title 可选的自定义窗口标题；省略时按 kind 生成当前语言标题。
+ * @returns 新窗口 id；同类窗口已存在时聚焦并返回原 id；被浏览器拦截时显示提示并返回 null。
+ * @example
+ * popOut('guide', [], tr('BetterSPICE · User guide')); // 打开或聚焦指南窗口
+ */
 export function popOut(kind: 'dock' | 'scopes' | 'analysis' | 'modules' | 'guide', scopes: number[] = [], title?: string): number | null {
   if (kind === 'dock' && dockOut.peek()) { dockOut.peek()!.win.focus(); return dockOut.peek()!.id; }
   if (kind === 'analysis' && analysisOut.peek()) { analysisOut.peek()!.win.focus(); return analysisOut.peek()!.id; }
@@ -57,12 +70,12 @@ export function popOut(kind: 'dock' | 'scopes' | 'analysis' | 'modules' | 'guide
   const left = Math.round((window.screenX || 0) + (window.outerWidth || 1600) - w - 40), top = Math.round((window.screenY || 0) + 120);
   const win = window.open('about:blank', `bs-popout-${id}`, `popup,width=${w},height=${h},left=${left},top=${top}`);
   if (!win) {
-    showToast('The pop-out window could not be opened (pop-ups are blocked in this window).');
+    showToast(tr('The pop-out window could not be opened (pop-ups are blocked in this window).'));
     return null;
   }
   const d = win.document;
   d.open(); d.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>'); d.close();
-  d.title = title ?? (kind === 'guide' ? 'BetterSPICE · User guide' : kind === 'modules' ? 'BetterSPICE · Modules' : kind === 'analysis' ? 'BetterSPICE · Analysis (Simulate results)' : kind === 'dock' ? 'BetterSPICE · Scopes and analysis' : `BetterSPICE · ${scopes.length > 1 ? 'Scopes ' + scopes.map(s => s + 1).join(', ') : 'Scope ' + (scopes[0] + 1)}`);
+  d.title = title ?? (kind === 'guide' ? tr('BetterSPICE · User guide') : kind === 'modules' ? tr('BetterSPICE · Modules') : kind === 'analysis' ? tr('BetterSPICE · Analysis (Simulate results)') : kind === 'dock' ? tr('BetterSPICE · Scopes and analysis') : trf('BetterSPICE · {names}', { names: scopes.length > 1 ? trf('Scopes {list}', { list: scopes.map(s => s + 1).join(', ') }) : trf('Scope {number}', { number: scopes[0] + 1 }) }));
   copyHead(document, d);
   copyRootAttrs(document.documentElement, d.documentElement);
   d.body.className = 'popout-body';

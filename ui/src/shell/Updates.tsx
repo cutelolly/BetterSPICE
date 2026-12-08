@@ -233,7 +233,7 @@ export function UpdateDialog() {
   } else { foot = closeBtn(true); }
   return (
     <div class="backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) close(); }}>
-      <div class="dlg update" role="dialog" aria-label={tr('updates.aria')}>
+      <div class="dlg update" role="dialog" aria-label={tr('updates.aria')} data-close-disabled={busy ? '' : undefined}>
         <div class="dlg-h"><h2>{tr('updates.title')}</h2>{!busy && <span class="x">{tr('Esc to close')}</span>}</div>
         <div class="about-b">
           {body}

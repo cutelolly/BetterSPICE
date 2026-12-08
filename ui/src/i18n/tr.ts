@@ -16,12 +16,20 @@ const phrases = new Map<string, string>();
 
 /**
  * 各业务领域维护的完整英文短句词典；文件名按 phrases-<领域>.json 约定。
- * Vite 在构建时静态展开 glob；Node 原生测试没有该 API，此时使用空表并回退英文原文，
- * 让只验证英文格式/行为的模块（例如 liveSpeed.ts）无需先启动 Vite 也能导入。
+ *
+ * 背景/约束：Vite 在构建时会把 import.meta.glob(...) 这个宏调用整体替换为静态对象字面量，
+ * 替换后浏览器里并不存在 import.meta.glob 函数。因此不能用
+ * `typeof import.meta.glob === 'function'` 做运行时守卫——它在构建产物中恒为 false，
+ * 短语表会变成空表，所有 tr() 都退回英文（曾导致指南工具栏和目录页整片未翻译）。
+ * 这里把宏调用放进 try：Vite 构建时该调用已替换为对象，不会抛错；
+ * Node 原生测试没有该宏，调用抛 TypeError 后由 catch 回退空表，并保持英文原文。
  */
-const modules = (typeof import.meta.glob === 'function'
-  ? import.meta.glob('./phrases-*.json', { eager: true, import: 'default' })
-  : {}) as Record<string, Record<string, unknown>>;
+let modules: Record<string, Record<string, unknown>> = {};
+try {
+  modules = import.meta.glob('./phrases-*.json', { eager: true, import: 'default' }) as Record<string, Record<string, unknown>>;
+} catch {
+  modules = {};
+}
 
 for (const table of Object.values(modules)) {
   for (const [english, chinese] of Object.entries(table)) {

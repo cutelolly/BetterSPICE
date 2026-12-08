@@ -33,8 +33,36 @@ export const passive: Record<string, SymDef> = {
   },
   cap: {
     body: 8, half: 13,
+    /**
+     * 指定不同电容变体的右引线起点。
+     *
+     * 背景：极性电容的负极板是从 (8,-12) 经 (2,0) 到 (8,12) 的弧线，
+     * 中点在 x=5；若仍按普通电容的 x=4 起线，会与极板之间留下空隙。
+     * 其余变体的右极板位于 x=4，不能统一移动，以免改变标准平板间距。
+     *
+     * @param s 当前符号状态；variant 可为 ideal、polarized、tantalum、polymer、supercap 或 trimmer。
+     * @returns 二元组 [左引线主体侧终点 x, 右引线主体侧起点 x]，单位 px。
+     * @throws 本函数不主动抛出异常；未知 variant 按普通平板电容处理。
+     * @example
+     * const ends = passive.cap.leadEnds!(canonicalState('cap', 'polarized')); // [-4, 5]
+     */
+    leadEnds: s => [-4, s.variant === 'polarized' || s.variant === 'tantalum' || s.variant === 'polymer' ? 5 : 4],
     dotSkip: () => [-4, 4],
     box: s => (s.variant === 'polarized' || s.variant === 'tantalum' || s.variant === 'supercap' || s.variant === 'polymer' ? [-13, -14, 8, 13] : s.variant === 'trimmer' ? [-12, -16, 12, 16] : [-4, -13, 4, 13]),
+    /**
+     * 绘制电容极板、极性加号和微调标记。
+     *
+     * 背景：左极板固定为 x=-4；polarized/tantalum/polymer 使用弧形负极板，
+     * supercap 保留内部短竖线，trimmer 保留对角调整箭头。所有变体只绘制
+     * 两块主极板及功能标记，不增加额外电气引脚或外部接线端。
+     *
+     * @param pen 画布或 SVG 画笔；极板使用引脚渐变色，功能标记使用正文色或引脚 0 色。
+     * @param s 当前符号状态，variant 决定极板和标记样式。
+     * @returns 无返回值；路径直接追加到 pen。
+     * @throws 本函数不主动捕获画笔异常；无效 Pen 实现会导致其自身抛出异常。
+     * @example
+     * passive.cap.draw(pen, canonicalState('cap', 'tantalum'));
+     */
     draw(pen, s) {
       const v = s.variant || 'ideal';
       pen.begin(); pen.M(-4, -12); pen.L(-4, 12); pen.stroke(0);
@@ -68,7 +96,7 @@ export const passive: Record<string, SymDef> = {
     body: 32, half: 6,
     draw(pen) {
       pen.begin(); pen.rect(-14, -4.5, 28, 9); pen.stroke('body', 1.4);
-      pen.begin(); pen.M(-16, 0); pen.L(16, 0); pen.stroke(grad(0, 1, -16, 0, 16, 0), 3.5);
+      pen.begin(); pen.M(-16, 0); pen.L(16, 0); pen.stroke(grad(0, 1, -16, 0, 16, 0), 2);
       pen.begin(); pen.M(-4, 6); pen.L(4, -6); pen.stroke('body', 1.2);
     },
   },
@@ -115,11 +143,26 @@ export const passive: Record<string, SymDef> = {
       { pin: 2, pts: [s.pins[2], [12, -40], [12, -30]] }, { pin: 3, pts: [s.pins[3], [12, 40], [12, 30]] },
     ],
     bbox: () => [-22, -32, 22, 32],
+    /**
+     * 绘制变压器符号：两组各 4 段半圆绕组、两条磁芯线和两个同名端圆点。
+     *
+     * 背景：绕组半圆弧的绕行方向决定弧的凸起朝向。左右两组绕组现在对称地
+     * 朝向中央铁芯：左绕组向右凸，右绕组向左凸。旋转、镜像和缩放仍由统一的
+     * 符号变换处理。只改绘制几何，不动引脚、绕组数据、磁芯与极性点位置；
+     * 参数来自 s.pins 与固定 4 段布局，颜色沿用引脚渐变。
+     *
+     * @param pen 画布或 SVG 画笔；绕组使用两端引脚的渐变色，磁芯与圆点使用正文色。
+     * @returns 无返回值；图形直接写入 pen，不修改符号数据或仿真参数。
+     * @throws 本函数不主动抛异常；缺少引脚时由 drawSymbol 的 leads 逻辑处理。
+     * @example
+     * drawSymbol(pen, symbolDef('xfmr'), canonicalState('xfmr'));
+     */
     draw(pen) {
       pen.begin(); pen.M(-12, -30);
       for (let k = 0; k < 4; k++) pen.A(-12, -22.5 + k * 15, 7.5, -Math.PI / 2, Math.PI / 2, false);
       pen.stroke(grad(0, 1, 0, -30, 0, 30));
       pen.begin(); pen.M(12, -30);
+      // 右绕组与左绕组对称，圆弧向中央铁芯（左侧）凸出。
       for (let k = 0; k < 4; k++) pen.A(12, -22.5 + k * 15, 7.5, -Math.PI / 2, Math.PI / 2, true);
       pen.stroke(grad(2, 3, 0, -30, 0, 30));
       pen.begin(); pen.M(-2.5, -32); pen.L(-2.5, 32); pen.M(2.5, -32); pen.L(2.5, 32); pen.stroke('body', 1.5);

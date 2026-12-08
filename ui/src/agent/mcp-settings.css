@@ -10,6 +10,26 @@
 .mcp-state.running { color: var(--ok, #2f9e44); border-color: color-mix(in srgb, var(--ok, #2f9e44) 45%, var(--rule)); }
 .mcp-state.stopped { color: var(--muted); }
 .mcp-state.starting { color: var(--warn); }
+/* 顶部信息分类：固定在标题下方，连接页与日志页共用，不随内容滚动。 */
+.mcp-tabs {
+  display: flex; align-items: stretch; gap: 2px; flex: none; padding: 0 20px;
+  border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--ground) 45%, transparent);
+}
+.mcp-tabs button {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap;
+  cursor: pointer;
+}
+.mcp-tabs button:hover { color: var(--text); background: color-mix(in srgb, var(--rule) 22%, transparent); }
+.mcp-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+.mcp-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.mcp-tabs button > span {
+  min-width: 18px; padding: 1px 5px; border-radius: 8px; background: var(--rule);
+  color: var(--muted); font-size: 10px; line-height: 14px; font-variant-numeric: tabular-nums;
+}
+.mcp-tabs button.active > span { color: var(--text); }
+.mcp-tabs button > span.has-issues { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 /* 标题和页脚固定，表单独占剩余高度；flex:1 + min-height:0 是主体在 flex 弹窗内可滚动的必要条件。 */
 .mcp-body {
   flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
@@ -18,6 +38,27 @@
 /* 区块保持自然高度，不参与压缩；否则内容可能被压扁或越过页脚，而不是撑出主体滚动范围。 */
 .mcp-section { flex: none; border: 1px solid var(--rule); padding: 13px 14px; min-width: 0; }
 .mcp-section h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+/* 服务总开关：标题、说明和开关位于同一行，状态直接来自实际监听器。 */
+.mcp-service-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 13px; }
+.mcp-service-head h3 { margin-bottom: 3px; }
+.mcp-service-desc { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.mcp-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; cursor: pointer; font-size: 12px; font-weight: 600; }
+.mcp-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.mcp-switch-track {
+  position: relative; width: 36px; height: 20px; flex: none;
+  border: 1px solid var(--rule); border-radius: 10px; background: var(--ground);
+  transition: background-color .14s ease, border-color .14s ease;
+}
+.mcp-switch-track i {
+  position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--muted); transition: transform .14s ease, background-color .14s ease;
+}
+.mcp-switch input:checked + .mcp-switch-track { border-color: var(--accent); background: var(--accent); }
+.mcp-switch input:checked + .mcp-switch-track i { transform: translateX(16px); background: #111; }
+.mcp-switch input:focus-visible + .mcp-switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mcp-switch input:disabled ~ .mcp-switch-track, .mcp-switch input:disabled ~ .mcp-switch-text { opacity: .5; }
+.mcp-switch:has(input:disabled) { cursor: default; }
+.mcp-switch-text { min-width: 42px; color: var(--text); }
 .mcp-stats { display: grid; grid-template-columns: 1.5fr .8fr .8fr; gap: 8px; }
 .mcp-stats > div { min-width: 0; background: color-mix(in srgb, var(--rule) 28%, transparent); padding: 8px 10px; }
 .mcp-stats span { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
@@ -80,6 +121,52 @@
 .mcp-auth.ok { color: var(--ok, #2f9e44); }
 .mcp-auth.pending { color: var(--warn); }
 .mcp-duration { font-variant-numeric: tabular-nums; }
+/* 日志页：工具栏、元信息固定，记录列表使用剩余高度并独立滚动。 */
+.mcp-log-body { overflow: hidden; gap: 0; padding-top: 16px; }
+.mcp-log-section {
+  display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0;
+  padding: 12px; gap: 9px;
+}
+.mcp-log-toolbar { display: grid; grid-template-columns: 190px minmax(180px, 1fr); gap: 10px; flex: none; }
+.mcp-log-toolbar label > span { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
+.mcp-log-toolbar .input { width: 100%; height: 30px; color: var(--text); }
+.mcp-log-source option { background: var(--surface); color: var(--text); }
+.mcp-log-buttons { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mcp-log-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: none; color: var(--muted); font-size: 10px; }
+.mcp-log-meta > span:first-child { flex: 1 1 260px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; }
+.mcp-log-meta > span { font-variant-numeric: tabular-nums; }
+.mcp-log-section .mcp-note { margin: 0; }
+.mcp-log-list {
+  flex: 1 1 auto; min-height: 180px; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--rule); background: var(--ground); scrollbar-gutter: stable;
+}
+.mcp-log-entry {
+  display: grid; grid-template-columns: 142px 44px minmax(0, 1fr); gap: 9px;
+  padding: 7px 10px; border-bottom: 1px solid color-mix(in srgb, var(--rule) 62%, transparent);
+  font-size: 11px; line-height: 1.5;
+}
+.mcp-log-entry:last-child { border-bottom: 0; }
+.mcp-log-entry time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mcp-log-level { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .035em; }
+.mcp-log-entry pre {
+  margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+  color: var(--text); font-family: ui-monospace, Consolas, "Cascadia Mono", monospace; user-select: text;
+}
+.mcp-log-entry.error { background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.mcp-log-entry.error .mcp-log-level { color: var(--danger); }
+.mcp-log-entry.warn { background: color-mix(in srgb, var(--warn) 6%, transparent); }
+.mcp-log-entry.warn .mcp-log-level { color: var(--warn); }
+.mcp-log-entry.error time, .mcp-log-entry.warn time { color: var(--muted); }
+.mcp-log-copy-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; left: -9999px; }
+@media (max-width: 760px) {
+  .mcp-settings { width: calc(100vw - 24px); }
+  .mcp-tabs { padding: 0 10px; overflow-x: auto; }
+  .mcp-tabs button { padding: 0 8px; font-size: 11px; }
+  .mcp-log-toolbar { grid-template-columns: 1fr; }
+  .mcp-log-buttons { grid-column: auto; }
+  .mcp-log-entry { grid-template-columns: 1fr auto; gap: 3px 8px; }
+  .mcp-log-entry pre { grid-column: 1 / -1; }
+}
 @media (max-width: 620px) {
   .mcp-stats { grid-template-columns: 1fr; }
   .mcp-grid { grid-template-columns: 1fr; }

@@ -185,7 +185,7 @@ fn number_and_expression_helpers_survive_random_strings() {
         let s: String = (0..len).map(|_| alphabet[r.below(alphabet.len())]).collect();
         let env = std::collections::HashMap::new();
         let calls: [(&str, Box<dyn Fn() + '_>); 9] = [
-            ("spice_num", Box::new(|| drop(bs_models::text::spice_num(&s)))),
+            ("spice_num", Box::new(|| { let _ = bs_models::text::spice_num(&s); })),
             ("eval_const", Box::new(|| drop(bs_models::expr::eval_const(&s, &env)))),
             ("eval_rational", Box::new(|| drop(bs_models::expr::eval_rational(&s, &env, true)))),
             ("rewrite_functions", Box::new(|| drop(bs_models::expr::rewrite_functions(&s, &mut Vec::new(), &mut Vec::new())))),

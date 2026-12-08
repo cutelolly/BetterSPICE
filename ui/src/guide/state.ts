@@ -6,6 +6,7 @@ import { rememberPref, showToast, showPane } from '@/state/ui';
 import { dockExtra } from '@/panels/dock-state';
 import { popOut, popouts, dockBack, dockOut } from '@/panels/scope/popout';
 import { setPaneSize } from '@/shell/Resizer';
+import { tr } from '@/i18n/tr';
 
 export type GuidePlace = 'float' | 'dock' | 'popout';
 /** where F1 opens the guide: the floating panel or the dock tab (a pop-out is a state, not a setting) */
@@ -69,13 +70,24 @@ export function closeGuide() {
 /** F1 on the guide's own button, the menu item: toggle */
 export function toggleGuide() { if (guideShown.peek()) closeGuide(); else openGuide(); }
 
+/**
+ * 切换用户指南的显示位置：浮动面板、主窗口停靠区或独立弹出窗口。
+ *
+ * 背景：切换前会清理旧的停靠/浮动状态。弹出失败时不丢失指南，而是回退到主窗口浮动显示，
+ * 并提示弹窗可能被浏览器拦截。
+ *
+ * @param p 目标位置：float、dock 或 popout。
+ * @returns 无返回值；修改 guideMode、guideFloat、guideHost 和 dockExtra 等响应式状态。
+ * @example
+ * setGuidePlace('popout'); // 尝试弹出指南，失败则保留在主窗口
+ */
 export function setGuidePlace(p: GuidePlace) {
   const out = guideOut.peek();
   if (p === 'popout') {
     if (out) { out.win.focus(); return; }
     guideFloat.value = false;
     if (dockExtra.peek() === 'guide') dockExtra.value = 'none';
-    if (popOut('guide', [], 'BetterSPICE · User guide') === null) { guideFloat.value = true; showToast('The guide window could not be opened. It stays in the main window.'); }
+    if (popOut('guide', [], tr('BetterSPICE · User guide')) === null) { guideFloat.value = true; showToast(tr('The guide window could not be opened. It stays in the main window.')); }
     return;
   }
   if (out) dockBack(out.id);

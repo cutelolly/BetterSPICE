@@ -32,6 +32,7 @@ macro_rules! log {
 
 mod accurate;
 mod agent_api;
+mod agent_settings;
 mod bugreport; // 1.0.0: Help > Report a problem > Send
 mod browser; // 0.8.2: the app in a web browser (betterspice --browser, View > Open in browser)
 mod commands;
@@ -242,6 +243,7 @@ pub fn run() {
             desktop::quit_app,
             desktop::open_log_folder,
             desktop::log_tail,
+            desktop::diagnostic_log_read,
             desktop::app_info,
             desktop::held_hotkeys,
             update::update_status,
@@ -258,6 +260,11 @@ pub fn run() {
             agent_api::agent_reply,
             agent_api::agent_emit,
             agent_api::agent_info,
+            agent_api::agent_settings_get,
+            agent_api::agent_settings_apply,
+            agent_api::agent_control,
+            agent_api::agent_token_reveal,
+            agent_api::agent_token_rotate,
             browser::browser_open,
             browser::open_website,
             browser::open_issue_page,

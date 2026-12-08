@@ -15,6 +15,11 @@ pub const DEFAULT_AGENT_PORT: u16 = 47800;
 /// Current settings-file schema version, written as `"version": 1`.
 const SETTINGS_VERSION: u32 = 1;
 
+/// 返回不关联任何模型或厂商的默认客户端显示名称。
+fn default_agent_name() -> String {
+    "MCP Client".to_string()
+}
+
 /// User-editable desktop Agent settings.
 ///
 /// `enabled` controls whether the desktop app starts its own WebSocket listener; `port` is the requested local TCP
@@ -29,17 +34,18 @@ pub struct AgentSettings {
     /// Executable command or absolute path placed in the MCP client's `command` field. Defaults to `bspice`.
     pub command: String,
     /// Display name passed as `BSPICE_AGENT_NAME`, which appears in Activity and the AI pointer.
+    #[serde(default = "default_agent_name")]
     pub agent_name: String,
 }
 
 impl Default for AgentSettings {
-    /// Build the original Behaviour-compatible defaults: service enabled, port 47800, `bspice` on PATH, name `Claude`.
+    /// Build neutral defaults: service enabled, port 47800, `bspice` on PATH, name `MCP Client`.
     ///
-    /// Background: existing installations had no settings file, so reading a missing file must produce exactly the
-    /// values that older releases effectively used. No disk write happens in this function.
+    /// Background: existing installations had no settings file, so reading a missing file must produce usable
+    /// defaults without associating the local service with any particular model or vendor. No disk write happens here.
     ///
     /// # Returns
-    /// A new [`AgentSettings`] with `enabled = true`, `port = 47800`, `command = "bspice"` and `agent_name = "Claude"`.
+    /// A new [`AgentSettings`] with `enabled = true`, `port = 47800`, `command = "bspice"` and `agent_name = "MCP Client"`.
     ///
     /// # Example
     /// ```
@@ -52,7 +58,7 @@ impl Default for AgentSettings {
             enabled: true,
             port: DEFAULT_AGENT_PORT,
             command: "bspice".to_string(),
-            agent_name: "Claude".to_string(),
+            agent_name: default_agent_name(),
         }
     }
 }
@@ -104,7 +110,11 @@ pub fn validate(input: AgentSettings) -> Result<AgentSettings, String> {
     if command.len() > 1024 {
         return Err("The MCP command/path is too long (maximum 1024 bytes).".into());
     }
-    let agent_name = input.agent_name.trim().to_string();
+    let mut agent_name = input.agent_name.trim().to_string();
+    // 旧版本把特定模型名称作为默认值。仅迁移这个精确的旧默认值，用户自定义名称保持不变。
+    if agent_name == "Claude" {
+        agent_name = "MCP Client".to_string();
+    }
     if agent_name.is_empty() {
         return Err("The Agent display name cannot be empty.".into());
     }
@@ -143,7 +153,7 @@ pub fn load() -> Result<(AgentSettings, PathBuf), String> {
     }
     let text = bs_cli::fsx::read_text(&path)?;
     let raw: Value = serde_json::from_str(&text)
-        .map_err(|e| format!("Cannot parse {}: {e}. Fix the JSON or move that file aside, then retry; it was not overwritten.", path.display()))?;
+        .map_err(|e| format!("Cannot parse {}: {e}. Fix the JSON or move that file aside, then retry. It was not overwritten.", path.display()))?;
     let Some(obj) = raw.as_object() else {
         return Err(format!("Cannot read {}: the settings root must be a JSON object.", path.display()));
     };
@@ -216,12 +226,13 @@ mod tests {
         assert!(s.enabled);
         assert_eq!(s.port, 47801);
         assert_eq!(s.command, "bspice");
+        assert_eq!(s.agent_name, "MCP Client");
         assert_eq!(validate(AgentSettings { port: 0, ..Default::default() }).unwrap_err().contains("1 and 65535"), true);
         assert!(validate(AgentSettings { command: "  ".into(), ..Default::default() }).is_err());
         assert!(validate(AgentSettings { agent_name: "   ".into(), ..Default::default() }).is_err());
-        let trimmed = validate(AgentSettings { command: "  C:\\Tools\\bspice.exe  ".into(), agent_name: " Claude ".into(), ..Default::default() }).unwrap();
+        let trimmed = validate(AgentSettings { command: "  C:\\Tools\\bspice.exe  ".into(), agent_name: " MCP Client ".into(), ..Default::default() }).unwrap();
         assert_eq!(trimmed.command, "C:\\Tools\\bspice.exe");
-        assert_eq!(trimmed.agent_name, "Claude");
+        assert_eq!(trimmed.agent_name, "MCP Client");
     }
 
     /// Verify the generated JSON never contains a token and preserves executable path/name semantics.

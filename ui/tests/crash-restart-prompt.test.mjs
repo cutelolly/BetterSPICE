@@ -16,13 +16,15 @@ globalThis.addEventListener ??= () => {};
 globalThis.document ??= { addEventListener() {}, visibilityState: 'visible' };
 // the heartbeat's interval and the pages' channels must not keep node running after the tests
 const SI = globalThis.setInterval;
-globalThis.setInterval = (...a) => { const t = SI(...a); t.unref?.(); return t; };
+const intervals = new Set();
+globalThis.setInterval = (...a) => { const t = SI(...a); t.unref?.(); intervals.add(t); return t; };
 const BC = globalThis.BroadcastChannel;
 globalThis.BroadcastChannel = class extends BC { constructor(n) { super(n); this.unref?.(); } };
 const mkStore = () => { const m = new Map(); return { m, getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, get length() { return m.size; }, key: i => [...m.keys()][i] ?? null }; };
 const local = mkStore();
 globalThis.localStorage = local;
-globalThis.sessionStorage = mkStore();
+// Node 22+ may provide a shared global sessionStorage. Each simulated page installs its own store in page().
+Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, writable: true, value: mkStore() });
 
 // a stand-in for the desktop backend: what the last run left (desktop.rs take_unclean_exit, take_autosave_discarded)
 const backend = { unclean: false, discarded: false, asked: [] };
@@ -43,7 +45,7 @@ const desktopInternals = {
 
 const mk = () => createServer({ root: path.join(here, '..'), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
 const servers = [];
-after(async () => { for (const v of servers) await v.close(); });
+after(async () => { for (const t of intervals) clearInterval(t); intervals.clear(); for (const v of servers) await v.close(); });
 /** A fresh page: its own copy of every module, as a restart has. */
 async function page() {
   // a new run: its own window session (so its own tab id)
@@ -54,6 +56,13 @@ async function page() {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(f, ms = 5000) { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) return false; await sleep(10); } return true; }
+/** Simulate the previous page going away: its interval stops and its own heartbeat is removed. */
+function closeTabPage() {
+  for (const t of intervals) clearInterval(t);
+  intervals.clear();
+  const own = JSON.parse(local.getItem('bspice.session.v1') ?? '{}').tab;
+  if (own) local.removeItem('bspice.alive.' + own);
+}
 
 const circuit = r => ({ bsc: 1, name: 'w', parts: [
   { id: 'V1', type: 'vdc', pins: [[0, 0], [0, 4]], p: { v: 5 } },
@@ -247,6 +256,8 @@ test('browser tab: a heartbeat left behind (the tab crashed) asks, a tab that cl
   p.Q.crashAsk.peek().answer('reopen');
   assert.ok(await until(() => r1s(p.C).includes(8080)), 'reopened');
   assert.equal(local.getItem('bspice.alive.deadtab1'), null, 'the old heartbeat is gone, the next start asks nothing');
+  closeTabPage();
+  assert.equal(local.getItem('bspice.alive.deadtab1'), null, 'the closed page leaves no live heartbeat');
   // closed the normal way: no heartbeat left
   await killedRun('closedtab', 9090);
   const q = await page();

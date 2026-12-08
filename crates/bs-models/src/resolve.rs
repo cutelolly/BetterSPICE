@@ -68,8 +68,9 @@ fn dir_files(dir: &Path, recursive: bool) -> Arc<Vec<PathBuf>> {
         return v.clone();
     }
     let mut out = vec![];
+    let max_files = MAX_DIR_FILES * if recursive { 8 } else { 1 };
     let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
+    'walk: while let Some(d) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         let mut ents: Vec<_> = rd.flatten().collect();
         ents.sort_by_key(|e| e.file_name());
@@ -87,8 +88,9 @@ fn dir_files(dir: &Path, recursive: bool) -> Arc<Vec<PathBuf>> {
                 continue;
             }
             out.push(p);
-            if out.len() >= MAX_DIR_FILES * if recursive { 8 } else { 1 } {
-                break;
+            if out.len() >= max_files {
+                // The limit is global to this recursive walk; breaking only the inner loop would continue with siblings.
+                break 'walk;
             }
         }
     }

@@ -211,6 +211,10 @@ fn save_file_with_a_path_writes_and_goes_on_the_recent_list() {
 
 #[test]
 fn list_dir_and_remove_file_edges() {
+    // This test reads the parts path directly, so it must install the same scratch APPDATA before any other test can
+    // observe the process-global environment. Without setup() it can compare the real user's parts dir with the mock
+    // app's later scratch dir when tests run concurrently.
+    setup();
     // list_dir lists only the user parts folder (the test's APPDATA is a scratch folder), and only parts and symbols
     let d = PathBuf::from(block(commands::user_parts_dir()).unwrap());
     let _ = std::fs::remove_dir_all(&d);

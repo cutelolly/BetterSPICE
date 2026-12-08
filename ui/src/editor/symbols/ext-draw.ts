@@ -27,15 +27,37 @@ function diodeGlyph(pen: Pen, a: Pt, k: Pt, st: Style, h = 7) {
   pen.begin(); pen.M(b[0] + nx * h, b[1] + ny * h); pen.L(t[0], t[1]); pen.L(b[0] - nx * h, b[1] - ny * h); pen.Z(); pen.stroke(st, 2);
   line(pen, st, 2, [t[0] + nx * h, t[1] + ny * h], [t[0] - nx * h, t[1] - ny * h]);
 }
-/** Light arrows pointing at (x, y) from the upper left (in) or away (out). */
-function arrows(pen: Pen, x: number, y: number, out = false, ang = -2.3) {
-  for (const o of [-5, 5]) {
+/**
+ * 绘制一组两条平行的光箭头。
+ *
+ * 背景：LED、光电二极管和光耦共用该图元。不同器件对箭头间距、头部大小及箭杆是否
+ * 伸入三角头部的要求不同，因此通过可选参数覆盖，避免复制整套几何计算。
+ *
+ * @param pen 当前画布或 SVG 画笔；颜色 0 表示主体色。
+ * @param x 基准箭头尖端的局部 X 坐标；另一支沿垂直于 ang 的方向偏移。
+ * @param y 基准箭头尖端的局部 Y 坐标。
+ * @param out false 表示射向器件（箭头位于 x,y），true 表示从器件向外发射。
+ * @param ang 箭头方向角（弧度），默认 -2.3；光电二极管使用 -1.1。
+ * @param spacing 单支箭头相对基准线的偏移量，两支总间距为 2*spacing，默认 5。
+ * @param headLen 三角箭头沿方向的长度，同时决定头部底边位置，默认 5。
+ * @param trimShaft 为 true 时箭杆终止于头部底边；为 false 时保留原有箭杆至尖端，
+ *   以免改变 LED、光耦等既有器件外观。只有需要避免直线穿出三角头的器件开启。
+ * @returns 无返回值；路径和填充直接写入 pen。
+ * @throws 不主动捕获 pen 的写入异常；正常Pen实现不会因有限坐标抛出。
+ * @example
+ * arrows(pen, -6, -17, false, -1.1, 3, 4.5, true);
+ * // 在光电二极管上方绘制间距 6px、箭杆不穿过头部的入射双箭头。
+ */
+function arrows(pen: Pen, x: number, y: number, out = false, ang = -2.3, spacing = 5, headLen = 5, trimShaft = false) {
+  for (const o of [-spacing, spacing]) {
     const ox = x + o * Math.cos(ang + Math.PI / 2), oy = y + o * Math.sin(ang + Math.PI / 2);
     const fx = ox + 14 * Math.cos(ang), fy = oy + 14 * Math.sin(ang);
     const [hx, hy, tx, ty] = out ? [fx, fy, ox, oy] : [ox, oy, fx, fy];
-    line(pen, 'body', 1.4, [tx, ty], [hx, hy]);
     const a = Math.atan2(hy - ty, hx - tx);
-    pen.begin(); pen.M(hx, hy); pen.L(hx - 5 * Math.cos(a - 0.5), hy - 5 * Math.sin(a - 0.5)); pen.L(hx - 5 * Math.cos(a + 0.5), hy - 5 * Math.sin(a + 0.5)); pen.Z(); pen.fill('body');
+    // 箭杆只画到三角头部底边，避免直线穿过三角形并从尖端露出。
+    const sx = hx - headLen * Math.cos(a), sy = hy - headLen * Math.sin(a);
+    line(pen, 'body', 1.4, [tx, ty], trimShaft ? [sx, sy] : [hx, hy]);
+    pen.begin(); pen.M(hx, hy); pen.L(hx - headLen * Math.cos(a - 0.5), hy - headLen * Math.sin(a - 0.5)); pen.L(hx - headLen * Math.cos(a + 0.5), hy - headLen * Math.sin(a + 0.5)); pen.Z(); pen.fill('body');
   }
 }
 function coil(pen: Pen, x: number, y0: number, y1: number, st: Style, right = true) {
@@ -203,7 +225,10 @@ const SSR: SymDef = {
   draw(pen, s) {
     pen.begin(); pen.rect(-38, -30, 76, 60); pen.stroke('body', 1.6);
     ledVert(pen, -20, grad(0, 1, 0, -8, 0, 6), Math.min(1, pinI(s, 0) / 0.01));
-    arrows(pen, 4, -2, false, Math.PI);
+    // 两支入射光箭头作为一组放在 LED 与输出触点之间：尖端 x=10，
+    // 以 LED 图形垂直中心 y=-1 对称分布（-6、4）。箭杆止于箭头底边，
+    // 不再一直画到尖端；DC/AC/MOS 三种变体共用这一组坐标。
+    arrows(pen, 10, -1, false, Math.PI, 5, 5, true);
     const on = live(s, 'state') > 0.5;
     dot(pen, 20, -10); dot(pen, 20, 10);
     line(pen, 2, 2.2, [20, 10], on ? [20, -10] : [30, -6]);
@@ -242,9 +267,17 @@ const OPTO: SymDef = {
       pen.begin(); pen.M(10, -10); pen.L(10, 10); pen.L(24, 0); pen.Z(); pen.stroke('body', 1.8);
       return;
     }
-    line(pen, 'body', 2.5, [16, -14], [16, 14]);
+    line(pen, 'body', 2, [16, -14], [16, 14]);
     if (v === 'darlington') pen.text('×2', 30, 0, { size: 8, weight: 600 });
-    pen.begin(); pen.M(32, 20); pen.L(25, 13); pen.L(28, 20); pen.Z(); pen.fill(3);
+    // 发射极箭头必须与 (16,8)→(32,20) 的斜线共线。旧三角形的三个点不在线的方向上，
+    // 放大后看起来像一段多余折线；这里以 37° 方向生成真正的 NPN 向外箭头。
+    const ea = Math.atan2(12, 16), ex = 32, ey = 20, el = 7, ew = 0.52;
+    pen.begin();
+    pen.M(ex, ey);
+    pen.L(ex - el * Math.cos(ea - ew), ey - el * Math.sin(ea - ew));
+    pen.L(ex - el * Math.cos(ea + ew), ey - el * Math.sin(ea + ew));
+    pen.Z();
+    pen.fill(3);
   },
 };
 
@@ -344,15 +377,17 @@ const CMC: SymDef = {
    * 绕组共享同一磁芯；两个圆点均位于对应绕组左端外侧，表示同名端。
    *
    * @param pen 画布或 SVG 画笔；绕组使用引脚 0→1、2→3 的渐变色。
-   * @returns 无返回值；四条绕组弧线、两条磁芯线和两个圆点写入 pen。
+   * @returns 无返回值；两组各四段绕组圆弧、两条磁芯线和两个圆点写入 pen。
    * @throws 本函数不主动捕获画笔异常。
    * @example
    * CMC.draw(pen, canonicalState('cmc'));
    */
   draw(pen) {
-    for (const [y, a, b, up] of [[-20, 0, 1, true], [20, 2, 3, false]] as [number, number, number, boolean][]) {
+    for (const [y, a, b, upper] of [[-20, 0, 1, true], [20, 2, 3, false]] as [number, number, number, boolean][]) {
       pen.begin(); pen.M(-18, y);
-      for (let k = 0; k < 4; k++) pen.A(-13.5 + k * 9, y, 4.5, Math.PI, 0, !up);
+      // A(π→0)：ccw=false 中点 y=-1（向上凸），ccw=true 中点 y=+1（向下凸）。
+      // 两组绕组的圆弧均朝向中间的双磁芯线：上组向下，下组向上。
+      for (let k = 0; k < 4; k++) pen.A(-13.5 + k * 9, y, 4.5, Math.PI, 0, upper);
       pen.stroke(grad(a, b, -18, 0, 18, 0), 2);
     }
     line(pen, 'body', 1.5, [-18, -6], [18, -6]); line(pen, 'body', 1.5, [-18, 6], [18, 6]);
@@ -375,30 +410,31 @@ const CAP3: SymDef = {
    */
   leads: s => [L(0, s.pins[0], [-20, 0]), L(1, s.pins[1], [20, 0]), L(2, s.pins[2], [0, 12])],
   leadWidth: 2,
-  // bbox 必须覆盖贯通导体 x=±20（draw 中 -20→20）和接地支路到 y=12；只取极板 ±10 会让
-  // 命中测试和标签避让漏掉导体两端。四周各留 2 px 线宽余量。
-  bbox: () => [-22, -4, 22, 16],
+  // bbox 必须覆盖贯通导体 x=±20（draw 中 -20→20）、上下弧形极板和接地支路到 y=12；
+  // 四周各留 2 px 线宽余量。
+  bbox: () => [-22, -20, 22, 16],
   /**
-   * 绘制贯通导体、连接节点、电容双极板和接地支路。
+   * 绘制贯通导体、上下弧形极板和接地支路。
    *
-   * 背景：输入与输出由同一水平导体连接，中点节点向下接到上极板；
-   * 下极板接 gnd。两块极板为等长水平线，替代原先两端游离的弧线，
-   * 避免被误认为额外引脚。节点圆点明确表示导体与上极板的电气连接。
+   * 背景：输入与输出由同一水平导体连接；上下两块半圆弧构成穿心式电容的
+   * 极板，弧的开口端朝外、弧底或弧顶靠近导体，下极板中点引至 gnd。
+   * 弧线尺寸收紧为半径 7 px、线宽 2 px，与库内其它符号一致，并只保留
+   * in、out、gnd 三个真实端点。
    *
-   * @param pen 画布或 SVG 画笔；主导体使用引脚 0→1 渐变，接地极板使用引脚 2 颜色。
-   * @param s 当前符号状态；本实现不读取参数，保留参数是为了符合 SymDef.draw 签名。
+   * @param pen 画布或 SVG 画笔；主导体使用引脚 0→1 渐变，上极板用引脚 0 色，下极板与接地支路用引脚 2 色。
    * @returns 无返回值；所有图形以 2 px 线宽写入画笔。
    * @throws 本函数不主动抛出异常；画笔实现错误会向上传递。
    * @example
    * CAP3.draw(pen, canonicalState('cap3'));
    */
-  draw(pen, s) {
+  draw(pen) {
+    // 直通导体：输入与输出由同一条水平线连接，表示信号穿过元件。
     line(pen, grad(0, 1, -20, 0, 20, 0), 2, [-20, 0], [20, 0]);
-    line(pen, 0, 2, [0, 0], [0, 8]);
-    line(pen, 0, 2, [-8, 8], [8, 8]);
-    line(pen, 2, 2, [-8, 12], [8, 12]);
-    dot(pen, 0, 0, 2.4, 0);
-    void s;
+    // 上极板：开口向上的半圆弧，弧底靠近导体但不与导体相交。
+    pen.begin(); pen.A(0, -10, 7, Math.PI, 0, true); pen.stroke(0, 2);
+    // 下极板：开口向下的半圆弧，弧顶靠近导体，并由弧顶中点向下接 gnd。
+    pen.begin(); pen.A(0, 10, 7, Math.PI, 0, false); pen.stroke(2, 2);
+    line(pen, 2, 2, [0, 3], [0, 12]);
   },
 };
 const XFMR_MULTI: SymDef = {
@@ -411,7 +447,7 @@ const XFMR_MULTI: SymDef = {
     const v = s.variant || 'ct';
     const n = (name: string) => (EXTN[v] || []).indexOf(name);
     if (v === 'current') {
-      line(pen, grad(0, 1, -20, 0, 20, 0), 2.5, [-20, -40], [20, -40]);
+      line(pen, grad(0, 1, -20, 0, 20, 0), 2, [-20, -40], [20, -40]);
       pen.begin(); pen.circle(0, -40, 10); pen.stroke('body', 1.5);
       pen.begin(); pen.M(-20, 16); for (let k = 0; k < 4; k++) pen.A(-15 + k * 10, 16, 5, Math.PI, 0, false); pen.stroke(grad(2, 3, -20, 0, 20, 0), 2);
       line(pen, 'body', 1.5, [-22, 4], [22, 4]);
@@ -453,7 +489,7 @@ const JUMPER: SymDef = {
 const NET_TIE: SymDef = {
   leads: s => { const l = [L(0, s.pins[0], [-10, 0]), L(1, s.pins[1], [10, 0])]; if (s.pins.length === 3) l.push(L(2, s.pins[2], [0, 6])); return l; },
   bbox: () => [-12, -6, 12, 8],
-  draw(pen) { line(pen, 'body', 4, [-10, 0], [10, 0]); },
+  draw(pen) { line(pen, 'body', 2, [-10, 0], [10, 0]); },
 };
 
 /* ------------------------------------------------------------ diodes, thyristors, GDT */
@@ -507,12 +543,26 @@ const DIODE2: SymDef = {
   },
 };
 const SCR: SymDef = {
-  leads: s => [L(0, s.pins[0], [-10, 0]), L(1, s.pins[1], [10, 0]), L(2, s.pins[2], [20, 24], [8, 9])],
+  /**
+   * 生成晶闸管的主端子和门极引线。
+   *
+   * 门极从三角形右侧尖端 (10,0) 起笔，斜线到 (20,16) 后竖直连接外部引脚。
+   * 旧实现从 (8,9) 起笔，导致斜线与三角形尖端之间出现断开的折线段。
+   * 外部引脚 s.pins 保持不变，因此已有导线和仿真节点不会因图形修正而移动。
+   */
+  leads: s => [L(0, s.pins[0], [-10, 0]), L(1, s.pins[1], [10, 0]), L(2, s.pins[2], [20, 16], [10, 0])],
   bbox: () => [-12, -12, 14, 14],
   draw(pen) { diodeGlyph(pen, [-10, 0], [10, 0], grad(0, 1, -10, 0, 10, 0), 8); },
 };
 const TRIAC: SymDef = {
-  leads: s => [L(0, s.pins[0], [10, 0]), L(1, s.pins[1], [-10, 0]), L(2, s.pins[2], [20, 24], [8, 10])],
+  /**
+   * 生成双向晶闸管的 MT1、MT2 和门极引线。
+   *
+   * 两侧主端子的主体侧终点由 ±10 收到 ±6，与两条 x=±6 的竖线本体相接；
+   * 外部引脚仍位于原网格端点。门极从右侧中部尖端 (6,0) 起笔，经 (20,16)
+   * 折向竖直引脚，避免旧起点 (8,10) 离开三角形和竖线形成悬空斜线。
+   */
+  leads: s => [L(0, s.pins[0], [6, 0]), L(1, s.pins[1], [-6, 0]), L(2, s.pins[2], [20, 16], [6, 0])],
   bbox: () => [-12, -14, 14, 14],
   draw(pen) {
     const st = grad(1, 0, -10, 0, 10, 0);
@@ -564,13 +614,14 @@ const LED_BAR: SymDef = {
   },
 };
 const PHOTOTR: SymDef = {
-  leads: s => { const l = [L(0, s.pins[0], [20, -24], [2, -8]), L(1, s.pins[1], [20, 24], [2, 8])]; if (s.pins.length === 3) l.push(L(2, s.pins[2], [-4, 0])); return l; },
+  leads: s => { const l = [L(0, s.pins[0], [18, -16], [8, -2]), L(1, s.pins[1], [18, 16], [8, 2])]; if (s.pins.length === 3) l.push(L(2, s.pins[2], [-4, 0])); return l; },
   bbox: () => [-24, -26, 30, 26],
   draw(pen) {
     pen.begin(); pen.circle(8, 0, 22); pen.stroke('body', 1.4);
-    line(pen, 'body', 2.5, [0, -13], [0, 13]);
+    line(pen, 'body', 2, [0, -13], [0, 13]);
     pen.begin(); pen.M(20, 24); pen.L(12, 21); pen.L(16, 16); pen.Z(); pen.fill(1);
-    arrows(pen, -6, -10, false, -2.4);
+    // 入射光从右上方射向光电晶体管：尾部在右上，尖端落在圆内管芯上方。
+    arrows(pen, 10, -12, false, -1.0);
   },
 };
 
@@ -588,7 +639,7 @@ const PHOTOTR: SymDef = {
  * @throws 本函数不主动抛出异常；s.pins 缺失时后续过滤可能抛出 TypeError，正常调用均提供引脚数组。
  * @example
  * const g = gateGeom(canonicalState('gate', 'nand2'));
- * // g.right === 32, g.outEnd === 40
+ * // g.right === 32, g.outEnd === 40（气泡右缘 right + 8）
  */
 function gateGeom(s: SymState) {
   const v = (s.variant || 'nand2').replace(/_p$/, '');
@@ -597,6 +648,7 @@ function gateGeom(s: SymState) {
   const H = /buf|inv/.test(fn) ? 20 : Math.max(24, (ins - 1) * 20 + 12);
   const neg = /^(nand|nor|xnor|inv|inv_st|tri_inv)$/.test(fn);
   const right = /and/.test(fn) ? 32 : /or/.test(fn) ? 28 : 24;
+  // 气泡左缘与门体右端相接，输出引线止于半径 4 的气泡外缘。
   return { fn, ins, H, neg, right, outEnd: neg ? right + 8 : right };
 }
 function GN(s: SymState): string[] {
@@ -665,7 +717,7 @@ const GATE: SymDef = {
     const g = gateGeom(s), H = g.H, st = 'body' as Style;
     if (/buf|inv/.test(g.fn)) {
       pen.begin(); pen.M(-24, -20); pen.L(24, 0); pen.L(-24, 20); pen.Z(); pen.stroke(st, 2);
-      if (/_st/.test(g.fn)) { pen.begin(); pen.M(-14, 5); pen.L(-6, 5); pen.L(-8, -5); pen.L(-2, -5); pen.M(-12, 5); pen.L(-10, -5); pen.L(-2, -5); pen.stroke(st, 1.2); }
+      if (/_st/.test(g.fn)) { pen.begin(); pen.M(-8, 5); pen.L(0, 5); pen.L(-2, -5); pen.L(4, -5); pen.M(-6, 5); pen.L(-4, -5); pen.L(4, -5); pen.stroke(st, 1.2); }
     } else if (/and/.test(g.fn)) {
       pen.begin(); pen.M(-24, -H); pen.L(0, -H); pen.Q(32, -H, 32, 0); pen.Q(32, H, 0, H); pen.L(-24, H); pen.Z(); pen.stroke(st, 2);
     } else {
@@ -727,8 +779,8 @@ const motorLike = (glyph: string, extra?: (pen: Pen, s: SymState) => void): SymD
   body: 36, half: 18,
   box: () => [-27, -19, 19, 19],
   draw(pen, s) {
-    pen.begin(); pen.circle(0, 0, 16); pen.stroke('body', 2.5);
-    pen.upright(0, 0, () => pen.text(glyph, 0, 1, { size: 12, weight: 700, style: 'value' }));
+    pen.begin(); pen.circle(0, 0, 16); pen.stroke('body', 2);
+    pen.upright(0, 0, () => pen.text(glyph, 0, 0, { size: 12, weight: 700, style: 'value', centerM: true }));
     pen.begin(); pen.M(-25, -10); pen.L(-19, -10); pen.M(-22, -13); pen.L(-22, -7); pen.stroke(0, 1.6);
     extra?.(pen, s);
   },
@@ -770,7 +822,10 @@ const TWO: Record<string, SymDef> = {
     draw(pen) {
       pen.begin(); pen.M(-8, -8); pen.L(8, 0); pen.L(-8, 8); pen.Z(); pen.stroke(grad(0, 1, -8, 0, 8, 0), 2);
       line(pen, 1, 2, [8, -8], [8, 8]);
-      arrows(pen, 0, -10, false, -2.0);
+      // 入射光从右上方射向二极管。间距由 5 收窄到 3，整组尖端继续向左上移动，
+      // 使右下箭头与 x=8 的阴极竖线及三角形上斜边都留出可见间隙；
+      // 只调整光电二极管，不影响 LED 和光耦的光箭头。
+      arrows(pen, -6, -17, false, -1.1, 3, 4.5, true);
     },
   },
   lamp: {
@@ -824,7 +879,7 @@ const TWO: Record<string, SymDef> = {
     body: 16, half: 22,
     box: () => [-15, -34, 10, 18],
     draw(pen) {
-      line(pen, 0, 2.5, [-4, -12], [-4, 12]); line(pen, 1, 2.5, [4, -6], [4, 6]);
+      line(pen, 0, 2, [-4, -12], [-4, 12]); line(pen, 1, 2, [4, -6], [4, 6]);
       pen.begin(); pen.rect(-8, -16, 16, 32); pen.stroke('body', 1);
       arrows(pen, -2, -16, false, -2.0);
     },

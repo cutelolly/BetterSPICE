@@ -6,6 +6,7 @@
 # build output
 target/
 node_modules/
+/.toolchain/
 dist/
 dist-viewer/
 dist-language-check/
@@ -15,6 +16,8 @@ dist-language-check/
 
 # runtime / local
 /vendor/ngspice/bin/
+.wrangler/
+**/.wrangler/
 .DS_Store
 Thumbs.db
 *.log

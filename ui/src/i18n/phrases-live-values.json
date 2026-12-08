@@ -15,5 +15,10 @@
   "Power": "功率",
   "Region": "工作区",
   "pin {number}": "引脚 {number}",
-  "{key}: click to probe it (value beside {id}, trace on the scope)": "{key}：点击进行探针测量（数值显示在 {id} 旁，波形显示在示波器中）"
+  "{key}: click to probe it (value beside {id}, trace on the scope)": "{key}：点击进行探针测量（数值显示在 {id} 旁，波形显示在示波器中）",
+  "Drag to draw a wire": "拖动以绘制导线",
+  "Global label": "全局标签",
+  "Sheet port": "图纸端口",
+  "Net {name}": "网络 {name}",
+  "Net at {name}": "位于 {name} 的网络"
 }

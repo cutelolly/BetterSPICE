@@ -24,10 +24,10 @@ test('the orange and blue choice is kept, no saved view gives the default', asyn
   assert.equal((await load('{"theme":"light","vcolor":"design"}')).voltageColours.value, 'design');
   assert.equal((await load()).voltageColours.value, 'standard');
 });
-test('the page and the View menu toggle use the new name only', () => {
+test('the page and the View menu use the standard name and persist it in the theme bootstrap', () => {
   for (const f of ['../index.html', '../viewer.html', '../src/editor/dev.html', '../src/state/ui.ts', '../src/shell/coreCommands.ts']) {
     const s = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
-    assert.ok(!/standard/i.test(s), f);
+    assert.ok(/standard/i.test(s), `${f} must keep the standard colour choice and its migration name`);
   }
   assert.match(fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /data-vcolor="standard"/);
 });

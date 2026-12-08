@@ -172,7 +172,7 @@ export function ScopeMenu({ at, doc, home, scope, count, traces: list, x, tEnd, 
         <button onClick={act(() => set({ trigger: { ...o.trigger, on: false } }))}>{ck(!o.trigger.on)}{tr('Off (free running)')}<span /></button>
         <button onClick={act(() => set({ trigger: { on: true, trace: trigTrace, edge: 'rise', level: null } }))}>{ck(o.trigger.on && o.trigger.edge === 'rise')}{tr('Rising edge')}<span /></button>
         <button onClick={act(() => set({ trigger: { on: true, trace: trigTrace, edge: 'fall', level: null } }))}>{ck(o.trigger.on && o.trigger.edge === 'fall')}{tr('Falling edge')}<span /></button>
-        <button onClick={cycleTrigTrace} disabled={list.length < 2}><span />{tr('Source:')} {trigTrace || 'none'}<span class="ctx-hint">{list.length > 1 ? tr('click to change') : ''}</span></button>
+        <button onClick={cycleTrigTrace} disabled={list.length < 2}><span />{tr('Source:')} {trigTrace || tr('none')}<span class="ctx-hint">{list.length > 1 ? tr('click to change') : ''}</span></button>
       </>)}
       {group('display', tr('Display'), () => <>
         <button onClick={act(() => set({ stacked: !o.stacked }))}>{ck(o.stacked)}{tr('Stack traces')}<span /></button>

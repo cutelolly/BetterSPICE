@@ -6,6 +6,7 @@ import { runTran, TranError, type TranJob, type TranOut } from './tranCore';
 import { needWasm } from '@/engine/wasm';
 import type { CallJob } from './analysis.worker';
 import { poolThreads } from '@/state/threads';
+import { tr, trf } from '@/i18n/tr';
 
 const IDLE_MS = 30_000;
 let workers: Worker[] = [];
@@ -80,7 +81,15 @@ function idleLater() {
  *  that takes minutes (an engine converging slowly at every point) leaves the UI responsive and Cancel stops it.
  *  Runs on the UI thread when workers are unavailable. Rejects with the engine's error (its `diags` attached). */
 const CALL_LABELS: Record<string, string> = { ac: 'The AC analysis', dcSweep: 'The DC sweep', noise: 'The noise analysis', pz: 'The pole-zero analysis', loopgain: 'The loop-gain analysis' };
-const callLabel = (call: string) => CALL_LABELS[call] ?? `The ${call} call`;
+/**
+ * 返回引擎调用在错误和加载提示中的本地化名称。
+ *
+ * @param call 引擎任务标识，如 ac、dcSweep、noise；未知标识保留原文以便诊断。
+ * @returns 已知分析的当前语言名称；未知任务返回“The <call> call”的本地化模板。
+ * @example
+ * callLabel('ac'); // 中文界面“交流分析”
+ */
+const callLabel = (call: string) => (CALL_LABELS[call] ? tr(CALL_LABELS[call]) : trf('The {call} call', { call }));
 
 export async function runCall<T = any>(call: CallJob['call'], args: unknown[], progress?: { at: number; fn: (p: number) => void }): Promise<T> {
   if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }

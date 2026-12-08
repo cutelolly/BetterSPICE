@@ -14,7 +14,7 @@
   "{kind} decoder": "{kind} 解码器",
   "{kind} {role} channel": "{kind} {role} 通道",
   "choose": "请选择",
-  "Line": "线路",
+  "Line": "传输线",
   "Clock": "时钟",
   "Line (RX)": "线路（RX）",
   "UART inverted line": "UART 反相线路",

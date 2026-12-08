@@ -41,6 +41,9 @@ const AUTH_DEADLINE: Duration = Duration::from_secs(10);
 /// Connections held at once: unauthenticated ones (handshake included) and authenticated ones (OR2 A1).
 const MAX_UNAUTH: usize = 64;
 const MAX_AUTH: usize = 32;
+/// Slow simulations and UI calls may each occupy a thread. Bound their total across all authenticated connections so
+/// one client cannot create an unbounded number of workers; ping/auth/subscribe remain on the connection loop.
+const MAX_CONCURRENT_REQUESTS: usize = 16;
 /// Largest message or frame before the connection has authenticated: an `auth` request is a few hundred bytes (OR2 A2).
 const PRE_AUTH_MESSAGE: usize = 16 * 1024;
 /// After authentication: tungstenite's own defaults (64 MiB message, 16 MiB frame).
@@ -191,6 +194,7 @@ pub struct Hub {
     pub app_name: String,
     unauth: AtomicUsize,
     auth: AtomicUsize,
+    active_requests: AtomicUsize,
     max_unauth: AtomicUsize,
     max_auth: AtomicUsize,
     auth_deadline_ms: AtomicU64,
@@ -458,6 +462,7 @@ impl Hub {
             app_name: app_name.into(),
             unauth: AtomicUsize::new(0),
             auth: AtomicUsize::new(0),
+            active_requests: AtomicUsize::new(0),
             max_unauth: AtomicUsize::new(MAX_UNAUTH),
             max_auth: AtomicUsize::new(MAX_AUTH),
             auth_deadline_ms: AtomicU64::new(AUTH_DEADLINE.as_millis() as u64),
@@ -1021,15 +1026,36 @@ impl Hub {
                         }
                         continue;
                     }
+                    // CAS reservation: never exceed the global worker bound even when several connections read together.
+                    let mut active = self.active_requests.load(Ordering::Acquire);
+                    let mut reserved = false;
+                    loop {
+                        if active >= MAX_CONCURRENT_REQUESTS { break; }
+                        match self.active_requests.compare_exchange_weak(active, active + 1, Ordering::AcqRel, Ordering::Acquire) {
+                            Ok(_) => { reserved = true; break; }
+                            Err(now) => active = now,
+                        }
+                    }
+                    if !reserved {
+                        let r = Err(RpcError::new(E_TIMEOUT, "The control API is busy with too many long-running requests. Cancel or wait for one to finish, then retry."));
+                        let _ = tx.send(rpc_response(&rid, r).to_string());
+                        continue;
+                    }
                     let hub = self.clone();
                     let tx2 = tx.clone();
+                    let rid_worker = rid.clone();
                     let mut ag = agent.clone();
-                    std::thread::spawn(move || {
+                    if let Err(e) = std::thread::Builder::new().name("bs-agent-request".into()).spawn(move || {
                         let r = hub.handle(id, &mut ag, &method, params);
                         if !rid.is_null() {
                             let _ = tx2.send(rpc_response(&rid, r).to_string());
                         }
-                    });
+                        hub.active_requests.fetch_sub(1, Ordering::AcqRel);
+                    }) {
+                        self.active_requests.fetch_sub(1, Ordering::AcqRel);
+                        let r = Err(RpcError::new(E_TIMEOUT, format!("Cannot start a control API request worker: {e}")));
+                        let _ = tx.send(rpc_response(&rid_worker, r).to_string());
+                    }
                 }
                 Ok(Message::Ping(p)) => {
                     let _ = ws.send(Message::Pong(p));

@@ -2,6 +2,7 @@
 // background and nothing leaves the PC unless the user clicks a button: this module only builds a string.
 // The circuit's content is never in it unless the user ticks the box (then: each part's name, kind and value, no wires).
 import { appInfo } from '@/agent/desktop-shell';
+import { redactLogSecrets } from '@/agent/mcpLogs';
 import { isDesktop, tauriInvoke } from '@/agent/desktop';
 import { isBrowserMode } from '@/shell/browserMode';
 import { IS_WEB_APP } from '@/web/mode';
@@ -36,7 +37,7 @@ function gpuText(): string {
 
 export async function logTail(): Promise<string> {
   if (!isDesktop()) return '';
-  try { return await tauriInvoke<string>('log_tail', { lines: LOG_LINES }); } catch { return ''; }
+  try { return redactLogSecrets(await tauriInvoke<string>('log_tail', { lines: LOG_LINES })); } catch { return ''; }
 }
 
 export async function collectFacts(): Promise<DiagFacts> {

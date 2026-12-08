@@ -153,6 +153,21 @@ test('MOSFET switching edge: the JS engine turns the drain on and off where the 
   assert.ok(worst < 1e-6, `V(D) worst ${worst} V apart`);
 });
 
+test('advance honors a positive remainder smaller than dt instead of returning zero steps', () => {
+  const doc = { bsc: 1, name: 'remainder', sim: { start: 'rest', dt: 1e-6 }, parts: [
+    { id: 'V1', type: 'vdc', pins: [[0, 0], [0, 4]], p: { v: 1 } },
+    { id: 'R1', type: 'res', pins: [[0, 4], [4, 4]], p: { r: 1000 } },
+    { id: 'G1', type: 'gnd', pins: [[0, 0]] },
+  ], wires: [[0, 4, 4, 4]], labels: [], probes: [] };
+  const e = new JsEngine();
+  e.load(doc);
+  e.setDt(1e-3);
+  const before = e.frame().t;
+  const r = e.advance(1e-9, 60000);
+  assert.ok(r.steps > 0, `expected one adaptive step, got ${JSON.stringify(r)}`);
+  assert.ok(e.frame().t > before, `time did not move: ${before} -> ${e.frame().t}`);
+});
+
 /** Every accepted step time of each engine on an example, to `stop` (WASM: its sampler at every step) */
 function stepTimes(file, stop) {
   const doc = JSON.parse(fs.readFileSync(path.join(here, '..', '..', file), 'utf8'));

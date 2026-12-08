@@ -135,6 +135,8 @@ function seg7x4Glass(pen: Pen, L: IcLayout, s: SymState) {
 }
 
 export const icSymbol: SymDef = {
+  // IC 矩形主体使用 2 px 描边，引线采用相同线宽，避免框图与连接线粗细不一致。
+  leadWidth: 2,
   leads: s => {
     const L = layoutFor(s);
     if (!L) return [];

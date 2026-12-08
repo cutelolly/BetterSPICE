@@ -9,6 +9,7 @@ import { pkey, sheetPinAt, gndDomain } from '../engine/types';
 import { eng, TS } from '../engine/format';
 import { eng as engUnit } from '../shell/format';
 import { readoutLabel } from '../panels/inspector/ext-readouts';
+import { partTypeName } from '../panels/inspector/params';
 import { buildTopology, type Topology } from '../engine/topology';
 import * as C from '../state/circuit';
 import * as S from '../state/sim';
@@ -148,7 +149,7 @@ const STYLE = `
 `;
 
 type Drag =
-  | { kind: 'pan'; sx: number; sy: number; ox: number; oy: number; moved: boolean; button: number }
+  | { kind: 'pan'; sx: number; sy: number; ox: number; oy: number; moved: boolean; button: number; wheelUsed: boolean }
   | { kind: 'move'; sx: number; sy: number; start: Pt; ids: string[]; dx: number; dy: number; moved: boolean; clickId: string | null; additive: boolean }
   | { kind: 'box'; sx: number; sy: number; x2: number; y2: number; additive: boolean }
   | { kind: 'wire'; sx: number; sy: number; start: Pt; moved: boolean }
@@ -1296,10 +1297,27 @@ export class Editor {
       const id = 'p:' + p.label;
       const selected = sel.has(id);
       let anchor: Pt | undefined;
-      const ring = (pt: Pt | undefined, dashed: boolean) => {
+      /**
+       * 在探针的测量点画一个圆环。
+       *
+       * 背景：差分电压探针有两个测量点，主点画实线环，参考点原用 [3,2] 虚线环。
+       * 视图缩小时虚线的间隔会把圆环切成若干段，看起来像圆圈有裂痕，因此参考点改用
+       * 略大的实线圆（半径 9）与主环（半径 7）区分；电流探针等仍保留虚线语义的调用不受影响。
+       *
+       * @param pt 测量点（文档坐标，单位网格）；undefined 时不绘制。
+       * @param dashed 是否用虚线；仅电流探针在引脚上的标记使用。
+       * @param r 圆环半径（画布像素），默认 7。
+       * @returns 无返回值，直接写入当前 2D 上下文。
+       * @throws 不主动抛出异常；有限坐标的 arc/stroke 不会失败。
+       * @example
+       * ring(p.at, false);       // 主测量点：实线 r=7
+       * ring(p.ref, false, 9);   // 差分参考点：完整实线 r=9
+       */
+      const ring = (pt: Pt | undefined, dashed: boolean, r = 7) => {
         if (!pt) return;
-        ctx.strokeStyle = col; ctx.lineWidth = selected ? 3 : 2; if (dashed) ctx.setLineDash([3, 2]);
-        ctx.beginPath(); ctx.arc(pt[0] * G, pt[1] * G, 7, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = col; ctx.lineWidth = selected ? 3 : dashed ? 1.5 : 2;
+        ctx.setLineDash(dashed ? [3, 2] : []);
+        ctx.beginPath(); ctx.arc(pt[0] * G, pt[1] * G, r, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
       };
       if (p.kind === 'i') { const g = geo.byId.get(p.part || ''); if (g) { anchor = g.part.pins[probePin(p)] ?? g.part.pins[0]; ring(anchor, true); } }
       else if (p.kind === 'q') {
@@ -1312,7 +1330,7 @@ export class Editor {
           ctx.strokeRect(qx - 4, qy - 4, 8, 8);
         }
       }
-      else { anchor = p.at; ring(p.at, false); if (p.kind === 'vd') ring(p.ref, true); }
+      else { anchor = p.at; ring(p.at, false); if (p.kind === 'vd') ring(p.ref, false, 9); }
       if (!anchor) return;
       const ax = anchor[0] * G, ay = anchor[1] * G;
       // the second probe of a pair has its ring but no tag of its own
@@ -1896,14 +1914,14 @@ export class Editor {
         const r = pin && pin.g.part.type !== 'gnd' ? S.partReading(pin.g.part.id, f) : null;
         if (pin && r) {
           const part = pin.g.part, nm = CATALOG[part.type]?.pinNames(part.variant, part.p)?.[pin.k];
-          html = `<b>${esc(part.id)} pin ${pin.k + 1}${nm && nm !== String(pin.k + 1) ? ' · ' + esc(nm.toUpperCase()) : ''}</b><span>${esc(CATALOG[part.type]?.name || part.type)}</span>`
+          html = `<b>${esc(part.id)} pin ${pin.k + 1}${nm && nm !== String(pin.k + 1) ? ' · ' + esc(nm.toUpperCase()) : ''}</b><span>${esc(partTypeName(part.type))}</span>`
             + `<i>V</i><em>${ev(r.pinV[pin.k], 'V')}</em><i>I IN</i><em>${ev(r.pinI[pin.k] ?? NaN, 'A')}</em><i>P ${esc(part.id)}</i><em>${ev(r.p, 'W')}</em>`;
         } else {
           const name = netName(C.topology.peek(), C.topology.peek().netOf.get(pkey(p[0], p[1])), pathPrefix(C.sheetPath.peek()));
           html = `<b>${esc(name.startsWith('net at ') ? 'Net at ' + name.slice(7) : 'Net ' + name)}</b><i>V</i><em>${ev(mv, 'V')}</em>`;
         }
       }
-      html += `<span style="margin:${html ? '4px 0 0' : '0'}">Drag to draw a wire</span>`;
+      html += `<span style="margin:${html ? '4px 0 0' : '0'}">${esc(tr('Drag to draw a wire'))}</span>`;
       if (html !== this.tipHtml) { tip.innerHTML = html; this.tipHtml = html; }
       this.placeTip(m);
       return mv;
@@ -1920,9 +1938,9 @@ export class Editor {
     if (/^(pw|g|po):/.test(h)) {
       const m = /^(pw|g|po):(.*)@(-?\d+),(-?\d+)$/.exec(h);
       const n = m ? f.netOfPoint.get(pkey(+m[3], +m[4])) : undefined;
-      const kind = m?.[1] === 'pw' ? 'Power flag' : m?.[1] === 'g' ? 'Global label' : 'Sheet port';
+      const kind = tr(m?.[1] === 'pw' ? 'Power flag' : m?.[1] === 'g' ? 'Global label' : 'Sheet port');
       mv = n === undefined ? NaN : f.nodeV[n];
-      html = `<b>Net ${m ? esc(m[2]) : ''}</b><span>${kind}</span><i>V</i><em>${ev(mv, 'V')}</em>`;
+      html = `<b>${esc(trf('Net {name}', { name: m?.[2] ?? '' }))}</b><span>${esc(kind)}</span><i>V</i><em>${ev(mv, 'V')}</em>`;
     } else if (h.startsWith('sh:')) {
       const sh = (doc.sheets || []).find(x => 'sh:' + x.id === h);
       // (a box that is not on this sheet: the hover is left over from before the module was opened)
@@ -1947,7 +1965,7 @@ export class Editor {
       const m = /^l:(.*)@(-?\d+),(-?\d+)$/.exec(h);
       const n = m ? f.netOfPoint.get(pkey(+m[2], +m[3])) : undefined;
       mv = n === undefined ? NaN : f.nodeV[n];
-      html = `<b>Net ${m ? esc(m[1]) : ''}</b><span>Net label</span><i>V</i><em>${ev(mv, 'V')}</em>`;
+      html = `<b>${esc(trf('Net {name}', { name: m?.[1] ?? '' }))}</b><span>${esc(tr('Net label'))}</span><i>V</i><em>${ev(mv, 'V')}</em>`;
     } else if (isWireId(h)) {
       const i = this.wireIndex.get(h);
       const w = parseWireId(h)!;
@@ -1955,19 +1973,22 @@ export class Editor {
       // the name from the sheet's own topology (the frame's net ids are the engine's), same rule as probes and diagnostics
       const name = netName(C.topology.peek(), C.topology.peek().netOf.get(pkey(w[0], w[1])), pathPrefix(C.sheetPath.peek()));
       mv = n === undefined ? NaN : f.nodeV[n];
-      html = `<b>${esc(name.startsWith('net at ') ? 'Net at ' + name.slice(7) : 'Net ' + name)}</b><span>Wire</span><i>V</i><em>${ev(mv, 'V')}</em><i>I</i><em>${ev(i !== undefined ? f.wireI[i] : NaN, 'A')}</em>`;
+      const netTitle = name.startsWith('net at ') ? trf('Net at {name}', { name: name.slice(7) }) : trf('Net {name}', { name });
+      html = `<b>${esc(netTitle)}</b><span>${esc(tr('Wire'))}</span><i>V</i><em>${ev(mv, 'V')}</em><i>I</i><em>${ev(i !== undefined ? f.wireI[i] : NaN, 'A')}</em>`;
     } else {
       const g = geo.byId.get(h);
       if (!g) { tip.classList.remove('on'); return null; }
       const r = S.partReading(h, f);
       // a bypassed part has no numbers: the card says why
       const by = bypassOf(g.part);
-      if (!r && by) html = `<b>${esc(h)}</b><span>${esc(CATALOG[g.part.type]?.name || g.part.type)}${g.value ? ' · ' + esc(g.value) : ''}</span><i>SIM</i><em>${by === 'short' ? 'Bypassed: short, a wire in the simulation' : 'Bypassed: open, left out of the simulation'}</em>`;
+      if (!r && by) html = `<b>${esc(h)}</b><span>${esc(partTypeName(g.part.type))}${g.value ? ' · ' + esc(g.value) : ''}</span><i>SIM</i><em>${by === 'short' ? 'Bypassed: short, a wire in the simulation' : 'Bypassed: open, left out of the simulation'}</em>`;
       else if (!r) { tip.classList.remove('on'); return null; }
       else {
         // a ground says which one it is: the main ground, or the isolated domain (its V is the float across the barrier)
         const dom = g.part.type === 'gnd' ? gndDomain(g.part.p) : '';
-        const name = g.part.type === 'gnd' ? (dom ? `Isolated ground · ${dom}` : 'Main ground') : CATALOG[g.part.type]?.name || g.part.type;
+        const name = g.part.type === 'gnd'
+          ? (dom ? trf('Isolated ground · {domain}', { domain: dom }) : tr('Main ground'))
+          : partTypeName(g.part.type);
         html = `<b>${esc(h)}</b><span>${esc(name)}${g.value ? ' · ' + esc(g.value) : ''}</span>`;
         if (g.part.type === 'gnd') html += dom ? `<i>V vs GND</i><em>${ev(r.pinV[0], 'V')}</em><i>I barrier</i><em>${ev(-r.pinI[0], 'A')}</em>` : `<i>I</i><em>${ev(-r.pinI[0], 'A')}</em>`;
         else html += `<i>V</i><em>${ev(r.v, 'V')}</em><i>I</i><em>${ev(r.i, 'A')}</em><i>P</i><em>${ev(r.p, 'W')}</em>`;
@@ -2077,21 +2098,7 @@ export class Editor {
     on(window, 'mouseup', e => this.onUp(e, pos(e)));
     on(c, 'mouseleave', () => { this.mouse = null; this.hover = null; this.markDirty(); });
     on(c, 'dblclick', e => this.onDbl(e, pos(e)));
-    on(c, 'wheel', e => {
-      e.preventDefault();
-      // trackpad two-finger scroll pans; mouse wheel and pinch (ctrlKey) zoom around the cursor
-      const trackpadPan = !e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || (Math.abs(e.deltaY) < 40 && !Number.isInteger(e.deltaY)));
-      if (trackpadPan) {
-        this.ox -= e.deltaX; this.oy -= e.deltaY; this.anim = null;
-        this.writeView(); this.viewChanged();
-        return;
-      }
-      const [sx, sy] = pos(e), f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
-      const ns = Math.max(MIN_ZOOM, Math.min(5, this.scale * f));
-      this.ox = sx - (sx - this.ox) * ns / this.scale; this.oy = sy - (sy - this.oy) * ns / this.scale;
-      this.scale = ns; this.anim = null;
-      this.writeView(); this.viewChanged();
-    }, { passive: false });
+    on(c, 'wheel', e => this.onWheel(e, pos(e)), { passive: false });
     // the window lost focus (Alt+Tab, a dialog of the OS): a held Space or a drag would never see its key / mouse release
     on(window, 'blur', () => {
       this.spaceDown = false;
@@ -2113,11 +2120,47 @@ export class Editor {
     });
   }
 
+  /**
+   * 在原理图画布上缩放或平移视图。
+   *
+   * 普通鼠标滚轮和触控板捏合以鼠标位置为中心缩放；触控板双指滚动平移。
+   * 若此时正按住右键、中键或空格拖动，必须同步更新拖动起点：旧实现始终
+   * 使用 mousedown 时的 ox/oy，滚轮改变视图后，下一次 mousemove 会把
+   * 视图重置到旧原点，表现为图纸跳回、鼠标坐标与状态栏坐标异常。
+   *
+   * @param e 滚轮事件；调用方已按 passive:false 绑定，可阻止页面滚动。
+   * @param pointer 鼠标相对画布左上角的 CSS 像素坐标。
+   * @returns 无返回值；更新 scale/ox/oy、共享视图和绘制请求。
+   */
+  onWheel(e: WheelEvent, pointer: [number, number]) {
+    const [sx, sy] = pointer;
+    e.preventDefault();
+    // 触控板双指滚动平移；鼠标滚轮与 Ctrl+滚轮（捏合）以指针为中心缩放。
+    const trackpadPan = !e.ctrlKey && e.deltaMode === 0 && (e.deltaX !== 0 || (Math.abs(e.deltaY) < 40 && !Number.isInteger(e.deltaY)));
+    if (trackpadPan) {
+      this.ox -= e.deltaX; this.oy -= e.deltaY; this.anim = null;
+    } else {
+      const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+      const ns = Math.max(MIN_ZOOM, Math.min(5, this.scale * f));
+      this.ox = sx - (sx - this.ox) * ns / this.scale;
+      this.oy = sy - (sy - this.oy) * ns / this.scale;
+      this.scale = ns; this.anim = null;
+    }
+    const dr = this.drag;
+    if (dr?.kind === 'pan') {
+      // 保留滚轮前已经完成的平移，只把本次滚轮后的视图作为后续拖动基准。
+      dr.sx = sx; dr.sy = sy; dr.ox = this.ox; dr.oy = this.oy;
+      dr.wheelUsed = true;
+    }
+    this.writeView();
+    this.viewChanged();
+  }
+
   onDown(e: MouseEvent, [sx, sy]: [number, number]) {
     this.canvas.focus({ preventScroll: true });
     if (e.button === 1 || e.button === 2 || (e.button === 0 && this.spaceDown)) {
       if (this.spaceDown) this.spaceUsed = true;
-      this.drag = { kind: 'pan', sx, sy, ox: this.ox, oy: this.oy, moved: false, button: e.button };
+      this.drag = { kind: 'pan', sx, sy, ox: this.ox, oy: this.oy, moved: false, button: e.button, wheelUsed: false };
       return;
     }
     if (e.button !== 0) return;
@@ -2319,8 +2362,8 @@ export class Editor {
     if (!dr) return;
     this.drag = null;
     if (dr.kind === 'pan') {
-      if (!dr.moved && dr.button === 2) {
-        // right click without drag: finish wire chain / leave placing / part context menu
+      if (!dr.moved && !dr.wheelUsed && dr.button === 2) {
+        // 未拖动且未滚轮的右键单击才打开菜单；右键平移中滚过滚轮时，松开不应误弹菜单。
         if (this.wireStart) this.wireStart = null;
         else if (C.tool.peek().kind !== 'select') C.setTool('select');
         else {

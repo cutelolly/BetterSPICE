@@ -10,7 +10,7 @@ on:
       tests:
         description: Run the engine tests (about 12 minutes more)
         type: boolean
-        default: false
+        default: true
       update_test:
         description: Install an older build and let it update itself from the newest published release (about 8 minutes more)
         type: boolean
@@ -77,6 +77,12 @@ jobs:
         run: cargo test --locked --profile quick -p bs-update -p bs-ngspice -p bs-engine --no-fail-fast
       - name: UI packages
         run: cd ui && npm ci --no-audit --no-fund
+      - name: UI typecheck and build-time tests
+        timeout-minutes: 20
+        run: |
+          cd ui
+          npm run typecheck
+          node --test --test-concurrency=2 tests/model-assistant.test.mjs tests/model-assistant-integration.test.mjs tests/model-assistant-llm.test.mjs tests/report-problem.test.mjs tests/duty-meter.test.mjs
       - name: Build the app, .app and .dmg
         env:
           CI: 'true'
@@ -92,9 +98,17 @@ jobs:
           "$APP/Contents/MacOS/betterspice" > shots/app.log 2>&1 &
           PID=$!
           sleep 20
-          kill -0 $PID && echo "the app is still running after 20 s"
+          if ! kill -0 $PID; then
+            echo "the app exited during the 20 s startup check"
+            cat shots/app.log
+            exit 1
+          fi
+          echo "the app is still running after 20 s"
           screencapture -x shots/app.png || echo "no screen capture on this runner"
-          kill $PID || true
+          kill -TERM $PID || true
+          for i in $(seq 1 20); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          if kill -0 $PID 2>/dev/null; then kill -KILL $PID || true; fi
+          wait $PID || true
       - name: The Full installer (.pkg), with the model library
         env:
           GH_TOKEN: ${{ github.token }}

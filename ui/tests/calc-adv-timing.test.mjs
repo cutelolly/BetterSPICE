@@ -169,7 +169,9 @@ test('555: Monte Carlo and corners are stable and the worst case covers the spre
   const a = M555.solve555(d555()), b = M555.solve555(d555());
   assert.equal(a.mcSig, b.mcSig);                          // seeded: the picture is the same every render
   assert.ok(a.qmin < a.N.q && a.N.q < a.qmax);
-  assert.ok(a.mc[0] >= a.qmin / a.N.q - 1 - 1e-9 || true);
+  // The corner envelope must contain the Monte Carlo spread (allow its own small sampling margin).
+  assert.ok(Math.min(...a.mc) >= a.qmin / a.N.q - 1 - 0.03, `MC low ${Math.min(...a.mc)} outside corner low ${a.qmin / a.N.q - 1}`);
+  assert.ok(Math.max(...a.mc) <= a.qmax / a.N.q - 1 + 0.03, `MC high ${Math.max(...a.mc)} outside corner high ${a.qmax / a.N.q - 1}`);
   assert.ok(a.mcSig * 3 < Math.max(Math.abs(a.qmin / a.N.q - 1), Math.abs(a.qmax / a.N.q - 1)) * 1.2);
 });
 test('555: place the NE555 and CMOS parts with their chip keys, 0 faults, simulated frequency and duty match the model', { ...sim }, () => {

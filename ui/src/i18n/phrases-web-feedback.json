@@ -64,7 +64,7 @@
   "Saving to {name} was not allowed. Choose where to save it.": "未获许保存到 {name}。请选择保存位置。",
   "Recent: {name}": "最近使用：{name}",
   "Cleared the recent files": "已清除最近使用的文件",
-  "Cannot clear the recent list: {error}": "无法清除最近使用列表：{error}",
+  "Cannot clear the recent list: {error}": "无法清除最近使用的文件列表：{error}",
   "{name} could not be opened: {error}": "无法打开 {name}：{error}",
   "{name} could not be opened. It was moved or deleted, or access was not allowed, so it is removed from the recent list.": "无法打开 {name}。文件可能已被移动、删除，或访问未获允许，因此已将其从最近使用列表中移除。",
   "{name} can no longer be read from disk. Save writes it again.": "无法再从磁盘读取 {name}。保存后会重新写入该文件。",

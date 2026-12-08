@@ -2,6 +2,7 @@
 // pin order per docs/DEVICES.md). docs/SYMBOLS.md is generated from this table (dev.html?symdoc=1).
 import type { Pt } from '../../engine/types';
 import { icLayout, type IcPin, type IcSpec, type Side } from './iclayout';
+import * as extMod from './ext-pins';
 
 export type PinDef =
   /** two-pin stretchable part: pins anywhere on one grid axis, >= 2 units apart; body centred between them */
@@ -68,11 +69,8 @@ export function layoutVariant(type: string, variant: string | undefined, p: Reco
 export const partLayoutVariant = (part: { type: string; variant?: string; p?: Record<string, any>; pins?: unknown[] }) =>
   layoutVariant(part.type, part.variant, part.p, Array.isArray(part.pins) ? part.pins.length : 0);
 
-/** Optional extension table written by AG7 (ui/src/editor/symbols/ext-pins.ts, same format). Missing file = empty. */
-const EXT = import.meta.glob('./ext-pins.ts', { eager: true }) as Record<string, any>;
-const extMod: any = Object.values(EXT)[0] || {};
 /** Base info (name, prefix, family, params, variants) for extension types, if the extension provides it. */
-export const EXT_BASE: Record<string, any> = extMod.EXT_BASE || extMod.BASE || {};
+export const EXT_BASE: Record<string, any> = extMod.EXT_BASE || {};
 
 const POLYV = (ctl: string): Record<string, [string, number, number][]> => {
   const v: Record<string, [string, number, number][]> = {};
@@ -150,7 +148,7 @@ export const PINS: Record<string, PinDef> = {
   srlatch: ic(() => ({ title: 'SR LATCH', pins: pt('S:l R:l Q:r QN:r') })),
   // X: generic subcircuit / IC (pins from p.pinout "name:side ...", physics from the assigned model)
   subckt: ic((_v, p) => ({ title: String(p?.title || p?.model || 'X').slice(0, 12), pins: pt(String(p?.pinout || '1:l 2:l 3:r 4:r')) }), 'pins from p.pinout ("name:side ..."), title = p.title or p.model'),
-  ...(extMod.EXT_PINS || extMod.PINS || {}),
+  ...(extMod.EXT_PINS || {}),
 };
 
 const H2: Pt[] = [[-2, 0], [2, 0]];

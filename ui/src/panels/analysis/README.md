@@ -48,6 +48,7 @@ The Analysis view runs and shows the offline analyses: transient (Simulate), AC,
 | `runMemory.ts` | Estimates how big an ngspice transient is heading to be (desktop app). |
 | `runStep.ts` | Every Simulate run as numbered steps with their own progress. |
 | `setup-check.ts` | Says before the run what a refused setup looks like. The Setup dialog greys Run with it. |
+| `setup-text.ts` | Plain-language summaries of the selected analysis setup shared by the dialog and reports. |
 | `spiceNames.ts` | The ngspice deck's names of nets and parts and the lookup of a result's series by them. |
 | `state.ts` | Analysis view state: kind, parameters per kind, last result, cross-probed traces. |
 | `stepRuns.ts` | What a parameter step runs: per part value, temperature or supply and temperature corner. |

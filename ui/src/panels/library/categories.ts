@@ -115,7 +115,7 @@ export const CATEGORIES: Category[] = [
       { label: 'Full-bridge transformer', sym: 'xfmrCt', type: 'xfmr_wdg', variant: 'fullbridge' },
       { label: 'Centre-tapped output', sym: 'xfmrCt', type: 'xfmr_wdg', variant: 'ctout' },
       { label: 'Multi-output transformer', sym: 'xfmr', type: 'xfmr_wdg', variant: 'multi' },
-      { label: 'Tapped inductor', sym: 'ind', type: 'xfmr_wdg', variant: 'tapped' },
+      { label: 'Tapped inductor', sym: 'xfmr_wdg', type: 'xfmr_wdg', variant: 'tapped' },
     ] },
   { id: 'other', label: 'Other subcircuits', sym: 'ic', summary: 'vendor .subckt', modelCats: ['other'],
     note: 'Vendor subcircuits the indexer could not classify (sensors, drivers, modules). Place a generic IC and assign one of these models.',

@@ -1133,18 +1133,37 @@ fn mime_of(path: &str) -> &'static str {
     }
 }
 
+/// Validate a decoded asset path before either resolver sees it. Only normal relative path components are allowed;
+/// in particular `%2e%2e%2f` must not survive decoding and become a parent traversal.
+fn asset_relative(decoded: &str) -> Option<&std::path::Path> {
+    if decoded.contains('\0') || decoded.contains('\\') { return None; }
+    let rel = std::path::Path::new(decoded.trim_start_matches('/'));
+    if rel.as_os_str().is_empty() || !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
+    Some(rel)
+}
+
+/// Resolve an existing dev-dist file and refuse symlinks or any other target outside the distribution root.
+fn dev_asset(root: &std::path::Path, rel: &std::path::Path) -> Option<Vec<u8>> {
+    let root = std::fs::canonicalize(root).ok()?;
+    let file = std::fs::canonicalize(root.join(rel)).ok()?;
+    if !file.starts_with(&root) || !file.is_file() { return None; }
+    std::fs::read(file).ok()
+}
+
 /// A file of the UI: embedded in the app, or from `BSPICE_UI_DIST` (dev builds load the UI from a dev server).
 fn asset<R: Runtime>(app: &tauri::AppHandle<R>, out: &mut TcpStream, path: &str) -> bool {
     let path = if path == "/" { "/index.html" } else { path };
-    if path.contains("..") {
-        return respond(out, 404, "text/plain", b"not found", &[]);
-    }
     let decoded = percent_decode(path);
+    let Some(rel) = asset_relative(&decoded) else {
+        return respond(out, 404, "text/plain", b"not found", &[]);
+    };
     let (bytes, mime) = match app.asset_resolver().get(decoded.clone()) {
         Some(a) => (a.bytes, a.mime_type),
         None => match std::env::var_os("BSPICE_UI_DIST")
             .map(PathBuf::from)
-            .and_then(|d| std::fs::read(d.join(decoded.trim_start_matches('/'))).ok())
+            .and_then(|d| dev_asset(&d, rel))
         {
             Some(b) => (b, mime_of(&decoded).to_string()),
             None => return respond(out, 404, "text/plain", b"not found", &[]),
@@ -1180,6 +1199,7 @@ fn percent_decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn decodes_paths_and_reads_queries() {
@@ -1456,6 +1476,23 @@ mod tests {
         );
         let mut cursor = std::io::Cursor::new(raw.as_bytes());
         assert_eq!(read_head(&mut cursor), Err(HttpFailure::HeadTooLarge));
+    }
+
+    #[test]
+    fn decoded_asset_paths_stay_inside_the_ui_root() {
+        assert!(asset_relative("/assets/index-123.js").is_some());
+        assert!(asset_relative("/guide/guide-zh.json").is_some());
+        assert_eq!(percent_decode("/%2e%2e%2fCargo.toml"), "/../Cargo.toml");
+        for bad in ["/../Cargo.toml", "/a/../../secret", "/a\\..\\secret", "/\0hidden", "/"] {
+            assert!(asset_relative(bad).is_none(), "accepted unsafe/empty path: {bad:?}");
+        }
+        let root = std::env::temp_dir().join(format!("bs-dev-asset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        std::fs::write(root.join("assets/app.js"), "ok").unwrap();
+        assert_eq!(dev_asset(&root, Path::new("assets/app.js")).as_deref(), Some(b"ok".as_slice()));
+        assert!(dev_asset(&root, Path::new("../outside.txt")).is_none());
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

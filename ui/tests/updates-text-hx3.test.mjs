@@ -29,5 +29,5 @@ test('the dialog passes the error, the warning and a patch refusal through it', 
   const src = fs.readFileSync(path.join(here, '..', 'src', 'shell', 'Updates.tsx'), 'utf8');
   assert.match(src, /update-err" role="alert">\{sentence\(st\.error\)\}/);
   assert.match(src, /\{sentence\(warning\.value\)\}/);
-  assert.match(src, /\{sentence\(i\.refusal\)\} Nothing will be changed\./);
+  assert.match(src, /\{sentence\(i\.refusal\)\} \{tr\('Nothing will be changed\.'\)\}/);
 });

@@ -4,6 +4,7 @@
 import { signal } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { showToast } from '@/state/ui';
+import { Icon } from './icons';
 import { tr, trf } from '@/i18n/tr';
 
 /** Narrower than this (CSS pixels) is a phone held upright or a very small window. */
@@ -42,6 +43,7 @@ export function PhoneNotice() {
   return (
     <div class="phone-notice" role="dialog" aria-modal="true" aria-labelledby="phone-notice-t" data-phone-notice>
       <div class="phone-card">
+        <button type="button" class="modal-x modal-x-floating" title={tr('Close dialog (Esc)')} aria-label={tr('Close dialog')} onClick={continueToEditor}><Icon name="close" size={16} /></button>
         <h2 id="phone-notice-t">{tr('This screen is too narrow for the editor')}</h2>
         <p>{tr('The BetterSPICE editor needs a screen about 1024 pixels wide. The viewer fits this phone: it runs the circuit live, and you can change values and move parts, but it has no part library, no analyses and no saving.')}</p>
         <div class="phone-btns">

@@ -54,6 +54,16 @@ function panTo(pins: Pt[]) {
 type SortKey = 'id' | 'v' | 'i' | 'p';
 const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
+/**
+ * 渲染测量面板：器件读数、排序、更新频率和与实时仿真相关的操作。
+ *
+ * 背景：底部 Resizer 的无障碍名称表示整个测量区域，使用独立的 Measurements title，
+ * 与状态栏中泛指“测量”区域的短语区分；面板标题仍使用既有的 Measurements。
+ *
+ * @returns Preact 面板元素；读数来自当前仿真和器件选择状态，无 props。
+ * @example
+ * <Measurements />; // 作为底部停靠面板挂载
+ */
 export function Measurements() {
   const d = doc.value;
   const [q, setQ] = useState('');
@@ -81,7 +91,7 @@ export function Measurements() {
   const sel = new Set(selection.value);
   return (
     <section class="panel meas-panel">
-      <Resizer v="--meas-h" edge="top" min={120} max={() => window.innerHeight - 260} label={tr('measurements')} />
+      <Resizer v="--meas-h" edge="top" min={120} max={() => window.innerHeight - 260} label={tr('Measurements title')} />
       <h2>{tr('Measurements')} <span class="meas-h-r"><span class="pill"><i class={running.value ? '' : 'off'} />{running.value ? tr('Live') : tr('Paused')}</span>
         <label class="meas-rate" title={tr('How often the readouts change: Measurements, the inspector and the values on the probe tags. Max: every frame')}>{tr('Update')}
           <select aria-label={tr('Readout updates per second')} value={readoutHz.value} onChange={e => { readoutHz.value = +(e.currentTarget as HTMLSelectElement).value; }}>

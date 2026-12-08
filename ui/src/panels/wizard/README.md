@@ -12,6 +12,7 @@ The Part Wizard builds a `.bspart` (format in [BSPART.md](../../../../docs/BSPAR
 | `curves.ts` | Datasheet curve reading, pasted tables, digitizer calibration and fits. |
 | `history.ts` | Undo and redo of the draft, typing grouped within 700 ms. |
 | `open.ts` | Edit a saved part, open a `.bspart`, start a new part, without loading the dialog. |
+| `messages.ts` | Plain errors and guidance shared by the wizard steps. |
 | `packages.ts` | Common packages for the pin step. |
 | `state.ts` | Wizard state persisted to `localStorage`. |
 | `templates.ts` | Part templates from the repository with bundled samples as fallback. |

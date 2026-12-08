@@ -15,7 +15,8 @@ import { place, type Place, type R } from './layout';
 import { askLeave, back, chaptersOf, chooser, ctx, curStep, dismissWelcome, exit, finishLanguageChoice, hintText, languageReopen, last, next, nudge, openChapters, pos, saved, startFull, startQuick, stepsOf, tryState, totalSteps } from './store';
 import { enterPractice, practiceTab } from './practice';
 import { localizedChapterText, localizedCueText, localizedStepHint, localizedStepPoints, localizedStepText } from './tour-text';
-import { Wordmark } from '@/shell/icons';
+import { Icon, Wordmark } from '@/shell/icons';
+import { tr } from '@/i18n/tr';
 import { UpdateNote } from '@/shell/UpdateNote';
 
 const nf = new Intl.NumberFormat('en-US');
@@ -340,7 +341,7 @@ function Tour() {
         {pl && pl.side && pl.clean && <Notch pl={pl} />}
         {asking ? (
           <>
-            <div class="tut-h"><span class="eyebrow">{eyebrow}</span></div>
+            <div class="tut-h"><span class="eyebrow">{eyebrow}</span><button type="button" class="modal-x" title={tr('Close dialog (Esc)')} aria-label={tr('Close dialog')} onClick={() => { askLeave.value = false; }}><Icon name="close" size={16} /></button></div>
             <h2 class="tut-t" id="tut-title">{t('tour.leaveTitle')}</h2>
             <p class="tut-ask" id="tut-body">{p.kind === 'full' ? t('tour.leaveFull') : ''}{t('tour.leaveConfirm')}</p>
             <div class="tut-f"><div class="tut-row"><button class="btn2 sm" onClick={() => exit()}>{t('tour.leave')}</button><span class="grow" /><button class="btn2 pri sm" data-keep onClick={() => { askLeave.value = false; }}>{t('tour.keepGoing')}</button></div></div>
@@ -457,7 +458,7 @@ function LanguageChooser() {
     <div class="tut-root">
       <div class="tut-dim plain" />
       <div ref={ref} class="tut-card tut-lang-card tut-ctr" role="dialog" aria-modal="true" aria-labelledby="tut-lang-title" tabIndex={-1}>
-        <div class="tut-h"><Wordmark height={26} /><span class="eyebrow">{t('language.choose')}</span></div>
+        <div class="tut-h"><Wordmark height={26} /><span class="eyebrow">{t('language.choose')}</span>{reopen && <button type="button" class="modal-x" title={tr('Close dialog (Esc)')} aria-label={tr('Close dialog')} onClick={() => finishLanguageChoice()}><Icon name="close" size={16} /></button>}</div>
         <h1 id="tut-lang-title">{t('language.chooseTitle')}</h1>
         <p class="lead">{t('language.chooseLead')}</p>
         <div class="tut-langs" role="radiogroup" aria-label={t('language.chooseTitle')}>
@@ -500,7 +501,7 @@ function Welcome() {
     <div class="tut-root">
       <div class="tut-dim plain" />
       <div ref={ref} class="tut-card tut-wel tut-ctr" role="dialog" aria-modal="true" aria-labelledby="tut-wt" tabIndex={-1}>
-        <div class="tut-h"><Wordmark height={26} /><span class="eyebrow">{t('tour.welcomeEyebrow')}</span></div>
+        <div class="tut-h"><Wordmark height={26} /><span class="eyebrow">{t('tour.welcomeEyebrow')}</span><button type="button" class="modal-x" title={tr('Close dialog (Esc)')} aria-label={tr('Close dialog')} onClick={dismissWelcome}><Icon name="close" size={16} /></button></div>
         <h1 id="tut-wt">{t('tour.welcomeTitle')}</h1>
         <p class="lead">{t('tour.welcomeLead')}</p>
         <div class="tut-opts">
@@ -556,7 +557,7 @@ function Chapters() {
       <div class="tut-dim plain" />
       <div ref={ref} class="tut-card tut-chap tut-ctr" role="dialog" aria-modal="true" aria-labelledby="tut-ct" tabIndex={-1}>
         <div>
-          <div class="tut-h"><span class="eyebrow">{t('tour.chaptersEyebrow')}</span></div>
+          <div class="tut-h"><span class="eyebrow">{t('tour.chaptersEyebrow')}</span><button type="button" class="modal-x" title={tr('Close dialog (Esc)')} aria-label={tr('Close dialog')} onClick={() => exit()}><Icon name="close" size={16} /></button></div>
           <h2 class="tut-t" id="tut-ct">{t('tour.chaptersTitle')}</h2>
           <ol>
             {list.map((c, i) => {

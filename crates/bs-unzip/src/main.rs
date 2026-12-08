@@ -405,6 +405,7 @@ fn write_file<R: io::Read>(
 /// `resource limit` 标明。
 /// 异常/失败行为：路径、CRC 和普通 I/O 失败按条目计数；超过默认文件数或字节额度时返回致命错误。
 /// 示例：`let summary = unpack(Path::new("a.zip"), Path::new("out"), 1, |line| println!("{line}"))?;`
+#[allow(dead_code)] // documented compatibility wrapper for callers and focused tests; main uses unpack_with_limits
 fn unpack(
     zip_path: &Path,
     dest: &Path,

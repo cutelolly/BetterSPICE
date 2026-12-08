@@ -3,7 +3,7 @@ import type { Pen } from './pen';
 import { grad, type Lead, type SymDef, type SymState } from './types';
 
 function triangleBody(pen: Pen) {
-  pen.begin(); pen.M(-40, -40); pen.L(40, 0); pen.L(-40, 40); pen.Z(); pen.stroke('body', 2.5);
+  pen.begin(); pen.M(-40, -40); pen.L(40, 0); pen.L(-40, 40); pen.Z(); pen.stroke('body', 2);
   pen.begin(); pen.M(-34, -20); pen.L(-26, -20); pen.M(-34, 20); pen.L(-26, 20); pen.M(-30, 16); pen.L(-30, 24); pen.stroke('body', 1.8);
 }
 

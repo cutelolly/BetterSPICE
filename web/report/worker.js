@@ -246,18 +246,23 @@ async function createReport(request, env, ctx) {
   const back = async () => { await give(env.DB, day, ipKey); await give(env.DB, day, 'all'); };
 
   const bytes = r.description.length + r.diagnostics.length + (r.contact?.length ?? 0) + (r.circuit?.text.length ?? 0) + (r.screenshot?.data.length ?? 0) + r.pictures.reduce((n, p) => n + p.data.length, 0) + 200;
-  const total = await env.DB.prepare("SELECT n FROM meta WHERE k = 'bytes'").first();
-  if ((total?.n ?? 0) + bytes > num(env.MAX_TOTAL_BYTES, 300000000)) {
+  // Atomically reserve the capacity before inserting any report rows; a concurrent SELECT/UPDATE pair could otherwise
+  // both pass the same limit. A failed insert refunds this reservation below.
+  const reserved = await env.DB.prepare("UPDATE meta SET n = n + ?1 WHERE k = 'bytes' AND n + ?1 <= ?2 RETURNING n")
+    .bind(bytes, num(env.MAX_TOTAL_BYTES, 300000000)).first();
+  if (!reserved) {
     await back();
     return fail(507, 'store_full', 'The report service is full right now. Copy the report and open a GitHub issue instead.', extra);
   }
+  const refundBytes = async () => {
+    await env.DB.prepare("UPDATE meta SET n = MAX(0, n - ?1) WHERE k = 'bytes'").bind(bytes).run();
+  };
   const now = Date.now();
   for (let tries = 0; tries < 5; tries++) {
     const id = newId();
     const st = [
       env.DB.prepare('INSERT INTO reports (id, created, description, version, build, os, diagnostics, contact, circuit_name, shot_type, bytes, kind) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)')
         .bind(id, now, r.description, r.version, r.build, r.os, r.diagnostics, r.contact ?? null, r.circuit?.name ?? null, r.screenshot?.type ?? null, bytes, r.kind),
-      env.DB.prepare("UPDATE meta SET n = n + ?1 WHERE k = 'bytes'").bind(bytes),
     ];
     if (r.circuit) st.push(env.DB.prepare("INSERT INTO report_files (id, kind, data) VALUES (?1, 'circuit', ?2)").bind(id, r.circuit.text));
     if (r.screenshot) st.push(env.DB.prepare("INSERT INTO report_files (id, kind, data) VALUES (?1, 'screenshot', ?2)").bind(id, r.screenshot.data));
@@ -269,6 +274,7 @@ async function createReport(request, env, ctx) {
       if (!/UNIQUE|constraint/i.test(String((e && e.message) || e))) break;
     }
   }
+  await refundBytes();
   await back();
   return fail(500, 'store_failed', 'The report could not be stored. Send it again in a moment.', extra);
 }

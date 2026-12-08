@@ -8,6 +8,7 @@
 |---|---|
 | `accurate.rs` | Simulate with vendor models: runs the accurate ngspice deck and returns the result in the native engine's shape. |
 | `agent_api.rs` | The agent control API on 127.0.0.1:47800: forwards requests to the window as events and takes the answers back (`agent_reply`, `agent_emit`, `agent_info`). |
+| `agent_settings.rs` | Reads and validates the MCP client settings, preserving unknown fields and the existing file on invalid input. |
 | `browser.rs` | Browser mode (`--browser`): a loopback HTTP server that hands the page's calls to a hidden host webview. |
 | `bugreport.rs` | `send_report`: posts the Report a problem dialog's text through `bs_update::bugreport`. |
 | `commands.rs` | Core commands: open, save and read files, `simulate` with progress and cancel, `set_threads`, `validate`, examples, manual, user parts folder, `verify_circuit`. |

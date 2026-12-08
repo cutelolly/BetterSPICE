@@ -208,7 +208,19 @@ enum ConnectFail {
 }
 
 impl AppConn {
-    fn connect(port: u16, agent: &str) -> Result<AppConn, ConnectFail> {
+    /// Open one authenticated Hub connection and announce the MCP implementation behind this stdio process.
+    ///
+    /// # Parameters
+    /// - `port`: effective loopback control-API port.
+    /// - `agent`: sanitized display name used by the editor presence bar.
+    /// - `client`: optional MCP `clientInfo` name/version; `None` before initialize or for plain CLI calls.
+    ///
+    /// # Returns
+    /// A connected and subscribed [`AppConn`], or a classified connection failure.
+    ///
+    /// # Errors
+    /// See [`ConnectFail`] for refused, authentication and missing-editor cases.
+    fn connect(port: u16, agent: &str, client: Option<(&str, Option<&str>)>) -> Result<AppConn, ConnectFail> {
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
         // a refused connect on Windows only fails after its timeout (no RST for a closed localhost port): 300 ms here
         // cost every headless tool call (re-tried every 2 s) that long; a listening port answers in well under 1 ms
@@ -221,7 +233,11 @@ impl AppConn {
         let (ws, _) = tungstenite::client(url.as_str(), MaybeTlsStream::Plain(tcp))
             .map_err(|e| ConnectFail::Problem(format!("127.0.0.1:{port} is not a BetterSPICE control API ({e}). Another program may own the port, set BSPICE_PORT")))?;
         let mut c = AppConn { ws, next: 1, events: vec![], hello: Value::Null };
-        let hello = c.call("hello", json!({"agent": agent}), Duration::from_secs(3)).map_err(|e| {
+        let mut hello_params = json!({"agent": agent});
+        if let Some((name, version)) = client {
+            hello_params["clientInfo"] = json!({"name": name, "version": version});
+        }
+        let hello = c.call("hello", hello_params, Duration::from_secs(3)).map_err(|e| {
             ConnectFail::Problem(format!("BetterSPICE on 127.0.0.1:{port} refused the connection: {} (the token in {} may be stale, restart the app)", e.message, hub::token_path().display()))
         })?;
         c.hello = hello.clone();
@@ -1185,11 +1201,16 @@ pub fn report_doc(json: &str, path: Option<&std::path::Path>, a: &Value) -> Resu
             }
         },
     };
+    // An agent report is HTML, not an arbitrary file-write primitive. Match the desktop report command's contract.
+    let report_extension = out.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
+    if !report_extension {
+        return Err(format!("Cannot write the report to {}: the file must end in .html or .htm.", out.display()));
+    }
     // RV3-2: `out` naming the circuit file wrote the HTML over the circuit
     if path.is_some_and(|p| crate::fsx::same_file(p, &out)) {
         return Err(format!("The report output {} is the circuit file itself, so it was not written (it would replace the circuit). Pass another `out`.", out.display()));
     }
-    std::fs::write(&out, &html).map_err(|e| format!("Cannot write the report to {}: {e}. Pass `out` with a folder you can write to.", out.display()))?;
+    crate::fsx::write_text(&out, &html).map_err(|e| format!("Cannot write the report to {}: {e}. Pass `out` with a folder you can write to.", out.display()))?;
     let max = a.get("maxChars").and_then(|v| v.as_u64()).unwrap_or(12000) as usize;
     let mut r = json!({"out": out.to_string_lossy(), "bytes": html.len(), "text": html_text(&html, max)});
     if a.get("html").and_then(|v| v.as_bool()).unwrap_or(false) {
@@ -1534,6 +1555,9 @@ pub const READ_ONLY: [&str; 6] = ["list_parts", "parts_list", "parts_get", "symb
 /// files (mode "headless"). The two front ends only parse arguments and print results, so they cannot drift.
 pub struct Session {
     agent: String,
+    /// Actual MCP client implementation reported by initialize/_meta, distinct from the display Agent name.
+    client_name: Option<String>,
+    client_version: Option<String>,
     port: u16,
     app: Option<AppConn>,
     last_try: Option<Instant>,
@@ -1554,7 +1578,7 @@ type Server = Session;
 
 impl Session {
     pub fn new(agent: String, port: u16) -> Session {
-        Session { agent, port, app: None, last_try: None, headless: Headless::default(), app_problem: None, force_headless: false, who: "bspice mcp", scratch: false }
+        Session { agent, client_name: None, client_version: None, port, app: None, last_try: None, headless: Headless::default(), app_problem: None, force_headless: false, who: "bspice mcp", scratch: false }
     }
 
     /// Headless edits are scratch (no drawing gate); the window is always user-facing.
@@ -1600,6 +1624,26 @@ impl Session {
     /// The name used in stderr notes.
     pub fn set_name(&mut self, who: &'static str) {
         self.who = who;
+        if who == "bspice app" {
+            self.client_name = Some("bspice app".into());
+            self.client_version = Some(env!("CARGO_PKG_VERSION").into());
+        }
+    }
+
+    /// Record the MCP peer's `clientInfo` for the next Hub connection.
+    ///
+    /// # Parameters
+    /// - `name`: client implementation such as `claude-code`; invalid/empty values are ignored by Hub sanitization.
+    /// - `version`: optional version string from the same initialize/meta object.
+    ///
+    /// # Returns
+    /// No value. Existing app connections receive a `clientInfo` notification immediately when connected.
+    fn set_client_info(&mut self, name: &str, version: Option<&str>) {
+        self.client_name = Some(name.to_string());
+        self.client_version = version.map(str::to_string);
+        if let Some(app) = self.app.as_mut() {
+            let _ = app.call("clientInfo", json!({"name": name, "version": version}), Duration::from_secs(1));
+        }
     }
 
     pub fn port(&self) -> u16 {
@@ -1669,7 +1713,8 @@ impl Session {
         }
         if self.app.is_none() && self.last_try.map(|t| t.elapsed() > Duration::from_secs(2)).unwrap_or(true) {
             self.last_try = Some(Instant::now());
-            match AppConn::connect(self.port, &self.agent) {
+            let client = self.client_name.as_deref().map(|n| (n, self.client_version.as_deref()));
+            match AppConn::connect(self.port, &self.agent, client) {
                 Ok(c) => {
                     eprintln!("{}: connected to BetterSPICE on 127.0.0.1:{} as ai:{}", self.who, self.port, self.agent);
                     self.app = Some(c);
@@ -1953,9 +1998,12 @@ fn handle(srv: &mut Session, msg: &Value) -> Option<Value> {
             let e = hub::RpcError::new(hub::E_PARAMS, format!("Invalid params: a {MODERN} request carries _meta[\"{META_CAPS}\"]."));
             return id.map(|id| hub::rpc_response(&id, Err(e)));
         }
-        if let Some(n) = meta.and_then(|m| m.pointer(&format!("/{}/name", META_CLIENT.replace('/', "~1")))).and_then(|v| v.as_str()) {
-            if std::env::var("BSPICE_AGENT_NAME").is_err() {
-                srv.agent = hub::sanitize_agent(n);
+        if let Some(client) = meta.and_then(|m| m.get(META_CLIENT)) {
+            if let Some(n) = client.get("name").and_then(|v| v.as_str()) {
+                if std::env::var("BSPICE_AGENT_NAME").is_err() {
+                    srv.agent = hub::sanitize_agent(n);
+                }
+                srv.set_client_info(n, client.get("version").and_then(|v| v.as_str()));
             }
         }
     }
@@ -1967,9 +2015,12 @@ fn handle(srv: &mut Session, msg: &Value) -> Option<Value> {
             "instructions": instructions()
         })),
         "initialize" => {
-            if let Some(n) = params.pointer("/clientInfo/name").and_then(|v| v.as_str()) {
-                if std::env::var("BSPICE_AGENT_NAME").is_err() {
-                    srv.agent = hub::sanitize_agent(n);
+            if let Some(client) = params.get("clientInfo") {
+                if let Some(n) = client.get("name").and_then(|v| v.as_str()) {
+                    if std::env::var("BSPICE_AGENT_NAME").is_err() {
+                        srv.agent = hub::sanitize_agent(n);
+                    }
+                    srv.set_client_info(n, client.get("version").and_then(|v| v.as_str()));
                 }
             }
             let pv = params.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or(PROTOCOL).to_string();
@@ -2797,16 +2848,33 @@ mod platform_tests {
     }
 
     #[test]
+    fn a_report_output_must_be_html() {
+        let json = r#"{"bsc":1,"name":"t","parts":[],"wires":[],"labels":[],"probes":[],"sim":{}}"#;
+        let dir = std::env::temp_dir().join(format!("bs-report-ext-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let rejected = dir.join("settings.json");
+        let e = report_doc(json, None, &json!({"out": rejected})).unwrap_err();
+        assert!(e.contains(".html or .htm"), "{e}");
+        assert!(!rejected.exists(), "a rejected report path must not be created or overwritten");
+        let accepted = dir.join("report.HTML");
+        report_doc(json, None, &json!({"out": accepted})).unwrap();
+        assert!(accepted.is_file());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn headless_symbol_and_part_land_in_the_document() {
         let mut h = Headless::default();
         h.call("open_circuit", &json!({"json": {"bsc": 1, "name": "t", "parts": [], "wires": [], "labels": [], "probes": [], "sim": {}}})).unwrap();
-        let sym = json!({"id": "platform-test-sym", "body": [-2, -2, 2, 2], "pins": [{"name": "A", "number": "1", "at": [-4, 0], "side": "l", "role": "in"}]});
+        // Concurrent test binaries must not delete or overwrite each other's staging file in the real user parts dir.
+        let id = format!("platform-test-sym-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        let sym = json!({"id": id, "body": [-2, -2, 2, 2], "pins": [{"name": "A", "number": "1", "at": [-4, 0], "side": "l", "role": "in"}]});
         let r = h.call("create_symbol", &json!({ "symbol": sym })).unwrap();
-        assert_eq!(r["summary"], "Symbol platform-test-sym (1 pins)");
-        assert!(h.doc.as_ref().unwrap()["symbols"]["platform-test-sym"]["bssym"] == 1);
-        let again = h.call("create_symbol", &json!({"symbol": {"id": "platform-test-sym", "pins": [{"name": "A", "number": "1", "at": [-6, 0]}]}}));
+        assert_eq!(r["summary"], format!("Symbol {id} (1 pins)"));
+        assert!(h.doc.as_ref().unwrap()["symbols"][&id]["bssym"] == 1);
+        let again = h.call("create_symbol", &json!({"symbol": {"id": id, "pins": [{"name": "A", "number": "1", "at": [-6, 0]}]}}));
         assert!(again.unwrap_err().message.contains("already exists"));
-        let _ = std::fs::remove_file(user_parts_dir().unwrap().join("platform-test-sym.bssym"));
+        let _ = std::fs::remove_file(user_parts_dir().unwrap().join(format!("{id}.bssym")));
         assert!(h.call("place_part", &json!({"partRef": "X"})).unwrap_err().message.contains("needs the BetterSPICE app"));
     }
 

@@ -117,7 +117,18 @@ function pinValue(p: DbgPin): string {
 }
 const hex = (b: number) => '0x' + b.toString(16).toUpperCase().padStart(2, '0');
 
-/** Variables, pins, buses and threads of the program: read while paused, and 4 times a second while running. */
+/**
+ * 显示 MCU 程序的变量、引脚、总线和多线程状态。
+ *
+ * 背景：暂停时读取完整调试状态，运行期间每秒刷新 4 次。线程表的 Line 指程序代码行，
+ * 使用独立的 Code line 译文，避免与信号线或传输线混淆。
+ *
+ * @param part 当前 MCU 器件，其 id 用于定位调试引擎状态和断点。
+ * @param code 当前编辑器中的程序源码，用于解析变量和函数显示名称。
+ * @returns Preact 可折叠详情区域；无调试状态时显示等待提示。
+ * @example
+ * <McuVars part={mcuPart} code={sourceText} />;
+ */
 export function McuVars({ part, code }: { part: Part; code: string }) {
   const eid = enginePartId(part.id);
   const st: DbgState | undefined = dbgStates.value[eid];
@@ -177,7 +188,7 @@ export function McuVars({ part, code }: { part: Part; code: string }) {
           )}
           {st.threads.length > 1 && (
             <table class="dbg-pins">
-              <thead><tr><th>{tr('Block')}</th><th>{tr('Now')}</th><th class="val">{tr('Line')}</th></tr></thead>
+              <thead><tr><th>{tr('Block')}</th><th>{tr('Now')}</th><th class="val">{tr('Code line')}</th></tr></thead>
               <tbody>
                 {st.threads.map(t => <tr key={t.name} class={t.state === 'paused' ? 'chg' : ''}><td class="nm">{t.name}</td><td>{tr(t.state)}{t.until !== null && t.state === 'in wait' ? trf(' until {time}', { time: at(t.until) }) : ''}</td><td class="val">{t.line ?? ''}</td></tr>)}
               </tbody>

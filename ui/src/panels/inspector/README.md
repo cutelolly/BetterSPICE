@@ -43,6 +43,7 @@ The right-hand Inspector. `Inspector.tsx` shows the selected part: header, live 
 | `nudge.ts` | Keyboard nudging of a value: one step, Shift ten steps, Ctrl a tenth. |
 | `p2-params.ts` | Fields for junction self-heating, tolerance keys and polynomial coefficients. |
 | `paramHints.ts` | Standard values, linear steps and refused values for common part types. |
+| `paramText.ts` | Localized parameter labels, notes and value wording at the inspector boundary. |
 | `params.ts` | Parameter definitions per part type (`ParamDef`, `PARAMS`, `paramDefs`). |
 | `passive-params.ts` | Datasheet parameters of resistors, capacitors and inductors beyond the plain value. |
 | `rhai.ts` | A small Rhai tokenizer for syntax colouring in the `ctrl` editor. |

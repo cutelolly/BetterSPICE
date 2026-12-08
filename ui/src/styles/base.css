@@ -121,6 +121,27 @@ select.input { padding-right: 4px; }
 .dlg-h { display: flex; align-items: center; gap: 14px; padding: 16px 22px 12px; flex-wrap: wrap; }
 .dlg-h h2 { margin: 0; font-size: 20px; font-weight: 700; }
 .dlg-h .x { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* Shared top-right close control injected by shell/Modal.tsx. The old Esc hint stays as status text;
+   only the button gets the interactive hover/focus treatment. */
+.modal-x {
+  flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 1px solid transparent; border-radius: var(--radius-surface, 4px); background: transparent;
+  color: var(--muted-on-raised, var(--muted)); cursor: pointer;
+}
+.modal-x svg { display: block; }
+.modal-x:hover { color: var(--text); background: var(--raised); border-color: var(--rule); }
+.modal-x:active { color: var(--accent-text); }
+.modal-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dlg-h > .modal-x, .wn-h > .modal-x, .ex-h > .modal-x, .calc-bar > .modal-x, .calc-pin > .modal-x { margin-left: 2px; }
+.dlg-h > .x + .modal-x, .wn-h > .x + .modal-x { margin-left: -6px; }
+/* Dialogs without a standard header: float above their content instead of taking a grid cell. */
+.modal-x-floating { position: absolute; top: 8px; right: 8px; z-index: 3; background: color-mix(in srgb, var(--surface) 88%, transparent); }
+.modal-x-floating:hover { background: var(--raised); }
+/* Give titles and search fields room for the floating button without changing the dialog's outer size. */
+.ex-h { padding-right: 52px; }
+.calc-pin { padding-right: 48px; }
+.pal > .modal-x-floating { top: 9px; right: 9px; }
+.pal > .modal-x-floating + input { padding-right: 52px; }
 .dlg-f { display: flex; align-items: center; gap: 10px; padding: 10px 22px; border-top: 1px solid var(--rule); color: var(--muted); flex-wrap: wrap; }
 .dlg-f .grow { flex: 1; }
 .tabs { display: flex; gap: 18px; padding: 0 22px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }

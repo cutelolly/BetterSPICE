@@ -1,4 +1,6 @@
 // Inspector parameter definitions per part type (keys, defaults and units from docs/DEVICES.md).
+import { CATALOG } from '@/editor/symbols/catalog';
+import { tr } from '@/i18n/tr';
 import { DEV_PARAMS, engineDefault } from './devparams';
 import { EXT_PARAMS } from './ext-params';
 import { XFMR_PARAMS } from './xfmr-params';
@@ -32,6 +34,20 @@ export const TYPE_NAME: Record<string, string> = {
   vref: 'Voltage reference', timer555: '555 timer', reg: 'Power block', not: 'Inverter', and: 'AND gate', or: 'OR gate', nand: 'NAND gate', nor: 'NOR gate',
   wireseg: 'Wire', vsquare: 'Square wave source', vfunc: 'Function generator', ifunc: 'Function generator (current)', xor: 'XOR gate', dff: 'D flip-flop', counter4: '4-bit counter', jkff: 'JK flip-flop', tff: 'T flip-flop', dlatch: 'D latch', srlatch: 'SR latch', ctrl: 'Programmable controller', pwmgen: 'PWM generator', probe: 'Probe', label: 'Net label', subckt: 'Subcircuit / IC',
 };
+
+/**
+ * 元件类型在当前界面语言中的显示名。
+ *
+ * TYPE_NAME 保留 Inspector 使用的简称；未单独命名的扩展器件回退到元件目录。
+ * 画布悬浮卡片与 Inspector 共用此函数，避免一处翻译、另一处仍显示英文。
+ * 未知类型属于电路数据，原样返回，不做逐词翻译。
+ *
+ * @param type 元件类型标识，例如 xfmr_wdg。
+ * @returns 已翻译的类型名；没有译文时返回英文原名或类型标识。
+ */
+export function partTypeName(type: string): string {
+  return tr(TYPE_NAME[type] ?? CATALOG[type]?.name ?? type);
+}
 
 export const TYPE_SYM: Record<string, string> = {
   res: 'res', cap: 'cap', ind: 'ind', pot: 'pot', xfmr: 'xfmr', xfmr_wdg: 'xfmr', switch: 'sw', vswitch: 'vsw', fuse: 'fuse', vdc: 'vdc', vsin: 'vac', vpulse: 'vpulse', vpwl: 'vpwl',

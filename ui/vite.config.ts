@@ -6,6 +6,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 import { webBuild } from './vite-web.ts';
 import { execSync } from 'node:child_process';
+import { browserLifecycleAutoStop } from './vite-auto-stop.ts';
 
 // the commit this build was made from, shown in Help > Report a problem (empty when git is not there)
 const COMMIT = (() => { try { return execSync('git rev-parse --short=10 HEAD', { stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).toString().trim(); } catch { return ''; } })();
@@ -147,7 +148,7 @@ function viewerConfig(single: boolean): UserConfig {
     base: './',
     publicDir: false,
     define: { __BS_VERSION__: JSON.stringify(VERSION) },
-    plugins: [viewerStubs(), preact(), ...(single ? [singleFonts(), viewerSingle()] : [viewerSite()])],
+    plugins: [viewerStubs(), preact(), browserLifecycleAutoStop(), ...(single ? [singleFonts(), viewerSingle()] : [viewerSite()])],
     resolve: { alias: single ? { '@': alias['@'] } : alias },
     clearScreen: false,
     build: {
@@ -176,7 +177,7 @@ export default defineConfig(({ mode }) => {
   }
   return {
     define: { __BS_COMMIT__: JSON.stringify(COMMIT), __BS_VERSION__: JSON.stringify(VERSION) },
-    plugins: [preact(), dropPipelineData(), carryViewerTemplate()],
+    plugins: [preact(), browserLifecycleAutoStop(), dropPipelineData(), carryViewerTemplate()],
     resolve: { alias },
     server: { port: 5173, strictPort: true, fs: { allow: ['..'] } },
     clearScreen: false,

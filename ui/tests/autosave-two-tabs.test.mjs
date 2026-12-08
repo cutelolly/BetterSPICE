@@ -24,6 +24,15 @@ globalThis.__TAURI_INTERNALS__ = {
 globalThis.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener(_event, id) { tauri.listeners.delete(id); } };
 const rustEmit = (event, payload) => { for (const [id, l] of tauri.listeners) if (l.event === event) tauri.cbs.get(l.handler)?.({ event, id, payload }); };
 
+// Node 22+ can expose a shared global sessionStorage. The two simulated tabs must not share a tab id.
+const tabStores = [new Map(), new Map()];
+let currentTabStore = tabStores[0];
+Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get: () => ({
+  getItem: k => (currentTabStore.has(k) ? currentTabStore.get(k) : null),
+  setItem: (k, v) => { currentTabStore.set(k, String(v)); },
+  removeItem: k => { currentTabStore.delete(k); },
+}) });
+
 const store = new Map();
 globalThis.localStorage = {
   getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); },
@@ -48,10 +57,13 @@ test("F5: a second browser tab leaves the first one's unsaved circuit and crash 
   store.clear();
   const C1 = await vite.ssrLoadModule('/src/state/circuit.ts');
   const A1 = await vite.ssrLoadModule('/src/state/autosave.ts');
+  currentTabStore = tabStores[0];
+  const T1 = await vite.ssrLoadModule('/src/state/tabs.ts');
+  currentTabStore = tabStores[1];
   const C2 = await vite2.ssrLoadModule('/src/state/circuit.ts');
   const A2 = await vite2.ssrLoadModule('/src/state/autosave.ts');
-  const T1 = await vite.ssrLoadModule('/src/state/tabs.ts');
   const T2 = await vite2.ssrLoadModule('/src/state/tabs.ts');
+  currentTabStore = tabStores[0];
   assert.notEqual(T1.tabId, T2.tabId);
   for (const t of C1.docs.peek().slice(1)) C1.closeTab(t.id);
   C1.openDoc(circuit('my work', 1000), null);

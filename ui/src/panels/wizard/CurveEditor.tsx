@@ -217,7 +217,7 @@ function Digitizer({ c, tpl, onClose }: { c: TCurve; tpl: Template; onClose: () 
             {[0, 1].map(i => <label key={i} class="cond"><span>{tr('Point')} {i + 1} {isx ? 'x' : 'y'}</span>
               <input class={'fin sm' + (p[i] === undefined ? '' : '')} style="width:90px" value={v[i]} placeholder={dispUnit(unit, isx ? { x: c.x } : undefined) || tr('value')} aria-label={trf('{axis} axis point {index} value', { axis: isx ? 'x' : 'y', index: i + 1 })} onInput={e => set(i as 0 | 1, (e.currentTarget as HTMLInputElement).value)} />
               <em>{p[i] === undefined ? tr('click the image') : trf('at pixel {pixel}', { pixel: Math.round(p[i]!) })}</em></label>)}
-            <label class="cond"><span>{tr('Scale')}</span>
+            <label class="cond"><span>{tr('Axis scale')}</span>
               <select class="input sm" aria-label={trf('{axis} axis scale of the image', { axis: isx ? 'x' : 'y' })} value={log ? 'log' : 'lin'} onChange={e => upd(isx ? { xlog: (e.currentTarget as HTMLSelectElement).value === 'log' } : { ylog: (e.currentTarget as HTMLSelectElement).value === 'log' })}>
                 <option value="lin">{tr('Linear')}</option><option value="log">{tr('Logarithmic')}</option></select></label>
             {iss ? <span class="fmsg">{wizMsg(iss)}</span> : <span class="fmsg ok">{tr('Axis calibrated')}</span>}
@@ -341,6 +341,19 @@ function Row({ i, row, issues, c, set, del }: { i: number; row: { x: string; y: 
   );
 }
 
+/**
+ * 编辑器件向导中的一条特性曲线，包括数据点、拟合、粘贴和图片取点。
+ *
+ * 背景：曲线可使用线性或对数坐标；图片校准区域的 Scale 指两个坐标轴的比例类型，
+ * 因此使用独立的 Axis scale 短语，与示波器显示缩放区分。
+ *
+ * @param c 曲线定义，提供标签、单位、默认坐标和字段键。
+ * @param t 当前器件模板，用于选择相应的拟合器和曲线结构。
+ * @param r 已解析的模板上下文，供拟合和字段校验使用。
+ * @returns Preact 曲线编辑器，包含预览图、数据表和可选图片数字化面板。
+ * @example
+ * <CurveEditor c={curve} t={template} r={resolved} />;
+ */
 export function CurveEditor({ c, t, r }: { c: TCurve; t: Template; r: Resolved }) {
   const doc = wiz.value.curves[c.key] ?? emptyCurve();
   const defX = defaultXScale(c);

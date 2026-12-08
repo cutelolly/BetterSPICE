@@ -15,6 +15,7 @@ import { registeredSymbols } from '../editor/symbols/usersym';
 import { blankSymbol, fitBody, hitSymbol, icBox, kicadSymbols, moveGraphic, nextPinNumber, parsePinList, problemIndex, round, sideFor, type PinSpec, type Sel } from './model';
 import { SYMED_STYLE } from './style';
 import { focusBack } from '@/shell/focusBack';
+import { Icon } from '@/shell/icons';
 import { tr, trf } from '@/i18n/tr';
 
 export type SymbolEditorTarget =
@@ -122,6 +123,9 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
   const [tool, setTool] = useState<Tool>('select');
   const [sel, setSel] = useState<Sel>(null);
   const [view, setView] = useState({ cx: 0, cy: 0, z: 2.2 });
+  // 与 view 同步更新，供同一帧内连续到达的 wheel 事件使用最新缩放值。
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [draft, setDraft] = useState<{ a: [number, number]; b: [number, number]; pts?: [number, number][] } | null>(null);
   const [listText, setListText] = useState(() => (target.kind === 'pins' ? target.pins : init.sym.pins).map((p: any) => `${p.number} ${p.name || '-'}${p.function ? ' ' + p.function : ''}`).join('\n'));
@@ -336,7 +340,19 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
     e.preventDefault();
     const [gx, gy] = toGrid(e);
     const f = Math.exp(-e.deltaY * 0.0015);
-    setView(v => { const z = Math.max(0.15, Math.min(8, v.z * f)); const k = v.z / z; return { z, cx: gx * G + (v.cx - gx * G) * k, cy: gy * G + (v.cy - gy * G) * k }; });
+    const current = viewRef.current;
+    const z = Math.max(0.15, Math.min(8, current.z * f));
+    const k = current.z / z;
+    const cx = gx * G + (current.cx - gx * G) * k;
+    const cy = gy * G + (current.cy - gy * G) * k;
+    viewRef.current = { z, cx, cy };
+    // 正在右键/中键平移时，滚轮缩放也会改变视图中心。同步更新拖动锚点，
+    // 否则下一次 pointermove 会用 mousedown 时的旧 cx/cy，造成视图跳回。
+    const d = drag.current;
+    if (d?.kind === 'pan') {
+      d.sx = e.clientX; d.sy = e.clientY; d.cx = cx; d.cy = cy;
+    }
+    setView({ z, cx, cy });
   };
   useEffect(() => {
     const el = svgRef.current; if (!el) return;
@@ -461,6 +477,7 @@ export function SymbolEditor({ target, onClose }: { target: SymbolEditorTarget; 
           <span class="pill">{tr('Pins')} <b>{sym.pins.length}</b></span>
           <span class={'pill'}><i class={audit.errors.length ? (tried ? 'err' : 'off') : audit.warnings.length ? 'off' : ''} />{audit.errors.length ? (tried ? trf('{count} errors', { count: audit.errors.length }) : trf('{count} to do', { count: audit.errors.length })) : audit.warnings.length ? trf('{count} warnings', { count: audit.warnings.length }) : tr('Audit clean')}</span>
           <span class="x">{tr('Esc closes · Ctrl+Z undo · wheel zoom · right-drag pan')}</span>
+          <button type="button" class="modal-x" title={tr('Close dialog (Esc)')} aria-label={tr('Close dialog')} onClick={requestClose}><Icon name="close" size={16} /></button>
         </div>
         <div class="se-body">
           <div class="se-tools" role="toolbar" aria-label={tr('Symbol tools')}>

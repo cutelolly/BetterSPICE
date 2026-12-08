@@ -2,6 +2,7 @@
 // One editor at a time, positioned at host-relative CSS px, design tokens only. Enter applies, Esc cancels,
 // clicking elsewhere cancels. A validator can reject the text with a message shown under the field.
 import { parseEng } from '../engine/format';
+import { tr } from '../i18n/tr';
 
 export interface InlineAsk {
   /** caption above the field, e.g. "Net label name" or "R1 resistance" */
@@ -64,7 +65,8 @@ export function inlineEdit(host: HTMLElement, x: number, y: number, a: InlineAsk
   inp.setAttribute('aria-label', a.label);
   const msg = document.createElement('div');
   msg.className = 'msg';
-  const hint = a.hint ?? 'Enter to apply · Esc to cancel';
+  // 未单独提供提示时也走翻译，避免右键重命名/数值编辑框底部仍显示英文操作说明。
+  const hint = a.hint ?? tr('Enter to apply · Esc to cancel');
   msg.textContent = hint;
   lab.htmlFor = inp.id = 'bs-inline-' + Math.random().toString(36).slice(2, 8);
   el.append(lab, inp, msg);
@@ -118,8 +120,9 @@ export function inlineEdit(host: HTMLElement, x: number, y: number, a: InlineAsk
 
 /** Validator for net / label names: no spaces, not empty. */
 export function validName(t: string): string | null {
-  if (!t) return 'Type a name or press Esc.';
-  if (/\s/.test(t)) return 'Names cannot contain spaces. Use _ instead.';
+  // 名称校验会被网络标签、原理图页和域名等多个右键流程复用，统一返回当前语言的错误说明。
+  if (!t) return tr('Type a name or press Esc.');
+  if (/\s/.test(t)) return tr('Names cannot contain spaces. Use _ instead.');
   return null;
 }
 

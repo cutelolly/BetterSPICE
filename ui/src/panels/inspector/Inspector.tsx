@@ -15,7 +15,7 @@ import { engineValue } from '@/engine/format';
 import { potSplit } from '@/engine/pot';
 import { EngInput } from '@/shell/EngInput';
 import { Sym } from '@/panels/library/symbols';
-import { paramDefs, TYPE_NAME, TYPE_SYM, basicDefs, type ParamDef } from './params';
+import { paramDefs, partTypeName, TYPE_SYM, basicDefs, type ParamDef } from './params';
 import { openModelDialog, advancedDefs, hasVendorModel } from '@/panels/model/ModelDialog';
 import { quickKindOf } from '@/panels/model/quick';
 import { TlineExtra, TlineGeo, tlineDefs } from './tline';
@@ -267,7 +267,7 @@ export function Inspector() {
   void ensureChecks();
   const dsc = model ? checkOfPart(part) : undefined;
   const edited = !!model && typeof part.p?.modelText === 'string' && part.p.modelText.trim() !== '';
-  const typeName = tr(TYPE_NAME[part.type] ?? CATALOG[part.type]?.name ?? part.type);
+  const typeName = partTypeName(part.type);
   const nAll = advancedDefs(part).length;
   // keyed by part: a field being typed in belongs to its part, never to the next one selected (an AI select, a reload)
   return (
@@ -433,7 +433,7 @@ function OtherSelection({ ids }: { ids: string[] }) {
         <div class="insp-actions">
           <button class="insp-btn" onClick={() => showModulePins(module.id)}>{tr('Module pins…')}</button>
           <button class="insp-btn ghost" onClick={() => { showModulePins(module.id); const t = moduleTarget.peek(); if (t) showToast(watchModule(t), 5000); }}>{tr('Put its inputs and outputs on a scope')}</button>
-          <button class="insp-btn ghost" onClick={() => editSubcircuit(first)}>{tr('Open inside')} <kbd>Dbl-click</kbd></button>
+          <button class="insp-btn ghost" onClick={() => editSubcircuit(first)}>{tr('Open inside')} <kbd>{tr('Dbl-click')}</kbd></button>
         </div>
       )}
       {probe && (

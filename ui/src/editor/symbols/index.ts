@@ -128,10 +128,10 @@ export function drawSymbol(pen: Pen, def: SymDef, s: SymState) {
     const [leftEnd, rightStart] = def.leadEnds?.(s) ?? [-b, b];
     const x0 = Math.max(-h, Math.min(h, leftEnd));
     const x1 = Math.max(-h, Math.min(h, rightStart));
-    if (h > x0) {
+    if (x0 > -h) {
       pen.begin(); pen.M(-h, 0); pen.L(x0, 0); pen.stroke(0, def.leadWidth);
     }
-    if (h > x1) {
+    if (x1 < h) {
       pen.begin(); pen.M(x1, 0); pen.L(h, 0); pen.stroke(1, def.leadWidth);
     }
   } else if (def.leads) {

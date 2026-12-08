@@ -221,6 +221,7 @@ export const zh: Record<MessageKey, string> = {
 
   'assistant.title': '模型助手',
   'assistant.badge': '本地检索 · 非等效证明',
+  'assistant.dragTip': '拖动此标题栏可移动面板',
   'assistant.intro': '输入中英文功能描述、参数或具体型号。除非你明确启用远程 AI，查询不会发送到外部服务。候选只按目录文本评分，额定值、封装和引脚兼容性仍需人工核对。',
   'assistant.queryPlaceholder': '例如：低功耗轨到轨运放、8 脚、10 MHz，或 LM358',
   'assistant.queryLabel': '模型查询',

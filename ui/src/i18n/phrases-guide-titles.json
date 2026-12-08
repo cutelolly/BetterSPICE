@@ -1,4 +1,6 @@
 {
+  "Suggest a feature": "功能建议",
+  "Datasheet status of a model": "模型的数据手册状态",
   "Learn": "学习指南",
   "How do I…?": "如何完成…？",
   "Fix a problem": "解决问题",
@@ -488,5 +490,9 @@
   "Every device with every parameter, its unit, default, range and where its value comes from. Digital logic, control blocks, transmission lines, the model catalogue, the model dialog, the Part Wizard and the symbol editor.": "介绍每种器件的所有参数、单位、默认值、范围和取值来源，以及数字逻辑、控制块、传输线、模型目录、模型对话框、器件向导和符号编辑器。",
   "The calculator window, then each of the 17 calculators: its Simple and Advanced views, every field, result, check and warning, the library pickers, how it places and checks its circuit in the simulator, its method and sources, and worked examples.": "先介绍计算器窗口，再逐一介绍 17 个计算器：简洁与高级视图、每个字段、结果、检查和警告、器件库选型器、如何在仿真器中放置并检查电路、计算方法与资料来源，以及示例。",
   "The circuit, part and symbol file formats, importing KiCad and EasyEDA Pro, exporting pictures, netlists and reports, AI agents, and the bspice command line.": "介绍电路、器件和符号文件格式，KiCad 与 EasyEDA Pro 导入，图片、网表和报告导出，AI 代理，以及 bspice 命令行。",
-  "Example circuits worth opening first, every Part Wizard template field, environment variables, install details and how the engine is verified.": "介绍值得优先打开的示例电路、器件向导模板的每个字段、环境变量、安装详情，以及引擎的验证方式。"
+  "Example circuits worth opening first, every Part Wizard template field, environment variables, install details and how the engine is verified.": "介绍值得优先打开的示例电路、器件向导模板的每个字段、环境变量、安装详情，以及引擎的验证方式。",
+  "Tutorial": "教程",
+  "How-to": "操作指南",
+  "Explanation": "概念说明",
+  "Look-up": "查阅资料"
 }

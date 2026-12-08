@@ -1997,7 +1997,7 @@ DEALINGS IN THE SOFTWARE.
 
 
 ================================================================================
-betterspice 1.0.0
+betterspice 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
@@ -3264,61 +3264,61 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 
 ================================================================================
-bs-cli 1.0.0
+bs-cli 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-cols 1.0.0
+bs-cols 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-engine 1.0.0
+bs-engine 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-import 1.0.0
+bs-import 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-live 1.0.0
+bs-live 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-models 1.0.0
+bs-models 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-ngspice 1.0.0
+bs-ngspice 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-parts 1.0.0
+bs-parts 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-update 1.0.0
+bs-update 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
 
 ================================================================================
-bs-verify 1.0.0
+bs-verify 1.1.0
 Licence (Cargo metadata): not specified
 Source: workspace
 Licence text: BetterSPICE-LICENSE.txt in this directory (workspace component).
@@ -25082,7 +25082,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ================================================================================
-pin-project-lite 0.2.17
+pin-project-lite 0.2.19
 Licence (Cargo metadata): Apache-2.0 OR MIT
 Source: registry+https://github.com/rust-lang/crates.io-index
 Repository: https://github.com/taiki-e/pin-project-lite

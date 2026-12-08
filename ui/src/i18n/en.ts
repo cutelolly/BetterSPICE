@@ -220,6 +220,7 @@ export const en = {
 
   'assistant.title': 'Model assistant',
   'assistant.badge': 'Local search · not proof of equivalence',
+  'assistant.dragTip': 'Drag this title bar to move the panel',
   'assistant.intro': 'Describe a function, parameter or exact model in Chinese or English. Queries are not sent to external AI unless you explicitly enable it. Candidates are ranked only by catalog text; ratings, packages and pin compatibility still require manual review.',
   'assistant.queryPlaceholder': 'e.g. low-power rail-to-rail op-amp, 8 pins, 10 MHz. Or LM358',
   'assistant.queryLabel': 'Model query',
@@ -713,7 +714,7 @@ export const en = {
   'examples.verified': 'Every example is verified to converge',
   'examples.needsVendor': 'needs a vendor model',
   'examples.needsLibrary': 'needs the model library',
-  'examples.needsLibraryTip': 'Simulate runs the vendor chip model from the BetterSPICE Model library. Without that library Simulate says so and the live view leaves the chip\'s pins open.',
+  'examples.needsLibraryTip': 'Simulate runs the vendor chip model from the BetterSPICE Model library. Without that library Simulate shows a missing-model warning and the live view leaves the chip\'s pins open.',
   'examples.couldNotLoad': 'Could not load {path}',
   'examples.unsavedNewTab': 'The open circuit has unsaved changes, so the example opened in a new tab.',
 

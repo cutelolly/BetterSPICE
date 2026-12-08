@@ -40,7 +40,7 @@ function reportSummary(ch: ReportChoice, ran: string[], desktop: boolean): strin
   const names = miss.map(m => tr(m.label)).join(', ');
   return ch.runMissing
     ? `${summary} ${trf('{names} will be run for the report.', { names })}`
-    : `${summary} ${trf('{names} have no result yet and will say so. Tick "run what is missing" to run them.', { names })}`;
+    : `${summary} ${trf('{names} have no result yet and are listed as missing in the report. Tick "run what is missing" to run them.', { names })}`;
 }
 
 export function ReportDialog() {

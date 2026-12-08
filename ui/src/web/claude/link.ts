@@ -7,6 +7,7 @@ import { callAsAgent } from '@/agent/bridge';
 import { openDialog, showToast } from '@/state/ui';
 import { cleanArgs, errorResult, filterExamples, toMcpResult, TAB_OPEN_TOOLS, MAX_NEW_TABS, MAX_QUEUED, type McpResult } from './shape';
 import TOOLS from '../../../../web/mcp-tools.json';
+import { tr } from '@/i18n/tr';
 
 export type Phase = 'off' | 'connecting' | 'waiting' | 'asking' | 'allowed' | 'live' | 'ended';
 export interface LinkState { phase: Phase; code: string; ttl: number; since: number; from: string; calls: number; last: string; reason: string; mismatch: boolean }
@@ -44,7 +45,17 @@ async function runTool(tool: string, rawArgs: unknown): Promise<McpResult> {
 
 function reply(msg: object) { try { ws?.send(JSON.stringify(msg)); } catch { /* closed */ } }
 
-/** Opens the pairing: a new code from the server. */
+/**
+ * 启动当前标签页与 Claude Web 服务的配对连接。
+ *
+ * 背景：通过 WebSocket 获取配对码和授权状态；只有用户在界面中允许后，Claude 才能调用
+ * 受限工具。连接成功提示和其他固定界面消息使用当前语言，服务端返回的 reason 保持原文。
+ *
+ * @returns 无返回值；若已有连接则直接返回，否则异步更新 link 状态。
+ * @throws WebSocket 构造失败在内部转换为 connecting/ended 状态，不向调用方抛出。
+ * @example
+ * startPairing(); // 随后显示配对码并等待用户授权
+ */
 export function startPairing() {
   if (ws) return;
   gen++; queued = 0; opened = 0;
@@ -59,7 +70,7 @@ export function startPairing() {
     if (m.t === 'code') set({ phase: 'waiting', code: String(m.code), ttl: Number(m.ttl) || 600, since: Date.now() });
     else if (m.t === 'claim') { claimId = String(m.id); set({ phase: 'asking', from: String(m.from || 'Claude'), mismatch: m.mismatch === true }); openDialog('claude'); }
     else if (m.t === 'claim-over') { claimId = ''; if (['asking', 'allowed'].includes(link.peek().phase)) set({ phase: 'waiting', from: '' }); }
-    else if (m.t === 'paired') { set({ phase: 'live', since: Date.now(), calls: 0, last: '' }); showToast('Claude is connected to this circuit. You can disconnect at any time in Help > Connect Claude.', 6000); }
+    else if (m.t === 'paired') { set({ phase: 'live', since: Date.now(), calls: 0, last: '' }); showToast(tr('Claude is connected to this circuit. You can disconnect at any time in Help > Connect Claude.'), 6000); }
     else if (m.t === 'ended') { gen++; set({ phase: 'ended', reason: String(m.reason || 'The connection ended.') }); }
     else if (m.t === 'call' && link.peek().phase === 'live') {
       const id = m.id, tool = String(m.tool), my = gen;

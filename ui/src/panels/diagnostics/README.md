@@ -7,3 +7,4 @@ The Diagnostics tab of the bottom dock. `Diagnostics.tsx` lists every diagnostic
 | File | What it does |
 |---|---|
 | `Diagnostics.tsx` | The `Diagnostics` component. |
+| `messages.ts` | Diagnostic codes to plain explanations, likely fixes and severity grouping. |

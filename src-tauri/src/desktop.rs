@@ -488,6 +488,72 @@ fn tail_lines(text: &str, n: usize) -> String {
     all[all.len().saturating_sub(n)..].join("\n")
 }
 
+/// MCP 管理页日志查看器的一次只读快照。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogSnapshot {
+    /// 实际读取的固定日志文件完整路径，供用户定位文件。
+    pub path: String,
+    /// 末尾指定行数的日志文本；文件不存在时为空字符串。
+    pub content: String,
+    /// 当前文件是否存在。不存在与“读取失败”不同，后者由命令返回 Err。
+    pub exists: bool,
+    /// 原文件行数是否超过本次返回上限。
+    pub truncated: bool,
+    /// 原文件总行数（按换行分隔，忽略末尾空行）。
+    pub total_lines: usize,
+    /// 文件最后修改时间的 Unix 秒；无法读取元数据时为 None。
+    pub modified_secs: Option<u64>,
+}
+
+/// 读取当前或上一份应用日志，仅供 MCP/诊断页面展示。
+///
+/// `source` 只接受 `current` 和 `previous`，路径由程序固定，前端不能借此读取任意文件。
+/// 与“帮助 > 报告问题”的 500 行限制分开：这里最多返回 2000 行，便于在管理页追溯连接错误。
+/// 文件不存在时返回空快照；权限不足、路径为目录等读取错误会返回给界面，避免误判为无日志。
+#[tauri::command]
+pub fn diagnostic_log_read(source: Option<String>, lines: Option<usize>) -> Result<LogSnapshot, String> {
+    let previous = matches!(source.as_deref(), Some("previous"));
+    if let Some(value) = source.as_deref() {
+        if !matches!(value, "current" | "previous") {
+            return Err(format!("Unknown log source: {value}"));
+        }
+    }
+    let path = if previous {
+        log_path().with_extension("log.old")
+    } else {
+        log_path()
+    };
+    let display = path.display().to_string();
+    let metadata = std::fs::metadata(&path);
+    if metadata.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        return Ok(LogSnapshot {
+            path: display,
+            content: String::new(),
+            exists: false,
+            truncated: false,
+            total_lines: 0,
+            modified_secs: None,
+        });
+    }
+    let modified_secs = metadata.ok().and_then(|m| {
+        m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs()))
+    });
+    let bytes = std::fs::read(&path).map_err(|e| format!("Cannot read log {display}: {e}"))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let total_lines = text.lines().count();
+    let limit = lines.unwrap_or(1000).clamp(1, 2000);
+    let content = tail_lines(&text, limit);
+    Ok(LogSnapshot {
+        path: display,
+        content,
+        exists: true,
+        truncated: total_lines > limit,
+        total_lines,
+        modified_secs,
+    })
+}
+
 /// What a close request does: go through (`None`), or ask with this message (unsaved tabs, and the user has not
 /// confirmed closing yet).
 pub fn close_prompt(st: &DesktopState) -> Option<String> {

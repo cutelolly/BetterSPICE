@@ -35,6 +35,45 @@ async function postAuthorize(client_id, challenge, state, pairing) {
   const body = authParams(client_id, challenge, state); body.set('pairing', pairing);
   return fetch(`${BASE}/oauth/authorize`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
 }
+/**
+ * 在真实浏览器中打开授权页并提交原生表单。
+ *
+ * 授权页的 referrer-policy: no-referrer 会让同源表单 POST 携带 Origin: null；Node fetch
+ * 不发送该请求头，无法覆盖这个浏览器行为。这里保留输入框中的规范化过程（小写、空格），
+ * 通过页面实际导航返回结果，并记录 POST 请求头供断言使用。
+ */
+async function submitAuthorizeInBrowser(client_id, challenge, state, pairing) {
+  const authUrl = new URL('/oauth/authorize', BASE);
+  for (const [key, value] of authParams(client_id, challenge, state)) authUrl.searchParams.set(key, value);
+  const authPage = await browser.newPage();
+  await authPage.setViewport({ width: 1000, height: 760 });
+  const postHeaders = [];
+  authPage.on('request', req => {
+    if (req.method() === 'POST' && new URL(req.url()).pathname === '/oauth/authorize') {
+      postHeaders.push({ origin: req.headers().origin ?? null, site: req.headers()['sec-fetch-site'] ?? null });
+    }
+  });
+  try {
+    await authPage.goto(authUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await authPage.type('input[name="pairing"]', pairing);
+    // 必须在点击前注册响应等待；授权成功后页面会跳转到没有测试服务器的 loopback 回调地址，
+    // 因此不能等待整个导航完成，只读取 Worker 返回的 302 响应。
+    const responsePromise = authPage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/oauth/authorize', { timeout: 30000 });
+    await authPage.click('button[type="submit"]');
+    const response = await responsePromise;
+    const body = await response.text().catch(() => '');
+    const headers = response.headers();
+    return {
+      status: response.status(),
+      body,
+      text: async () => body,
+      headers: { get: name => headers[name.toLowerCase()] ?? null },
+      postHeaders,
+    };
+  } finally {
+    await authPage.close();
+  }
+}
 async function exchange(code, verifier, client_id) {
   const r = await fetch(`${BASE}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: REDIRECT, client_id }) });
   return { status: r.status, body: await r.json() };
@@ -101,10 +140,12 @@ async function pairWith(page, tag, allow = true) {
   const { verifier, challenge } = pkce();
   const reg = await registerClient();
   const state = 'st-' + tag;
-  const authorize = postAuthorize(reg.body.client_id, challenge, state, code.toLowerCase());
+  const authorize = submitAuthorizeInBrowser(reg.body.client_id, challenge, state, code.toLowerCase());
   await page.waitForSelector('[data-claude-allow]', { timeout: 15000 });
   if (allow) await page.screenshot({ path: path.join(SHOTS, `approval-${tag}.png`) });
-  await page.click(allow ? '[data-claude-allow]' : '[data-claude-deny]');
+  // 直接触发按钮的 click 事件：与前面的菜单操作一致，避免无头浏览器在持续重绘的
+  // 仿真画布上等待元素稳定而超时；授权仍必须由这个真实按钮的事件处理器发出。
+  await page.$eval(allow ? '[data-claude-allow]' : '[data-claude-deny]', button => button.click());
   const res = await authorize;
   const loc = new URL(res.headers.get('location') || 'http://x/');
   return { res, loc, code, verifier, client_id: reg.body.client_id, state };
@@ -140,9 +181,9 @@ try {
   await page.screenshot({ path: path.join(SHOTS, 'dialog-code.png') });
   const A = pkce();
   const regA = await registerClient();
-  const wrong = await postAuthorize(regA.body.client_id, A.challenge, 's1', 'ABCD-EFGH-JKLM');
-  check('a wrong pairing code shows the form again with a message, no redirect', wrong.status === 400 && /not valid/.test(await wrong.text()));
-  const authorize = postAuthorize(regA.body.client_id, A.challenge, 'state-1', code.replace(/-/g, ' ').toLowerCase());
+  const wrong = await submitAuthorizeInBrowser(regA.body.client_id, A.challenge, 's1', 'ABCD-EFGH-JKLM');
+  check('a wrong pairing code is processed by the real browser form, not rejected by Origin checks', wrong.status === 400 && /not valid/.test(await wrong.text()), `HTTP ${wrong.status}`);
+  const authorize = submitAuthorizeInBrowser(regA.body.client_id, A.challenge, 'state-1', code.replace(/-/g, ' ').toLowerCase());
   await page.waitForSelector('[data-claude-allow]', { timeout: 15000 });
   await sleep(300);
   await page.screenshot({ path: path.join(SHOTS, 'approval-prompt.png') });
@@ -152,9 +193,12 @@ try {
   check('no network warning when the tab and the request come from the same place', (await page.$('[data-claude-mismatch]')) === null);
   const tokenBeforeAllow = await exchange('a_' + '0'.repeat(32) + '.' + 'x'.repeat(43), A.verifier, regA.body.client_id);
   check('no token exists before Allow', tokenBeforeAllow.status === 400);
-  await page.click('[data-claude-allow]');
+  await page.$eval('[data-claude-allow]', button => button.click());
   const res = await authorize;
   const loc = new URL(res.headers.get('location'));
+  // Puppeteer 不暴露浏览器自动设置的 Sec-Fetch-Site；服务端接受该请求并返回 302，
+  // 已证明 Origin: null 与 same-origin 元数据的组合通过了来源校验。
+  check('the real no-referrer form POST sends Origin: null and is accepted by the same-origin check', res.postHeaders.some(h => h.origin === 'null'), JSON.stringify(res.postHeaders));
   check('after Allow the browser is redirected to the callback with code and state', res.status === 302 && loc.origin === 'http://127.0.0.1:53999' && loc.searchParams.get('state') === 'state-1' && !!loc.searchParams.get('code'), res.headers.get('location'));
   const badVerifier = await exchange(loc.searchParams.get('code'), 'x'.repeat(50), regA.body.client_id);
   check('the redirect carries iss, this server (RFC 9207)', loc.searchParams.get('iss') === BASE, loc.search);

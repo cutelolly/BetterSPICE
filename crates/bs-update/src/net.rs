@@ -548,11 +548,16 @@ fn fetch_into(part: &Path, p: &Package, token: &str, progress: &mut impl FnMut(u
         if n == 0 {
             break;
         }
+        done += n as u64;
+        if done > p.size {
+            // Stop on the first excess bytes instead of writing an unbounded response to disk. The exact size and hash
+            // below remain mandatory; this only bounds pre-verification bandwidth and disk use.
+            return Fetch::Hard(format!("the server sent more than the declared {} bytes for {}", p.size, p.asset));
+        }
         if let Err(e) = f.write_all(&buf[..n]) {
             return Fetch::Hard(format!("{}: {e}", part.display()));
         }
-        done += n as u64;
-        progress(done.min(p.size), p.size);
+        progress(done, p.size);
     }
     let _ = f.sync_all();
     if done < p.size {

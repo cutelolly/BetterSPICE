@@ -183,6 +183,7 @@ const COMMAND_ZH: Readonly<Record<string, string>> = {
   'tools.myParts': '我的器件（器件库）',
   'tools.search': '搜索模型和器件',
   'tools.modelAssistant': '查找相似模型 / 派生副本…',
+  'tools.mcpSettings': 'MCP / Agent 连接…',
   'tools.aiDemo': '模拟 AI 代理会话（演示）',
   'tools.clearActivity': '清除活动记录',
   'tools.clearConsole': '清除控制台',
@@ -204,6 +205,7 @@ const COMMAND_ZH: Readonly<Record<string, string>> = {
   'help.updates': '检查更新…',
   'help.autoUpdates': '自动检查更新',
   'help.report': '报告问题…',
+  'help.suggest': '功能建议…',
   'help.patch': '安装补丁文件…',
   'help.logFolder': '打开日志文件夹',
   'help.about': '关于 BetterSPICE',
@@ -212,7 +214,7 @@ const COMMAND_ZH: Readonly<Record<string, string>> = {
 /** 菜单路径中的分组名；只翻译界面分组，不触碰用于排序的英文 menuPath。 */
 const MENU_SEGMENT_ZH: Readonly<Record<string, string>> = {
   File: '文件', Edit: '编辑', View: '视图', Place: '放置', Simulate: '仿真', Analysis: '分析',
-  Tools: '工具', Examples: '示例', Help: '帮助',
+  Tools: '工具', Examples: '示例', Help: '帮助', 'MCP & Agent connections': 'MCP 与 Agent 连接',
   Theme: '主题', 'Live look': '实时外观', 'Scope tools': '示波器工具', 'Show tab': '显示标签页',
   Speed: '速度', Threads: '线程', Language: '语言', 'Transmission line': '传输线', 'Differential pair': '差分对',
   Recent: '最近使用', Other: '其他',

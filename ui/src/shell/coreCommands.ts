@@ -367,7 +367,7 @@ export function registerCoreCommands() {
     { id: 'sim.setup', label: 'Simulation setup…', hotkey: 'F6', menuPath: 'Simulate/Setup', group: 2, run: () => openDialog('simsetup') },
     // the Newton predictor (state/predictor.ts): off by default, remembered per viewer; a run made with it says so in its header
     { id: 'sim.predictor', label: 'Newton predictor (faster, not exact)', menuPath: 'Simulate/Newton predictor', group: 2, checked: () => predictorOn.value,
-      run: () => { predictorOn.value = !predictorOn.peek(); showToast(predictorOn.peek() ? trf('{note}. Simulate runs made with it say so.', { note: setupPredictorNote(predictorNote()) }) : tr('Newton predictor off. Simulate gives the exact results again.')); } },
+      run: () => { predictorOn.value = !predictorOn.peek(); showToast(predictorOn.peek() ? trf('{note}. The transient-analysis header names the Newton predictor for runs made with it.', { note: setupPredictorNote(predictorNote()) }) : tr('Newton predictor off. Simulate gives the exact results again.')); } },
     // Threads: cores a parameter step / the desktop app's native engines may use (state/threads.ts); Auto leaves one for the UI
     { id: 'sim.threads.auto', label: `Threads: Auto (${autoThreads()})`, menuPath: `Simulate/Threads/Auto (${autoThreads()})`, group: 3, checked: () => threadSetting.value === 'auto',
       run: () => { threadSetting.value = 'auto'; showToast(trf('Threads: Auto, {using} of {cores} cores (one is left for the UI).', { using: autoThreads(), cores: cores() })); } },
@@ -396,7 +396,8 @@ export function registerCoreCommands() {
     { id: 'tools.myParts', label: 'My parts (library)', hotkey: 'Ctrl+Alt+M', menuPath: 'Tools/My parts', group: 0, run: showMyParts },
     { id: 'tools.search', label: 'Search models and parts', hotkey: '/', menuPath: 'Tools/Search', group: 0, run: () => { showPane('lib'); requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#lib-search')?.focus()); } },
     { id: 'tools.modelAssistant', label: 'Find similar models / derive a copy…', menuPath: 'Tools/Model assistant', group: 0, run: () => { void import('@/panels/model-assistant/ModelAssistant').then(m => m.openModelAssistant()); } },
-    { id: 'tools.mcpSettings', label: 'MCP / Agent connections…', menuPath: 'Tools/MCP & Agent connections', group: 0, enabled: () => isDesktop(), disabledHint: 'MCP connection management requires the local BetterSPICE desktop app or its browser mode.', run: () => openDialog('mcp') },
+    // 菜单项始终可打开：普通浏览器中也允许查看说明和可复制的配置，桌面专属操作在对话框内单独禁用。
+    { id: 'tools.mcpSettings', label: 'MCP / Agent connections…', menuPath: 'Tools/MCP & Agent connections', group: 0, run: () => openDialog('mcp') },
     // PARKED: the demo edits the open circuit (RL, C1) and was never confirmed for the release. Off unless switched on (shell/parked.ts).
     ...(parkedOn('aiDemo') ? [{ id: 'tools.aiDemo', label: 'Simulate an AI agent session (demo)', hotkey: 'Ctrl+Alt+I', menuPath: 'Tools/AI demo', group: 1, run: aiDemo }] : []),
     { id: 'tools.clearActivity', label: 'Clear activity log', hotkey: 'Ctrl+Alt+L', menuPath: 'Tools/Clear activity', group: 1, run: () => {

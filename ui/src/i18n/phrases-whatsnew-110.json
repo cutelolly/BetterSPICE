@@ -1,0 +1,18 @@
+{
+  "Suggest a feature": "功能建议",
+  "Help > Suggest a feature sends what you would like to the developer, with up to 3 pictures. You see everything before you press Send.": "通过“帮助 > 功能建议”，可以把你希望增加的功能发送给开发者，最多可附 3 张图片。按下“发送”前可以查看全部内容。",
+  "Datasheet status on every model": "每个模型的数据手册状态",
+  "Models not yet checked against their datasheet carry an amber Unverified tag. Models fixed from their datasheet show Corrected from datasheet in the library.": "尚未与数据手册核对的模型会显示琥珀色“未核对”标签。已根据数据手册修正的模型会在器件库中显示“已按数据手册修正”。",
+  "Updated model library": "更新的模型库",
+  "Thousands more models checked against their maker's datasheet, and the ones that disagreed corrected. The vendor's original files stay as they were.": "又有数千个模型完成了与厂商数据手册的核对，并修正了不一致之处。厂商原始文件保持不变。",
+  "Live view speed you can trust": "值得信赖的实时视图速度",
+  "The toolbar and status bar show how fast the live view really runs and the step it actually takes.": "工具栏和状态栏会显示实时视图的真实运行速度，以及实际采用的步长。",
+  "Safer SPICE runs": "更安全的 SPICE 运行",
+  "Only reviewed lines from circuit and model files reach ngspice. Lines that could read files or start programs are left out, with a warning that names them.": "只有电路和模型文件中经过审查的行才能送入 ngspice。可能读取文件或启动程序的行会被省略，并显示列出这些行的警告。",
+  "Exported netlist matches Simulate": "导出的网表与“仿真”一致",
+  "File > Export SPICE netlist writes the same deck Simulate runs.": "“文件 > 导出 SPICE 网表”写出的输入文件与“仿真”运行时使用的内容相同。",
+  "ngspice help for your system": "适用于你系统的 ngspice 帮助",
+  "If ngspice is missing, the message gives the fix for Windows, macOS or your Linux.": "如果缺少 ngspice，提示会给出适用于 Windows、macOS 或你所用 Linux 的解决方法。",
+  "Fixes": "修复",
+  "Simulate in the web app no longer fails on long runs, the live view stops offering false start-up kicks, vendor counter models load again, and Save As never writes over another design.": "网页应用中的“仿真”不再因长时间运行而失败，实时视图不再提供错误的启动扰动，厂商计数器模型可重新加载，“另存为”也绝不会覆盖另一个设计。"
+}

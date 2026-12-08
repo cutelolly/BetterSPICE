@@ -476,13 +476,31 @@ test('the form of the authorize page only takes posts from this site (F8)', asyn
   const { d } = await openPairing();
   const env = fakeEnv(d);
   const client = W.makeClientId(['http://127.0.0.1:5555/callback']);
-  const form = new URLSearchParams({ response_type: 'code', client_id: client, redirect_uri: 'http://127.0.0.1:5555/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256', state: 's', pairing: 'ABCD' });
+  const form = new URLSearchParams({ response_type: 'code', client_id: client, redirect_uri: 'http://127.0.0.1:5555/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256', state: 's', resource: 'https://app.example/mcp', pairing: 'ABCD' });
   const post = extra => W.handleClaude(new Request('https://app.example/oauth/authorize', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': freshIp(), ...extra }, body: form }), env, url('/oauth/authorize'));
+  const getUrl = new URL(`https://app.example/oauth/authorize?${form}`);
+  const get = await W.handleClaude(new Request(getUrl), env, getUrl);
+  const getBody = await get.text();
+  assert.equal(get.status, 200, getBody);
+  assert.equal(get.headers.get('referrer-policy'), 'no-referrer', 'the page must keep the policy that makes native form Origin null');
+  assert.match(getBody, /<form method="post" action="\/oauth\/authorize"/);
+  for (const name of ['response_type', 'client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'resource']) {
+    assert.match(getBody, new RegExp(`<input type="hidden" name="${name}"`), `the form preserves ${name} for POST validation`);
+  }
+  // 模拟浏览器把 GET 页面中的隐藏字段原样回传，而不是复用最初的完整授权 URL。
+  const hidden = new URLSearchParams([...getBody.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(m => [m[1], m[2].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')]));
+  hidden.set('pairing', 'ABCD');
+  const postHidden = extra => W.handleClaude(new Request('https://app.example/oauth/authorize', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': freshIp(), ...extra }, body: hidden }), env, url('/oauth/authorize'));
   assert.equal((await post({ origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post({ origin: 'null' })).status, 403, 'without same-origin Fetch metadata, opaque Origin is not trusted');
+  assert.equal((await post({ origin: 'null', 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await post({ origin: 'null', 'sec-fetch-site': 'same-site' })).status, 403);
+  assert.equal((await post({ origin: 'https://evil.example', 'sec-fetch-site': 'same-origin' })).status, 403, 'contradictory headers are not treated as same-origin');
   assert.equal((await post({ 'sec-fetch-site': 'cross-site' })).status, 403);
   assert.equal((await post({ 'sec-fetch-site': 'same-site' })).status, 403);
   assert.equal(env.calls, 0, 'refused before any work');
-  assert.equal((await post({ origin: 'https://app.example', 'sec-fetch-site': 'same-origin' })).status, 400, 'the page itself posts: processed (not a code here)');
+  assert.equal((await postHidden({ origin: 'null', 'sec-fetch-site': 'same-origin' })).status, 400, 'no-referrer native form: Origin null and all hidden OAuth fields are accepted, then the invalid code is rejected');
+  assert.equal((await postHidden({ origin: 'https://app.example', 'sec-fetch-site': 'same-origin' })).status, 400, 'the page itself posts: processed (not a code here)');
   assert.equal((await post({})).status, 400, 'a client without those headers (Claude Code) is not refused');
 });
 

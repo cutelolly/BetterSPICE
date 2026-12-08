@@ -5,7 +5,7 @@ import './guide.css';
 import { Icon } from '@/shell/icons';
 import { getCommand, runCommand } from '@/shell/commands';
 import { focusBack } from '@/shell/focusBack';
-import { loadGuide, guideBase, plain, search, resolveId, type GuideLib, type GuideUnit, type Hit } from './data';
+import { loadGuide, guideBase, plain, search, resolveId, formatGuideDate, type GuideLib, type GuideUnit, type Hit } from './data';
 import { guideNav, guideGo, guideBack, guideForward, canBack, canForward, guideQuery, guidePlace, closeGuide, setGuidePlace, type GuidePlace } from './state';
 import { tr, trf } from '@/i18n/tr';
 import { locale } from '@/i18n/core';
@@ -26,13 +26,17 @@ function mark(text: string, q: string): string {
  * 用途：让目录、搜索结果与正文标题保持一致，同时不翻译整段手册正文。
  * 背景：guide.json 是构建生成的原始英文文档，直接改写会影响锚点、搜索索引和英文模式；
  * 因此在 HTML 渲染前按标签精确替换，并保留 id、class、href、编号及所有正文节点。
- * 参数：html 为单个 GuideUnit 的原始 HTML；translate 为当前语言的字符串翻译函数。
- * 返回值：标题文本替换后的 HTML；未命中标题结构的章节原样返回。
+ * 参数：html 为单个 GuideUnit 的 HTML；translate 为当前语言的字符串翻译函数；
+ *       language 可选，显式传入指南语言。中文 sidecar 已完成标题翻译，必须传 'zh' 跳过二次处理；
+ *       不传时沿用当前 locale，供旧调用和单元测试使用。
+ * 返回值：标题文本替换后的 HTML；未命中标题结构的章节或中文 sidecar 原样返回。
  * 异常：不解析或执行脚本，也不主动抛出异常；输入不是完整 HTML 时只做有限字符串替换。
  * 示例：localizeGuideHeadings('<h3 id="s01-1"><span class="m-hn">01.1</span>Install the desktop app</h3>', tr)
  *       会保留 01.1 与 id，仅把末尾英文标题替换为中文。
  */
-export function localizeGuideHeadings(html: string, translate: (english: string) => string): string {
+export function localizeGuideHeadings(html: string, translate: (english: string) => string, language: 'en' | 'zh' = locale.value): string {
+  // guide-zh.json 的标题、mini-toc 已随正文翻译；再次按英文短语处理会转义并破坏其中的 code/a 节点。
+  if (language === 'zh') return html;
   return html.replace(/<(h2|h3)\b([^>]*)>([\s\S]*?)<\/\1>|<a\b([^>]*)>(<span class="m-hn">[\d.]+<\/span>)([\s\S]*?)<\/a>/g,
     (whole, heading: string | undefined, attrs: string | undefined, inner: string | undefined,
       linkAttrs: string | undefined, number: string | undefined, linkText: string | undefined) => {
@@ -88,14 +92,20 @@ export function GuideView({ place, onClose }: { place: GuidePlace; onClose?: () 
   const [count, setCount] = useState(0);
   const ranges = useRef<Range[]>([]);
 
-  useEffect(() => { loadGuide().then(setLib, e => setErr(String(e?.message ?? e))); }, []);
+  useEffect(() => {
+    let active = true;
+    setErr('');
+    setLib(null);
+    loadGuide().then(next => { if (active) setLib(next); }, e => { if (active) setErr(String(e?.message ?? e)); });
+    return () => { active = false; };
+  }, [locale.value]);
   const hits = useMemo<Hit[]>(() => (lib && q.trim() ? search(lib, q.trim(), 40, tr) : []), [lib, q, locale.value]);
   const rid = lib ? resolveId(lib, nav.id) : nav.id;
   const unit: GuideUnit | null = lib && nav.id !== 'toc' ? lib.unitOfId.get(rid) ?? null : null;
   const contents = nav.id === 'toc';
   const showHits = q.trim().length > 0;
   const base = useMemo(() => guideBase() + 'img/', []);
-  const html = useMemo(() => (unit ? localizeGuideHeadings(unit.html.replace(/src="img\//g, `src="${base}`), tr) : ''), [unit, base, locale.value]);
+  const html = useMemo(() => (unit && lib ? localizeGuideHeadings(unit.html.replace(/src="img\//g, `src="${base}`), tr, lib.language) : ''), [unit, base, lib, locale.value]);
 
   // scroll to the section (or the top of the chapter), and mark the row or heading that was asked for. Pictures above
   // it load late (they are lazy) and push it down: until the reader scrolls, the section is put back in place as they land.
@@ -276,7 +286,7 @@ function Contents({ lib, go }: { lib: GuideLib; go: (id: string) => void }) {
   return (
     <div class="gd-contents">
       <h1>{tr('BetterSPICE user guide')}</h1>
-      <p class="gd-lead">{tr('The user manual, in the app. Version')} {lib.version}, {lib.date}{tr('. Press')} <kbd>F1</kbd> {tr('with the pointer over anything to open the section that explains it.')}</p>
+      <p class="gd-lead">{tr('The user manual, in the app. Version')} {lib.version}, {formatGuideDate(lib.date, locale.value)}{tr('. Press')} <kbd>F1</kbd> {tr('with the pointer over anything to open the section that explains it.')}</p>
       <ul class="gd-front">{lib.units.filter(u => u.front).map(u => <li key={u.key}><button onClick={() => go(u.key)}>{tr(u.title)}</button></li>)}</ul>
       {lib.parts.map(p => (
         <section key={p.id}>

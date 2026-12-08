@@ -186,7 +186,7 @@ fn stop_listener(hub: &Arc<Hub>) -> Result<(), String> {
     }
     hub.shutdown();
     if !hub.wait_until_stopped(Duration::from_secs(2)) {
-        return Err("The previous control-API listener did not stop within 2 seconds. No new listener was started; retry before changing the port.".into());
+        return Err("The previous control-API listener did not stop within 2 seconds. No new listener was started. Retry before changing the port.".into());
     }
     Ok(())
 }
@@ -445,14 +445,14 @@ pub fn agent_token_rotate(confirmed: bool, window: tauri::WebviewWindow) -> Resu
         return Err("Token rotation requires explicit confirmation.".into());
     }
     let Some(h) = hub() else {
-        return Err("The control API is not initialised; no token can be rotated.".into());
+        return Err("The control API is not initialised. No token can be rotated.".into());
     };
     // Serialise with stop/start/apply. Rotation itself does not rebind, but this avoids status/read races with a
     // lifecycle operation that could clear clients while the secret file is being replaced.
     let life = h.lifecycle_lock();
     let next = bs_cli::hub::try_random_token()?;
     if next == h.token() {
-        return Err("The random source returned the current token; no change was made. Retry rotation.".into());
+        return Err("The random source returned the current token. No change was made. Retry rotation.".into());
     }
     bs_cli::hub::write_token(&next)?;
     let disconnected = h.rotate_token(next.clone());

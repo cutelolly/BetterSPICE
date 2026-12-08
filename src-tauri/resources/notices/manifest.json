@@ -267,7 +267,7 @@
       },
       {
         "name": "betterspice",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -359,7 +359,7 @@
       },
       {
         "name": "bs-cli",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -368,7 +368,7 @@
       },
       {
         "name": "bs-cols",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -377,7 +377,7 @@
       },
       {
         "name": "bs-engine",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -386,7 +386,7 @@
       },
       {
         "name": "bs-import",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -395,7 +395,7 @@
       },
       {
         "name": "bs-live",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -404,7 +404,7 @@
       },
       {
         "name": "bs-models",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -413,7 +413,7 @@
       },
       {
         "name": "bs-ngspice",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -422,7 +422,7 @@
       },
       {
         "name": "bs-parts",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -431,7 +431,7 @@
       },
       {
         "name": "bs-update",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -440,7 +440,7 @@
       },
       {
         "name": "bs-verify",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "licence": null,
         "source": "workspace",
         "repository": null,
@@ -1901,7 +1901,7 @@
       },
       {
         "name": "pin-project-lite",
-        "version": "0.2.17",
+        "version": "0.2.19",
         "licence": "Apache-2.0 OR MIT",
         "source": "registry+https://github.com/rust-lang/crates.io-index",
         "repository": "https://github.com/taiki-e/pin-project-lite",
@@ -4045,7 +4045,7 @@
     "registryPackages": 321,
     "licenseTextCount": 561,
     "notice": "RUST-CRATES.txt",
-    "noticeSha256": "2ea8b700794998f977033867cee34dfe97976304a7c1b78a8addfc37e4aa6a2a"
+    "noticeSha256": "2d3afcaef97d06f92904458e5b30044c7a740c2e9178c8963114ae02401e964e"
   },
   "gaps": [
     "alloc-stdlib 0.3.0: no licence text file in local crate package (SPDX: BSD-3-Clause)",

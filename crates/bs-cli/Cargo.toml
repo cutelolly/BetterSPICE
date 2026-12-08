@@ -34,6 +34,8 @@ tiny-skia = "0.11"
 base64 = "0.22"
 # the SHA-256 of each skill file in the skills/list manifest (mcp_skills.rs); already in the build through bs-update
 sha2 = "0.10"
+# OS cryptographic randomness for the control-API bearer token (hub::random_token).
+getrandom = "0.2"
 regex = { version = "1", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }
 tungstenite = "0.24"
 serde.workspace = true

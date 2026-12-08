@@ -63,6 +63,7 @@
   "Likely cause:": "可能原因：",
   "Nets and parts the run did not save are added by a new run: a quick one starts at once, a long one waits for Run again.": "本次运行未保存的网络和器件需要重新运行才会加入：短仿真会立即开始，长仿真会等待你点击“重新运行”。",
   "New chart": "新图表",
+  "{note}. The transient-analysis header names the Newton predictor for runs made with it.": "{note}。使用 Newton 预测器的运行会在瞬态分析标题栏中标注该预测器。",
   "Newton predictor on": "已启用 Newton 预测器",
   "Not in this run: {signals}": "本次运行未包含：{signals}",
   "Not saved in this run: {signals}. ": "本次运行未保存：{signals}。",

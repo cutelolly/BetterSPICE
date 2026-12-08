@@ -97,7 +97,7 @@ test('desktop and web About both show the exact attribution, licence terms, warr
 test('HelpDialogs and the Help command retain the existing notices selector and desktop entry', () => {
   const helpSource = fs.readFileSync(path.join(ui, 'src/shell/HelpDialogs.tsx'), 'utf8');
   const commandSource = fs.readFileSync(path.join(ui, 'src/shell/coreCommands.ts'), 'utf8');
-  assert.match(helpSource, /aria-label="About BetterSPICE"/);
+  assert.match(helpSource, /aria-label=\{tr\('About BetterSPICE'\)\}/);
   assert.match(helpSource, /<AboutLegalLinks \/>/);
   assert.match(helpSource, /<LegalPanel \/>/);
   assert.match(commandSource, /id: 'help\.notices'[\s\S]*menuPath: 'Help\/Licences and notices'[\s\S]*run: openNoticesCommand/);

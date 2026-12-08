@@ -18,17 +18,7 @@ yanked = "warn"
 unmaintained = "workspace"
 ignore = [
     # Format: { id = "RUSTSEC-YYYY-NNNN", reason = "YYYY-MM-DD: why, and what clears it" }
-    # Dated exceptions, 2026-12-05 (IA5, audit item 2.6). The owner sees each one in the report
-    # .claude/agent-reports/ia5-supply-chain.md. Each clears when the crate moves to the
-    # patched version named here, and the line is then deleted.
-    # zip 2.6.1 is used by bs-unzip and bs-update. The fix is zip 9.0.0 or later (9.0.5 for
-    # 0548), a seven-major jump that changes the reader and writer API in both crates.
-    { id = "RUSTSEC-2026-0367", reason = "2026-12-05: zip 2.6.1 (bs-unzip, bs-update); fixed in zip >= 9.0.0, a major jump" },
-    { id = "RUSTSEC-2026-0368", reason = "2026-12-05: zip 2.6.1 (bs-unzip, bs-update); fixed in zip >= 9.0.0, a major jump" },
-    { id = "RUSTSEC-2026-0369", reason = "2026-12-05: zip 2.6.1 (bs-unzip, bs-update); fixed in zip >= 9.0.0, a major jump" },
-    { id = "RUSTSEC-2026-0429", reason = "2026-12-05: zip 2.6.1 (bs-unzip, bs-update); fixed in zip >= 9.0.0, a major jump" },
-    { id = "RUSTSEC-2026-0545", reason = "2026-12-05: zip 2.6.1 (bs-unzip, bs-update); fixed in zip >= 9.0.0, a major jump" },
-    { id = "RUSTSEC-2026-0548", reason = "2026-12-05: zip 2.6.1 (bs-unzip, bs-update); fixed in zip >= 9.0.5, a major jump" },
+    # The six obsolete zip 2.6.1 exceptions were removed on 2026-12-08; Cargo.lock uses zip 9.9.0.
     # curve25519-dalek 4.1.3 comes through ed25519-dalek 2.2.0 (bs-update, update signatures).
     # The fix is 5.1.0, which ed25519-dalek 2 does not accept.
     { id = "RUSTSEC-2026-0620", reason = "2026-12-05: curve25519-dalek 4.1.3 via ed25519-dalek 2.2.0 (bs-update); fixed in >= 5.1.0, which needs a new ed25519-dalek" },

@@ -152,7 +152,7 @@ test('hints are read from the registry, not typed', () => {
   const read = f => fs.readFileSync(path.join(here, '../src', f), 'utf8');
   const bar = read('shell/StatusBar.tsx'), tb = read('shell/Toolbar.tsx');
   assert.match(bar, /hotkeyOf\('edit\.rotate'\)/);
-  assert.match(bar, /keyed\('sim\.toggle', 'run'\)/);
+  assert.match(bar, /keyed\('sim\.toggle', t\('shell\.run'\)\)/);
   assert.ok(!/Space run|Ctrl\+R rotate/.test(bar));
   assert.match(tb, /hotkeyParen\('sim\.toggle'\)/);
   const tut = read('tutorial/steps-quick.ts') + read('tutorial/steps-full.ts');

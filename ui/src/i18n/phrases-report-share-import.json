@@ -7,6 +7,7 @@
   "{count} of {total} sections.": "已选择 {count} / {total} 个分区。",
   "{names} will be run for the report.": "将为报告运行以下分析：{names}。",
   "{names} have no result yet and will say so. Tick \"run what is missing\" to run them.": "以下分析尚无结果，报告中会注明：{names}。勾选“运行缺失项”可执行这些分析。",
+  "{names} have no result yet and are listed as missing in the report. Tick \"run what is missing\" to run them.": "{names} 尚无结果，并会在报告中列为缺失项。勾选“运行缺失项”可执行这些分析。",
   "{seconds} s": "{seconds} 秒",
   "{minutes} min {seconds} s": "{minutes} 分 {seconds} 秒",
   "Step {step} of {steps}: ": "步骤 {step} / {steps}：",

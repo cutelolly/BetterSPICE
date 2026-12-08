@@ -39,6 +39,10 @@ const LEFT_ALONE: &[&str] = &["models", "prereq", "uninstall.exe", UPDATE_CONFIG
 const UPDATE_CONFIG: &str = "update.json";
 /// A file another program has open for a moment (an antivirus scan) gets this many tries, 300 ms apart.
 const RENAME_TRIES: u32 = 8;
+/// The manifest and signature are read before the release signature is verified. Keep untrusted ZIP metadata from
+/// turning a tiny downloaded patch into an unbounded allocation. Real manifests are far below this ceiling.
+const MAX_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_SIGNATURE_BYTES: u64 = 16 * 1024;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FileEntry {
@@ -245,18 +249,25 @@ fn open_zip(path: &Path) -> Result<zip::ZipArchive<fs::File>, String> {
     zip::ZipArchive::new(f).map_err(|_| format!("{} is not a BetterSPICE patch", path.display()))
 }
 
-fn read_member<R: Read + Seek>(z: &mut zip::ZipArchive<R>, name: &str) -> Result<Vec<u8>, String> {
-    let mut e = z.by_name(name).map_err(|_| format!("this is not a BetterSPICE patch (no {name})"))?;
-    let mut v = vec![];
-    e.read_to_end(&mut v).map_err(|e| format!("the patch can't be read: {e}"))?;
+fn read_member<R: Read + Seek>(z: &mut zip::ZipArchive<R>, name: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
+    let e = z.by_name(name).map_err(|_| format!("this is not a BetterSPICE patch (no {name})"))?;
+    if e.size() > max_bytes {
+        return Err(format!("the patch's {name} is larger than the {max_bytes}-byte safety limit"));
+    }
+    let mut v = Vec::with_capacity(e.size().min(64 * 1024) as usize);
+    let mut limited = e.take(max_bytes + 1);
+    limited.read_to_end(&mut v).map_err(|e| format!("the patch can't be read: {e}"))?;
+    if v.len() as u64 > max_bytes {
+        return Err(format!("the patch's {name} exceeds the {max_bytes}-byte safety limit"));
+    }
     Ok(v)
 }
 
 /// The patch's list, its signature checked. Nothing else in the file is trusted until it matches this list.
 pub fn read(path: &Path, public_key: &str) -> Result<Manifest, String> {
     let mut z = open_zip(path)?;
-    let text = read_member(&mut z, MANIFEST)?;
-    let signature = read_member(&mut z, SIGNATURE)?;
+    let text = read_member(&mut z, MANIFEST, MAX_MANIFEST_BYTES)?;
+    let signature = read_member(&mut z, SIGNATURE, MAX_SIGNATURE_BYTES)?;
     if !sign::verify(&text, &String::from_utf8_lossy(&signature), public_key) {
         return Err("the patch's signature does not match: it was not made by the BetterSPICE release build, or it was changed. Nothing was installed".into());
     }
@@ -1003,6 +1014,24 @@ mod tests {
     }
 
     #[test]
+    fn manifest_reads_are_bounded_before_json_or_signature_verification() {
+        let dir = Tmp::new("manifest-limit");
+        let path = dir.0.join("manifest.zip");
+        let file = fs::File::create(&path).unwrap();
+        let mut z = zip::ZipWriter::new(file);
+        z.start_file(MANIFEST, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"{}").unwrap();
+        z.finish().unwrap();
+        let f = fs::File::open(&path).unwrap();
+        let mut z = zip::ZipArchive::new(f).unwrap();
+        assert_eq!(read_member(&mut z, MANIFEST, 1).unwrap_err(), format!("the patch's {MANIFEST} is larger than the 1-byte safety limit"));
+        drop(z);
+        let f = fs::File::open(&path).unwrap();
+        let mut z = zip::ZipArchive::new(f).unwrap();
+        assert_eq!(read_member(&mut z, MANIFEST, 3).unwrap(), b"{}");
+    }
+
+    #[test]
     fn refusals_say_why() {
         let f = fixture(None);
         let m = read(&f.patch, &f.public).unwrap();
@@ -1048,8 +1077,18 @@ mod tests {
         let ping = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:/Windows".into())).join("System32").join("PING.EXE");
         fs::copy(&ping, root.join("betterspice.exe")).unwrap();
         let mut child = std::process::Command::new(root.join("betterspice.exe")).args(["-n", "20", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        assert!(fs::remove_file(root.join("betterspice.exe")).is_err(), "a running exe cannot be deleted (the case under test)");
+        // Let the loader finish mapping the image. Under a loaded CI runner 300 ms can elapse before PING starts, and
+        // deleting the file then succeeds even on Windows, skipping the locked-image path this test is meant to cover.
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        if let Ok(Some(status)) = child.try_wait() {
+            panic!("the helper exited before the locked-exe check: {status}");
+        }
+        if fs::remove_file(root.join("betterspice.exe")).is_ok() {
+            let _ = child.kill();
+            let _ = child.wait();
+            eprintln!("skipping the locked-running-exe rollback: this environment allows deleting a running executable image");
+            return;
+        }
         let ops = vec![
             Op { path: "betterspice.exe".into(), old: "0".into(), had_old: true, replace: true },
             Op { path: "examples/deep/added.bsc".into(), old: "1".into(), had_old: false, replace: true },

@@ -249,7 +249,17 @@ function readAuthParams(get, origin) {
   const redirect = get('redirect_uri');
   if (!uris || !redirect || !uris.includes(redirect) || !redirectAllowed(redirect)) return { fatal: 'This connection request is not valid (the client or its return address is not known). Start again from Claude.' };
   const challenge = get('code_challenge') || '';
-  const q = { client_id: get('client_id'), redirect_uri: redirect, state: (get('state') || '').slice(0, 512), code_challenge: challenge };
+  // 这些值会渲染为授权表单的隐藏字段。POST 时会重新执行本函数，因此首次 GET 校验所依据的
+  // response_type、code_challenge_method 和可选 resource 必须一并保留，否则浏览器提交后会被误判为缺参。
+  const q = {
+    response_type: get('response_type'),
+    client_id: get('client_id'),
+    redirect_uri: redirect,
+    state: (get('state') || '').slice(0, 512),
+    code_challenge: challenge,
+    code_challenge_method: get('code_challenge_method'),
+    ...(get('resource') ? { resource: get('resource') } : {}),
+  };
   if (get('response_type') !== 'code') return { redirect, state: q.state, error: 'unsupported_response_type', q };
   // RFC 8707: a client that names the resource it wants a token for must name this server's MCP address
   if (get('resource') && !resourceOk(get('resource'), origin)) return { redirect, state: q.state, error: 'invalid_target', q };
@@ -286,9 +296,13 @@ async function authorize(request, env, url) {
     return authForm(r.q);
   }
   if (request.method !== 'POST') return oauthError(405, 'invalid_request', 'Use GET or POST.');
-  // only the form of this page may post: another site cannot spend a visitor's guesses or raise prompts through the visitor's browser
+  // 只允许本页表单提交，防止其他站点消耗访客的配对码尝试次数或代发授权请求。
+  // 授权页返回 referrer-policy: no-referrer；浏览器提交原生同源表单时会发送 Origin: null，
+  // 但此时 Sec-Fetch-Site 仍为 same-origin。只有该组合允许 null，跨站请求不能借 null 放行。
   const sfs = request.headers.get('sec-fetch-site'), o = request.headers.get('origin');
-  if ((sfs && sfs !== 'same-origin') || (o && o !== origin)) return oauthError(403, 'invalid_request', 'Submit the form from the BetterSPICE page.');
+  const sameOriginFetch = sfs === 'same-origin';
+  const allowedOrigin = !o || o === origin || (o === 'null' && sameOriginFetch);
+  if ((sfs && !sameOriginFetch) || !allowedOrigin) return oauthError(403, 'invalid_request', 'Submit the form from the BetterSPICE page.');
   // a code guess costs the guesser one of these: 10 a minute per address
   if (await limited(env, 'RL_GUESS', ip, 10, 60000)) return tooMany();
   const text = await readText(request, 4096);
@@ -473,6 +487,7 @@ export class Pairing {
     this.env = env;
     this.pending = new Map(); // call id -> { done, ack } (in memory: a call in flight keeps the object awake)
     this.claim = null; // { id, resolve }
+    this.claimQueue = Promise.resolve(); // storage awaits may interleave two HTTP claims; approve them one at a time
     this.stamps = []; // call times of the last minute
     this.msgs = []; // times of the tab's messages in the last minute
     this.seq = 0;
@@ -489,7 +504,12 @@ export class Pairing {
     if (path === '/ws') return this.openTab(request);
     let body = {};
     try { body = await request.json(); } catch { /* none */ }
-    if (path === '/claim') return Response.json(await this.doClaim(body));
+    if (path === '/claim') {
+      // Chain on the previous claim and always release the queue, including when the tab disconnects or storage fails.
+      const run = this.claimQueue.then(() => this.doClaim(body), () => this.doClaim(body));
+      this.claimQueue = run.then(() => undefined, () => undefined);
+      return Response.json(await run);
+    }
     if (path === '/token') return Response.json(await this.doToken(body));
     if (path === '/rpc') return Response.json(await this.doRpc(body));
     return new Response('not found', { status: 404 });

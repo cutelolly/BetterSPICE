@@ -702,6 +702,9 @@
   "TFT, SPI": "TFT，SPI",
   "E-paper": "电子纸",
   "Transformer (windings & taps)": "变压器（绕组与抽头）",
+  "PWL source": "分段线性源",
+  "Inverter": "反相器",
+  "Programmable controller": "可编程控制器",
 
   "Measured on the vendor model by BetterSPICE's test circuits (bspice models validate), stored with the catalog.": "由 BetterSPICE 测试电路在厂商模型上实测（bspice models validate），随器件目录保存。",
   "Measured on the vendor model now, in the desktop app.": "刚刚在桌面应用中对厂商模型实测。",

@@ -65,7 +65,7 @@ class RecordPen implements Pen {
   }
   text(s: string, x: number, y: number, o?: TextOpts) {
     if (!s.trim()) return;
-    this.out.push({ kind: 'text', at: qp(x, y), text: s, ...(o?.size ? { size: Math.min(4, Math.max(0.2, q(o.size))) } : {}), ...(o?.align && o.align !== 'center' ? { align: o.align } : {}), ...(o?.weight ? { weight: Math.min(900, Math.max(100, o.weight)) } : {}), style: o?.style === 'value' ? 'value' : 'label' });
+    this.out.push({ kind: 'text', at: qp(x, y), text: s, ...(o?.size ? { size: Math.min(4, Math.max(0.2, q(o.size))) } : {}), ...(o?.align && o.align !== 'center' ? { align: o.align } : {}), ...(o?.weight ? { weight: Math.min(900, Math.max(100, o.weight)) } : {}), ...(o?.centerM ? { centerM: true } : {}), style: o?.style === 'value' ? 'value' : 'label' });
   }
   upright(_cx: number, _cy: number, fn: () => void) { fn(); }
 }

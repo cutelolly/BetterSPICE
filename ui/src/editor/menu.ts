@@ -95,7 +95,16 @@ export function qtyProbe(id: string, key: string): BscProbe {
 /** "Speed (rpm)", "Angle (°)", "State": the menu text of a quantity. */
 function qtyText(type: string, key: string): string {
   const r = readoutLabel(type, key), u = readoutUnit(type, key);
-  return r ? (u ? `${r.label} (${u})` : r.label) : key;
+  if (!r) return key;
+  // 寄存器地址和引脚名是动态标识，不能随词典整体翻译；只翻译“寄存器 / 占空比 / 周期”等说明部分。
+  const reg = /^Register 0x([0-9A-F]{2})$/.exec(r.label);
+  const duty = /^Duty cycle (.+)$/.exec(r.label);
+  const period = /^Period (.+)$/.exec(r.label);
+  const label = reg ? trf('Register 0x{reg}', { reg: reg[1] })
+    : duty ? trf('Duty cycle {pin}', { pin: duty[1] })
+      : period ? trf('Period {pin}', { pin: period[1] }) : tr(r.label);
+  // 单位（V、A、°C 等）保持原样。
+  return u ? `${label} (${u})` : label;
 }
 /** The menu of part `id`'s physical quantities: each one probes it (or removes the probe it has). */
 export function showQuantityMenu(host: HTMLElement, x: number, y: number, id: string) {
@@ -103,9 +112,12 @@ export function showQuantityMenu(host: HTMLElement, x: number, y: number, id: st
   if (!part) return;
   const items: Item[] = partQuantities(id).map((k): Item => {
     const want = qtyProbe(id, k), have = existingProbe(want);
-    return have ? [`Remove probe ${have.label}`, '', () => C.applyOps({ op: 'del', ids: ['p:' + have.label] })] : [`Probe ${qtyText(part.type, k)}`, '', () => probeOnce(want)];
+    // 探针名包含器件与信号标识，使用占位符模板，保证中文语序且不翻译名称本身。
+    return have
+      ? [trf('Remove probe {label}', { label: have.label }), '', () => C.applyOps({ op: 'del', ids: ['p:' + have.label] })]
+      : [trf('Probe {quantity}', { quantity: qtyText(part.type, k) }), '', () => probeOnce(want)];
   });
-  if (items.length) showMenu(host, x, y, `${id}: physical quantities`, items);
+  if (items.length) showMenu(host, x, y, trf('{id}: physical quantities', { id }), items);
 }
 
 /** The probe already showing what `p` would: the same part's current, or a voltage on the same net. */
@@ -118,11 +130,21 @@ export function existingProbe(p: BscProbe): BscProbe | undefined {
   const n = net(p.at), r = p.kind === 'vd' ? net(p.ref) : undefined;
   return n === undefined ? undefined : d.probes.find(q => q.kind === p.kind && net(q.at) === n && (p.kind !== 'vd' || net(q.ref) === r));
 }
-/** Add a scope probe unless one already shows that net or current: then say which, select it and flash its point. */
+/**
+ * 添加示波器探针；同一信号已有探针时改为提示、选中并闪烁其位置。
+ *
+ * 背景：网络、电流和物理量探针的判重规则不同，不能只按 label 判断。提示中的信号类型
+ * 使用独立的“电流信号/物理量/网络”短语，避免与 current 的“当前”等其他含义冲突。
+ *
+ * @param p 待添加的探针描述，包含类型、器件、引脚、网络位置或物理量名称。
+ * @returns 实际新增探针时返回 true；已有相同探针、仅定位原探针时返回 false。
+ * @example
+ * probeOnce({ kind: 'i', part: 'R1', pin: 1 }); // 若无电流探针则添加，已存在则提示“R1.1 已显示此电流信号”。
+ */
 export function probeOnce(p: BscProbe): boolean {
   const have = existingProbe(p);
   if (!have) { S.addProbe(p); return true; }
-  const what = p.kind === 'i' ? tr('current') : p.kind === 'q' ? tr('quantity') : tr('net');
+  const what = p.kind === 'i' ? tr('Current signal') : p.kind === 'q' ? tr('quantity') : tr('net');
   showToast(trf('{label} already shows this {kind}', { label: have.label, kind: what }), 3000);
   C.select(['p:' + have.label]);
   const at = have.at || C.doc.peek().parts.find(q => q.id === have.part)?.pins[0];
@@ -139,7 +161,7 @@ type Item = [string, string, () => void];
 
 /** Main value of a type, edited from its label (double-click) or "Edit value…". */
 export const MAIN_PARAM: Record<string, string> = { res: 'r', cap: 'c', ind: 'l', vdc: 'v', battery: 'v', vsin: 'amp', idc: 'i', isin: 'amp', reg: 'vset', vref: 'v', pot: 'r', fuse: 'itrip', vcvs: 'gain', vccs: 'gm', ccvs: 'rt', cccs: 'gain', pwmgen: 'freq', ctrl: 'fs', opamp: 'gbw' };
-const PARAM_NAME: Record<string, string> = { r: 'resistance', c: 'capacitance', l: 'inductance', v: 'voltage', amp: 'amplitude', i: 'current', vset: 'output voltage', itrip: 'trip current', irated: 'rated current', t_open: 'opening temperature', gain: 'gain', gm: 'transconductance', rt: 'transresistance', freq: 'frequency', fs: 'sample rate', gbw: 'gain-bandwidth' };
+const PARAM_NAME: Record<string, string> = { r: 'resistance', c: 'capacitance', l: 'inductance', v: 'voltage', amp: 'amplitude', i: 'electric current', vset: 'output voltage', itrip: 'trip current', irated: 'rated current', t_open: 'opening temperature', gain: 'gain', gm: 'transconductance', rt: 'transresistance', freq: 'frequency', fs: 'sample rate', gbw: 'gain-bandwidth' };
 
 /** Edit a part's main value in place at host px (x, y) ("4k7", "10u", ...). False when the type has none. */
 export function editPartValue(host: HTMLElement, x: number, y: number, partId: string): boolean {
@@ -155,9 +177,10 @@ export function editPartValue(host: HTMLElement, x: number, y: number, partId: s
   const short = typeof cur === 'number' ? engv(cur, '').replace(TS, '') : '';
   const shown = typeof cur === 'number' ? (parseEng(short) === cur ? short : String(Number(cur.toPrecision(12)))) : String(cur ?? '');
   inlineEdit(host, x, y, {
-    label: `${part.id} ${PARAM_NAME[key] ?? key}`, value: shown, kind: 'value',
-    hint: 'For example 4.7k, 10u or 2.2e-3 · Enter to apply',
-    validate: txt => (txt && isFinite(parseValue(txt)) ? null : `"${txt}" is not a number. Type a value such as 4.7k, 10u or 2.2e-3.`),
+    // 参数名称是界面说明的一部分；器件位号与参数键名保持原样。
+    label: trf('{part} {parameter}', { part: part.id, parameter: tr(PARAM_NAME[key] ?? key) }), value: shown, kind: 'value',
+    hint: tr('For example 4.7k, 10u or 2.2e-3 · Enter to apply'),
+    validate: txt => (txt && isFinite(parseValue(txt)) ? null : trf('"{text}" is not a number. Type a value such as 4.7k, 10u or 2.2e-3.', { text: txt })),
     onCommit: txt => { if (txt !== shown && parseValue(txt) !== cur) S.setParam(part.id, key, parseValue(txt)); },
   });
   return true;
@@ -239,14 +262,14 @@ const NO_MODEL = /^(gnd|switch|sw|wireseg|vdc|vsin|vpulse|vpwl|vsquare|vfunc|ifu
  *  step: before, every symbol, flag and label had to be edited by hand), or make it the main ground again. */
 function groundItems(part: BscPart, x: number, y: number): Item[] {
   const dom = gndDomain(part.p), d = C.doc.peek(), fresh = freeDomain(d);
-  const items: Item[] = [[`Start a new ground domain (${fresh})`, '', () => C.applyOps({ op: 'set', id: part.id, key: 'net', value: fresh }, 'user', { summary: `${part.id} starts ground domain ${fresh}` })]];
+  const items: Item[] = [[trf('Start a new ground domain ({domain})', { domain: fresh }), '', () => C.applyOps({ op: 'set', id: part.id, key: 'net', value: fresh }, 'user', { summary: `${part.id} starts ground domain ${fresh}` })]];
   if (!dom) return items;
-  items.push([`Rename domain ${dom}…`, '', () => inlineAsk({
-    label: `Rename ground domain ${dom}`, value: dom, hint: 'Every ground symbol, flag and label of this name · Enter to apply',
-    validate: t => validName(t) ?? (/^(gnd|0)$/i.test(t) ? 'GND and 0 are the main ground. Use "Make it the main ground".' : null),
+  items.push([trf('Rename domain {domain}…', { domain: dom }), '', () => inlineAsk({
+    label: trf('Rename ground domain {domain}', { domain: dom }), value: dom, hint: tr('Every ground symbol, flag and label of this name · Enter to apply'),
+    validate: t => validName(t) ?? (/^(gnd|0)$/i.test(t) ? tr('GND and 0 are the main ground. Use "Make it the main ground".') : null),
     onCommit: name => { if (name !== dom) C.applyOps(renameDomainOps(C.doc.peek(), dom, name), 'user', { summary: `Renamed ground domain ${dom} to ${name}` }); },
   }, [x, y])]);
-  items.push(['Make it the main ground', '', () => C.applyOps({ op: 'set', id: part.id, key: 'net', value: null }, 'user', { summary: `${part.id} is the main ground` })]);
+  items.push([tr('Make it the main ground'), '', () => C.applyOps({ op: 'set', id: part.id, key: 'net', value: null }, 'user', { summary: `${part.id} is the main ground` })]);
   return items;
 }
 
@@ -284,7 +307,7 @@ export function showPartMenu(host: HTMLElement, x: number, y: number, partId: st
     ...((): Item[] => {
       // a part already probed offers to remove that probe instead of adding a second one
       const want = partProbe(partId), have = want ? existingProbe(want) : undefined;
-      return have ? [[`Remove probe ${have.label}`, '', () => C.applyOps({ op: 'del', ids: ['p:' + have.label] })]] : [['Add probe', '', () => probePart(partId)]];
+      return have ? [[trf('Remove probe {label}', { label: have.label }), '', () => C.applyOps({ op: 'del', ids: ['p:' + have.label] })]] : [['Add probe', '', () => probePart(partId)]];
     })(),
     // a right click on a pin of a part with three or more pins: the current into that pin (Ib of a transistor); on a
     // point it shares with another part (the base resistor's end), that part's menu offers it too
@@ -292,8 +315,8 @@ export function showPartMenu(host: HTMLElement, x: number, y: number, partId: st
       const want = pinCurrentProbe(id, k), have = want ? existingProbe(want) : undefined;
       if (!want) return [];
       const pinName = want.label.slice(`I ${id} `.length);
-      return have ? [[`Remove probe ${have.label}`, '', () => C.applyOps({ op: 'del', ids: ['p:' + have.label] })]]
-        : [[id === partId ? "Probe this pin's current" : `Probe the current into ${id} ${pinName}`, '', () => probeOnce(want)]];
+      return have ? [[trf('Remove probe {label}', { label: have.label }), '', () => C.applyOps({ op: 'del', ids: ['p:' + have.label] })]]
+        : [[id === partId ? tr("Probe this pin's current") : trf('Probe the current into {part} {pin}', { part: id, pin: pinName }), '', () => probeOnce(want)]];
     }),
     // a part that reports physical quantities (a motor's speed and angle, a relay's armature, a thermistor's temperature):
     // each can be probed, shown beside the part and plotted
@@ -322,7 +345,7 @@ export function showSheetMenu(host: HTMLElement, x: number, y: number, sheetId: 
     ['Put its inputs and outputs on a scope', '', () => { showModulePins(sheetId); const t = moduleTarget.peek(); showToast(t ? watchModule(t) : tr('Select the module first.'), 5000); }],
     ['Rename…', '', () => {
       const was = (C.doc.peek().sheets || []).find(sh => sh.id === sheetId)?.name ?? sheetId;
-      inlineAsk({ label: `Rename sheet ${was}`, value: was, validate: t => (t.trim() ? null : 'Type a name or press Esc.'), onCommit: name => { if (name !== was) C.applyOps({ op: 'set', id, key: 'name', value: name }, 'user', { summary: `Renamed sheet ${was} to ${name}` }); } }, [x, y]);
+      inlineAsk({ label: trf('Rename sheet {name}', { name: was }), value: was, validate: t => (t.trim() ? null : tr('Type a name or press Esc.')), onCommit: name => { if (name !== was) C.applyOps({ op: 'set', id, key: 'name', value: name }, 'user', { summary: `Renamed sheet ${was} to ${name}` }); } }, [x, y]);
     }],
     ...(C.selection.peek().filter(s => s.startsWith('sh:') || C.doc.peek().parts.some(p => p.id === s)).length > 1 ? [['Create module from selection…', keyHint('edit.subcircuit'), () => openModuleDialog()] as Item] : []),
     ['Copy', keyHint('edit.copy'), () => C.copySelection()],
@@ -337,13 +360,14 @@ export function editGraphicText(host: HTMLElement, x: number, y: number, id: str
   const g = (C.doc.peek().graphics || [])[+id.slice(3)];
   if (g?.kind !== 'text') return false;
   const was = String(g.text ?? '');
-  inlineEdit(host, x, y, { label: 'Text', value: was, placeholder: 'Note on the schematic', hint: 'Enter to apply · Esc to cancel', validate: t => (t.trim() ? null : 'Type a text or press Esc. Del removes the note.'),
+  inlineEdit(host, x, y, { label: tr('Text'), value: was, placeholder: tr('Note on the schematic'), hint: tr('Enter to apply · Esc to cancel'), validate: t => (t.trim() ? null : tr('Type a text or press Esc. Del removes the note.')),
     onCommit: text => { if (text !== was) C.applyOps({ op: 'set', id, key: 'text', value: text }, 'user', { summary: 'Edited a text note' }); } });
   return true;
 }
 
 /* ---- one probe, a chosen quantity (voltage, current or both): see engine/probepair.ts ---- */
-const QWORD: Record<Quantity, string> = { v: 'voltage', i: 'current', vi: 'voltage and current' };
+// “electric current”用于需要明确表示电学电流的菜单；单独的 current 在其他语境中可能表示“当前”。
+const QWORD: Record<Quantity, string> = { v: 'voltage', i: 'electric current', vi: 'voltage and electric current' };
 /** The net of a grid point: a pin or wire end, or a point along a wire. */
 export function netOfPt(pt: Pt): number | undefined {
   const t = C.topology.peek(), n = t.netOf.get(pkey(pt[0], pt[1]));
@@ -395,14 +419,14 @@ export function showProbeMenu(host: HTMLElement, x: number, y: number, label: st
     [`${ck(tag === 'name')}Tag: name only`, '', () => setProbeTag(p, 'name')],
     [`${ck(tag !== 'name')}Tag: name and value`, '', () => setProbeTag(p, 'vi')],
   ] : [
-    [`${ck(have === 'v')}Measure voltage`, '', () => { setProbeQuantity(p, 'v'); }],
-    [`${ck(have === 'i')}Measure current${offer.i ? '' : ' (no single path here)'}`, '', () => { setProbeQuantity(p, 'i'); }],
-    [`${ck(have === 'vi')}Measure voltage and current${offer.i ? '' : ' (no single path here)'}`, '', () => { setProbeQuantity(p, 'vi'); }],
+    [`${ck(have === 'v')}${trf('Measure {quantity}', { quantity: tr(QWORD.v) })}`, '', () => { setProbeQuantity(p, 'v'); }],
+    [`${ck(have === 'i')}${offer.i ? trf('Measure {quantity}', { quantity: tr(QWORD.i) }) : trf('Measure {quantity} (no single path here)', { quantity: tr(QWORD.i) })}`, '', () => { setProbeQuantity(p, 'i'); }],
+    [`${ck(have === 'vi')}${offer.i ? trf('Measure {quantity}', { quantity: tr(QWORD.vi) }) : trf('Measure {quantity} (no single path here)', { quantity: tr(QWORD.vi) })}`, '', () => { setProbeQuantity(p, 'vi'); }],
     [`${ck(tag === 'name')}Tag: name only`, '', () => setProbeTag(p, 'name')],
-    [`${ck(tag === 'v')}Tag: voltage`, '', () => setProbeTag(p, 'v')],
-    [`${ck(tag === 'i')}Tag: current`, '', () => setProbeTag(p, 'i')],
-    [`${ck(tag === 'vi')}Tag: voltage and current`, '', () => setProbeTag(p, 'vi')],
-    ...(have === 'vi' ? (['v', 'i', 'vi'] as Quantity[]).map(q => [`${ck(scopeChoice(probes, p) === q)}Scope: ${QWORD[q]}`, '', () => setProbeScope(p, q)] as Item) : []),
+    [`${ck(tag === 'v')}${trf('Tag: {quantity}', { quantity: tr(QWORD.v) })}`, '', () => setProbeTag(p, 'v')],
+    [`${ck(tag === 'i')}${trf('Tag: {quantity}', { quantity: tr(QWORD.i) })}`, '', () => setProbeTag(p, 'i')],
+    [`${ck(tag === 'vi')}${trf('Tag: {quantity}', { quantity: tr(QWORD.vi) })}`, '', () => setProbeTag(p, 'vi')],
+    ...(have === 'vi' ? (['v', 'i', 'vi'] as Quantity[]).map(q => [`${ck(scopeChoice(probes, p) === q)}${trf('Scope: {quantity}', { quantity: tr(QWORD[q]) })}`, '', () => setProbeScope(p, q)] as Item) : []),
     ['Name…', 'Dbl-click', () => renameProbeInline(host, x, y, p.label)],
     ...(p.tag !== undefined ? [['Tag back beside the probe', '', () => C.applyOps({ op: 'set', id: 'p:' + p.label, key: 'tag', value: undefined } as any, 'user', { summary: `${p.label} tag back beside its probe` })] as Item] : []),
     ['Delete', 'Del', () => C.applyOps({ op: 'del', ids: ['p:' + p.label, ...(companion(probes, p) ? ['p:' + companion(probes, p)!.label] : [])] })],
@@ -420,8 +444,8 @@ export function renameProbeInline(host: HTMLElement, x: number, y: number, label
   const strip = (s: string) => (pair ? s.replace(/^[VI] (?=\S)/, '') : s);
   const own = customName(p);
   inlineEdit(host, x, y, {
-    label: 'Probe name', value: own ? strip(own) : strip(p.label), placeholder: strip(p.label),
-    hint: `Enter to name it · empty for the automatic name ${strip(p.label)} · Esc to cancel`, validate: () => null,
+    label: tr('Probe name'), value: own ? strip(own) : strip(p.label), placeholder: strip(p.label),
+    hint: trf('Enter to name it · empty for the automatic name {name} · Esc to cancel', { name: strip(p.label) }), validate: () => null,
     onCommit: t => renameProbe(p, t.trim() === strip(p.label) ? '' : t),
   });
 }
@@ -430,7 +454,7 @@ export function renameProbeInline(host: HTMLElement, x: number, y: number, label
 export function showGraphicMenu(host: HTMLElement, x: number, y: number, id: string) {
   if (!C.selection.peek().includes(id)) C.select([id]);
   const g = (C.doc.peek().graphics || [])[+id.slice(3)];
-  showMenu(host, x, y, g?.kind === 'text' ? 'Text note' : 'Drawing', [
+  showMenu(host, x, y, g?.kind === 'text' ? tr('Text note') : tr('Graphic'), [
     ...(g?.kind === 'text' ? [['Edit text…', 'Dbl-click', () => { if (!openNoteEditor({ index: +id.slice(3) })) editGraphicText(host, x, y, id); }] as Item] : []),
     ['Copy', keyHint('edit.copy'), () => C.copySelection()],
     ['Duplicate', keyHint('edit.duplicate'), () => C.duplicateSelection()],
@@ -449,17 +473,17 @@ export function showNetMenu(host: HTMLElement, x: number, y: number, at: [number
     ['Add probe (scope)', '', () => probeOnce(netProbe(at))],
     ['Add to logic analyzer…', '', () => {
       inlineAsk({
-        label: `Logic threshold for ${netName} (V)`, value: '1.65', kind: 'value', hint: '5 V CMOS 2.5 · 3.3 V CMOS 1.65 · TTL 1.4',
-        validate: t => (isFinite(parseEng(t)) && parseEng(t) > 0 ? null : `"${t}" is not a voltage. Type for example 1.65.`),
+        label: trf('Logic threshold for {net} (V)', { net: netName }), value: '1.65', kind: 'value', hint: tr('5 V CMOS 2.5 · 3.3 V CMOS 1.65 · TTL 1.4'),
+        validate: t => (isFinite(parseEng(t)) && parseEng(t) > 0 ? null : trf('"{text}" is not a voltage. Type for example 1.65.', { text: t })),
         onCommit: t => S.addLogicProbe(at, `D ${netName}`, parseEng(t)),
       }, [x, y]);
     }],
     // a labelled net renames every label of it in this sheet (one undo step); an unnamed one gets its first label
     labels.length
-      ? ['Rename net…', '', () => inlineAsk({ label: `Rename net ${labels[0].name}`, value: labels[0].name, validate: validName, onCommit: name => {
+      ? ['Rename net…', '', () => inlineAsk({ label: trf('Rename net {name}', { name: labels[0].name }), value: labels[0].name, validate: validName, onCommit: name => {
         if (name !== labels[0].name) C.applyOps([{ op: 'del', ids: labels.map(labelId) }, ...labels.map(l => ({ op: 'label' as const, name, at: l.at, value: l.value, dir: l.dir, dirHand: l.dirHand }))], 'user', { summary: `Renamed net ${labels[0].name} to ${name}` });
       } }, [x, y])]
-      : ['Add net label…', keyHint('tool.label'), () => inlineAsk({ label: 'Net label name', value: 'NET1', validate: validName, onCommit: name => C.applyOps({ op: 'label', name, at }) }, [x, y])],
+      : ['Add net label…', keyHint('tool.label'), () => inlineAsk({ label: tr('Net label name'), value: 'NET1', validate: validName, onCommit: name => C.applyOps({ op: 'label', name, at }) }, [x, y])],
     ...(labels.length ? [(() => {
       // every label of the net together, as Rename does
       const show = !labels.every(l => l.value === true);
@@ -469,13 +493,16 @@ export function showNetMenu(host: HTMLElement, x: number, y: number, at: [number
     ['Highlight net', '', () => { const h = { at }; C.netHighlight.value = h; setTimeout(() => { if (C.netHighlight.peek() === h) C.netHighlight.value = null; }, 3000); }],
     ['Select connected', '', () => C.select([...d.wires.filter((_, i) => n !== undefined && t.wireNet[i] === n).map(wireId), ...labels.map(labelId)])],
   ];
-  showMenu(host, x, y, netName, items);
+  // 未命名网络的标题由“器件 + 引脚号”自动生成；用户自定义的网络标签必须原样保留，不能误翻译。
+  const pin = n !== undefined && !t.netNames.get(n) ? /^(.*) pin (\d+)$/.exec(netName) : null;
+  const head = pin ? trf('{part} pin {number}', { part: pin[1], number: pin[2] }) : netName;
+  showMenu(host, x, y, head, items);
 }
 
 /** Context menu of the empty canvas at grid point `at`: paste there, place the common parts, fit, select all. */
 export function showCanvasMenu(host: HTMLElement, x: number, y: number, at: [number, number]) {
-  const place = (type: string, name: string, key: string): Item => [`Place ${name}`, key, () => C.startPlacing(type)];
-  showMenu(host, x, y, 'Schematic', [
+  const place = (type: string, name: string, key: string): Item => [trf('Place {name}', { name: tr(name) }), key, () => C.startPlacing(type)];
+  showMenu(host, x, y, tr('Schematic'), [
     ...(C.hasClipboard() ? [['Paste here', keyHint('edit.paste'), () => C.paste(at)] as Item] : []),
     // the keys as bound now (a rebound key showed its old letter here)
     place('res', 'resistor', keyHint('place.res')), place('cap', 'capacitor', keyHint('place.cap')), place('vdc', 'DC source', keyHint('place.vdc')), place('gnd', 'ground', keyHint('tool.gnd')),
@@ -492,7 +519,14 @@ function showMenu(host: HTMLElement, x: number, y: number, head: string, items: 
   m.className = 'bs-menu';
   m.setAttribute('role', 'menu');
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  m.innerHTML = `<div class="bs-menu-head">${esc(head)}</div>` + items.map(([l, k], i) => `<button role="menuitem" data-i="${i}"><span>${esc(l)}</span>${k ? `<kbd>${esc(k)}</kbd>` : ''}</button>`).join('');
+  // 探针菜单把“✓ / 四个空格”拼在条目前面；翻译时必须先剥离状态前缀，否则词典无法命中。
+  // 快捷键中的 Ctrl、Alt 等组合键查不到译文时原样保留，只翻译 Click、Dbl-click 等说明。
+  const itemText = (label: string) => {
+    const prefix = /^(?:✓ | {4})/.exec(label)?.[0] ?? '';
+    return prefix + tr(label.slice(prefix.length));
+  };
+  // 标题可能是器件位号、图纸名、网络名或用户自定义探针名，必须原样显示；静态标题由各调用点显式翻译。
+  m.innerHTML = `<div class="bs-menu-head">${esc(head)}</div>` + items.map(([l, k], i) => `<button role="menuitem" data-i="${i}"><span>${esc(itemText(l))}</span>${k ? `<kbd>${esc(tr(k))}</kbd>` : ''}</button>`).join('');
   host.appendChild(m);
   const r = host.getBoundingClientRect();
   m.style.left = Math.max(4, Math.min(x, r.width - m.offsetWidth - 4)) + 'px';

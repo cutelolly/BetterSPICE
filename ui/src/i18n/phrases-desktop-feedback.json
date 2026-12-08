@@ -1,8 +1,8 @@
 {
   "Opening {name} ({mb} MB)…": "正在打开 {name}（{mb} MB）…",
   "{path} opened, but the recent files list could not be updated: {error}": "{path} 已打开，但最近文件列表无法更新：{error}",
-  "Cleared the recent files": "已清除最近打开的文件",
-  "Cannot clear the recent list: {error}": "无法清除最近文件列表：{error}",
+  "Cleared the recent files": "已清除最近使用的文件",
+  "Cannot clear the recent list: {error}": "无法清除最近使用的文件列表：{error}",
   "Close cancelled: {name} was not saved.": "已取消关闭：{name} 尚未保存。",
   "AI agents cannot connect: the control API is off ({error}). Details: {log}": "AI 代理无法连接：控制 API 已关闭（{error}）。详情：{log}",
   "not started": "未启动",

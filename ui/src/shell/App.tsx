@@ -55,6 +55,8 @@ const ReportDialog = lazyComponent(() => import('@/panels/report/ReportDialog').
 const CalcWindow = lazyComponent(() => import('@/calc/CalcWindow').then(m => m.CalcWindow));
 // Help > Connect Claude: the hosted web app only (ui/src/web/claude)
 const ClaudeConnect = lazyComponent(() => import('@/web/claude/ClaudeConnect').then(m => m.ClaudeConnect));
+// Tools > MCP / Agent connections: desktop listener status and local client configuration snippet
+const McpSettingsDialog = lazyComponent(() => import('@/agent/McpSettingsDialog').then(m => m.McpSettingsDialog));
 const CalcPicker = lazyComponent(() => import('@/calc/Picker').then(m => m.Picker));
 const ShareDialog = lazyComponent(() => import('@/panels/share/ShareDialog').then(m => m.ShareDialog));
 const ModelAssistant = lazyComponent(() => import('@/panels/model-assistant/ModelAssistant').then(m => m.ModelAssistant));
@@ -186,6 +188,7 @@ export function App() {
       {dialog.value === 'calc' && <Modal key="calc"><CalcWindow /></Modal>}
       {dialog.value === 'calcpick' && <Modal key="calcpick"><CalcPicker /></Modal>}
       {dialog.value === 'claude' && <Modal key="claude"><ClaudeConnect /></Modal>}
+      {dialog.value === 'mcp' && <Modal key="mcp"><McpSettingsDialog /></Modal>}
       {dialog.value === 'assistant' && <Modal key="assistant"><ModelAssistant /></Modal>}
       {/* the start after a run that ended without closing: over every other dialog */}
       {crashAsk.value && <Modal key="crash"><CrashPrompt /></Modal>}

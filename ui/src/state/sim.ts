@@ -28,6 +28,7 @@ import { modelDiags } from './modelDiags';
 import { IS_WEB_APP } from '@/web/mode';
 import { onDebugMsg, debugReset } from '../engine/mcuDebug';
 import type { DbgCmd, DbgMsg } from '../engine/mcuDebugTypes';
+import { tr } from '@/i18n/tr';
 
 export interface LiveFrame extends Frame {
   /** wire currents, index = doc.wires index, positive from end a to end b */
@@ -968,6 +969,18 @@ export function reportFps(v: number) { fps.value = v; }
 
 /** Sim time of the last live edit; an engine that cannot continue from the edited state restarts once (see below). */
 let lastEditT: number | null = null;
+/**
+ * 处理仿真引擎返回的诊断消息，并在特定编辑后失败时自动从 t=0 重启一次。
+ *
+ * 背景：实时编辑后，引擎可能无法从旧状态继续并出现 E_TIMESTEP/E_NEWTON。
+ * 仅当失败发生在本次编辑后的短时间内，才重新加载引擎，避免无限重启；详细错误保留在控制台。
+ *
+ * @param nd 引擎诊断数组，包含错误码、消息和严重级别。
+ * @param halt 引擎是否已停止当前运行；只有 halt=true 才可能触发自动重启。
+ * @returns 无返回值；可能更新 halted、runDiags、控制台及引擎运行状态。
+ * @example
+ * handleReport([{ code: 'E_NEWTON', message: '...' }], true); // 满足条件时提示并重启
+ */
 function handleReport(nd: Diag[], halt?: boolean) {
   scriptDiagsToConsole(nd);
   // The engine sometimes cannot continue from the state carried over by Live::edit (e.g. a ctrl block's outputs
@@ -978,7 +991,7 @@ function handleReport(nd: Diag[], halt?: boolean) {
     lastEditT = null;
     void loadEngine(root.peek()).then(() => {
       // not a problem with the circuit: say what happened once, plainly, and keep the details in the console
-      showToast('Simulation restarted from t = 0 to apply your change.');
+      showToast(tr('Simulation restarted from t = 0 to apply your change.'));
       pushConsole('', `Restarted from t = 0 after an edit: the engine could not continue from the previous state (${nd[0].code} at t = ${(at * 1e3).toFixed(3)} ms). ${nd[0].message}`, 'warn', at);
     });
     return;

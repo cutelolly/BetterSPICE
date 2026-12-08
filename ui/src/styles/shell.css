@@ -119,8 +119,8 @@
 .panel h2 .pill { font-weight: 500; }
 
 /* bottom dock */
-.scope { container-type: inline-size; grid-area: scope; border-top: 1px solid var(--rule); display: grid; grid-template-rows: 38px minmax(0, 1fr); min-height: 0; min-width: 0; }
-.scope-h { display: flex; align-items: center; gap: 16px; padding: 0 14px; border-bottom: 1px solid var(--rule); min-width: 0; }
+.scope { container-type: inline-size; grid-area: scope; border-top: 1px solid var(--rule); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; }
+.scope-h { display: flex; align-items: center; gap: 16px; min-height: 38px; padding: 0 14px; border-bottom: 1px solid var(--rule); min-width: 0; }
 .stabs { display: flex; gap: 16px; flex: none; align-items: center; }
 .stabs button { border: 0; background: none; color: var(--muted); font-weight: 600; height: 37px; padding: 0; box-shadow: inset 0 -2px 0 transparent; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .stabs button.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -192,6 +192,20 @@
   .stabs .sep { display: none; }
   .scope-h .r { gap: 3px; }
   .scope-h .r .tb { width: 26px; }
+}
+/* 中心绘图区很窄时，标签和工具按钮改为在 dock 内换行。
+   背景/约束：.scope 原先固定 38px 头部且 .r 不收缩，宽度低于约 310px 时按钮会越过
+   dock 右边界，覆盖右侧检查器；若只允许换行而不增加网格行高，第二行又会压住图表。
+   因此仅在该窄容器下让头部高度随内容增长，并保持 dock-body 占据剩余空间。 */
+@container (max-width: 310px) {
+  .scope { grid-template-rows: auto minmax(0, 1fr); }
+  .scope-h { flex-wrap: wrap; gap: 4px 10px; padding: 4px 8px; overflow: hidden; }
+  .scope-h .stabs-wrap { flex: 1 1 100%; width: 100%; }
+  .scope-h .stabs-wrap .stabs { max-width: 100%; }
+  .scope-h .legend { display: none; }
+  .scope-h .r { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 3px; margin-left: auto; }
+  .scope-h .r .tb { flex: none; }
+  .scope-h .pop-r { margin-left: 0; }
 }
 .follow-ai { height: 22px; padding: 0 9px; border: 1px solid var(--rule); border-radius: var(--radius-pill); background: none; color: var(--muted); font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
 .follow-ai i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
@@ -276,6 +290,130 @@ body.popout-body { margin: 0; height: 100vh; overflow: hidden; background: var(-
 .scope-h .pop-r { margin-left: 4px; }
 
 .popout-root > .analysis { flex: 1; min-height: 0; }
+
+/* 模型助手面板：仍在主窗口内，标题栏作为拖动把手，面板位置由 transform 自由移动。
+   尺寸沿用 EDA 工作区的紧凑密度；颜色全部取主题变量，避免原生输入框在暗色主题下保持白底。 */
+.dlg.model-assistant {
+  min-height: 0;
+  padding: 0 18px 14px;
+  overflow: hidden;
+  color-scheme: dark;
+}
+:root[data-ground="light"] .dlg.model-assistant { color-scheme: light; }
+.model-assistant .assistant-h {
+  display: flex; align-items: center; gap: 10px; flex: none;
+  margin: 0 -18px 10px; padding: 10px 48px 10px 18px;
+  border-bottom: 1px solid var(--rule);
+  cursor: move; user-select: none; touch-action: none;
+}
+.model-assistant .assistant-h h2 {
+  flex: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; margin: 0;
+  font-size: 15px; line-height: 22px; font-weight: 650; letter-spacing: .01em;
+}
+.model-assistant .assistant-h .badge {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+  border: 1px solid var(--rule); border-radius: var(--radius-surface);
+  color: var(--muted); font-size: 11px; line-height: 1; font-weight: 500; white-space: nowrap;
+}
+.model-assistant .assistant-body {
+  flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.model-assistant .assistant-body > .note { margin: 0 0 10px; padding: 0; font-size: 12px; line-height: 1.5; }
+.model-assistant [role="status"] { margin: 8px 0 0; }
+.model-assistant .assistant-search,
+.model-assistant .assistant-change { display: flex; align-items: center; gap: 8px; }
+.model-assistant .assistant-search > .input,
+.model-assistant .assistant-change > .input { flex: 1; min-width: 0; }
+.model-assistant .input {
+  height: 30px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.model-assistant select.input { padding-right: 24px; cursor: pointer; }
+.model-assistant select.input option { background: var(--surface); color: var(--text); }
+.model-assistant .input::placeholder { color: var(--faint); opacity: 1; }
+.model-assistant .input:hover { border-color: var(--muted); }
+.model-assistant .input:focus { border-color: var(--accent); }
+.model-assistant .btn2 { height: 30px; padding: 0 12px; font-size: 12px; }
+.model-assistant .btn2.sm { height: 26px; padding: 0 9px; font-size: 11px; }
+.model-assistant .assistant-edit-head {
+  display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 8px; font-size: 12px;
+}
+.model-assistant .assistant-edit-head b { font-weight: 600; overflow-wrap: anywhere; }
+.model-assistant .assistant-edit-head > span {
+  min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.model-assistant .assistant-field { display: grid; gap: 5px; margin: 8px 0 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.model-assistant .assistant-field > .input { width: 100%; }
+.model-assistant .assistant-check {
+  display: inline-flex; align-items: center; gap: 7px; margin: 4px 0 8px;
+  color: var(--text); font-size: 12px; cursor: pointer;
+}
+.model-assistant .assistant-check input[type="checkbox"] {
+  width: 14px; height: 14px; margin: 0; accent-color: var(--accent); flex: none;
+}
+.model-assistant .assistant-llm-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0;
+}
+.model-assistant .assistant-llm-grid .assistant-api-key { grid-column: 1 / -1; }
+.model-assistant .table-wrap {
+  margin-top: 10px; border: 1px solid var(--rule); border-radius: var(--radius-surface);
+  background: var(--surface); overflow: auto; overscroll-behavior: contain;
+}
+.model-assistant .assistant-candidates-wrap { max-height: min(48vh, 460px); }
+.model-assistant .assistant-params-wrap { max-height: min(34vh, 320px); }
+.model-assistant .assistant-candidates { table-layout: fixed; min-width: 760px; }
+.model-assistant .assistant-params { min-width: 620px; }
+.model-assistant .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.model-assistant .data-table th {
+  position: sticky; top: 0; z-index: 2; padding: 7px 10px;
+  border-bottom: 1px solid var(--rule); background: var(--raised); color: var(--muted);
+  font-size: 11px; font-weight: 600; text-align: left; white-space: nowrap;
+}
+.model-assistant .data-table td {
+  padding: 7px 10px; border-bottom: 1px solid var(--rule);
+  vertical-align: top; line-height: 1.45; overflow-wrap: anywhere;
+}
+.model-assistant .data-table tbody tr:last-child td { border-bottom: 0; }
+.model-assistant .data-table tbody tr:hover td { background: color-mix(in srgb, var(--raised) 65%, transparent); }
+.model-assistant .data-table td small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.model-assistant .data-table td code {
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 11px; color: var(--text); overflow-wrap: anywhere;
+}
+.model-assistant .data-table td:last-child { width: 1%; text-align: right; white-space: nowrap; }
+.model-assistant .data-table .assistant-kind { white-space: nowrap; }
+.model-assistant .assistant-candidates th:nth-child(1) { width: 26%; }
+.model-assistant .assistant-candidates th:nth-child(2) { width: 8%; }
+.model-assistant .assistant-candidates th:nth-child(3) { width: 22%; }
+.model-assistant .assistant-candidates th:nth-child(4) { width: 32%; }
+.model-assistant .assistant-candidates th:nth-child(5) { width: 12%; }
+.model-assistant .assistant-params th:nth-child(1) { width: 22%; }
+.model-assistant .assistant-params th:nth-child(2) { width: 20%; }
+.model-assistant .assistant-params th:nth-child(3) { width: 30%; }
+.model-assistant .assistant-params th:nth-child(4) { width: 28%; }
+.model-assistant .assistant-params td { vertical-align: middle; }
+.model-assistant .assistant-params .input { width: 100%; height: 26px; }
+.model-assistant details { margin-top: 10px; font-size: 12px; }
+.model-assistant summary { padding: 3px 0; color: var(--text); font-weight: 600; cursor: pointer; }
+.model-assistant details > .note { margin: 6px 0; }
+.model-assistant details ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
+.model-assistant .assistant-body > .error {
+  margin-top: 10px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--rule));
+  border-radius: var(--radius-surface); background: color-mix(in srgb, var(--danger) 9%, var(--surface));
+  color: var(--danger); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.model-assistant .assistant-actions {
+  display: flex; justify-content: flex-end; gap: 8px; flex: none;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule);
+}
+@media (max-width: 640px) {
+  .dlg.model-assistant { padding: 0 12px 12px; }
+  .model-assistant .assistant-h { margin: 0 -12px 10px; padding-left: 12px; }
+  .model-assistant .assistant-llm-grid { grid-template-columns: 1fr; }
+  .model-assistant .assistant-llm-grid .assistant-api-key { grid-column: auto; }
+}
 
 /* menu fly-out submenus (MenuItems: a menuPath with three parts) */
 .msub { position: relative; }
@@ -365,8 +503,8 @@ body.popout-body { margin: 0; height: 100vh; overflow: hidden; background: var(-
 /* a phone-wide window (HX4-17): the editor does not fit, the notice offers the viewer */
 .phone-notice-open, .phone-notice-open body { overflow: hidden; }
 .phone-notice { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / 70%); }
-.phone-card { max-width: 420px; width: 100%; padding: 20px; border: 1px solid var(--rule); border-radius: var(--radius-surface, 6px); background: var(--surface); color: var(--text); font-size: 15px; line-height: 1.45; }
-.phone-card h2 { margin: 0 0 10px; font-size: 18px; }
+.phone-card { position: relative; max-width: 420px; width: 100%; padding: 20px; border: 1px solid var(--rule); border-radius: var(--radius-surface, 6px); background: var(--surface); color: var(--text); font-size: 15px; line-height: 1.45; }
+.phone-card h2 { margin: 0 40px 10px 0; font-size: 18px; }
 .phone-card p { margin: 0 0 16px; color: var(--muted); }
 .phone-btns { display: flex; flex-direction: column; gap: 10px; }
 .phone-btns button { min-height: 44px; font-size: 15px; }

@@ -1,0 +1,20 @@
+{
+  "The guide window could not be opened. It stays in the main window.": "无法打开指南窗口，指南仍保留在主窗口中。",
+  "The pop-out window could not be opened (pop-ups are blocked in this window).": "无法打开弹出窗口（此窗口已阻止弹窗）。",
+  "Simulation restarted from t = 0 to apply your change.": "为应用你的更改，仿真已从 t = 0 重新开始。",
+  "Claude is connected to this circuit. You can disconnect at any time in Help > Connect Claude.": "Claude 已连接到此电路。你可以随时通过“帮助 > 连接 Claude”断开连接。",
+  "Dbl-click": "双击",
+  "BetterSPICE · User guide": "BetterSPICE · 用户指南",
+  "BetterSPICE · Modules": "BetterSPICE · 模块",
+  "BetterSPICE · Analysis (Simulate results)": "BetterSPICE · 分析（仿真结果）",
+  "BetterSPICE · Scopes and analysis": "BetterSPICE · 示波器与分析",
+  "BetterSPICE · {names}": "BetterSPICE · {names}",
+  "Scopes {list}": "示波器 {list}",
+  "Scope {number}": "示波器 {number}",
+  "The AC analysis": "交流分析",
+  "The DC sweep": "直流扫描",
+  "The noise analysis": "噪声分析",
+  "The pole-zero analysis": "零极点分析",
+  "The loop-gain analysis": "环路增益分析",
+  "The {call} call": "{call} 调用"
+}

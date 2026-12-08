@@ -314,16 +314,22 @@ pub fn deflate_piece(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// One block as raw deflate at level 1, or None when that saves less than an eighth.
+/// One block as raw deflate, or None when that saves less than an eighth.
 fn deflate_block(b: &[u8]) -> Option<Vec<u8>> {
-    use flate2::{Compress, Compression, FlushCompress, Status};
-    let mut c = Compress::new(Compression::fast(), false);
+    use flate2::{write::DeflateEncoder, Compression};
+    use std::io::Write;
     let room = b.len() - b.len() / 8;
-    let mut out = Vec::with_capacity(room);
-    match c.compress_vec(b, &mut out, FlushCompress::Finish) {
-        Ok(Status::StreamEnd) if out.len() < room => Some(out),
-        _ => None,
-    }
+    // Start with a bounded output reservation, but the encoder must be allowed to grow it. `compress_vec` never
+    // reallocates and returns BufError once the reservation is full, which previously made every large block "raw".
+    let mut e = DeflateEncoder::new(Vec::with_capacity(room), Compression::fast());
+    e.write_all(b).ok()?;
+    let out = e.finish().ok()?;
+    if out.len() < room { return Some(out); }
+    // A monotonic f64 time axis can miss the threshold at level 1. Try the default level once before storing raw.
+    let mut e = DeflateEncoder::new(Vec::with_capacity(room), Compression::default());
+    e.write_all(b).ok()?;
+    let out = e.finish().ok()?;
+    (out.len() < room).then_some(out)
 }
 
 /// Memory the system can give this process now (bytes), for the note before a big run; null where unknown.

@@ -60,7 +60,7 @@ export const SYM: Record<string, string> = {
   zener: P(diodeBase + ' M29 9 L29 23 M29 9 L32 6 M29 23 L26 26'),
   schottky: P(diodeBase + ' M29 9 L29 23 M29 9 L32 9 L32 12 M29 23 L26 23 L26 20'),
   tvs: P('M2 16 L9 16 M9 9 L21 16 L9 23 Z M21 9 L21 23 M33 9 L21 16 L33 23 Z M33 9 L33 23 M33 16 L44 16'),
-  varactor: P(diodeBase + ' M29 9 L29 23 M32 9 L32 23'),
+  varactor: P('M2 16 L15 16 M15 9 L29 16 L15 23 Z M29 9 L29 23 M32 9 L32 23 M32 16 L44 16'),
   led: P(diodeBase + ' M29 9 L29 23 M27 6 L33 1 M31 1 L33 1 L33 3 M32 9 L38 4 M36 4 L38 4 L38 6'),
   // transistors
   npn: bjt(false), pnp: bjt(true),
@@ -119,14 +119,35 @@ function editorSvg(type: string, variant?: string): string | null {
   const k = type + '|' + (variant ?? '');
   if (symCache.has(k)) return symCache.get(k)!;
   let out: string | null = null;
-  try { if (CATALOG[type]) out = symbolSvg(type, variant).replace(/<svg /, '<svg width="100%" height="100%" preserveAspectRatio="xMidYMid meet" '); } catch { out = null; }
+  try {
+    // 不再限制为内置 CATALOG：opto、photodiode、gate 等扩展绘制也由 symbolSvg 支持。
+    // 无法生成时保留 null，由 PartSym 使用简化 SYM 兜底，避免影响未知或规划中的条目。
+    out = symbolSvg(type, variant).replace(/<svg /, '<svg width="100%" height="100%" preserveAspectRatio="xMidYMid meet" ');
+  } catch { out = null; }
   symCache.set(k, out);
   return out;
 }
 
-/** Library tile symbol: the editor's own drawing (same as on the canvas) when available, else the design drawing. */
+/**
+ * 绘制器件库条目中的符号缩略图。
+ *
+ * 背景：简化 SYM 图标与画布符号是两套坐标。XOR 等器件的输入线会穿过附加背弧，
+ * 其他类型也存在引脚和文字布局不一致。只要目录提供画布符号，就必须优先复用
+ * symbolSvg()，确保缩略图与原理图完全同源；未知扩展或绘图失败时才使用 SYM 兜底。
+ *
+ * @param type 器件类型，例如 res、xor、photodiode。
+ * @param variant 可选器件变体，例如 schottky、transistor。
+ * @param fallback SYM 中的简化图标名；仅在没有可用画布符号时使用。
+ * @param w 缩略图宽度（px），默认 46。
+ * @param h 缩略图高度（px），默认 32。
+ * @returns 包含同源 SVG 的 span，或兜底 Sym 组件；不修改器件数据。
+ * @throws 本函数不主动抛出异常；symbolSvg 的异常由 editorSvg 捕获并转为 null。
+ * @example
+ * <PartSym type="xor" fallback="xor" />; // 使用画布 XOR，而非旧的简化图标
+ */
 export function PartSym({ type, variant, fallback, w = 46, h = 32 }: { type: string; variant?: string; fallback: string; w?: number; h?: number }) {
-  const svg = SYM[fallback] ? null : editorSvg(type, variant);
+  const svg = editorSvg(type, variant);
+  // 未知/规划条目或符号生成失败时，仍使用该条目原有的 SYM 简化图。
   if (!svg) return <Sym name={fallback} w={w} h={h} />;
   return <span class="psym" style={{ width: `${w}px`, height: `${h}px` }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />;
 }

@@ -532,6 +532,10 @@ pub fn read(name: &str, bytes: &[u8], files: &dyn Files) -> Result<Ir, Vec<Diag>
             let Some(k) = t.first().map(|x| x.to_ascii_lowercase()) else { continue };
             if (k == ".include" || k == ".inc" || k == ".lib") && t.len() >= 2 {
                 let f = line.split_whitespace().skip(1).collect::<Vec<_>>().join(" ").trim_matches('"').to_string();
+                if crate::escapes_folder(&f) {
+                    ir.notes.push(Diag::warning(codes::W_MODEL, format!("{name}: the schematic includes '{f}', which is outside its folder. It was not read."), "Put the file next to the schematic (or import the folder as a .zip)."));
+                    continue;
+                }
                 if let Some(b) = files.read(&f) {
                     for n in definitions(&decode(&b)).keys() {
                         include_of.entry(n.clone()).or_insert(f.clone());

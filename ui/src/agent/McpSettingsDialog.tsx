@@ -4,6 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { closeDialog, showToast } from '@/state/ui';
 import { tr, trf } from '@/i18n/tr';
 import { isDesktop, tauriInvoke } from './desktop';
+import {
+  filterLogEntries, formatLogTime, logsToClipboardText, parseLogEntries, redactLogSecrets,
+  type LogCategory, type LogSource,
+} from './mcpLogs';
 import './mcp-settings.css';
 
 /** BetterSPICE's own persisted Agent settings; keys match Rust `AgentSettings` with serde camelCase. */
@@ -22,7 +26,7 @@ interface AgentSettings {
 interface McpClient {
   /** Hub connection id, useful only as a stable React key while this socket remains connected. */
   id: number;
-  /** Editor-facing display name, e.g. Claude or the configured BSPICE_AGENT_NAME. */
+  /** Editor-facing display name, e.g. the configured BSPICE_AGENT_NAME. */
   agent: string;
   /** MCP implementation name from initialize/_meta, or "bspice app" for one-shot CLI calls. */
   clientName: string | null;
@@ -52,6 +56,25 @@ interface RevealedToken {
 }
 
 /** Live status returned by `agent_settings_get`, `agent_settings_apply` and `agent_control`. */
+/** `diagnostic_log_read` 返回的固定日志文件快照，字段与 Rust 序列化一致。 */
+interface LogSnapshot {
+  /** 当前读取的日志文件完整路径。 */
+  path: string;
+  /** 最近若干行原文。 */
+  content: string;
+  /** 文件是否存在；不存在时 content 为空，但不是读取错误。 */
+  exists: boolean;
+  /** 是否因行数上限省略了更早的内容。 */
+  truncated: boolean;
+  /** 文件总行数。 */
+  totalLines: number;
+  /** 最后修改时间的 Unix 秒。 */
+  modifiedSecs: number | null;
+}
+
+/** 顶部主页签：连接管理、全部日志、MCP/Agent 记录、错误与警告。 */
+type MainTab = 'connection' | 'all' | 'mcp' | 'issues';
+
 interface AgentStatus {
   /** Actual accept-loop state; false after Stop and during a failed bind. */
   listening: boolean;
@@ -104,7 +127,7 @@ function formatConnectedTime(seconds: number): string {
 }
 
 /** Default candidate used before asynchronous settings arrive; mirrors the Rust defaults. */
-const FALLBACK_SETTINGS: AgentSettings = { enabled: true, port: 47800, command: 'bspice', agentName: 'Claude' };
+const FALLBACK_SETTINGS: AgentSettings = { enabled: true, port: 47800, command: 'bspice', agentName: 'MCP Client' };
 
 /**
  * Copy text to the clipboard, falling back to selecting a hidden/visible input when the Clipboard API is unavailable.
@@ -158,7 +181,7 @@ async function copyText(text: string, field: HTMLTextAreaElement | HTMLInputElem
  * @param port Effective control-API port that the CLI should connect to, from live status/configuredPort.
  * @returns Pretty-printed JSON string containing one `betterspice` server entry.
  * @example
- * const json = mcpJson({ command: 'bspice', agentName: 'Claude' }, 47800);
+ * const json = mcpJson({ command: 'bspice', agentName: 'MCP Client' }, 47800);
  * // Paste into a client that accepts {"mcpServers": {...}}.
  */
 export function buildMcpJson(settings: AgentSettings, port: number): string {
@@ -211,8 +234,16 @@ export function McpSettingsDialog() {
   const [revealedToken, setRevealedToken] = useState('');
   const [tokenCopied, setTokenCopied] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
+  const [mainTab, setMainTab] = useState<MainTab>('connection');
+  const [logSource, setLogSource] = useState<LogSource>('current');
+  const [logQuery, setLogQuery] = useState('');
+  const [logSnapshot, setLogSnapshot] = useState<LogSnapshot | null>(null);
+  const [logLoading, setLogLoading] = useState(false);
+  const [logError, setLogError] = useState('');
+  const [logCopied, setLogCopied] = useState(false);
   const snippet = useRef<HTMLTextAreaElement>(null);
   const tokenField = useRef<HTMLInputElement>(null);
+  const logCopyField = useRef<HTMLTextAreaElement>(null);
   const alive = useRef(true);
   /** 上一次由轮询失败写入的错误；下一次轮询成功时只清除它，不擦除操作错误。 */
   const pollError = useRef('');
@@ -260,6 +291,47 @@ export function McpSettingsDialog() {
     const timer = window.setInterval(() => { void refresh(false); }, 3000);
     return () => { alive.current = false; window.clearInterval(timer); };
   }, []);
+
+  /**
+   * 从桌面端重新读取当前或上一份应用日志。
+   *
+   * 只有用户打开日志页、切换日志文件或点击刷新时才调用，避免连接状态轮询同时频繁读取文件。
+   * 读取失败会单独显示在日志页，不会覆盖连接设置区域的错误，也不会清空上一次成功读取的内容。
+   *
+   * @param source current 为当前日志，previous 为轮转后的上一份日志。
+   * @returns 无返回值；结果写入 logSnapshot/logError。
+   */
+  async function loadLogs(source: LogSource = logSource): Promise<void> {
+    if (!isDesktop() || logLoading) return;
+    setLogLoading(true);
+    setLogError('');
+    try {
+      const result = await tauriInvoke<LogSnapshot>('diagnostic_log_read', { source, lines: 2000 });
+      if (!alive.current) return;
+      setLogSnapshot(result);
+      setLogCopied(false);
+    } catch (e) {
+      if (alive.current) setLogError(errorMessage(e));
+    } finally {
+      if (alive.current) setLogLoading(false);
+    }
+  }
+
+  /** 首次切入任一日志页时读取；之后仅在用户主动刷新或切换来源时更新。 */
+  useEffect(() => {
+    if (mainTab !== 'connection' && !logSnapshot && !logLoading) void loadLogs('current');
+  }, [mainTab]);
+
+  /** 当前日志页对应的分类；连接页不使用日志筛选。 */
+  const logCategory: LogCategory = mainTab === 'mcp' ? 'mcp' : mainTab === 'issues' ? 'issues' : 'all';
+  const logEntries = useMemo(() => parseLogEntries(logSnapshot?.content ?? ''), [logSnapshot]);
+  const visibleLogEntries = useMemo(
+    () => filterLogEntries(logEntries, logCategory, logQuery),
+    [logEntries, logCategory, logQuery],
+  );
+  const issueCount = useMemo(() => logEntries.filter(entry => entry.level !== 'info').length, [logEntries]);
+  const mcpCount = useMemo(() => logEntries.filter(entry => entry.mcp).length, [logEntries]);
+  const visibleLogText = logsToClipboardText(visibleLogEntries);
 
   /**
    * Run one lifecycle command (start/stop/restart) and update status with its result.
@@ -385,6 +457,56 @@ export function McpSettingsDialog() {
     }
   }
 
+  /**
+   * 直接切换 MCP 控制服务，并把选择保存为“随 BetterSPICE 启动”偏好。
+   *
+   * 这里复用 agent_settings_apply：Rust 会校验端口和命令、立即协调监听器，并在保存成功后返回最新状态。
+   * 不先修改表单再依赖用户点击“应用设置”，避免界面开关与实际运行状态不一致。
+   * 若启动失败，Rust 不会覆盖原配置；界面随后重新读取已保存设置，开关回到真实状态。
+   *
+   * @param enabled true 表示立即启动并允许下次自动启动；false 表示立即停止且下次不自动启动。
+   * @returns 无返回值；结果写入 status/settings，错误保留在面板中。
+   */
+  async function toggleService(enabled: boolean): Promise<void> {
+    if (busy || loading || !isDesktop()) return;
+    const port = Number(settings.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      setError(tr('The port must be a whole number from 1 to 65535.'));
+      return;
+    }
+    if (!settings.command.trim() || !settings.agentName.trim()) {
+      setError(tr('The MCP command and Agent display name cannot be empty.'));
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const candidate = { ...settings, enabled, port, command: settings.command.trim(), agentName: settings.agentName.trim() };
+    try {
+      let result = await tauriInvoke<AgentStatus>('agent_settings_apply', { settings: candidate });
+      // 运行时启停与“下次自动启动”是两个状态：例如“重启”可以在偏好关闭时临时启动服务。
+      // 保存后再核对实际监听器，必要时补发 start/stop，确保一次点击后开关与真实状态一致。
+      if (enabled && !result.listening) {
+        result = await tauriInvoke<AgentStatus>('agent_control', { action: 'start' });
+      } else if (!enabled && result.listening) {
+        result = await tauriInvoke<AgentStatus>('agent_control', { action: 'stop' });
+      }
+      if (!alive.current) return;
+      setStatus(result);
+      setSettings(candidate);
+      setNotice(enabled
+        ? tr('MCP server started and saved as enabled at startup.')
+        : tr('MCP server stopped and saved as disabled at startup.'));
+    } catch (e) {
+      if (!alive.current) return;
+      setError(errorMessage(e));
+      // 启动失败时恢复磁盘上的 enabled 偏好，避免开关显示“已打开”但实际未运行。
+      await refresh(true);
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  }
+
   const effectivePort = status?.configuredPort ?? settings.port;
   // 依赖整个 settings 对象：buildMcpJson 读取 command 和 agentName，替换对象即代表表单变化；
   // 轮询不会替换 settings，因此不会每三秒重新生成 JSON。
@@ -401,8 +523,34 @@ export function McpSettingsDialog() {
           <span class={`mcp-state ${stateClass}`} data-testid="mcp-state"><i />{stateText}</span>
           <span class="x">{tr('Esc to close')}</span>
         </div>
+        <div class="mcp-tabs" role="tablist" aria-label={tr('MCP information categories')}>
+          <button type="button" role="tab" aria-selected={mainTab === 'connection'} class={mainTab === 'connection' ? 'active' : ''} onClick={() => setMainTab('connection')}>{tr('Connection')}</button>
+          <button type="button" role="tab" aria-selected={mainTab === 'all'} class={mainTab === 'all' ? 'active' : ''} onClick={() => setMainTab('all')}>{tr('All logs')}<span>{logEntries.length}</span></button>
+          <button type="button" role="tab" aria-selected={mainTab === 'mcp'} class={mainTab === 'mcp' ? 'active' : ''} onClick={() => setMainTab('mcp')}>{tr('MCP / Agent')}<span>{mcpCount}</span></button>
+          <button type="button" role="tab" aria-selected={mainTab === 'issues'} class={mainTab === 'issues' ? 'active' : ''} onClick={() => setMainTab('issues')}>{tr('Errors & warnings')}<span class={issueCount ? 'has-issues' : ''}>{issueCount}</span></button>
+        </div>
+        {mainTab === 'connection' ? (
         <form class="mcp-body" onSubmit={e => { void applySettings(e); }}>
-          <section class="mcp-section">
+          <section class="mcp-section mcp-service-section">
+            <div class="mcp-service-head">
+              <div>
+                <h3>{tr('MCP server')}</h3>
+                <p class="mcp-service-desc">{tr('Enable to allow MCP clients to connect. The setting is saved and applied at startup.')}</p>
+              </div>
+              <label class="mcp-switch" title={listening ? tr('Turn off MCP server') : tr('Turn on MCP server')}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label={tr('Enable MCP server')}
+                  data-testid="mcp-toggle"
+                  checked={listening}
+                  disabled={busy || loading || !isDesktop()}
+                  onChange={e => void toggleService(e.currentTarget.checked)}
+                />
+                <span class="mcp-switch-track" aria-hidden="true"><i /></span>
+                <span class="mcp-switch-text">{busy ? tr('Applying…') : listening ? tr('Enabled') : tr('Disabled')}</span>
+              </label>
+            </div>
             <h3>{tr('Runtime status')}</h3>
             <div class="mcp-stats">
               <div><span>{tr('Listen address')}</span><b>{listening && status?.port ? `ws://127.0.0.1:${status.port}` : tr('Not listening')}</b></div>
@@ -414,17 +562,13 @@ export function McpSettingsDialog() {
             {(error || status?.error) && <p class="mcp-note bad" role="alert">{error || status?.error}</p>}
             {notice && <p class="mcp-note ok" role="status">{notice}</p>}
             <div class="mcp-actions">
-              <button type="button" class="btn2 sm" disabled={busy || loading || !isDesktop()} onClick={() => void control('start')}>{tr('Start control API')}</button>
-              <button type="button" class="btn2 sm" disabled={busy || loading || !isDesktop() || !listening} onClick={() => void control('stop')}>{tr('Stop control API')}</button>
-              <button type="button" class="btn2 sm" disabled={busy || loading || !isDesktop()} onClick={() => void control('restart')}>{tr('Restart control API')}</button>
+              <button type="button" class="btn2 sm" disabled={busy || loading || !isDesktop()} onClick={() => void control('restart')}>{tr('Restart MCP server')}</button>
               <button type="button" class="btn2 sm grow" disabled={busy} onClick={() => void refresh(true)}>{tr('Refresh status')}</button>
             </div>
-            <p class="mcp-hint">{tr('Stop affects this session only. Use Apply with “Start with BetterSPICE” off to keep it off after the app restarts.')}</p>
           </section>
 
           <section class="mcp-section">
-            <h3>{tr('Startup and connection')}</h3>
-            <label class="mcp-check"><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.currentTarget.checked })} /> <span>{tr('Start the control API with BetterSPICE')}</span></label>
+            <h3>{tr('Connection settings')}</h3>
             <div class="mcp-grid">
               <label><span>{tr('Port')}</span><input class="input" type="number" min={1} max={65535} step={1} value={settings.port} disabled={busy} onInput={e => setSettings({ ...settings, port: Number(e.currentTarget.value) })} /></label>
               <label><span>{tr('Agent display name')}</span><input class="input" type="text" maxLength={80} value={settings.agentName} disabled={busy} onInput={e => setSettings({ ...settings, agentName: e.currentTarget.value })} /></label>
@@ -456,7 +600,7 @@ export function McpSettingsDialog() {
               </button>
               <button type="button" class="btn2 sm" disabled={busy || !isDesktop()} onClick={() => void revealToken(true)}>{tokenCopied ? tr('Copied') : tr('Copy token')}</button>
             </div>
-            <div class="mcp-paths"><span title={status?.tokenPath ?? ''}>{tr('Token file')}: {status?.tokenPath ?? '—'}</span></div>
+            <div class="mcp-paths"><span title={status?.tokenPath ?? ''}>{tr('Token file')}: {status?.tokenPath ?? tr('not created yet')}</span></div>
             {!confirmRotate ? (
               <div class="mcp-actions">
                 <button type="button" class="btn2 sm danger" disabled={busy || !isDesktop()} onClick={() => { setConfirmRotate(true); setNotice(''); }}>{tr('Generate new random token…')}</button>
@@ -506,7 +650,7 @@ export function McpSettingsDialog() {
           </section>
 
           <section class="mcp-section">
-            <div class="mcp-snippet-head"><h3>{tr('MCP client configuration')}</h3><span class="mcp-hint">{tr('Stdio → this app’s control API')}</span></div>
+            <div class="mcp-snippet-head"><h3>{tr('MCP client configuration')}</h3><span class="mcp-hint">{tr('Stdio to this app’s control API')}</span></div>
             <textarea ref={snippet} class="input mcp-json" rows={json.split('\n').length} readOnly spellcheck={false} value={json} aria-label={tr('MCP client JSON configuration')} onFocus={e => e.currentTarget.select()} />
             <div class="mcp-actions">
               <button type="button" class="btn2 sm" onClick={async () => {
@@ -520,10 +664,85 @@ export function McpSettingsDialog() {
             <p class="mcp-hint">{tr('Paste this into an MCP client that accepts mcpServers. Existing client files are not changed. The token stays in your BetterSPICE token file and is not included in this JSON.')}</p>
           </section>
         </form>
+        ) : (
+        <div class="mcp-body mcp-log-body" role="tabpanel">
+          <section class="mcp-section mcp-log-section" data-testid="mcp-log-panel">
+            <div class="mcp-log-toolbar">
+              <label class="mcp-log-source">
+                <span>{tr('Log file')}</span>
+                <select
+                  class="input"
+                  aria-label={tr('Log file')}
+                  value={logSource}
+                  disabled={logLoading}
+                  onChange={e => {
+                    const source = e.currentTarget.value as LogSource;
+                    setLogSource(source);
+                    setLogSnapshot(null);
+                    void loadLogs(source);
+                  }}
+                >
+                  <option value="current">{tr('Current log')}</option>
+                  <option value="previous">{tr('Previous rotated log')}</option>
+                </select>
+              </label>
+              <label class="mcp-log-search">
+                <span>{tr('Search logs')}</span>
+                <input
+                  class="input"
+                  type="search"
+                  value={logQuery}
+                  placeholder={tr('Filter by text, e.g. port, token, panic')}
+                  onInput={e => setLogQuery(e.currentTarget.value)}
+                />
+              </label>
+              <div class="mcp-log-buttons">
+                <button type="button" class="btn2 sm" disabled={logLoading || !isDesktop()} onClick={() => void loadLogs()}>{logLoading ? tr('Loading…') : tr('Refresh logs')}</button>
+                <button type="button" class="btn2 sm" disabled={!visibleLogEntries.length} onClick={async () => {
+                  const ok = await copyText(visibleLogText, logCopyField.current);
+                  setLogCopied(ok);
+                  showToast(ok ? tr('Filtered logs copied') : tr('Copy failed: select the log text and press Ctrl+C'), 3500, { kind: ok ? 'ok' : 'error' });
+                }}>{logCopied ? tr('Copied') : tr('Copy filtered logs')}</button>
+                <button type="button" class="btn2 sm" disabled={!isDesktop()} onClick={async () => {
+                  try { await tauriInvoke('open_log_folder'); }
+                  catch (e) { setLogError(errorMessage(e)); }
+                }}>{tr('Open log folder')}</button>
+              </div>
+            </div>
+            <div class="mcp-log-meta">
+              <span title={logSnapshot?.path}>{logSnapshot?.path ?? 'betterspice.log'}</span>
+              <span>{trf('{shown} of {total} records', { shown: String(visibleLogEntries.length), total: String(logEntries.length) })}</span>
+              {logSnapshot?.modifiedSecs != null && <span>{tr('Modified')}: {formatLogTime(logSnapshot.modifiedSecs)}</span>}
+            </div>
+            {logSnapshot?.truncated && <p class="mcp-note warn">{trf('This viewer shows the last {count} lines of {total} total lines. Open the log folder for the complete file.', { count: '2000', total: String(logSnapshot.totalLines) })}</p>}
+            {logError && <p class="mcp-note bad" role="alert">{logError}</p>}
+            {!isDesktop() && <p class="mcp-empty">{tr('Log files are available in the BetterSPICE desktop app.')}</p>}
+            {isDesktop() && !logError && logSnapshot && !logSnapshot.exists && (
+              <p class="mcp-empty">{tr('No log file has been created yet. Start MCP or restart the app, then refresh.')}</p>
+            )}
+            {isDesktop() && !logError && logSnapshot?.exists && !visibleLogEntries.length && (
+              <p class="mcp-empty">{logEntries.length ? tr('No records match this category and search text.') : tr('The log file is empty.')}</p>
+            )}
+            {visibleLogEntries.length > 0 && (
+              <div class="mcp-log-list" role="log" aria-live="polite" aria-label={tr('Application log records')}>
+                {visibleLogEntries.map(entry => (
+                  <article key={entry.id} class={`mcp-log-entry ${entry.level}`} data-level={entry.level}>
+                    <time>{formatLogTime(entry.timestamp)}</time>
+                    <span class="mcp-log-level">{entry.level === 'error' ? tr('ERROR') : entry.level === 'warn' ? tr('WARN') : tr('INFO')}</span>
+                    <pre>{redactLogSecrets(entry.text)}</pre>
+                  </article>
+                ))}
+              </div>
+            )}
+            <textarea ref={logCopyField} class="mcp-log-copy-source" tabIndex={-1} aria-hidden="true" readOnly value={visibleLogText} />
+            <p class="mcp-hint">{tr('Read-only diagnostic records. Common token fields are masked here and in copied text; the original file is not changed.')}</p>
+          </section>
+        </div>
+        )}
         <div class="dlg-f">
           <span class="grow" />
           <button type="button" class="btn2" onClick={closeDialog}>{tr('Close')}</button>
-          <button type="button" class="btn2 pri" disabled={busy || loading || !isDesktop()} onClick={() => void applySettings()}>{busy ? tr('Applying…') : tr('Apply settings')}</button>
+          {mainTab === 'connection' && <button type="button" class="btn2 pri" disabled={busy || loading || !isDesktop()} onClick={() => void applySettings()}>{busy ? tr('Applying…') : tr('Apply settings')}</button>}
         </div>
       </div>
     </div>

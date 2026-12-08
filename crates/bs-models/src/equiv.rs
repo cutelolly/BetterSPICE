@@ -964,7 +964,7 @@ impl Rig<'_> {
         if !(l > 0.0 && l.is_finite()) {
             return None;
         }
-        let mut ramp = |rig: &mut Rig<'_>, imax: f64| -> Option<Vec<(f64, f64)>> {
+        let ramp = |rig: &mut Rig<'_>, imax: f64| -> Option<Vec<(f64, f64)>> {
             let src = format!("I1 0 a PWL(0 0 {} {})", fmt_num(T), fmt_num(imax));
             let t = rig.timeout;
             rig.timeout = Duration::from_secs(8);

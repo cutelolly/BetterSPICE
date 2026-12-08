@@ -164,11 +164,16 @@ async function createLink(request, env, url, ctx) {
   }
   const back = async () => { await give(env.DB, day, ipKey); await give(env.DB, day, 'all'); };
 
-  const total = await env.DB.prepare("SELECT n FROM meta WHERE k = 'bytes'").first();
-  if ((total?.n ?? 0) + payload.length > num(env.MAX_TOTAL_BYTES, 300000000)) {
+  // Reserve space atomically: a separate SELECT lets concurrent requests pass the check before either UPDATE commits.
+  const reserved = await env.DB.prepare("UPDATE meta SET n = n + ?1 WHERE k = 'bytes' AND n + ?1 <= ?2 RETURNING n")
+    .bind(payload.length, num(env.MAX_TOTAL_BYTES, 300000000)).first();
+  if (!reserved) {
     await back();
     return fail(507, 'store_full', 'The share service is full right now. Share the long link instead.');
   }
+  const refundBytes = async () => {
+    await env.DB.prepare("UPDATE meta SET n = MAX(0, n - ?1) WHERE k = 'bytes'").bind(payload.length).run();
+  };
 
   const now = Math.floor(Date.now() / 1000);
   // a database the new schema.sql was not applied to yet has no share_keys: links are still made, without a key
@@ -180,7 +185,6 @@ async function createLink(request, env, url, ctx) {
       // one transaction: a clash on the id rolls back all, and the loop tries another id
       await env.DB.batch([
         env.DB.prepare('INSERT INTO shares (id, payload, created) VALUES (?1, ?2, ?3)').bind(id, payload, now),
-        env.DB.prepare("UPDATE meta SET n = n + ?1 WHERE k = 'bytes'").bind(payload.length),
         ...(keyed ? [env.DB.prepare('INSERT INTO share_keys (id, key_hash, created) VALUES (?1, ?2, ?3)').bind(id, await sha256Hex(key, 64), now)] : []),
       ]);
       if (Math.random() < 0.02) ctx.waitUntil(cleanUp(env).catch(() => {}));
@@ -191,6 +195,7 @@ async function createLink(request, env, url, ctx) {
       if (!/UNIQUE|constraint/i.test(msg)) break;
     }
   }
+  await refundBytes();
   await back();
   return fail(500, 'store_failed', 'The link could not be stored. Try again in a moment.');
 }

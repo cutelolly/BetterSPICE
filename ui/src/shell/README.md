@@ -56,6 +56,7 @@ The window around the editor. `App.tsx` assembles it: menu bar (`MenuBar.tsx`), 
 | `index.ts` | Public shell API for the editor and the agent bridge. |
 | `lazy.tsx` | `lazyComponent`: loads a dialog's code the first time it is shown. |
 | `manual.ts` | Help > User manual: opens the PDF manual. |
+| `modalClose.ts` | Coordinates the shared close action for stacked dialogs without closing the whole shell. |
 | `parked.ts` | Parked features: code kept in the tree and off unless switched on on purpose. |
 | `readDigits.ts` | The one readout digits setting shared by the plots. |
 | `reportSend.ts` | Builds and sends the report JSON to the report worker. |

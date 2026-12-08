@@ -562,6 +562,19 @@ function DecodersPanel({ names }: { names: string[] }) {
     </div>
   );
 }
+/**
+ * 渲染一个协议解码器的通道映射行。
+ *
+ * 背景：不同协议的角色数量和可选角色由 ROLES 定义；通用角色 Line 在 UART、CAN、
+ * 单总线等语境中表示信号线，因此显示和无障碍名称使用独立的 Signal line 短语，
+ * 避免与阻抗计算器的“传输线”共用同一中文译文。
+ *
+ * @param c 当前解码器配置，包含 id、kind 和各角色已选通道。
+ * @param names 可选择的数字通道名称列表，顺序与示波器/逻辑分析仪通道一致。
+ * @returns Preact 行元素；修改下拉框会调用 updateDecoder 更新配置。
+ * @example
+ * <DecoderRow c={uartCfg} names={['D0', 'D1']} />;
+ */
 function DecoderRow({ c, names }: { c: DecoderCfg; names: string[] }) {
   const setCh = (role: string, v: string) => updateDecoder(c.id, { ch: { ...c.ch, [role]: v } });
   const num = (v: string, d: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; };
@@ -569,8 +582,8 @@ function DecoderRow({ c, names }: { c: DecoderCfg; names: string[] }) {
     <div class="lg-row dec" aria-label={trf('{kind} decoder', { kind: KIND_NAME[c.kind] })}>
       <b>{KIND_NAME[c.kind]}</b>
       {ROLES[c.kind].map(r => (
-        <label class="lg-f" key={r.id}><span>{tr(r.label)}</span>
-          <select class="input sm" aria-label={trf('{kind} {role} channel', { kind: c.kind, role: tr(r.label) })} value={c.ch[r.id] ?? ''} onChange={e => setCh(r.id, (e.target as HTMLSelectElement).value)}>
+        <label class="lg-f" key={r.id}><span>{tr(r.label === 'Line' ? 'Signal line' : r.label)}</span>
+          <select class="input sm" aria-label={trf('{kind} {role} channel', { kind: c.kind, role: tr(r.label === 'Line' ? 'Signal line' : r.label) })} value={c.ch[r.id] ?? ''} onChange={e => setCh(r.id, (e.target as HTMLSelectElement).value)}>
             <option value="">{r.optional ? tr('none') : tr('choose')}</option>
             {names.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
