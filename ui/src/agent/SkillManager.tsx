@@ -255,6 +255,7 @@ function SkillEditor({ draft, isNew, canMoveUp, canMoveDown, onChange, onSave, o
 export function SkillGlyph({ name }: { name: SkillIcon }) {
   const icon = name === 'spark' ? 'ai' : name === 'circuit' ? 'pane' : name === 'search' ? 'search'
     : name === 'simulate' ? 'play' : name === 'diagnostic' ? 'meter' : name === 'chart' ? 'energy'
-      : name === 'book' ? 'label' : name === 'wave' ? 'simgo' : name === 'chip' ? 'select' : name === 'shield' ? 'shield' : 'check';
+      : name === 'book' ? 'label' : name === 'wave' ? 'simgo' : name === 'chip' ? 'select'
+        : name === 'history' ? 'history' : name === 'checklist' ? 'check' : 'shield';
   return <Icon name={icon} size={18} />;
 }

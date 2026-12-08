@@ -17,8 +17,13 @@ export interface SymState {
   rated?: number;
 }
 
-/** A lead from a pin into the body; drawn in the pin's voltage colour, current dots run along it. */
-export interface Lead { pin: number; pts: Pt[] }
+/** A lead from a pin into the body; drawn in the pin's voltage colour unless `style` overrides it, current dots run along it. */
+export interface Lead {
+  pin: number;
+  pts: Pt[];
+  /** 覆盖引脚电压色；逻辑门用它保持与门体同色，避免 5 V 电平显示成绿色引脚。 */
+  style?: Style;
+}
 
 export interface SymDef {
   /** two-pin: body length in px (leads are drawn by the renderer up to ±body/2) */

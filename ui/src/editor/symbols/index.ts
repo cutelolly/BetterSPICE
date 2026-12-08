@@ -139,7 +139,7 @@ export function drawSymbol(pen: Pen, def: SymDef, s: SymState) {
       if (!l.pts[0]) continue;
       pen.begin(); pen.M(l.pts[0][0], l.pts[0][1]);
       for (let k = 1; k < l.pts.length; k++) pen.L(l.pts[k][0], l.pts[k][1]);
-      pen.stroke(l.pin, def.leadWidth);
+      pen.stroke(l.style ?? l.pin, def.leadWidth);
     }
   }
   def.draw(pen, s);

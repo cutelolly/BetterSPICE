@@ -20,7 +20,7 @@ function schematic(r: AttenResult) {
   const res = (x: number, y: number, vert: boolean, lab: string, val: string) => vert
     ? `<rect x="${x - 7}" y="${y}" width="14" height="34" fill="#1A1A1A" stroke="#3B82F6" stroke-width="1.6"/><text x="${x + 12}" y="${y + 15}" fill="#3B82F6" font-size="11">${lab}</text><text x="${x + 12}" y="${y + 28}" fill="#888" font-size="10.5">${val}</text>`
     : `<rect x="${x}" y="${y - 7}" width="40" height="14" fill="#1A1A1A" stroke="#3B82F6" stroke-width="1.6"/><text x="${x + 20}" y="${y - 12}" fill="#3B82F6" font-size="11" text-anchor="middle">${lab}</text><text x="${x + 20}" y="${y + 21}" fill="#888" font-size="10.5" text-anchor="middle">${val}</text>`;
-  let g = `<g stroke="#888" stroke-width="1.5" fill="none"><path d="M30 50h${W - 60}M30 130h${W - 60}"/></g><text x="30" y="42" fill="#fff" font-size="11">PORT 1 ${eng(r.z1, 'Ω')}</text><text x="${W - 30}" y="42" fill="#fff" font-size="11" text-anchor="end">PORT 2 ${eng(r.z2, 'Ω')}</text>`;
+  let g = `<g stroke="#888" stroke-width="1.5" fill="none"><path d="M30 50h${W - 60}M30 130h${W - 60}"/></g><text x="30" y="42" fill="#fff" font-size="11">PORT 1:&#160;&#160;${eng(r.z1, 'Ω')}</text><text x="${W - 30}" y="42" fill="#fff" font-size="11" text-anchor="end">PORT 2:&#160;&#160;${eng(r.z2, 'Ω')}</text>`;
   const vg = (x: number) => `<path d="M${x} 50v80" stroke="#888" stroke-width="1.5"/>`;
   if (r.topo === 'pi') g += vg(150) + res(150, 73, true, 'R1', v[0]) + res(240, 50, false, 'R2', v[1]) + vg(370) + res(370, 73, true, 'R3', v[2]);
   else if (r.topo === 't') g += res(150, 50, false, 'R1', v[0]) + vg(260) + res(260, 73, true, 'R2', v[1]) + res(330, 50, false, 'R3', v[2]);

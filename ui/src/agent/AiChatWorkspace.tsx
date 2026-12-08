@@ -4,7 +4,7 @@ import { Icon } from '@/shell/icons';
 import { closeDialog, showToast } from '@/state/ui';
 import {
   aiService, currentChatConfig, currentLlmSettings, currentModelLabel, loadAiService,
-  REASONING_EFFORTS, type ReasoningEffort,
+  REASONING_EFFORTS, REASONING_EFFORT_LABELS, type ReasoningEffort,
 } from '@/panels/model-assistant/aiSettings';
 import { openAiServiceSettings } from '@/panels/model-assistant/AiServiceSettingsDialog';
 import { type ChatToolCall, type ChatTurn } from './aiChat';
@@ -422,7 +422,7 @@ export function AiChatWorkspace() {
                     <span>{tr('Thinking')}</span>
                     <select value={aiService.prefs.value.reasoningEffort} aria-label={tr('Reasoning effort')} disabled={pending !== null}
                       onChange={e => setEffort(e.currentTarget.value as ReasoningEffort)}>
-                      {REASONING_EFFORTS.map(v => <option value={v} key={v}>{v === 'default' ? tr('Default') : tr(v)}</option>)}
+                      {REASONING_EFFORTS.map(v => <option value={v} key={v}>{tr(REASONING_EFFORT_LABELS[v])}</option>)}
                     </select>
                   </label>
                   <span class="ai-usage-total" title={tr('Tokens used by this conversation')}>↑{usage.prompt} ↓{usage.completion}</span>

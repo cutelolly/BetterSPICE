@@ -193,7 +193,7 @@
   },
   "data-converters/sample-and-hold-sar-adc-single-point-ground.bsc": {
     "name": "8 位 SAR ADC 前的采样保持及单点模拟接地连接",
-    "description": "500 Hz 正弦波（2.5 V 偏置、1.5 V 峰值）由采样保持电路每 200 µs 采样并保持 40 µs。8 位 SAR ADC 在保持开始后 60 µs 上升的转换脉冲处转换保持值，因此转换期间输入不会变化。模拟地 AGND 通过一个网络连接点与数字地相连，这是混合信号电路板采用的单点接地。"
+    "description": "500 Hz 正弦波（2.5 V 偏置、1.5 Vmax）由采样保持电路每 200 µs 采样并保持 40 µs。8 位 SAR ADC 在保持开始后 60 µs 上升的转换脉冲处转换保持值，因此转换期间输入不会变化。模拟地 AGND 通过一个网络连接点与数字地相连，这是混合信号电路板采用的单点接地。"
   },
   "data-converters/battery-state-of-charge-lut-sample-and-hold.bsc": {
     "name": "电池电量计：查找表将电芯电压转换为荷电状态",
@@ -333,7 +333,7 @@
   },
   "motors/bldc-three-phase-sine-drive-hall.bsc": {
     "name": "带霍尔传感器的三相正弦驱动无刷电机",
-    "description": "无刷直流电机有三个星形连接的绕组。相位相差 120 度的三路正弦电压产生旋转磁场，转子跟随该磁场。此处电源为 50 Hz、8 V 峰值，电机有 8 个极（4 对极），因此转子应以每秒 12.5 转、即 750 rpm 旋转。三个霍尔传感器采用漏极开路输出和 10 kΩ 上拉，用于显示转子是否如此：转子锁定后，每个传感器每 10 ms 翻转一次。"
+    "description": "无刷直流电机有三个星形连接的绕组。相位相差 120 度的三路正弦电压产生旋转磁场，转子跟随该磁场。此处电源为 50 Hz、8 Vmax，电机有 8 个极（4 对极），因此转子应以每秒 12.5 转、即 750 rpm 旋转。三个霍尔传感器采用漏极开路输出和 10 kΩ 上拉，用于显示转子是否如此：转子锁定后，每个传感器每 10 ms 翻转一次。"
   },
   "motors/bldc-hall-xor-tachometer.bsc": {
     "name": "由霍尔传感器构成的转速计：两个 XOR 门每转产生六个脉冲",
@@ -713,7 +713,7 @@
   },
   "discrete-data-converters/tracking-adc-up-down-counter.bsc": {
     "name": "跟踪式 ADC：可逆计数器、R-2R DAC 和跟随正弦波的比较器",
-    "description": "完全不进行搜索：比较器驱动可逆计数器，计数器驱动 R-2R DAC，DAC 输出再与输入比较，因此编码每个时钟（500 kHz）总是朝输入方向步进一个计数，DAC 电压在两个最低有效位以内追赶 500 Hz、4 V 峰峰值的正弦波。它对缓慢变化的信号很快，但压摆速度不能超过每时钟一个 LSB（此处为 9.8 V/ms）。"
+    "description": "完全不进行搜索：比较器驱动可逆计数器，计数器驱动 R-2R DAC，DAC 输出再与输入比较，因此编码每个时钟（500 kHz）总是朝输入方向步进一个计数，DAC 电压在两个最低有效位以内追赶 500 Hz、4 Vpp的正弦波。它对缓慢变化的信号很快，但压摆速度不能超过每时钟一个 LSB（此处为 9.8 V/ms）。"
   },
   "discrete-data-converters/sigma-delta-adc-counter-decimator.bsc": {
     "name": "以计数器作为抽取滤波器的一阶 sigma-delta ADC",
@@ -729,7 +729,7 @@
   },
   "discrete-data-converters/tracking-adc-up-down-counter.bsc": {
     "name": "跟踪式 ADC：可逆计数器、R-2R DAC 和跟随正弦波的比较器",
-    "description": "完全不进行搜索：比较器驱动可逆计数器，计数器驱动 R-2R DAC，DAC 输出再与输入比较，因此编码每个时钟（500 kHz）总是朝输入方向步进一个计数，DAC 电压在两个最低有效位以内追赶 500 Hz、4 V 峰峰值的正弦波。它对缓慢变化的信号很快，但压摆速度不能超过每时钟一个 LSB（此处为 9.8 V/ms）。"
+    "description": "完全不进行搜索：比较器驱动可逆计数器，计数器驱动 R-2R DAC，DAC 输出再与输入比较，因此编码每个时钟（500 kHz）总是朝输入方向步进一个计数，DAC 电压在两个最低有效位以内追赶 500 Hz、4 Vpp的正弦波。它对缓慢变化的信号很快，但压摆速度不能超过每时钟一个 LSB（此处为 9.8 V/ms）。"
   },
   "transformers/flyback-three-outputs-multi-winding.bsc": {
     "name": "具有三个次级的反激变换器：同一磁芯上的 +12 V、-12 V 和 +5 V",

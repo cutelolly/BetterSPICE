@@ -84,8 +84,8 @@ export const digital: Record<string, SymDef> = {
     /**
      * 生成反相器输入、输出引线。
      *
-     * 背景：三角形顶点在 x=14，反相气泡圆心为 x=22、半径 4，右缘为 x=26；
-     * 输出引线终止于 26，三角尖端与气泡左缘之间的短连线由 draw() 绘制。
+     * 背景：三角形顶点在 x=14，反相气泡圆心为 x=18、半径 4，左缘与顶点相切，右缘为 x=22；
+     * 输出引线终止于 22。
      *
      * @param s 当前符号状态，s.pins[0] 为输入、s.pins[1] 为输出，单位 px。
      * @returns 两条分别属于引脚 0、1 的水平引线路径。
@@ -93,9 +93,12 @@ export const digital: Record<string, SymDef> = {
      * @example
      * const leads = digital.not.leads!(canonicalState('not'));
      */
-    leads: s => [{ pin: 0, pts: [s.pins[0], [-22, 0]] }, { pin: 1, pts: [s.pins[1], [26, 0]] }],
+    leads: s => [
+      { pin: 0, pts: [s.pins[0], [-22, 0]], style: 'body' },
+      { pin: 1, pts: [s.pins[1], [22, 0]], style: 'body' },
+    ],
     leadWidth: 2,
-    bbox: () => [-22, -17, 26, 17],
+    bbox: () => [-22, -17, 22, 17],
     /**
      * 绘制反相器三角形、尖端到气泡的连接线及输出反相圆圈。
      *
@@ -107,9 +110,8 @@ export const digital: Record<string, SymDef> = {
      */
     draw(pen) {
       pen.begin(); pen.M(-22, -16); pen.L(14, 0); pen.L(-22, 16); pen.Z(); pen.stroke('body', 2);
-      // 顶点到圆心保留 8 px，给锐角斜接外缘留出空间；水平线只连接到圆圈左缘。
-      pen.begin(); pen.M(14, 0); pen.L(18, 0); pen.stroke('body', 2);
-      pen.begin(); pen.circle(22, 0, 4); pen.stroke('body', 2);
+      // 气泡左缘 x=14 与三角形顶点相切，顶点不进入气泡，也无需额外连接线。
+      pen.begin(); pen.circle(18, 0, 4); pen.stroke('body', 2);
     },
   },
   and: gate('and'), or: gate('or'), nand: gate('nand'), nor: gate('nor'), xor: gate('xor'),

@@ -69,7 +69,7 @@
   },
   "sensors/current-transformer-burden-resistor-open-secondary.bsc": {
     "name": "电流互感器：负载电阻形成信号，次级开路产生危险电压",
-    "description": "1:100 电流互感器测量 10 A 峰值、50 Hz 的线路电流。次级是一个电流源：接 10 Ω 负载电阻时，输出 0.1 A 电流和 1 V 峰值信号。同一互感器次级开路时，电流无处可去，励磁电感承受该电流，次级电压升至 313 V 峰值。CT 次级必须始终接负载或短接；在负载两端加钳位器件才是安全设计。"
+    "description": "1:100 电流互感器测量 10 A 峰值、50 Hz 的线路电流。次级是一个电流源：接 10 Ω 负载电阻时，输出 0.1 A 电流和 1 Vmax信号。同一互感器次级开路时，电流无处可去，励磁电感承受该电流，次级电压升至 313 Vmax。CT 次级必须始终接负载或短接；在负载两端加钳位器件才是安全设计。"
   },
   "sensors/difference-amplifier-current-sense-resistor-matching.bsc": {
     "name": "采用差分放大器的高边电流检测：1 % 电阻会把母线电压变成电流误差",
@@ -129,7 +129,7 @@
   },
   "sensors/cccs-current-transformer-burden-rectifier.bsc": {
     "name": "市电导线上的电流互感器：1000:1 电流源、负载电阻与整流器",
-    "description": "夹在市电导线上的开合式电流互感器使次级电流为初级电流的千分之一，由增益为 0.001 的电流控制电流源建模。330 Ω 负载电阻将次级电流转换为电压，桥式整流器和 10 µF 电容再将其转换为控制器可读取的直流电平。50 Hz、10 A rms 负载电流在次级产生 14.1 mA 峰值电流，负载电阻上为 4.3 V 峰值，直流约为 2.8 V。"
+    "description": "夹在市电导线上的开合式电流互感器使次级电流为初级电流的千分之一，由增益为 0.001 的电流控制电流源建模。330 Ω 负载电阻将次级电流转换为电压，桥式整流器和 10 µF 电容再将其转换为控制器可读取的直流电平。50 Hz、10 A rms 负载电流在次级产生 14.1 mA 峰值电流，负载电阻上为 4.3 Vmax，直流约为 2.8 V。"
   },
   "sensors/mq135-air-quality-ventilation-fan.bsc": {
     "name": "MQ-135 空气质量传感器以迟滞方式开关通风风扇",
@@ -173,7 +173,7 @@
   },
   "sensors/electret-microphone-1khz-tone-detector-band-pass.bsc": {
     "name": "带 1 kHz 带通滤波器的驻极体麦克风音调检测器",
-    "description": "通过 2.2 kΩ 偏置的驻极体麦克风监听 1 kHz 蜂鸣音。多重反馈带通滤波器（中心频率 1 kHz，Q 为 8，增益约 36）选出该音调，峰值检波器和比较器点亮灯具。94 dB SPL 时，1 kHz 音调在滤波器输出端产生 0.40 V 峰值，灯点亮；同样的声音若为 3 kHz，会衰减 22 dB，灯保持关闭。"
+    "description": "通过 2.2 kΩ 偏置的驻极体麦克风监听 1 kHz 蜂鸣音。多重反馈带通滤波器（中心频率 1 kHz，Q 为 8，增益约 36）选出该音调，峰值检波器和比较器点亮灯具。94 dB SPL 时，1 kHz 音调在滤波器输出端产生 0.40 Vmax，灯点亮；同样的声音若为 3 kHz，会衰减 22 dB，灯保持关闭。"
   },
   "sensors/photodiode-light-beam-intruder-alarm-schmitt-trigger.bsc": {
     "name": "采用光电二极管、跨阻放大器和施密特触发器的光束入侵报警器",
@@ -249,7 +249,7 @@
   },
   "sensors/mains-zero-crossing-detector-bridge-optocoupler.bsc": {
     "name": "市电过零检测器：二极管桥、一个电阻和光耦",
-    "description": "68 kΩ 电阻将 230 V 市电（325 V 峰值，50 Hz）经二极管桥送入光耦的 LED。除每个过零点附近的短暂时间外，LED 始终导通，因此逻辑侧输出几乎一直为低，而在每个过零点变高约 0.38 ms，每秒产生 100 个脉冲。调光器和过零开关将该脉冲用作时序基准。"
+    "description": "68 kΩ 电阻将 230 V 市电（325 Vmax，50 Hz）经二极管桥送入光耦的 LED。除每个过零点附近的短暂时间外，LED 始终导通，因此逻辑侧输出几乎一直为低，而在每个过零点变高约 0.38 ms，每秒产生 100 个脉冲。调光器和过零开关将该脉冲用作时序基准。"
   },
   "sensors/voltage-to-current-converter-0-10v-to-4-20ma-loop.bsc": {
     "name": "采用运放和 MOSFET 的 0–10 V 至 4–20 mA 转换器",
@@ -621,7 +621,7 @@
   },
   "power-management/llc-half-bridge-resonance.bsc": {
     "name": "谐振状态下的 LLC 半桥",
-    "description": "U1（pwmctl llc，13 引脚形式）以 50 % 占空比和 100 ns 死区驱动半桥（S1 为高边，S2 为低边，D1/D2 为体二极管）。SW 上的方波馈入串联谐振槽 Lr（50 µH）/ Cr（50 nF），其谐振频率为 1/(2π√(Lr·Cr)) = 100.7 kHz；Lm（250 µH）与 100 Ω 负载并联。谐振运行时，谐振槽电流为干净正弦波，负载看到接近基波的 2·Vbus/π = 64 V 峰值（考虑死区和体二极管后此处约为 59 V）。将 fmin/fmax（U1 的频率范围）改到 100 kHz 以下或以上，可观察 LLC 增益曲线：低于谐振时增益更大，高于谐振时增益更小。"
+    "description": "U1（pwmctl llc，13 引脚形式）以 50 % 占空比和 100 ns 死区驱动半桥（S1 为高边，S2 为低边，D1/D2 为体二极管）。SW 上的方波馈入串联谐振槽 Lr（50 µH）/ Cr（50 nF），其谐振频率为 1/(2π√(Lr·Cr)) = 100.7 kHz；Lm（250 µH）与 100 Ω 负载并联。谐振运行时，谐振槽电流为干净正弦波，负载看到接近基波的 2·Vbus/π = 64 Vmax（考虑死区和体二极管后此处约为 59 V）。将 fmin/fmax（U1 的频率范围）改到 100 kHz 以下或以上，可观察 LLC 增益曲线：低于谐振时增益更大，高于谐振时增益更小。"
   },
   "power-management/power-or-ing-schottky-ideal-diode-direct-connection.bsc": {
     "name": "两路电源接入同一负载：直连、肖特基或门以及一路电源失效时的理想二极管",
@@ -637,7 +637,7 @@
   },
   "power-management/hlk-pm01-mains-supply-fuse-mov.bsc": {
     "name": "采用 HLK-PM01 模块、保险丝和压敏电阻的市电转 5 V 电源",
-    "description": "230 V、50 Hz 市电输入（325 V 峰值）经快速保险丝为 HLK-PM01 AC-DC 模块供电。跨接在线路间的压敏电阻钳位浪涌：60 ms 时，线路阻抗为 20 Ω 的 1.5 kV 尖峰被 MOV 削减至约 655 V；MOV 承受 42 A 峰值电流，吸收其 20 J 额定能量中的 1.4 J，保险丝保持完好。模块在 10 Ω 负载下提供稳定的 4.98 V。"
+    "description": "230 V、50 Hz 市电输入（325 Vmax）经快速保险丝为 HLK-PM01 AC-DC 模块供电。跨接在线路间的压敏电阻钳位浪涌：60 ms 时，线路阻抗为 20 Ω 的 1.5 kV 尖峰被 MOV 削减至约 655 V；MOV 承受 42 A 峰值电流，吸收其 20 J 额定能量中的 1.4 J，保险丝保持完好。模块在 10 Ω 负载下提供稳定的 4.98 V。"
   },
   "power-management/b0505s-isolated-rs485-supply-ferrite.bsc": {
     "name": "采用 B0505S 模块和磁珠滤波的 RS-485 端口隔离 5 V 电源",
@@ -709,7 +709,7 @@
   },
   "power-management/capacitance-multiplier-ripple-filter-bjt-emitter-follower.bsc": {
     "name": "电容倍增器：晶体管与 470 µF 电容构成纹波滤波器",
-    "description": "射极跟随器基极上的 470 µF 电容在输出端等效为大 100 倍的电容，而串联电阻只需承载基极电流。12 V 电源上 2 V 峰峰值、100 Hz 的纹波，在 100 Ω 负载处变为 10.28 V，纹波仅 8 mV 峰峰值，降低至原来的 1/250。若改用 4.7 µF 电容，输出纹波为 0.63 V 峰峰值。"
+    "description": "射极跟随器基极上的 470 µF 电容在输出端等效为大 100 倍的电容，而串联电阻只需承载基极电流。12 V 电源上 2 Vpp、100 Hz 的纹波，在 100 Ω 负载处变为 10.28 V，纹波仅 8 mVpp，降低至原来的 1/250。若改用 4.7 µF 电容，输出纹波为 0.63 Vpp。"
   },
   "power-management/series-pass-transistor-zener-regulator-12v-load-step.bsc": {
     "name": "串联调整管与齐纳稳压器在负载阶跃下保持 11.3 V",
@@ -729,7 +729,7 @@
   },
   "power-management/bridge-rectifier-smoothing-capacitor.bsc": {
     "name": "12 V 变压器供电的桥式整流器与平滑电容",
-    "description": "12 V RMS 变压器次级（峰值 17 V，50 Hz）浮接在两个 AC 引脚之间，为桥式整流模块和 2200 µF 电容供电。每次有两个二极管导通，因此输出峰值比 17 V 峰值低约 2 V，为 15.0 V；充电脉冲之间由电容为 100 Ω 负载供电：输出平均为 14.7 V，100 Hz 纹波峰峰值为 0.56 V。"
+    "description": "12 V RMS 变压器次级（峰值 17 V，50 Hz）浮接在两个 AC 引脚之间，为桥式整流模块和 2200 µF 电容供电。每次有两个二极管导通，因此输出峰值比 17 Vmax低约 2 V，为 15.0 V；充电脉冲之间由电容为 100 Ω 负载供电：输出平均为 14.7 V，100 Hz 纹波峰峰值为 0.56 V。"
   },
   "protection/tvs-surge-clamp.bsc": {
     "name": "TVS 二极管钳位 24 V 线路上的浪涌",
@@ -749,7 +749,7 @@
   },
   "protection/mov-mains-surge.bsc": {
     "name": "压敏电阻钳位市电浪涌",
-    "description": "2 kV、1.2/50 µs 波形的浪涌（VS）在 5 ms 经 10 Ω 线路阻抗叠加到 230 V 市电峰值上。MOV（1 mA 时 430 V，S14K275 类）在 325 V 峰值下不动作，但在浪涌期间导通数十安培，将负载电压保持在约 700 V，而不是 2.3 kV。吸收能量会被积分（W_RATING 高于其额定值）。"
+    "description": "2 kV、1.2/50 µs 波形的浪涌（VS）在 5 ms 经 10 Ω 线路阻抗叠加到 230 V 市电峰值上。MOV（1 mA 时 430 V，S14K275 类）在 325 Vmax下不动作，但在浪涌期间导通数十安培，将负载电压保持在约 700 V，而不是 2.3 kV。吸收能量会被积分（W_RATING 高于其额定值）。"
   },
   "protection/scr-crowbar.bsc": {
     "name": "SCR 撬棍式过压保护",
@@ -797,6 +797,6 @@
   },
   "protection/usb-vbus-hot-plug-overshoot-ceramic-damping.bsc": {
     "name": "USB VBUS 热插拔：电缆电感使陶瓷电容振铃至接近电源电压的两倍",
-    "description": "将带电 USB 电缆插入电路板，相当于经电缆电感（1.5 µH，50 mΩ）向输入电容施加 5 V 阶跃。使用 22 µF 陶瓷电容时，LC 以约 27 kHz 振铃，电路板看到 8.5 V，高于大多数 5 V 器件的绝对最大额定值。TVS 二极管将峰值钳位在 7.9 V，为此必须承受 4 A 电流。并联一只 ESR 为 0.5 Ω 的 100 µF 电解电容可将振铃阻尼至 6.3 V 峰值，且不存在会失效的器件。"
+    "description": "将带电 USB 电缆插入电路板，相当于经电缆电感（1.5 µH，50 mΩ）向输入电容施加 5 V 阶跃。使用 22 µF 陶瓷电容时，LC 以约 27 kHz 振铃，电路板看到 8.5 V，高于大多数 5 V 器件的绝对最大额定值。TVS 二极管将峰值钳位在 7.9 V，为此必须承受 4 A 电流。并联一只 ESR 为 0.5 Ω 的 100 µF 电解电容可将振铃阻尼至 6.3 Vmax，且不存在会失效的器件。"
   }
 }

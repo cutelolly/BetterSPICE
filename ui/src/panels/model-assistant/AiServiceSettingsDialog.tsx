@@ -6,6 +6,7 @@ import { testAiConnection } from '@/agent/aiChat';
 import { assistantErrorText } from './errors';
 import {
   AI_INSTRUCTIONS_MAX, AI_LIMITS, CONTEXT_INPUT_PRESETS, RESPONSE_TOKEN_PRESETS, REASONING_EFFORTS,
+  REASONING_EFFORT_LABELS,
   aiPrefsSnapshot, aiService, defaultAiInstructions,
   forgetAiApiKey, refreshAiSecretStatus, saveAiService, validateAiPrefs,
   type AiServicePrefs, type ReasoningEffort,
@@ -275,7 +276,7 @@ export function AiServiceSettingsDialog() {
 
             <label class="ai-set-row"><span>{tr('Reasoning mode')}</span>
               <select class="input" value={draft.reasoningEffort} disabled={working} onChange={e => patch({ reasoningEffort: e.currentTarget.value as ReasoningEffort })} aria-label={tr('Reasoning mode')}>
-                {REASONING_EFFORTS.map(v => <option value={v} key={v}>{v === 'default' ? tr('Default (do not send reasoning_effort)') : tr(v)}</option>)}
+                {REASONING_EFFORTS.map(v => <option value={v} key={v}>{v === 'default' ? tr('Default (do not send reasoning_effort)') : tr(REASONING_EFFORT_LABELS[v])}</option>)}
               </select>
               <small class="muted">{tr('Sent as reasoning_effort only when not default. The chat toolbar can switch the effort for the current conversation.')}</small>
             </label>
@@ -310,15 +311,16 @@ export function AiServiceSettingsDialog() {
             </label>
             <div class="ai-set-perms">
               {TOOL_CATEGORIES.map(category => (
-                <label class="ai-set-perm" key={category}>
+                <div class="ai-set-perm" key={category}>
                   <span>{tr(TOOL_CATEGORY_LABELS[category])}</span>
-                  <select class="input" value={draft.toolPermissions[category]} disabled={!draft.toolPermissions.enabled || working}
+                  <select class="input" value={draft.toolPermissions[category]} disabled={working}
+                    aria-label={tr(TOOL_CATEGORY_LABELS[category])}
                     onChange={e => patch({ toolPermissions: { ...draft.toolPermissions, [category]: e.currentTarget.value as ToolAccess } })}>
                     {category !== 'files' && category !== 'write' && <option value="auto">{tr('Run automatically')}</option>}
                     <option value="confirm">{tr('Ask every time')}</option>
                     <option value="off">{tr('Disabled')}</option>
                   </select>
-                </label>
+                </div>
               ))}
             </div>
           </div>

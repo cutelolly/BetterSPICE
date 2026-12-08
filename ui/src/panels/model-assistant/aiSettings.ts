@@ -29,6 +29,16 @@ export const RESPONSE_TOKEN_PRESETS = [4096, 16000, 32000, 128000] as const;
 
 export type ReasoningEffort = 'default' | 'low' | 'medium' | 'high';
 export const REASONING_EFFORTS: readonly ReasoningEffort[] = ['default', 'low', 'medium', 'high'];
+/**
+ * 思考强度菜单文案。使用独立英文原句而非裸键 low/medium/high，
+ * 避免与电路里的“低边”“高电平”等同名短语在合并词典时互相覆盖。
+ */
+export const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
+  default: 'Default',
+  low: 'Low effort',
+  medium: 'Medium effort',
+  high: 'High effort',
+};
 export const DEFAULT_AI_INSTRUCTIONS_ZH = '优先保持器件默认行为；只有在用户明确要求时才调整参数，并简要说明取舍。';
 export const DEFAULT_AI_INSTRUCTIONS_EN = "Prefer the component's default behavior; adjust parameters only when the user explicitly requests it, and briefly explain the trade-offs.";
 /** 旧版本不区分语言的中文默认值，仅用于迁移用户未自定义的偏好。 */

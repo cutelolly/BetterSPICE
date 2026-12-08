@@ -9,7 +9,7 @@ import { parseEng } from '@/shell/format';
 import { usableValue } from '../lib/num';
 import { eng, plotSvg, type PlotOpts } from './plot';
 import './adv.css';
-import { tr, trf } from '@/i18n/tr';
+import { tr, trf, trCheck } from '@/i18n/tr';
 
 export type St = 'ok' | 'warn' | 'bad' | 'info';
 /** A label shown in capitals: µ and Greek letters keep their case (capitalised, "εr" reads "ER" and "µH" "MH"). */
@@ -191,13 +191,15 @@ export function Icon({ st }: { st: St }) {
 export interface CheckRow { label: ComponentChildren; value: ComponentChildren; limit?: ComponentChildren; st: St; margin: ComponentChildren }
 /** Check rows: icon, what is checked, value against the limit, and the margin in the state's colour. */
 export function Checks({ rows }: { rows: CheckRow[] }) {
+  /** 检查行各格先按整句翻译，再把动态数值之外的词组译成中文。 */
+  const cell = (c: ComponentChildren): ComponentChildren => typeof c === 'string' ? trCheck(c) : trc(c);
   return (
     <div class="adv-chk">
       {rows.map((r, i) => [
         <div key={i + 'i'}><Icon st={r.st} /></div>,
-        <div key={i + 'l'}>{trc(r.label)}</div>,
-        <div key={i + 'm'} class="m">{trc(r.value)}{r.limit !== undefined && <> · {trc(r.limit)}</>}</div>,
-        <div key={i + 'r'} class={cx('r', r.st)}>{trc(r.margin)}</div>,
+        <div key={i + 'l'}>{cell(r.label)}</div>,
+        <div key={i + 'm'} class="m">{cell(r.value)}{r.limit !== undefined && <> · {cell(r.limit)}</>}</div>,
+        <div key={i + 'r'} class={cx('r', r.st)}>{cell(r.margin)}</div>,
       ])}
     </div>
   );

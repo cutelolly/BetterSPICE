@@ -209,6 +209,23 @@ const COMMAND_ZH: Readonly<Record<string, string>> = {
   'help.patch': '安装补丁文件…',
   'help.logFolder': '打开日志文件夹',
   'help.about': '关于 BetterSPICE',
+  'calc.filter': '计算器：低通 / 高通滤波器',
+  'calc.led': '计算器：LED 限流电阻',
+  'calc.lc': '计算器：LC 谐振与 Q 值',
+  'calc.crystal': '计算器：晶振负载电容',
+  'calc.reactance': '计算器：电抗',
+  'calc.divider': '计算器：分压器',
+  'calc.opamp': '计算器：运放增益',
+  'calc.buck': '计算器：降压与升压级',
+  'calc.db': '计算器：dB 与单位换算',
+  'calc.thermal': '计算器：散热器与结温',
+  'calc.atten': '计算器：衰减器',
+  'calc.impedance': '计算器：走线阻抗',
+  'calc.wire': '计算器：线规与熔断电流',
+  'calc.timer555': '计算器：555 定时器',
+  'calc.trace': '计算器：PCB 走线电流与宽度',
+  'calc.via': '计算器：过孔电流与寄生参数',
+  'calc.tau': '计算器：时间常数',
 };
 
 /** 菜单路径中的分组名；只翻译界面分组，不触碰用于排序的英文 menuPath。 */

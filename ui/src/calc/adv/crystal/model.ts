@@ -8,6 +8,7 @@
 //   Drive:   I = 2 pi f Vpp Ctot / (2 sqrt 2) at the input pin, DL = ESR I^2 (AN2867, the voltage method).
 import { eng, ppm, range, nearest, neighbours, TWO_PI, type Chk, worstOf } from '../timing/common';
 import { verdict } from '../plot';
+import { tr, trf } from '@/i18n/tr';
 
 /** the frequency error in ppm against the crystal's CL, a 32.768 kHz tuning fork parabola or an AT-cut curve scaled to the stability */
 export function xtTemp(s: any, T: number, edge = 0): number {
@@ -57,11 +58,28 @@ export function xtSolve(s: any): any {
   C.push(['Load error (all tolerances)', `${ppm(lo)} / ${ppm(hi)}`, `${ppm(S, 2)}/pF`, verdict(o.req / 4 / Math.max(loadW, 1e-9), 1, 0.5), `±${loadW.toFixed(1)} ppm`]);
   C.push(['Frequency budget vs target', `±${total.toFixed(0)} ppm`, `target ±${o.req} ppm`, verdict(o.req / total, 1, 0.8), total <= o.req ? 'OK' : 'over']);
   r.checks = C; r.verdict = worstOf(C);
-  if (margin < 5) W.push(`Gain margin ${margin.toFixed(1)} is below 5, so start-up over temperature and aging is uncertain. Use a crystal with ESR ≤ ${eng(o.gm / (5 * 4 * w * w * (x.c0 + cl) ** 2) - o.rext, 'Ω')} or a lower CL (${eng(Math.max(4e-12, Math.sqrt(o.gm / (5 * 4 * R * w * w)) - x.c0), 'F')} gives margin 5), or a stronger drive setting.`);
-  if (DL > x.dl) W.push(`Drive level ${eng(DL, 'W')} is over the crystal's ${eng(x.dl, 'W')}. It ages fast and can crack. Add Rext ≈ ${eng(rextSug, 'Ω')} (the reactance of C2, AN2867), which gives a margin of ${(o.gm / gmcR).toFixed(1)}, or lower the drive setting.`);
-  if (total > o.req) W.push(`Worst-case budget ±${total.toFixed(0)} ppm against the ±${o.req} ppm target (${khz ? 'the 32.768 kHz tuning fork loses up to ' + tempW.toFixed(0) + ' ppm at the temperature ends' : 'tolerance + stability + aging + load'}). ${khz ? `${(tempW * 0.0864).toFixed(1)} s/day. Calibrate in firmware or use a TCXO or a compensated RTC.` : 'Use a ±10 ppm / ±10 ppm crystal or a TCXO.'}`);
-  if (Math.abs(err0) > 5) W.push(`The ${b.ser} capacitors give CL ${eng(cl, 'F')} against ${eng(x.cl, 'F')}, ${ppm(err0)}. ${s.head.caps === 'sug' ? `${eng(exact, 'F')} is the exact value. Two capacitors in parallel or the next series get closer.` : ''}`);
-  if (rn / R < 3 && margin >= 5) W.push('gm_crit passes but the negative resistance with C0 and the pin capacitance is below 3 × ESR. Use a smaller CL.');
+  if (margin < 5) W.push(trf('Gain margin {p0} is below 5, so start-up over temperature and aging is uncertain. Use a crystal with ESR ≤ {p1} or a lower CL ({p2} gives margin 5), or a stronger drive setting.', {
+    p0: margin.toFixed(1),
+    p1: eng(o.gm / (5 * 4 * w * w * (x.c0 + cl) ** 2) - o.rext, 'Ω'),
+    p2: eng(Math.max(4e-12, Math.sqrt(o.gm / (5 * 4 * R * w * w)) - x.c0), 'F'),
+  }));
+  if (DL > x.dl) W.push(trf("Drive level {p0} is over the crystal's {p1}. It ages fast and can crack. Add Rext ≈ {p2} (the reactance of C2, AN2867), which gives a margin of {p3}, or lower the drive setting.", {
+    p0: eng(DL, 'W'),
+    p1: eng(x.dl, 'W'),
+    p2: eng(rextSug, 'Ω'),
+    p3: (o.gm / gmcR).toFixed(1),
+  }));
+  if (total > o.req) W.push(trf('Worst-case budget ±{p0} ppm against the ±{p1} ppm target ({p2}). {p3}', {
+    p0: total.toFixed(0),
+    p1: o.req,
+    p2: khz ? trf('the 32.768 kHz tuning fork loses up to {p0} ppm at the temperature ends', { p0: tempW.toFixed(0) }) : tr('tolerance + stability + aging + load'),
+    p3: khz ? trf('{p0} s/day. Calibrate in firmware or use a TCXO or a compensated RTC.', { p0: (tempW * 0.0864).toFixed(1) }) : tr('Use a ±10 ppm / ±10 ppm crystal or a TCXO.'),
+  }));
+  if (Math.abs(err0) > 5) {
+    const head = trf('The {p0} capacitors give CL {p1} against {p2}, {p3}.', { p0: b.ser, p1: eng(cl, 'F'), p2: eng(x.cl, 'F'), p3: ppm(err0) });
+    W.push(s.head.caps === 'sug' ? `${head} ${trf('{p0} is the exact value. Two capacitors in parallel or the next series get closer.', { p0: eng(exact, 'F') })}` : head);
+  }
+  if (rn / R < 3 && margin >= 5) W.push(tr('gm_crit passes but the negative resistance with C0 and the pin capacitance is below 3 × ESR. Use a smaller CL.'));
   return r;
 }
 export { neighbours };

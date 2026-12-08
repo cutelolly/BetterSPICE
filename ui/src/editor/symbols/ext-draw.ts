@@ -619,7 +619,7 @@ const PHOTOTR: SymDef = {
  * @example
  * const g = gateGeom(canonicalState('gate', 'nand2'));
  * // NAND: g.right === 32, g.bubbleX === 36, g.outEnd === 40；
- * // INV: g.right === 24, g.bubbleX === 32, g.outEnd === 36。
+ * // INV: g.right === 24, g.bubbleX === 28, g.outEnd === 32。
  */
 function gateGeom(s: SymState) {
   const v = (s.variant || 'nand2').replace(/_p$/, '');
@@ -628,8 +628,8 @@ function gateGeom(s: SymState) {
   const H = /buf|inv/.test(fn) ? 20 : Math.max(24, (ins - 1) * 20 + 12);
   const neg = /^(nand|nor|xnor|inv|inv_st|tri_inv)$/.test(fn);
   const right = /and/.test(fn) ? 32 : /or/.test(fn) ? 28 : 24;
-  // 三角形顶点较尖，斜接外缘需要额外间距；其他门的气泡左缘直接接门体右端。
-  const bubbleX = right + (/buf|inv/.test(fn) ? 8 : 4);
+  // 反相气泡左缘与门体右端相切：顶点不进入气泡，也不留可见缝隙。
+  const bubbleX = right + 4;
   return { fn, ins, H, neg, right, bubbleX, outEnd: neg ? bubbleX + 4 : right };
 }
 function GN(s: SymState): string[] {
@@ -672,6 +672,9 @@ const GATE: SymDef = {
    */
   leads: s => {
     const names = GN(s), g = gateGeom(s);
+    // 缓冲器/反相器的引脚与门体同色，避免 5 V 逻辑电平按电压色显示成绿色引脚。
+    const plain = /buf|inv/.test(g.fn);
+    const bodyLead = (l: Lead): Lead => plain ? { ...l, style: 'body' } : l;
     return s.pins.map((p, k) => {
       const nm = names[k];
       if (nm === 'out') return L(k, p, [g.outEnd, 0]);
@@ -680,7 +683,7 @@ const GATE: SymDef = {
       if (nm === 'GND') return L(k, p, [-20, /buf|inv/.test(g.fn) ? 18 : g.H]);
       const x = /or/.test(g.fn) ? orX(p[1], g.H, g.fn.startsWith('x')) : -24;
       return L(k, p, [x, p[1]]);
-    });
+    }).map(bodyLead);
   },
   leadWidth: 2,
   bbox: s => { const g = gateGeom(s); return [-34, -g.H - 2, g.outEnd + 3, g.H + 2]; },
@@ -706,7 +709,7 @@ const GATE: SymDef = {
       if (g.fn.startsWith('x')) { pen.begin(); pen.M(-32, -H); pen.Q(-20, 0, -32, H); pen.stroke(st, 2); }
     }
     if (g.neg) {
-      if (/buf|inv/.test(g.fn)) { pen.begin(); pen.M(g.right, 0); pen.L(g.bubbleX - 4, 0); pen.stroke(st, 2); }
+      // 气泡左缘已与顶点相切，再画连接线只会形成一条零长度或重叠的描边。
       pen.begin(); pen.circle(g.bubbleX, 0, 4); pen.stroke(st, 2);
     }
   },
@@ -864,11 +867,13 @@ const TWO: Record<string, SymDef> = {
   },
   solar: {
     body: 16, half: 22,
-    box: () => [-15, -34, 10, 18],
+    // 选择框跟随引脚长度，覆盖两端引脚；上下留出箭头位置，使双箭头落在框外。
+    box: s => [-Math.max(15, s.len / 2 + 2), -18, Math.max(10, s.len / 2 + 2), 18],
     draw(pen) {
       line(pen, 0, 2, [-4, -12], [-4, 12]); line(pen, 1, 2, [4, -6], [4, 6]);
       pen.begin(); pen.rect(-8, -16, 16, 32); pen.stroke('body', 1);
-      arrows(pen, -2, -16, false, -2.0);
+      // 箭头整体位于电池方框外侧，间距收紧；箭杆止于三角头部底边，避免从尖端露出。
+      arrows(pen, -2, -24, false, -2.0, 3.5, 5, true);
     },
   },
   peltier: rectBody(pen => pen.text('TEC', 0, 0, { size: 8, weight: 700, style: 'value' })),

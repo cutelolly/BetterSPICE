@@ -1,6 +1,6 @@
 // Analog ICs drawn as classic symbols: opamp (3pin, 5pin, 8pin, sd), comparator, vref (series, shunt).
 import type { Pen } from './pen';
-import { grad, type Lead, type SymDef, type SymState } from './types';
+import { type Lead, type SymDef, type SymState } from './types';
 
 function triangleBody(pen: Pen) {
   pen.begin(); pen.M(-40, -40); pen.L(40, 0); pen.L(-40, 40); pen.Z(); pen.stroke('body', 2);
@@ -38,13 +38,16 @@ export const analog: Record<string, SymDef> = {
   },
   vref: {
     leads: s => s.variant === 'shunt'
-      ? [{ pin: 0, pts: [s.pins[0], [0, -8]] }, { pin: 1, pts: [s.pins[1], [0, 8]] }, { pin: 2, pts: [s.pins[2], [-12, 0], [-4, 4]] }]
+      // REF 侧线保持水平，端头落在三角形左斜边（y=0 处的交点），不折进体内。
+      ? [{ pin: 0, pts: [s.pins[0], [0, -7]] }, { pin: 1, pts: [s.pins[1], [0, 4]] }, { pin: 2, pts: [s.pins[2], [-4.5, 0]] }]
       : [{ pin: 0, pts: [s.pins[0], [0, -16]] }, { pin: 1, pts: [s.pins[1], [0, 16]] }],
-    bbox: s => (s.variant === 'shunt' ? [-14, -12, 12, 10] : [-18, -16, 18, 16]),
+    bbox: s => (s.variant === 'shunt' ? [-14, -14, 14, 14] : [-18, -16, 18, 16]),
     draw(pen, s) {
       if (s.variant === 'shunt') {
-        pen.begin(); pen.M(-8, 8); pen.L(8, 8); pen.L(0, -8); pen.Z(); pen.stroke(grad(1, 0, 0, 8, 0, -8));
-        pen.begin(); pen.M(-11, -11); pen.L(-8, -8); pen.L(8, -8); pen.stroke(0);
+        // 照参考图绘制：细矩形框、尖朝上的实心三角形、左低右高的三段阴极折线。
+        pen.begin(); pen.rect(-11, -12, 22, 24); pen.stroke('body', 2);
+        pen.begin(); pen.M(-7, 4); pen.L(7, 4); pen.L(0, -7); pen.Z(); pen.fill('body');
+        pen.begin(); pen.M(-7, -4); pen.L(-4, -7); pen.L(6, -7); pen.L(8, -11); pen.stroke('body', 2);
         return;
       }
       pen.begin(); pen.rect(-18, -16, 36, 32); pen.stroke('body', 2);

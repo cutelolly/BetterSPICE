@@ -40,6 +40,27 @@ for (const table of Object.values(modules)) {
 }
 
 /**
+ * Advanced 计算器"检查"列表专用的中文短语表。
+ *
+ * 背景/约束：检查行由 label、value、limit、margin 四段短文本拼接而成，数值和单位会随输入变化，
+ * 无法整句匹配；同时全局短语表里存在 high→高电平、low→低边 这类只在器件语境成立的短词，
+ * 直接复用会把检查行译错。因此把检查行专用词条单独放在 calc-checks-*.json，只供 trCheck 查询。
+ */
+let checkTables: Record<string, Record<string, unknown>> = {};
+try {
+  checkTables = import.meta.glob('./calc-checks-*.json', { eager: true, import: 'default' }) as Record<string, Record<string, unknown>>;
+} catch {
+  checkTables = {};
+}
+const checkPhrases = new Map<string, string>();
+for (const table of Object.values(checkTables)) {
+  for (const [english, chinese] of Object.entries(table)) {
+    if (!english || typeof chinese !== 'string' || !chinese.trim()) continue;
+    if (!checkPhrases.has(english)) checkPhrases.set(english, chinese);
+  }
+}
+
+/**
  * 翻译一条完整的静态界面短语。
  *
  * 背景/约束：只有当前语言为 zh 且 JSON 中存在非空译文时才返回中文；英文界面、缺失译文和
@@ -88,4 +109,34 @@ export function trf(english: string, params: Record<string, string | number | nu
  */
 export function hasPhrase(english: string): boolean {
   return phrases.has(english);
+}
+
+/**
+ * 翻译检查列表的一格文本，支持数值与单位原样保留。
+ *
+ * 背景/约束：检查行的文本由英文短句和动态数值拼成，如 "12.8 mA · max 30 mA"。
+ * 先按整句查全局短语表与检查专用表；都未命中时，把文本切成"数字/单位"和"字母词组"两类片段，
+ * 只翻译字母词组，数字、单位、符号和中文原样保留。逐词翻译仅使用检查专用表，
+ * 避免误用全局的 high/low 等器件词条。
+ *
+ * @param text 单行检查文本（label、value、limit 或 margin）。
+ * @returns 中文界面下的译文或部分译文；英文界面、空文本原样返回。
+ * @example
+ * trCheck('12.8 mA · max 30 mA'); // '12.8 mA · 最大 30 mA'
+ * trCheck('Highest current vs LED rating'); // '最高电流与 LED 额定值'
+ */
+export function trCheck(text: string): string {
+  if (locale.value !== 'zh' || !text) return text;
+  const whole = phrases.get(text) ?? checkPhrases.get(text);
+  if (whole) return whole;
+  // 数字片段（含小数、紧跟的已知单位）不翻译；其余连续字母串按词组查询
+  return text.replace(/(\d[\d.,]*\s*(?:(?:[kMGTmunµp]?(?:V|A|W|Ω|Hz|F|H|s|B|m|g|K)|dB[munµp]?|LSB|ppm|AWG|mil|mm|cm|in|%|°C|°F|rms|pk)(?![A-Za-z]))?|[A-Za-zµΩ°%][A-Za-zµΩ°%'.\-\/]*(?:\s+[A-Za-zµΩ°%][A-Za-zµΩ°%'.\-\/]*)*)/g, m => {
+    const word = m.trim();
+    if (!word) return m;
+    const direct = checkPhrases.get(word);
+    if (direct) return m.replace(word, direct);
+    if (!/[A-Za-zµΩ°]/.test(word)) return m;
+    const parts = word.split(/\s+/).map((w: string) => checkPhrases.get(w) ?? w).join(' ');
+    return m.replace(word, parts);
+  });
 }

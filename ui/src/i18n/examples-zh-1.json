@@ -69,7 +69,7 @@
   },
   "basics/vccs-gm-c-integrator-triangle.bsc": {
     "name": "电压控制电流源与电容构成积分器",
-    "description": "跨导为 1 mS 的电压控制电流源为 1 µF 电容充电。100 Hz、±0.1 V 方波驱动 ±100 µA 电流流入电容，因此电容电压上下斜坡变化：从零开始的 0.5 V 峰峰值三角波，每毫秒变化 0.1 V。10 MΩ 电阻为节点提供直流通路。"
+    "description": "跨导为 1 mS 的电压控制电流源为 1 µF 电容充电。100 Hz、±0.1 V 方波驱动 ±100 µA 电流流入电容，因此电容电压上下斜坡变化：从零开始的 0.5 Vpp三角波，每毫秒变化 0.1 V。10 MΩ 电阻为节点提供直流通路。"
   },
   "basics/pjf-idss-current-source-led.bsc": {
     "name": "用作 LED 恒流源的 P 沟道 JFET",
@@ -109,7 +109,7 @@
   },
   "basics/capacitive-divider-with-leakage-dc-vs-ac-split.bsc": {
     "name": "带漏电的电容分压器：快速阶跃先按电容分配，随后稳定到电阻分配",
-    "description": "10 nF 电容叠在 30 nF 电容之上，将快速变化按四分之一分配，因此 20 ms 时的 5 V 阶跃最初在中点表现为约 1.3 V。电容两端的 1 MΩ 和 10 MΩ 漏电电阻决定直流电平，中点以 36 ms 时间常数漂移至 4.55 V。叠加的 2 V 峰值、1 kHz 正弦波始终被按四分之一分配。"
+    "description": "10 nF 电容叠在 30 nF 电容之上，将快速变化按四分之一分配，因此 20 ms 时的 5 V 阶跃最初在中点表现为约 1.3 V。电容两端的 1 MΩ 和 10 MΩ 漏电电阻决定直流电平，中点以 36 ms 时间常数漂移至 4.55 V。叠加的 2 Vmax、1 kHz 正弦波始终被按四分之一分配。"
   },
   "basics/delta-wye-transformation-equivalent-networks.bsc": {
     "name": "三角形-星形变换：电阻三角形与其星形等效网络产生相同的端子电压",
@@ -345,15 +345,15 @@
   },
   "diode-circuits/cockcroft-walton-x4.bsc": {
     "name": "Cockcroft-Walton 四倍压整流器（×4）",
-    "description": "四个二极管-电容级将 10 V 峰值、10 kHz 正弦波泵升至约 4 × 10 V 减去二极管压降（实测 37.6 V）。每一级增加 2 × V peak。观察各级电压依次斜坡上升。"
+    "description": "四个二极管-电容级将 10 Vmax、10 kHz 正弦波泵升至约 4 × 10 V 减去二极管压降（实测 37.6 V）。每一级增加 2 × V peak。观察各级电压依次斜坡上升。"
   },
   "diode-circuits/half-wave-rectifier-filtered.bsc": {
     "name": "带储能电容的半波整流器",
-    "description": "12 V 峰值、50 Hz 电源经 D1 送入 C1 = 470 µF 和 220 Ω 负载。C1 在峰值时充电，并在其余时间为负载供电：输出约为 11 V，纹波约 2 V，每个周期有一个充电脉冲。"
+    "description": "12 Vmax、50 Hz 电源经 D1 送入 C1 = 470 µF 和 220 Ω 负载。C1 在峰值时充电，并在其余时间为负载供电：输出约为 11 V，纹波约 2 V，每个周期有一个充电脉冲。"
   },
   "diode-circuits/bridge-rectifier-filtered.bsc": {
     "name": "带储能电容的桥式整流器",
-    "description": "四个 1N4007 二极管将 17 V 峰值、50 Hz 源转换为每周期两个充电脉冲。C1 = 1000 µF，负载为 330 Ω：输出约为 15 V DC，纹波为半波电路的一半。源不接地。D3 和 D4 将负电源轨接到地。"
+    "description": "四个 1N4007 二极管将 17 Vmax、50 Hz 源转换为每周期两个充电脉冲。C1 = 1000 µF，负载为 330 Ω：输出约为 15 V DC，纹波为半波电路的一半。源不接地。D3 和 D4 将负电源轨接到地。"
   },
   "diode-circuits/rectifier-ripple-vs-capacitance.bsc": {
     "name": "纹波与储能电容容量的关系",
@@ -369,11 +369,11 @@
   },
   "diode-circuits/diode-biased-clipper.bsc": {
     "name": "带偏置的二极管削波器（+3 V / -2 V）",
-    "description": "D1 在 3.7 V 以上导通（偏置电池电压加一个二极管压降），D2 在 −2.7 V 以下导通，因此 10 V 峰值正弦波在两个电平处被不对称削平。改变偏置源可移动削波点。"
+    "description": "D1 在 3.7 V 以上导通（偏置电池电压加一个二极管压降），D2 在 −2.7 V 以下导通，因此 10 Vmax正弦波在两个电平处被不对称削平。改变偏置源可移动削波点。"
   },
   "diode-circuits/zener-double-clipper.bsc": {
     "name": "齐纳双向削波器，两个方向均为 5.1 V",
-    "description": "输出两端反向对接的两个 5.1 V 齐纳二极管：一个以齐纳方式导通，另一个作为普通二极管导通，因此信号被限制在约 ±6 V。12 V 峰值、1 kHz 正弦波变为梯形波。"
+    "description": "输出两端反向对接的两个 5.1 V 齐纳二极管：一个以齐纳方式导通，另一个作为普通二极管导通，因此信号被限制在约 ±6 V。12 Vmax、1 kHz 正弦波变为梯形波。"
   },
   "diode-circuits/diode-limiter-opamp-input.bsc": {
     "name": "反向并联二极管输入限幅器",
@@ -437,7 +437,7 @@
   },
   "diode-circuits/crd-555-linear-sawtooth-generator.bsc": {
     "name": "由恒流二极管充电的 555 定时器产生线性锯齿波",
-    "description": "555 定时器通常通过电阻为定时电容充电，产生弯曲的指数斜坡。这里用 1 mA 恒流二极管为 100 nF 电容恒定电流充电，使电压从 15 V 电源的三分之一线性上升至三分之二，即从 5 V 升至 10 V。当电容达到上限电平时，定时器将其放电。结果得到约 1.8 kHz、5 V 峰峰值的锯齿波。"
+    "description": "555 定时器通常通过电阻为定时电容充电，产生弯曲的指数斜坡。这里用 1 mA 恒流二极管为 100 nF 电容恒定电流充电，使电压从 15 V 电源的三分之一线性上升至三分之二，即从 5 V 升至 10 V。当电容达到上限电平时，定时器将其放电。结果得到约 1.8 kHz、5 Vpp的锯齿波。"
   },
   "diode-circuits/crd-zener-reference-wide-input-range.bsc": {
     "name": "在 8 至 30 V 输入范围内由恒流二极管供电的齐纳基准",
@@ -709,7 +709,7 @@
   },
   "op-amp-circuits/integrator.bsc": {
     "name": "积分器：方波输入，三角波输出",
-    "description": "电容电流等于 V in / RIN，因此输出以 −V in/(RIN·C1) 斜坡变化：±1 V、1 kHz 方波变为 5 V 峰峰值三角波。RP（1 MΩ）防止输出因微小失调而漂移至电源轨。它将低频增益限制为 RP/RIN = 100（+40 dB，拐点 16 Hz）。源为分段线性方波，在 t = 0 时为 0 V，因此工作点为 0 V（从 −1 V 开始的脉冲会通过 100 倍 DC 增益使运算放大器饱和），C1 的初始电压设为三角波中点。"
+    "description": "电容电流等于 V in / RIN，因此输出以 −V in/(RIN·C1) 斜坡变化：±1 V、1 kHz 方波变为 5 Vpp三角波。RP（1 MΩ）防止输出因微小失调而漂移至电源轨。它将低频增益限制为 RP/RIN = 100（+40 dB，拐点 16 Hz）。源为分段线性方波，在 t = 0 时为 0 V，因此工作点为 0 V（从 −1 V 开始的脉冲会通过 100 倍 DC 增益使运算放大器饱和），C1 的初始电压设为三角波中点。"
   },
   "op-amp-circuits/differentiator.bsc": {
     "name": "微分器：三角波输入，方波输出",
@@ -733,7 +733,7 @@
   },
   "op-amp-circuits/opamp-with-real-supplies.bsc": {
     "name": "采用 ±12 V 实际电源并具有削波的同相放大器",
-    "description": "同一个增益为 11 的放大器使用 TL072 和实际 ±12 V 电源（1.5 V 余量）。将 V1 提高至约 0.9 V 峰值以上时，输出在约 ±9.8 V 处削波（仿真为 9.79 V）。电源电流从 VP 和 VN 汲取。"
+    "description": "同一个增益为 11 的放大器使用 TL072 和实际 ±12 V 电源（1.5 V 余量）。将 V1 提高至约 0.9 Vmax以上时，输出在约 ±9.8 V 处削波（仿真为 9.79 V）。电源电流从 VP 和 VN 汲取。"
   },
   "op-amp-circuits/voltage-follower.bsc": {
     "name": "电压跟随器（缓冲器）",
@@ -773,7 +773,7 @@
   },
   "op-amp-circuits/howland-current-source.bsc": {
     "name": "Howland 电压控制电流源",
-    "description": "当 R1 = R2 = R3 = R4 = 1 kΩ 时，无论负载如何，负载电流均等于 −Vin/1 kΩ（此处负载为 470 Ω，2 V 峰值正弦波产生 2 mA 峰值电流，放大器输出摆至 2 Vx − Vin）。"
+    "description": "当 R1 = R2 = R3 = R4 = 1 kΩ 时，无论负载如何，负载电流均等于 −Vin/1 kΩ（此处负载为 470 Ω，2 Vmax正弦波产生 2 mA 峰值电流，放大器输出摆至 2 Vx − Vin）。"
   },
   "op-amp-circuits/gyrator-simulated-inductor.bsc": {
     "name": "回转器：运算放大器模拟电感",
@@ -793,7 +793,7 @@
   },
   "op-amp-circuits/single-supply-ac-amplifier.bsc": {
     "name": "单电源交流耦合放大器",
-    "description": "在单个 9 V 电源轨下，两个 100 kΩ 电阻将运算放大器偏置在 4.5 V。C1 和 C3 阻隔 DC。增益 1 + Rf/R1 = 11，将 100 mV、1 kHz 信号放大为以电源中点为中心的 1.1 V 峰值信号，并在两个方向上保留余量。"
+    "description": "在单个 9 V 电源轨下，两个 100 kΩ 电阻将运算放大器偏置在 4.5 V。C1 和 C3 阻隔 DC。增益 1 + Rf/R1 = 11，将 100 mV、1 kHz 信号放大为以电源中点为中心的 1.1 Vmax信号，并在两个方向上保留余量。"
   },
   "op-amp-circuits/charge-amplifier.bsc": {
     "name": "电荷放大器",

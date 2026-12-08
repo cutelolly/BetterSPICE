@@ -1,0 +1,31 @@
+{
+  "bssym": 1,
+  "id": "tps7h1302-sp-hbl14",
+  "name": "TPS7H1302-SP (HBL-14)",
+  "description": "Negative-output charge pump with -1.8 V LDO; HBL-14 package. Paralleled package pins are merged, NC pins are omitted, and the metal lid is internally CPOUT. Symbol only: assign a compatible vendor subcircuit for simulation. Datasheet SNVSCS6B, pin functions table 6-2.",
+  "body": [-5, -7, 5, 7],
+  "title": "TPS7H1302-SP",
+  "titleAt": [0, -6],
+  "pinNames": "inside",
+  "pinNumbers": "outside",
+  "labels": {
+    "ref": { "at": [0, -8], "align": "center" },
+    "value": { "at": [0, 9], "align": "center" }
+  },
+  "pins": [
+    { "name": "PG", "number": "1", "at": [-7, -4], "side": "l", "role": "open_collector" },
+    { "name": "EN", "number": "2", "at": [-7, -2], "side": "l", "role": "in" },
+    { "name": "VIN", "number": "3", "at": [-7, 0], "side": "l", "role": "power_in" },
+    { "name": "C+", "number": "4", "at": [-7, 2], "side": "l", "role": "passive" },
+    { "name": "C-", "number": "5", "at": [-7, 4], "side": "l", "role": "passive" },
+    { "name": "CPOUT", "number": "6", "at": [7, -3], "side": "r", "role": "power_out" },
+    { "name": "CPOUTA", "number": "7", "at": [7, -1], "side": "r", "role": "power_in" },
+    { "name": "VOUT", "number": "8,9", "at": [7, 1], "side": "r", "role": "power_out" },
+    { "name": "VREF", "number": "14", "at": [7, 3], "side": "r", "role": "out" },
+    { "name": "PGND", "number": "10-12", "at": [-2, 8], "side": "b", "role": "power_in" },
+    { "name": "AGND", "number": "13", "at": [2, 8], "side": "b", "role": "power_in" }
+  ],
+  "graphics": [
+    { "kind": "rect", "at": [-5, -7], "to": [5, 7], "width": 2 }
+  ]
+}

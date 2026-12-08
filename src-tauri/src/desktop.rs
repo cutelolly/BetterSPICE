@@ -632,9 +632,14 @@ pub fn on_window_event<R: Runtime>(w: &tauri::Window<R>, ev: &tauri::WindowEvent
         *lock(&st.asking) = false;
         match r {
             MessageDialogResult::Yes => save_and_close(&app, zh),
-            MessageDialogResult::Custom(ref s) if s == "Save" => save_and_close(&app, zh),
+            // 原生对话框返回的是当前语言的按钮文字，中文界面下必须同时匹配“保存”。
+            MessageDialogResult::Custom(ref s) if s == "Save" || s.as_str() == save => save_and_close(&app, zh),
             MessageDialogResult::No => { mark_autosave_discarded(&config_dir()); close_now(app.clone(), st) }
-            MessageDialogResult::Custom(ref s) if s == "Don't save" => { mark_autosave_discarded(&config_dir()); close_now(app.clone(), st) }
+            // 同理，中文界面的“不保存”也要直接关闭，而不是落进取消分支。
+            MessageDialogResult::Custom(ref s) if s == "Don't save" || s.as_str() == dont_save => {
+                mark_autosave_discarded(&config_dir());
+                close_now(app.clone(), st)
+            }
             // Cancel: also a restart for an update stays off, until it is asked for again
             _ => { app.state::<crate::update::UpdateState>().restart.store(false, std::sync::atomic::Ordering::SeqCst); }
         }

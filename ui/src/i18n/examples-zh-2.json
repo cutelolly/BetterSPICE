@@ -13,7 +13,7 @@
   },
   "op-amp-circuits/precision-clamp-opamp.bsc": {
     "name": "精密限幅器（有源削波）",
-    "description": "反相放大器（增益 −2）反馈环路中的稳压管将输出 sharply 限制在 ±(Vz + 0.7)，拐点干净且输出阻抗低。3 V 峰值的正弦波变成约 ±3.5 V 的平顶波。"
+    "description": "反相放大器（增益 −2）反馈环路中的稳压管将输出 sharply 限制在 ±(Vz + 0.7)，拐点干净且输出阻抗低。3 Vmax的正弦波变成约 ±3.5 V 的平顶波。"
   },
   "op-amp-circuits/voltage-to-frequency-integrator.bsc": {
     "name": "电压-频率转换器（积分与复位）",
@@ -37,7 +37,7 @@
   },
   "op-amp-circuits/peak-detector-with-hold-and-reset.bsc": {
     "name": "带保持与复位的精密峰值检波器",
-    "description": "A1 环路内的二极管将 100 nF 电容充电至输入峰值（1.000 V 峰值时为 1.021 V：环路过冲约 2 %）。5 ms 时输入衰减至 0.5 V，但保持值仍为 1 V，这就是保持功能。8 ms 时的复位脉冲（同时将输入接地）使电容放电，随后检波器锁定到新的 0.5 V 峰值。"
+    "description": "A1 环路内的二极管将 100 nF 电容充电至输入峰值（1.000 Vmax时为 1.021 V：环路过冲约 2 %）。5 ms 时输入衰减至 0.5 V，但保持值仍为 1 V，这就是保持功能。8 ms 时的复位脉冲（同时将输入接地）使电容放电，随后检波器锁定到新的 0.5 Vmax。"
   },
   "op-amp-circuits/programmable-gain-inverting-amplifier.bsc": {
     "name": "可编程增益反相放大器（切换反馈）",
@@ -93,7 +93,7 @@
   },
   "op-amp-circuits/ac-voltmeter-average-responding-rectifier.bsc": {
     "name": "平均值响应交流电压表：精密整流、滤波与校准增益",
-    "description": "精密全波整流器产生 |Vin|，RC 滤波器对其取平均（峰值为 Vp 的正弦波平均值为 2Vp/π = 0.637 Vp），再用 1.1107 = π / (2√2) 的增益缩放该平均值，使直流输出显示正弦波的 RMS 值：2 V 峰值、1 kHz 正弦波给出 1.414 V。大多数廉价交流电压表就是这样工作的（这也是它们会误读非正弦波的原因）。"
+    "description": "精密全波整流器产生 |Vin|，RC 滤波器对其取平均（峰值为 Vp 的正弦波平均值为 2Vp/π = 0.637 Vp），再用 1.1107 = π / (2√2) 的增益缩放该平均值，使直流输出显示正弦波的 RMS 值：2 Vmax、1 kHz 正弦波给出 1.414 V。大多数廉价交流电压表就是这样工作的（这也是它们会误读非正弦波的原因）。"
   },
   "op-amp-circuits/peak-to-peak-detector-two-opamp-peaks.bsc": {
     "name": "峰峰值检波器：正、负精密峰值保持与减法器",
@@ -153,7 +153,7 @@
   },
   "op-amp-circuits/comparator-sine-to-pulse-adjustable-duty.bsc": {
     "name": "比较器将正弦波转换为占空比随阈值变化的脉冲串",
-    "description": "比较器将 1 kHz、2 V 峰值正弦波与直流阈值比较：正弦波高于阈值时输出为高，因此占空比为 1/2 - asin(Vth / 2 V) / π。阈值从 0 V（50 %）阶跃至 +1 V（33.3 %），再到 -1 V（66.7 %）：其原理与 PWM 调制器相同，只是用正弦波代替三角波，也是相控和 slicer 电路的基础。"
+    "description": "比较器将 1 kHz、2 Vmax正弦波与直流阈值比较：正弦波高于阈值时输出为高，因此占空比为 1/2 - asin(Vth / 2 V) / π。阈值从 0 V（50 %）阶跃至 +1 V（33.3 %），再到 -1 V（66.7 %）：其原理与 PWM 调制器相同，只是用正弦波代替三角波，也是相控和 slicer 电路的基础。"
   },
   "op-amp-circuits/led-current-sink-opamp-npn.bsc": {
     "name": "LED 驱动器：运放与 NPN 电流吸收器由控制电压设定电流",
@@ -165,7 +165,7 @@
   },
   "op-amp-circuits/half-wave-precision-rectifier-clamp-diode.bsc": {
     "name": "精密半波整流器：钳位二极管防止运放饱和",
-    "description": "反相半波整流器在反馈通路中使用一个二极管即可工作，但在其截止的半周，运放输出会冲向负电源轨，并且必须压摆回来（此处为 1 V/µs），下一个半周才能开始。从反相输入端到输出端的第二个二极管将输出钳位在低于零一个二极管压降处，使环路保持闭合。在 20 kHz、1 V 峰值下，带钳位版本的平均输出为 0.314 V（理想值 0.318 V），而没有该二极管的版本仅为 0.097 V。"
+    "description": "反相半波整流器在反馈通路中使用一个二极管即可工作，但在其截止的半周，运放输出会冲向负电源轨，并且必须压摆回来（此处为 1 V/µs），下一个半周才能开始。从反相输入端到输出端的第二个二极管将输出钳位在低于零一个二极管压降处，使环路保持闭合。在 20 kHz、1 Vmax下，带钳位版本的平均输出为 0.314 V（理想值 0.318 V），而没有该二极管的版本仅为 0.097 V。"
   },
   "op-amp-circuits/op-amp-input-overvoltage-series-resistor-and-clamps.bsc": {
     "name": "运放输入保护：钳位二极管需要串联电阻才能承受 24 V",
@@ -205,7 +205,7 @@
   },
   "op-amp-circuits/electret-microphone-preamp-op-amp-gain-100.bsc": {
     "name": "驻极体麦克风前置放大器：偏置电阻、耦合电容与增益 100 的反相放大器",
-    "description": "驻极体音头需要直流偏置电流，此处由 5 V 经 2.2 kΩ 提供。在 94 dB SPL（近距离大声说话）下，其两端信号峰值仅约 9 mV，因此用 1 µF 电容隔离偏置，再由 10 kΩ 和 1 MΩ 构成的 TL072 反相级放大 100 倍至 0.92 V 峰值。输入电容与电阻使 16 Hz 以下的响应滚降。"
+    "description": "驻极体音头需要直流偏置电流，此处由 5 V 经 2.2 kΩ 提供。在 94 dB SPL（近距离大声说话）下，其两端信号峰值仅约 9 mV，因此用 1 µF 电容隔离偏置，再由 10 kΩ 和 1 MΩ 构成的 TL072 反相级放大 100 倍至 0.92 Vmax。输入电容与电阻使 16 Hz 以下的响应滚降。"
   },
   "op-amp-circuits/op-amp-relaxation-oscillator-square-wave-450hz.bsc": {
     "name": "单运放张弛振荡器：由一个电阻、一个电容和分压器产生 450 Hz 方波",
@@ -213,7 +213,7 @@
   },
   "oscillators/wien-bridge.bsc": {
     "name": "二极管幅度控制的文氏桥振荡器",
-    "description": "R1-C1 / R2-C2 网络在 f = 1/(2πRC) ≈ 1 kHz 时相移为零，衰减为 3。放大器初始增益为 3.5，使振荡从 C1 的少量初始电荷开始建立。随后 D1 和 D2 分流 RF2，将增益稳定在 3。输出为约 3.2 V 峰值的干净正弦波（+ 输入端为 2.4 V 峰值）。"
+    "description": "R1-C1 / R2-C2 网络在 f = 1/(2πRC) ≈ 1 kHz 时相移为零，衰减为 3。放大器初始增益为 3.5，使振荡从 C1 的少量初始电荷开始建立。随后 D1 和 D2 分流 RF2，将增益稳定在 3。输出为约 3.2 Vmax的干净正弦波（+ 输入端为 2.4 Vmax）。"
   },
   "oscillators/rc-phase-shift.bsc": {
     "name": "RC 相移振荡器",
@@ -260,8 +260,8 @@
     "description": "两个带电阻反馈的交叉耦合反相器：一个晶体管导通，另一个截止，并保持该状态。20 ms 时 SET 输入上的短脉冲使 Q1 导通（Q2 截止），60 ms 时 RESET 上的脉冲使其翻回。在 SET 脉冲到来之前，两个集电极都处于不稳定的对称点（1.34 V），因此 20 ms 的 SET 才是第一个真正事件。"
   },
   "oscillators/wien-bridge-diode-limited.bsc": {
-    "name": "文氏桥振荡器，1 kHz，二极管软限幅（1.6 V 峰值）",
-    "description": "R = 10 kΩ、C = 16 nF 将频率设为 1 kHz。初始增益 1 + Rf/Rg 大于 3，随着摆幅增大，跨接在部分 Rf 两端的二极管将更多 Rf 旁路，因此振幅稳定在约 1.6 V 峰值，失真较低，而不会在电源轨处削波。"
+    "name": "文氏桥振荡器，1 kHz，二极管软限幅（1.6 Vmax）",
+    "description": "R = 10 kΩ、C = 16 nF 将频率设为 1 kHz。初始增益 1 + Rf/Rg 大于 3，随着摆幅增大，跨接在部分 Rf 两端的二极管将更多 Rf 旁路，因此振幅稳定在约 1.6 Vmax，失真较低，而不会在电源轨处削波。"
   },
   "oscillators/555-low-duty-astable.bsc": {
     "name": "带二极管的 555 多谐振荡器：占空比低于 50 %",
@@ -309,7 +309,7 @@
   },
   "transistor-amplifiers/emitter-follower.bsc": {
     "name": "射极跟随器（共集电极）",
-    "description": "发射极跟随基极，且低一个 V_BE，增益略小于 1，但信号源只需提供基极电流：由 47 kΩ 阻抗的信号源驱动 1 kΩ 负载几乎没有损失。在本次运行的 2 V 峰值输入下，2.4 mA 偏置无法提供负半周中 2.2 kΩ || 1 kΩ 负载所需的 2.9 mA，因此这些峰值在约 -1.6 V 处变平（正峰值达到 +1.97 V）。"
+    "description": "发射极跟随基极，且低一个 V_BE，增益略小于 1，但信号源只需提供基极电流：由 47 kΩ 阻抗的信号源驱动 1 kΩ 负载几乎没有损失。在本次运行的 2 Vmax输入下，2.4 mA 偏置无法提供负半周中 2.2 kΩ || 1 kΩ 负载所需的 2.9 mA，因此这些峰值在约 -1.6 V 处变平（正峰值达到 +1.97 V）。"
   },
   "transistor-amplifiers/differential-pair.bsc": {
     "name": "长尾差分对",
@@ -401,7 +401,7 @@
   },
   "transistor-amplifiers/class-d-half-bridge-amplifier.bsc": {
     "name": "D 类放大器：PWM 半桥与 LC 滤波器",
-    "description": "比较器将 1 kHz、2 V 峰值正弦波与 200 kHz 三角波比较，生成 PWM 信号，驱动由 12 V 供电的 P/N MOSFET 半桥。100 µH / 1 µF 输出滤波器（截止频率约 16 kHz）去除开关分量，在 8 Ω 负载上保留 1 kHz 正弦波（耦合电容消除 6 V 中间轨偏移）。"
+    "description": "比较器将 1 kHz、2 Vmax正弦波与 200 kHz 三角波比较，生成 PWM 信号，驱动由 12 V 供电的 P/N MOSFET 半桥。100 µH / 1 µF 输出滤波器（截止频率约 16 kHz）去除开关分量，在 8 Ω 负载上保留 1 kHz 正弦波（耦合电容消除 6 V 中间轨偏移）。"
   },
   "transistor-amplifiers/mosfet-source-follower.bsc": {
     "name": "MOSFET 共漏极（源极跟随器）",
