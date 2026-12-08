@@ -17,8 +17,8 @@ export function Activity() {
         <button class="act-row" onClick={() => { const here = e.partIds.filter(id => doc.value.parts.some(p => p.id === id)); editor.highlight(here); if (here.length) { selection.value = here.slice(0, 1); editor.focus(here); } }}>
           <span class="atime">{fmt(e.time)}</span>
           <span class={'awho' + (ai ? ' ai' : '')}>{ai ? e.author.slice(3) : e.author === 'notice' ? tr('notice') : tr('you')}</span>
-          <span class="asum">{e.summary}</span>
-          {e.partIds.length > 0 && <span class="aparts">{e.partIds.join(', ')}</span>}
+          <span class="asum" title={e.summary}>{e.summary}</span>
+          {e.partIds.length > 0 && <span class="aparts" title={e.partIds.join(', ')}>{e.partIds.join(', ')}</span>}
         </button>
       );
     }} />

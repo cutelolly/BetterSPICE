@@ -263,3 +263,33 @@
   .ai-effort span { display: none; }
   .ai-tool-confirm-actions { justify-content: flex-start; }
 }
+
+/* 右侧贴边 AI 面板：宽度受限时收起技能栏、MCP 侧栏和多栏网格，只保留会话与输入。 */
+.ai-dock-shell {
+  position: fixed; right: 12px; top: 92px; bottom: 34px; width: min(420px, 40vw); z-index: 44; display: flex;
+}
+.ai-workspace.dock {
+  display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; resize: none;
+  border: 1px solid var(--rule); border-radius: 10px; overflow: hidden;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 28%); background: var(--surface);
+}
+.ai-workspace.dock .ai-rail,
+.ai-workspace.dock .ai-side,
+.ai-workspace.dock .ai-view-tabs { display: none; }
+.ai-workspace.dock .ai-ws-body,
+.ai-workspace.dock .ai-ws-body:not(:has(.ai-side)) { grid-template-columns: minmax(0, 1fr); }
+.ai-workspace.dock .ai-ws-h { padding: 8px 8px 8px 10px; gap: 6px; }
+.ai-workspace.dock .ai-ws-logo { display: none; }
+.ai-workspace.dock .ai-ws-title > span,
+.ai-workspace.dock .ai-service-state { display: none; }
+.ai-workspace.dock .ai-ws-title h2 { font-size: 14px; }
+.ai-workspace.dock .ai-chat-tabs { min-height: 34px; }
+.ai-workspace.dock .ai-session-tab { min-width: 84px; max-width: 140px; }
+/* Inspector 标题栏里的 AI 面板开关 */
+.ai-dock-btn {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 1px solid var(--rule); border-radius: 5px; background: var(--raised); color: var(--muted);
+}
+.ai-dock-btn:hover, .ai-dock-btn[aria-pressed='true'] { color: var(--accent-text); border-color: var(--accent); }
+.insp-panel > h2 { position: relative; }

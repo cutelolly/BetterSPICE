@@ -46,6 +46,10 @@ export function localizeCategoryName(text: string): string {
 export function localizeModelDescription(desc: string, dialect = ''): string {
   if (!desc || locale.value !== 'zh') return desc;
   if (dialect === 'BSPART') return tr(desc);
+  // 内置目录模型（1N4007、保险丝等）的描述已收录在器件库短语表，可整句翻译；
+  // 厂商模型的长注释通常不在表中，tr() 会原样返回，仍保持原文。
+  const full = tr(desc);
+  if (full !== desc) return full;
   const pins = /^(.*) · (\d+) pins$/.exec(desc);
   if (pins) return `${pins[1]} · ${trf('{count} pins', { count: pins[2] })}`;
   return desc === 'Subcircuit' ? tr(desc) : desc;

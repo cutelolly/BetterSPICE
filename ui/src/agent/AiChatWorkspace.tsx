@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { tr, trf } from '@/i18n/tr';
 import { Icon } from '@/shell/icons';
-import { closeDialog, showToast } from '@/state/ui';
+import { aiDock, closeDialog, openDialog, showToast } from '@/state/ui';
 import {
   aiService, currentChatConfig, currentLlmSettings, currentModelLabel, loadAiService,
   REASONING_EFFORTS, REASONING_EFFORT_LABELS, type ReasoningEffort,
@@ -28,9 +28,14 @@ interface PendingRequest { sessionId: string; messageId?: string; context?: stri
 type ConfirmDecision = 'once' | 'always' | 'deny';
 interface ConfirmRequest { name: string; category: ToolCategory; args: string }
 
-export function AiChatWorkspace() {
+/**
+ * AI 对话工作区。
+ * @param dock 为 true 时渲染成右侧贴边面板（隐藏技能栏与 MCP 侧栏），放大按钮切换到完整工作区；
+ *             否则渲染为完整的模态工作区。两种形态共用同一份全局会话数据。
+ */
+export function AiChatWorkspace({ dock = false }: { dock?: boolean }) {
   const [view, setView] = useState<MainView>('chat');
-  const [showMcp, setShowMcp] = useState(true);
+  const [showMcp, setShowMcp] = useState(!dock);
   const [draft, setDraft] = useState('');
   const [includeCircuit, setIncludeCircuit] = useState(true);
   const [railQuery, setRailQuery] = useState('');
@@ -355,9 +360,8 @@ export function AiChatWorkspace() {
     aiService.prefs.value = { ...current, reasoningEffort: effort };
   }
 
-  return (
-    <div class="backdrop ai-chat-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
-      <div class={'dlg ai-workspace' + (showMcp ? ' mcp-open' : '')} role="dialog" aria-modal="true" aria-labelledby="ai-workspace-title" data-testid="ai-chat-workspace">
+  const frame = (
+      <div class={'dlg ai-workspace' + (dock ? ' dock' : '') + (showMcp ? ' mcp-open' : '')} role="dialog" aria-modal={dock ? 'false' : 'true'} aria-labelledby="ai-workspace-title" data-testid="ai-chat-workspace">
         <header class="ai-ws-h">
           <span class="ai-ws-logo"><Icon name="ai" size={20} /></span>
           <div class="ai-ws-title"><h2 id="ai-workspace-title">{tr('AI circuit workspace')}</h2><span>{tr('Local skills, circuit-aware chat and MCP activity')}</span></div>
@@ -365,6 +369,10 @@ export function AiChatWorkspace() {
             {currentLlmSettings().enabled ? tr('AI service enabled') : tr('Local skills only')}
           </span>
           <button type="button" class="btn2 sm" onClick={openAiServiceSettings}>{tr('AI settings')}</button>
+          {dock && <>
+            <button type="button" class="btn2 sm" title={tr('Expand to the full AI workspace')} aria-label={tr('Expand to the full AI workspace')} onClick={() => { aiDock.value = false; openDialog('aiChat'); }}><Icon name="popout" size={14} /></button>
+            <button type="button" class="btn2 sm" title={tr('Close the AI panel')} aria-label={tr('Close the AI panel')} onClick={() => { aiDock.value = false; }}><Icon name="close" size={14} /></button>
+          </>}
         </header>
 
         <div class="ai-chat-tabs" role="tablist" aria-label={tr('Conversation tabs')}>
@@ -504,6 +512,10 @@ export function AiChatWorkspace() {
           {showMcp && <aside class="ai-side"><button type="button" class="ai-side-close" aria-label={tr('Close MCP history')} title={tr('Close MCP history')} onClick={() => setShowMcp(false)}>×</button><McpHistoryPanel /></aside>}
         </div>
       </div>
+  );
+  return dock ? <div class="ai-dock-shell">{frame}</div> : (
+    <div class="backdrop ai-chat-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
+      {frame}
     </div>
   );
 }

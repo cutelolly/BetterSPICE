@@ -16,8 +16,9 @@ import { openGuide } from '@/guide/state';
 import { codeId } from '@/guide/helpMap';
 import { newPartInWizard } from '@/panels/wizard/open';
 import { t as tr } from '@/i18n';
+import { locale } from '@/i18n/core';
 import { trf } from '@/i18n/tr';
-import { diagMsg } from './messages';
+import { diagMsg, hasZhDiag } from './messages';
 
 type Pt = [number, number];
 const SOURCES = /^(vdc|vsin|vpulse|vpwl|vsquare|vfunc|battery|idc|isin|ifunc)$/;
@@ -247,9 +248,9 @@ export function Diagnostics() {
         <span class="sev" aria-label={d.severity} />
         <code class="dcode">{d.code.split('_').map((w, k) => <span key={k}>{k > 0 && '_'}{k > 0 && <wbr />}{w}</span>)}</code>
         <span class="dmsg">{d.code === 'W_CONVERGENCE_AIDS' && <b class="dtag">{tr('diagnostics.convergenceDoctor')}</b>}{diagMsg(d.code, prettyNetText(d.message, root.value))}{d.time != null && <em> {tr('at t =')} {eng(d.time, 's')}</em>}</span>
-        <span class="dfix"><b>{tr('diagnostics.fix')}</b> {diagMsg(d.code, prettyNetText(d.fix, root.value))}
+        <span class="dfix"><b>{tr('diagnostics.fix')}</b> {diagMsg(d.code, prettyNetText(d.fix, root.value), 'fix')}
           {fixes.map(f => <button key={f.label} class="btn2 sm dqf" title={f.title} onClick={e => { e.stopPropagation(); f.run(); }}>{f.label}</button>)}</span>
-        {WHY[d.code] && <span class="dwhy">{tr(WHY[d.code])} <a href="#" onClick={e => { e.preventDefault(); e.stopPropagation(); openWhy(d.code); }}>{tr('diagnostics.guide')}</a></span>}
+        {WHY[d.code] && <span class="dwhy">{(locale.value !== 'zh' || !hasZhDiag(d.code)) && <>{tr(WHY[d.code])} </>}<a href="#" onClick={e => { e.preventDefault(); e.stopPropagation(); openWhy(d.code); }}>{tr('diagnostics.guide')}</a></span>}
         {d.parts.length > 0 && <span class="dparts">{d.parts.join(', ')}</span>}
       </div>
     );

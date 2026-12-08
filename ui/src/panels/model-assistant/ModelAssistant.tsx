@@ -173,7 +173,6 @@ export function ModelAssistant() {
   const [errors, setErrors] = useState<string[]>([]);
   const [mpn, setMpn] = useState('');
   const [saving, setSaving] = useState(false);
-  const [llmOpen, setLlmOpen] = useState(false);
   const [llmBusy, setLlmBusy] = useState(false);
   const [llmRationale, setLlmRationale] = useState('');
   const [llmController, setLlmController] = useState<AbortController | null>(null);
@@ -471,19 +470,9 @@ export function ModelAssistant() {
                 <td><small>{[def.unit, def.min !== undefined ? trf('min {value}', { value: def.min }) : '', def.max !== undefined ? trf('max {value}', { value: def.max }) : ''].filter(Boolean).join(' · ')}</small></td></tr>)}</tbody></table>
           </div>
           {!!diff.length && <details open><summary>{t('assistant.diffPreview', { count: diff.length })}</summary><ul>{diff.map(row => <li><code>{row.key}</code>: {formatValue(row.before)} → {formatValue(row.after)}</li>)}</ul></details>}
-          <details open={llmOpen} onToggle={e => setLlmOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 10 }}>
-            <summary>{t('assistant.llmSummary')}</summary>
-            <p class="note">{t('assistant.llmPrivacy', { count: defs.length })}</p>
-            <div class="ai-suggest-status">
-              <span class={aiService.prefs.value.enabled ? 'ai-on' : 'ai-off'}>{aiService.prefs.value.enabled ? trf('AI service enabled · {model}', { model: aiService.prefs.value.model || '–' }) : tr('AI service off')}</span>
-              <button type="button" class="linklike" onClick={openAiServiceSettings}>{tr('AI service settings…')}</button>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-              <button class="btn2" disabled={llmBusy || !aiService.prefs.value.enabled} onClick={() => void requestAiSuggestions()}>{llmBusy ? t('assistant.requesting') : t('assistant.requestAi')}</button>
-              {llmBusy && <button class="btn2" onClick={cancelLlmRequest}>{t('assistant.cancelRequest')}</button>}
-            </div>
-            {llmRationale && <p class="note">{llmRationale}</p>}
-          </details>
+          <div class="ai-suggest-status" style={{ marginTop: 10 }}>
+            <button type="button" class="linklike" onClick={openAiServiceSettings}>{tr('AI service settings…')}</button>
+          </div>
         </>}
         {!!errors.length && <div class="error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{errors.join('\n')}</div>}
         </div>

@@ -37,9 +37,6 @@ import { kicadSymbols } from '@/symbol-editor/model';
 import { placeLibraryItem } from '@/panels/library/MyParts';
 import { t as tr } from '@/i18n';
 import { trf } from '@/i18n/tr';
-import { AiSuggestionPanel } from '@/panels/model-assistant/AiSuggestionPanel';
-import { validateParameterChanges, type ParameterChange } from '@/panels/model-assistant/derivative';
-import { parseEng } from '@/shell/format';
 import { wizMsg } from './messages';
 
 // A template is told apart by its kind: several share a name ("ldo", "mcu", "charger", "logic"). Drafts saved before this stored the name.
@@ -620,42 +617,12 @@ function StepModel({ t, r }: { t: Template; r: Resolved }) {
   const set = (p: Partial<typeof sp>) => patch({ spice: { ...wiz.value.spice, ...p } });
   const fitted = useMemo(() => resolve({ ...st, live: {} }, t), [st, t]);
   const pinNums = st.pkg.pins.map(p => p.number.trim()).filter(Boolean);
-  const aiDefs = useMemo(() => liveDefs(r).filter(d => !d.curve && (!d.text || !!d.options?.length)), [r]);
-  const partKey = `${r.type ?? ''}|${r.variant ?? ''}`;
-
-  /** 只在用户点击应用后合并；写入口与参数表完全相同，均为 wiz.live 的可解析文本。 */
-  function applyAiChanges(changes: ParameterChange[]): string[] | void {
-    const errors = validateParameterChanges(changes, aiDefs);
-    if (errors.length) return errors;
-    const live = { ...wiz.value.live };
-    const next: Record<string, string> = {};
-    for (const change of changes) {
-      if (typeof change.value === 'number') {
-        // 精确数字文本不带显示单位，parseEng 会按 SI 基准读取，避免 eng() 的三位有效数字舍入。
-        const raw = String(change.value);
-        if (!Number.isFinite(parseEng(raw))) return [trf('AI suggestion for {key} cannot be read by the wizard.', { key: change.key })];
-        next[change.key] = raw;
-      } else next[change.key] = change.value;
-    }
-    Object.assign(live, next);
-    // 用与保存相同的构建链路复核。部分参数（如 LDO 的 vset）会参与内部换算，
-    // draft.p 中对应键可能是换算后的模型值，因此不能要求它与输入覆盖值逐字相等。
-    const check = resolve({ ...wiz.value, live }, t);
-    if (check.error) return [check.error];
-    patch({ live });
-  }
 
   return <>
     <div class="fgrp"><h4>{tr('wizard.liveModel')}</h4>
       <p class="wiz-p">{tr('The live view and Simulate use the')} <b>{deviceLabel(r.type ?? t.device)}</b> {tr('model')}{r.variant ? <> {tr('(variant')} <b>{r.variant}</b>)</> : null}{tr(', fitted from your datasheet fields.')} {r.error ? <span class="badtxt">{wizMsg(r.error)}</span> : null}</p>
     </div>
     {!isGeneric(t) && <ParamTable r={r} fitted={fitted} title={tr('wizard.modelParameters')} intro={tr('What the simulation uses, from your datasheet fields (or the model default). Type a value to override one, for example to match a curve. It is saved in model.live.p. The inspector shows the same parameters.')} />}
-    {r.type && !r.error && <AiSuggestionPanel
-      partKey={partKey}
-      summary={{ mpn: st.identity.mpn || st.identity.family || r.type, manufacturer: st.identity.manufacturer, description: st.identity.description, type: r.type, variant: r.variant }}
-      defs={aiDefs}
-      onApply={suggestion => applyAiChanges(suggestion.changes)}
-    />}
     <VerifyCard t={t} />
     <div class="fgrp"><h4>{tr('wizard.vendorModel')}</h4>
       {IS_WEB_APP && <p class="wiz-p muted" data-web-spice-note>{tr('In the web app the file is read here only for its subcircuit names and nodes. Its text is not stored, and Simulate does not run it in the browser: the live view and Simulate use the model fitted from your datasheet fields above. The part keeps the file name, so the desktop app can run the vendor model.')}</p>}

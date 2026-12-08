@@ -19,6 +19,7 @@ import { registerCalcCommands } from '@/calc/commands';
 import {
   viewMode, dialog, openMenu, openDialog, closeDialog, scopeTab, themeId, THEMES, pickTheme, nextTheme, voltageColours, liveLook, pickLiveLook, followAI, agentPresence, takeOver,
   activeTool, showToast, docTitle, logActivity, activity, hiddenPanes, togglePane, showPane, consoleLog,
+  toggleAiDock,
 } from '@/state/ui';
 import { tr, trf } from '@/i18n/tr';
 import { setupPredictorNote } from '@/panels/analysis/setup-text';
@@ -402,7 +403,7 @@ export function registerCoreCommands() {
     // 菜单项始终可打开：普通浏览器中也允许查看说明和可复制的配置，桌面专属操作在对话框内单独禁用。
     { id: 'tools.mcpSettings', label: 'MCP / Agent connections…', menuPath: 'Tools/MCP & Agent connections', group: 0, run: () => openDialog('mcp') },
     { id: 'tools.aiService', label: 'AI service settings…', menuPath: 'Tools/AI service settings', group: 0, run: openAiServiceSettings },
-    { id: 'tools.aiChat', label: 'AI chat and skills…', menuPath: 'Tools/AI chat and skills', group: 0, priority: true, run: () => openDialog('aiChat') },
+    { id: 'tools.aiChat', label: 'AI chat and skills…', menuPath: 'Tools/AI chat and skills', group: 0, priority: true, run: () => toggleAiDock(true) },
     // PARKED: the demo edits the open circuit (RL, C1) and was never confirmed for the release. Off unless switched on (shell/parked.ts).
     ...(parkedOn('aiDemo') ? [{ id: 'tools.aiDemo', label: 'Simulate an AI agent session (demo)', hotkey: 'Ctrl+Alt+I', menuPath: 'Tools/AI demo', group: 1, run: aiDemo }] : []),
     { id: 'tools.clearActivity', label: 'Clear activity log', hotkey: 'Ctrl+Alt+L', menuPath: 'Tools/Clear activity', group: 1, run: () => {

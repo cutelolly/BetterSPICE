@@ -1,4 +1,5 @@
 // Via Advanced view: the thermal pad and cross-section drawings (mockup viPad, viXs).
+import { tr } from '@/i18n/tr';
 import { mm, um, n3 } from '../pcbphys';
 import { FILL, type ViResult } from './model';
 
@@ -24,10 +25,10 @@ export function viXs(r: ViResult): string {
   const yEnd = by + bh, ySig = by + V.depth * sc;
   s += `<rect x="${cx - hr - t}" y="${by - 3}" width="${t}" height="${yEnd - by + 6}" fill="#D58A3A"/><rect x="${cx + hr}" y="${by - 3}" width="${t}" height="${yEnd - by + 6}" fill="#D58A3A"/>`;
   if (thr && r.stub > 0) { const ys = V.back === 'yes' ? by + bh - V.resid * sc : ySig; s += `<rect x="${cx - hr - t - 1}" y="${ys}" width="${2 * hr + 2 * t + 2}" height="${by + bh + 3 - ys}" fill="#EF4444" opacity=".35"/><text x="${cx + aw + 10}" y="${(ys + by + bh) / 2 + 4}" fill="#EF4444" font-size="12">stub ${mm(r.stub)}</text>`; }
-  if (V.back === 'yes' && thr) s += `<rect x="${cx - hr - t - 4}" y="${ySig + 4}" width="${2 * hr + 2 * t + 8}" height="${by + bh - V.resid * sc - ySig - 4}" fill="#0D0D0D"/><text x="${cx}" y="${ySig + 30}" fill="#888" font-size="11" text-anchor="middle">drilled out</text>`;
+  if (V.back === 'yes' && thr) s += `<rect x="${cx - hr - t - 4}" y="${ySig + 4}" width="${2 * hr + 2 * t + 8}" height="${by + bh - V.resid * sc - ySig - 4}" fill="#0D0D0D"/><text x="${cx}" y="${ySig + 30}" fill="#888" font-size="11" text-anchor="middle">${tr('drilled out')}</text>`;
   s += `<rect x="${cx - pw}" y="${by - 6}" width="${pw - hr - t}" height="4" fill="#C9A15A"/><rect x="${cx + hr + t}" y="${by - 6}" width="${pw - hr - t}" height="4" fill="#C9A15A"/>`;
-  if (!thr) s += `<rect x="${cx - pw}" y="${by + bh}" width="${2 * pw}" height="4" fill="#C9A15A"/><text x="${cx + pw + 6}" y="${by + bh + 4}" fill="#888" font-size="11">target pad</text>`;
-  s += `<path d="M${bx} ${ySig}H${cx - hr - t}" stroke="#FF6B00" stroke-width="3"/><text x="${bx - 6}" y="${ySig + 4}" fill="#FF6B00" font-size="12" text-anchor="end">signal</text>`;
+  if (!thr) s += `<rect x="${cx - pw}" y="${by + bh}" width="${2 * pw}" height="4" fill="#C9A15A"/><text x="${cx + pw + 6}" y="${by + bh + 4}" fill="#888" font-size="11">${tr('target pad')}</text>`;
+  s += `<path d="M${bx} ${ySig}H${cx - hr - t}" stroke="#FF6B00" stroke-width="3"/><text x="${bx - 6}" y="${ySig + 4}" fill="#FF6B00" font-size="12" text-anchor="end">${tr('signal')}</text>`;
   s += `<path d="M${bx - 30} ${by}V${by + bh}M${bx - 35} ${by}h10M${bx - 35} ${by + bh}h10" stroke="#888" stroke-width="1.2"/><text x="${bx - 38}" y="${by + bh / 2 + 4}" fill="#888" font-size="12" text-anchor="end">${mm(V.h)}</text>`;
   s += `<text x="${cx}" y="${by + bh + 22}" fill="#fff" font-size="12" text-anchor="middle">hole ${mm(V.d)} (drill ${mm(r.drill)}), plating ${um(V.tp)}, pad ${mm(V.pad)}, antipad ${mm(V.anti)}</text>`;
   s += `<text x="${cx}" y="${by + bh + 38}" fill="#888" font-size="12" text-anchor="middle">${thr ? 'through via' : V.type === 'blind' ? 'blind via' : 'microvia'} · aspect ${r.aspect.toFixed(1)} : 1</text>`;

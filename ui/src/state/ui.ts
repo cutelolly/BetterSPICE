@@ -206,6 +206,14 @@ function toastTimer(id: number, ms: number) {
 export function dismissToast(id: number) { toastTimers.get(id)?.stop(); toasts.value = toasts.peek().filter(t => t.id !== id); }
 export function holdToast(id: number, hold: boolean) { const t = toastTimers.get(id); if (hold) t?.pause(); else t?.resume(); }
 
+/**
+ * 右侧贴边 AI 面板是否打开。打开后与完整 AI 工作区共用同一套会话，
+ * 面板头部的放大按钮会切换到完整工作区。
+ */
+export const aiDock = signal(false);
+/** 打开或关闭贴边 AI 面板；不传参数时在两种状态间切换。 */
+export function toggleAiDock(open = !aiDock.peek()) { aiDock.value = open; }
+
 export function openDialog(d: DialogId) { openMenu.value = null; dialog.value = d; }
 export function closeDialog() {
   const current = dialog.peek();

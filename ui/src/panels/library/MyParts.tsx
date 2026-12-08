@@ -5,6 +5,33 @@ import { useMemo } from 'preact/hooks';
 import { userParts, userLibReady, userLibLocation, placeUserPart, removeUserItem, userPartSvg, type UserPart } from '@/editor/userlib';
 import { activeTool, showToast, logActivity } from '@/state/ui';
 import { tr, trf } from '@/i18n/tr';
+import { locale } from '@/i18n/core';
+import { partTypeName } from '@/panels/inspector/params';
+
+/** 器件变体的中文名；未收录时回退全局短语或原文，避免把 via 图等其它语境下的 signal 误译。 */
+const VARIANT_ZH: Record<string, string> = {
+  rectifier: '整流', signal: '小信号', fast: '快速', slow: '慢速', schottky: '肖特基', zener: '稳压',
+  switching: '开关', avalanche: '雪崩', default: '默认', general: '通用', bridge: '桥式', tvs: 'TVS',
+  varactor: '变容', photo: '光电', led: 'LED',
+};
+function variantName(variant: string): string {
+  return locale.value === 'zh' ? (VARIANT_ZH[variant.toLowerCase()] ?? tr(variant)) : variant;
+}
+
+/**
+ * 将用户器件加载错误中的英文说明译成中文，动态值与文件名保持原样。
+ *
+ * 背景/约束：错误文本由 symbol/bspart 解析器生成并带文件名前缀，不能整句查表；
+ * 这里只匹配已知的两类消息，未知错误原样返回，避免影响诊断。
+ */
+function localizeUserError(msg: string): string {
+  if (locale.value !== 'zh' || !msg) return msg;
+  const id = /id: (.*?) is not a valid symbol id\. Use lowercase letters, digits, "\."\s*, "_" and "-" \(e\.g\. "lm5116"\)/.exec(msg);
+  if (id) return msg.replace(id[0], trf('id: {id} is not a valid symbol id. Use lowercase letters, digits, ".", "_" and "-" (e.g. "lm5116")', { id: id[1] }));
+  const ver = /(bssym|bspart): version (.*?) is not supported\. This reader handles (1\.x|1)/.exec(msg);
+  if (ver) return msg.replace(ver[0], trf('{kind}: version {version} is not supported. This reader handles {handles}', { kind: ver[1], version: ver[2], handles: ver[3] }));
+  return msg;
+}
 
 /** Id of the item whose Remove button was pressed once (second press removes). */
 const armed = signal<string | null>(null);
@@ -18,7 +45,7 @@ export async function openSymbolEditorFor(it?: UserPart) {
 }
 
 export function placeLibraryItem(it: UserPart) {
-  if (it.error) { showToast(it.error); return; }
+  if (it.error) { showToast(localizeUserError(it.error)); return; }
   activeTool.value = 'place';
   if (!placeUserPart(it.id)) { activeTool.value = 'select'; showToast(trf('{name} cannot be placed. See Diagnostics', { name: it.name })); }
 }
@@ -26,10 +53,10 @@ export function placeLibraryItem(it: UserPart) {
 function ItemRow({ it }: { it: UserPart }) {
   const svg = useMemo(() => userPartSvg(it.id, { width: 40, height: 28 }), [it]);
   const isArmed = armed.value === it.id;
-  const sub = it.error ? it.error : [it.kind === 'symbol' ? tr('Symbol') : (it.type ?? 'part') + (it.variant ? ' · ' + it.variant : ''), it.description].filter(Boolean).join(' · ');
+  const sub = it.error ? localizeUserError(it.error) : [it.kind === 'symbol' ? tr('Symbol') : partTypeName(it.type ?? 'part') + (it.variant ? ' · ' + variantName(it.variant) : ''), tr(it.description ?? '')].filter(Boolean).join(' · ');
   return (
     <div class={'urow' + (it.source === 'library' ? ' lib' : '') + (it.error ? ' bad' : '')}>
-      <button class="mrow vres" title={it.error ? it.error : trf('Place {name} ({file})', { name: it.name, file: it.file })} onClick={() => placeLibraryItem(it)}>
+      <button class="mrow vres" title={it.error ? localizeUserError(it.error) : trf('Place {name} ({file})', { name: it.name, file: it.file })} onClick={() => placeLibraryItem(it)}>
         {svg ? <span class="usym" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} /> : <span class="exi">{tr('IC')}</span>}
         <b>{it.name}</b><span class="d">{sub}</span>
       </button>

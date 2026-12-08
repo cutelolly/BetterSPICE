@@ -29,7 +29,7 @@ const ICONS: Record<string, string> = {
   probe: 'M3 17 L9 11 M8 6 L14 12 M11 3 L17 9 L14 12 L8 6 Z',
   meter: 'M3 4 H17 V13 H3 Z M6 10 L9 7 L11 9 L14 6 M7 13 L5 17 M13 13 L15 17',
   text: 'M4 4 L16 4 M10 4 L10 17',
-  power: 'M10 18 L10 6 M4 6 L16 6 M7 3 L13 3',
+  power: 'M10 18 L10 6 M4 6 L16 6',
   bus: 'M3 16 L3 10 L17 10 L17 4 M3 12 L17 12',
   busEntry: 'M3 16 L9 10 L17 10 M9 10 L9 4',
   global: 'M2 7 L12 7 L17 10 L12 13 L2 13 Z M5 7 L5 13',
@@ -64,6 +64,10 @@ export function Icon({ name, size = 19 }: { name: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
       <path d={ICONS[name] ?? ''} />
+      {/* 电源图标顶部原为短横线，现改为 VCC 字样，避免与接地符号混淆 */}
+      {name === 'power' && (
+        <text x="10" y="4.8" text-anchor="middle" font-size="4.6" font-family="ui-monospace, monospace" font-weight="700" fill="currentColor" stroke="none">VCC</text>
+      )}
     </svg>
   );
 }

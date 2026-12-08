@@ -5,6 +5,7 @@ import { pkey, sheetPinAt } from '../engine/types';
 import { powerFlagVoltage, formatFlagVoltage, parseVoltageText } from '../engine/powerSource';
 import { powerId, globalId, portId, graphicId, sheetId, busId, busEntryId, PIN_NAME_DRAWN, turnsOf } from './docops';
 import { xform } from './symbols/catalog';
+import { tr } from '@/i18n/tr';
 
 const G = 20;
 type Rect = [number, number, number, number];
@@ -188,7 +189,9 @@ export function drawGraphics(ctx: CanvasRenderingContext2D, doc: BscDoc, th: Ext
         ctx.textBaseline = 'middle';
         const ang = typeof (g as any).angle === 'number' ? (g as any).angle : 0;
         ctx.save(); ctx.translate(a[0], a[1]); if (ang) ctx.rotate(-ang * Math.PI / 180);
-        String(g.text ?? '').split('\n').forEach((l, k) => ctx.fillText(l, 0, k * h * 1.2));
+        // 示例图纸上的说明文字（explain: true）随界面语言显示；用户自己放置的文本不受影响。
+        const note = (g as any).explain ? tr(String(g.text ?? '')) : String(g.text ?? '');
+        note.split('\n').forEach((l, k) => ctx.fillText(l, 0, k * h * 1.2));
         ctx.restore();
         break;
       }

@@ -9,7 +9,7 @@ import { effect } from '@preact/signals';
 import '@/styles/base.css';
 import '@/styles/shell.css';
 import '@/styles/panels.css';
-import { viewMode, dialog, theme, themeId, voltageColours, toasts, dismissToast, holdToast, openMenu, hiddenPanes, showPane, docTitle, docSaved, busyNote } from '@/state/ui';
+import { viewMode, dialog, theme, themeId, voltageColours, toasts, dismissToast, holdToast, openMenu, hiddenPanes, showPane, docTitle, docSaved, busyNote, aiDock, toggleAiDock } from '@/state/ui';
 import { installHotkeys } from './commands';
 import { hotkeysEnabled, uiRequest } from '@/editor';
 import { openCats } from '@/panels/library/Library';
@@ -41,6 +41,7 @@ import { Modal } from './Modal';
 import { acceptsFiles, openDroppedFiles } from './dropFiles';
 import { Library } from '@/panels/library/Library';
 import { Inspector } from '@/panels/inspector/Inspector';
+import { Icon } from '@/shell/icons';
 import { Measurements } from '@/panels/measurements/Measurements';
 import { Dock } from '@/panels/scope/Dock';
 import { Examples } from '@/panels/examples/Examples';
@@ -99,7 +100,10 @@ function Side() {
   return (
     <aside class="side" aria-label={tr('Inspector and measurements')}>
       <Resizer v="--side-w" edge="left" min={260} max={() => window.innerWidth * 0.45} label="the inspector" />
-      <section class="panel insp-panel"><h2>{tr('Inspector')}</h2><PanelBoundary name="inspector" label="The Inspector"><Inspector /></PanelBoundary></section>
+      <section class="panel insp-panel">
+        <h2>{tr('Inspector')}<button type="button" class="ai-dock-btn" title={tr('AI chat panel')} aria-label={tr('AI chat panel')} aria-pressed={aiDock.value} onClick={() => toggleAiDock()}><Icon name="ai" size={14} /></button></h2>
+        <PanelBoundary name="inspector" label="The Inspector"><Inspector /></PanelBoundary>
+      </section>
       <PanelBoundary name="measurements" label="Measurements"><Measurements /></PanelBoundary>
     </aside>
   );
@@ -171,6 +175,8 @@ export function App() {
       <Side />
       {m === 'split' && !analysisOut.value ? <div class="split-an"><Resizer v="--split-h" edge="top" min={120} max={() => window.innerHeight - 260} label="the split view" /><PanelBoundary name="analysis" label="The Analysis view"><AnalysisView /></PanelBoundary></div> : <PanelBoundary name="dock" label="The scope dock" class="scope"><Dock /></PanelBoundary>}
       <StatusBar />
+      {/* 贴边 AI 面板：与完整工作区共用会话，放大后切换到模态工作区 */}
+      {aiDock.value && dialog.value !== 'aiChat' && <AiChatWorkspace dock />}
       <Popouts />
       <GuideFloat />
       {/* Ctrl+F6 says which pane has the keys */}

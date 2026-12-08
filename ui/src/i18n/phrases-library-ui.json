@@ -1,4 +1,6 @@
 {
+  "id: {id} is not a valid symbol id. Use lowercase letters, digits, \".\", \"_\" and \"-\" (e.g. \"lm5116\")": "id：{id} 不是有效的符号 ID。请使用小写字母、数字、\".\"、\"_\" 和 \"-\"（例如 \"lm5116\"）",
+  "{kind}: version {version} is not supported. This reader handles {handles}": "{kind}：版本 {version} 不受支持。此读取器支持 {handles}",
   "{label}: symbol only. The engine has no simulation model for it yet. It is drawn and exported but left out of the live simulation.": "{label}：仅符号。引擎尚无该器件的仿真模型；它会显示在图纸中并可导出，但不参与实时仿真。",
   "{label}: starts the probe tool (P). Click a net for its voltage or a two-pin part for its current.": "{label}：启动探针工具（P）。点击网络测量电压，或点击两端器件测量电流。",
   "{label}: a power flag that is a voltage source to the main ground. Click to place, then type a name.": "{label}：作为相对主地电压源的电源标志。点击放置，然后输入名称。",

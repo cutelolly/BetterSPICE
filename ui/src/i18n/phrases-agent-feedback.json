@@ -1,4 +1,7 @@
 {
+  "Expand to the full AI workspace": "放大为完整 AI 工作区",
+  "Close the AI panel": "关闭 AI 面板",
+  "AI chat panel": "AI 对话面板",
   "{name} was deleted or moved on disk. The circuit is still open here and is now unsaved: Save writes it back to {path}, Save as puts it somewhere else.": "{name} 已在磁盘上被删除或移动。当前电路仍在此窗口中打开，但尚未保存：“保存”会将其写回 {path}，“另存为”可保存到其他位置。",
   "{path} changed on disk but could not be reloaded: {message}": "{path} 在磁盘上已更改，但无法重新加载：{message}",
   "Changes made to {path} outside BetterSPICE will not reload automatically: {error}": "在 BetterSPICE 外部对 {path} 所做的更改不会自动重新加载：{error}",

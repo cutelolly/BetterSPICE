@@ -216,7 +216,7 @@ export const zh: Record<MessageKey, string> = {
   'library.verifiedSummary': '已验证 · {count} 个可在 ngspice 中运行',
   'library.needsAttention': '需要 PSpice、已加密或验证失败 · {count}',
   'library.loadingCatalog': ' · 正在加载目录 {done}/{total}',
-  'library.modelAssistant': 'AI 相似改模',
+  'library.modelAssistant': 'AI 模型创建',
   'library.modelAssistantTip': '用中文或英文描述查找相似模型；本地检索，可选 AI 默认关闭',
 
   'assistant.title': '模型助手',
@@ -243,7 +243,7 @@ export const zh: Record<MessageKey, string> = {
   'assistant.reasonVerified': '目录验证状态',
   'assistant.reasonTerm': '关键词：{term}',
   'assistant.reviewNeeded': '仍需核对数据手册与工作条件。',
-  'assistant.select': '选择并改模',
+  'assistant.select': '选择并修改模型',
   'assistant.back': '← 返回候选',
   'assistant.derivativeNote': '仅复制当前器件的实时行为参数，不复制厂商 SPICE 文件、模型 ID、引脚映射或加密内容。修改另存为新的用户零件，不覆盖原模型。',
   'assistant.newMpn': '新型号（必须唯一）',

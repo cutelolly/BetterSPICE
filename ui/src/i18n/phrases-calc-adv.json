@@ -1,4 +1,8 @@
 {
+  "signal": "信号",
+  "target pad": "目标焊盘",
+  "drilled out": "被钻除",
+  "plane": "平面层",
   "Suggested": "建议值",
   "Typed": "手动输入",
   "Gain margin {p0} is below 5, so start-up over temperature and aging is uncertain. Use a crystal with ESR ≤ {p1} or a lower CL ({p2} gives margin 5), or a stronger drive setting.": "增益裕量 {p0} 低于 5，因此随温度和老化变化的起振存在不确定性。请选用 ESR ≤ {p1} 的晶体或更小的 CL（{p2} 可使裕量达到 5），或提高驱动强度。",
