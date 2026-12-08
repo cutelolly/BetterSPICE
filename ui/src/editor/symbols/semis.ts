@@ -1,6 +1,7 @@
 // Semiconductors: diode (variants), led, npn/pnp (darlington), nmos/pmos (enh, dep, 4pin, power, gan, sic), njf/pjf, igbt.
 import type { Pen, Style } from './pen';
 import { grad, type SymDef, type SymState } from './types';
+import { lightArrows } from './lightArrows';
 
 const LED_RGB: Record<string, string> = {
   red: '239, 68, 68', green: '34, 197, 94', blue: '59, 130, 246', yellow: '250, 204, 21', white: '240, 240, 240',
@@ -81,11 +82,8 @@ export const semis: Record<string, SymDef> = {
       triangle(pen, -8, 8); pen.stroke(grad(0, 1, -8, 0, 8, 0));
       pen.begin(); pen.M(8, -8); pen.L(8, 8); pen.stroke(1);
       if (s.variant === 'laser') { pen.begin(); pen.M(11, -8); pen.L(11, 8); pen.stroke(1, 1.5); }
-      pen.begin();
-      for (const o of [0, 6]) {
-        pen.M(-2 + o, -11); pen.L(4 + o, -17); pen.M(4 + o, -17); pen.L(0.5 + o, -16.5); pen.M(4 + o, -17); pen.L(3.5 + o, -13.5);
-      }
-      pen.stroke('body', 1.5);
+      // 与光敏二极管共用实心三角箭头；较短的箭杆保留 LED 原有的上方占位。
+      lightArrows(pen, 0, -9.5, true, -1.1, 3, 4.5, true, 9);
     },
   },
 };

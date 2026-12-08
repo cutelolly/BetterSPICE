@@ -1,33 +1,41 @@
 # Privacy
 
-BetterSPICE does not collect usage data, has no accounts, and sends nothing about you or your circuits anywhere on its own.
-This page says what does leave your computer, so you can check it.
+BetterSPICE has no accounts and does not collect usage data. It does not upload your circuits by itself.
+This page says what can leave your computer, so you can check it.
 
 ## The desktop app
 
-The only thing the desktop app sends by itself is the **update check**.
+The desktop app makes **no automatic update check on a clean or upgraded profile**. On Windows, its WebView2 host is
+also started with `--disable-background-networking` and `--disable-component-update`, which stop the runtime's own
+background configuration and component-update requests. Circuit simulation, the part and model libraries, local files
+and the agent/MCP interface work without asking a server. These switches are not a global firewall: a website or online
+service you explicitly choose can still be reached.
 
-- **What it does.** At most once a day (the time and result of the last check are kept in the settings folder; a start
-  inside that day makes no request, and a failed check is tried again after an hour), the app reads
-  `https://bspicesim.com/update/latest.json` and its signature file: a small signed file that names the newest version. The
-  signature is checked against the key in the app. Only if that site cannot answer does it ask the project's GitHub release list
-  (`api.github.com`). Help > Check for updates always asks when you choose it.
+- **What can make an update request.** Help > Check for updates asks only when you choose it. Automatic checks are opt-in:
+  if you explicitly turn on Help > Check for updates automatically (also on the first-run Welcome card, and in the Updates
+  dialog), the app checks at most once a day after startup. The time and result of the last check are kept in the settings
+  folder; a start inside that day makes no request, and a failed enabled check is tried again after an hour.
+- **What an enabled or manual check reads.** It first reads `https://bspicesim.com/update/latest.json` and its signature
+  file: a small signed file that names the newest version. The signature is checked against the key in the app. Only if
+  that site cannot answer does it ask the project's GitHub release list (`api.github.com`).
 - **What each request contains.** An ordinary HTTPS GET with the program name `BetterSPICE-Update` (no version number, no
   system name, no identifier) and the standard `Accept` header; the GitHub request adds GitHub's API-version header. No
   token is sent to bspicesim.com. The GitHub request is anonymous unless you yourself put an access token in the app's
   `update.json`. No circuit, file name, setting or part of your library is in any of them. The server you ask sees what
   every web server sees: your IP address and the time.
-- **How to turn it off.** Help > Check for updates automatically (also on the first-run Welcome card, and in the Updates
-  dialog). With it off the app never makes the daily check by itself; Help > Check for updates still asks when you choose it.
+- **How to keep it off.** Leave Help > Check for updates automatically unticked. This release uses a new explicit-choice
+  setting and does not inherit the old version's default-on state. With it off the app never makes the daily check by
+  itself; Help > Check for updates still asks only when you choose it.
 - **Updates you install** are downloaded from the project's GitHub releases and checked against a signature before use.
 - **Help > BetterSPICE website** and **Help > Report a problem > Open the issue page** open your own web browser on the
   project's website or its GitHub issue page. Nothing is sent until you press Submit there.
 - **Help > Report a problem > Send** sends a bug report you wrote, only when you press Send (see Report a problem below).
 - **Help > Suggest a feature > Send** sends a suggestion you wrote, with up to 3 pictures you chose, only when you press Send (see Suggest a feature).
 
-Everything else stays on your PC: circuits, settings, the model library, the log (`betterspice.log` in the settings
-folder; Help > Open log folder shows it). The agent and MCP interface listens on `127.0.0.1` only and needs a token that
-stays on this PC.
+Circuits, settings, the model library and the log (`betterspice.log` in the settings folder; Help > Open log folder shows
+it) stay on your PC. Online features that you explicitly use can still send their stated requests: manual updates,
+reports, suggestions, and AI suggestions after you configure and enable a remote service. The agent and MCP interface
+listens on `127.0.0.1` only and needs a token that stays on this PC.
 
 ## Suggest a feature
 

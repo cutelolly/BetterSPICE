@@ -31,6 +31,8 @@ macro_rules! log {
 }
 
 mod accurate;
+mod ai_files; // AI workspace: controlled project-file reading
+mod ai_secret;
 mod agent_api;
 mod agent_settings;
 mod bugreport; // 1.0.0: Help > Report a problem > Send
@@ -40,6 +42,7 @@ mod desktop;
 mod hotkeys; // 0.7.1: keys another program holds as a global hotkey (Keyboard shortcuts marks them)
 mod import; // AG8: import_file
 mod live_native; // 0.5.0: the live engine of heavy circuits, natively (bslive URI scheme)
+mod mcp_tools; // AI workspace: the MCP tool list the chat may call
 mod models;
 mod packed;
 mod report;
@@ -50,13 +53,34 @@ mod watcher;
 #[cfg(test)]
 mod tests;
 
+/// WebView2 can ask Microsoft's Edge, Office and component services for background configuration even when the
+/// page itself is local. Keep those runtime background requests out of an offline-first desktop startup. These are
+/// Chromium switches, not a proxy or a content filter: explicitly chosen update checks, reports and AI endpoints are
+/// unaffected. The same arguments must be used by the hidden browser-mode host sharing the WebView2 profile.
+#[cfg(target_os = "windows")]
+fn offline_webview_args(cfg: &mut tauri::utils::config::WindowConfig) {
+    let args = cfg.additional_browser_args.get_or_insert_with(String::new);
+    for flag in ["--disable-background-networking", "--disable-component-update"] {
+        if !args.split_whitespace().any(|a| a == flag || a.starts_with(&format!("{flag}="))) {
+            if !args.is_empty() {
+                args.push(' ');
+            }
+            args.push_str(flag);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn offline_webview_args(_cfg: &mut tauri::utils::config::WindowConfig) {}
+
 /// The main window is built here (not from tauri.conf.json, where it has `create: false`) so it can allow
 /// `window.open("about:blank")`: the UI pops scopes out into such windows and renders into them itself (same
 /// origin, same JS state). Any other new-window request (a link with target=_blank, a script) is denied.
 fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     use std::sync::atomic::{AtomicU32, Ordering};
     use tauri::webview::NewWindowResponse;
-    let cfg = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or_else(|| tauri::Error::WindowNotFound)?;
+    let mut cfg = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or_else(|| tauri::Error::WindowNotFound)?;
+    offline_webview_args(&mut cfg);
     let app_ = app.clone();
     let next = AtomicU32::new(1);
     tauri::WebviewWindowBuilder::from_config(app, &cfg)?
@@ -97,6 +121,7 @@ fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 /// window only with the same browser arguments (else "The group or resource is not in the correct state").
 fn create_browser_host(app: &tauri::AppHandle) -> tauri::Result<()> {
     let mut cfg = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or_else(|| tauri::Error::WindowNotFound)?;
+    offline_webview_args(&mut cfg);
     cfg.url = tauri::WebviewUrl::App("browser-host.html".into());
     cfg.title = "BetterSPICE (browser mode)".into();
     cfg.visible = false;
@@ -262,6 +287,12 @@ pub fn run() {
             agent_api::agent_info,
             agent_api::agent_settings_get,
             agent_api::agent_settings_apply,
+            ai_secret::ai_secret_status,
+            ai_secret::ai_secret_get,
+            ai_secret::ai_secret_set,
+            ai_secret::ai_secret_delete,
+            mcp_tools::mcp_tools,
+            ai_files::ai_read_text,
             agent_api::agent_control,
             agent_api::agent_token_reveal,
             agent_api::agent_token_rotate,

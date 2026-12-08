@@ -257,7 +257,7 @@ export const en = {
   'assistant.newValueFor': 'New value for {key}',
   'assistant.diffPreview': 'Difference preview ({count})',
   'assistant.llmSummary': 'Optional: use an OpenAI-compatible service for change suggestions (off by default)',
-  'assistant.llmPrivacy': 'Sends only the current query, selected MPN/description and editable parameter definitions ({count}). Circuit, lib/modelId, complete original parameters and model library are not sent. The API Key is used only for Authorization and is not saved. Suggestions are not applied automatically.',
+  'assistant.llmPrivacy': 'Sends only the current query, selected MPN/description and editable parameter definitions ({count}). Circuit, lib/modelId, complete original parameters and model library are not sent. The API Key is used only for Authorization; whether it is remembered on this device is controlled in AI service settings. Suggestions are not applied automatically.',
   'assistant.llmEnable': 'Enable remote suggestions for this session',
   'assistant.llmBaseUrl': 'AI service URL',
   'assistant.llmBasePlaceholder': 'https://host/v1 or http://127.0.0.1:port/v1',

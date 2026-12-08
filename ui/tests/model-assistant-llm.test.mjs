@@ -2,6 +2,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
@@ -21,8 +22,21 @@ function jsonResponse(content, init = {}) {
   return new Response(envelope, { status: 200, headers: { 'Content-Type': 'application/json' }, ...init });
 }
 
+test('桌面 CSP 允许用户配置的 HTTPS AI 服务和本机 HTTP 服务，但不放开脚本', () => {
+  const config = JSON.parse(readFileSync(path.join(here, '../../src-tauri/tauri.conf.json'), 'utf8'));
+  const csp = config.app.security.csp;
+  const connect = csp.match(/connect-src ([^;]+)/)?.[1] ?? '';
+  assert.match(connect, /(?:^|\s)https:(?:\s|$)/);
+  assert.match(connect, /http:\/\/127\.0\.0\.1:\*/);
+  assert.match(connect, /http:\/\/localhost:\*/);
+  assert.match(csp, /script-src 'self' 'wasm-unsafe-eval'/);
+  assert.match(csp, /object-src 'none'/);
+});
+
 test('只允许安全 HTTPS 和本机 HTTP，拒绝 URL 凭据与查询串', () => {
   assert.equal(normalizeLlmBaseUrl('https://llm.example/v1/'), 'https://llm.example/v1');
+  assert.equal(normalizeLlmBaseUrl('https://llm.example/v1/chat/completions'), 'https://llm.example/v1', '完整聊天端点应规范为 Base URL，避免重复追加');
+  assert.equal(normalizeLlmBaseUrl('http://127.0.0.1:11434/v1/chat/completions/'), 'http://127.0.0.1:11434/v1');
   assert.equal(normalizeLlmBaseUrl('http://127.0.0.1:11434/v1/'), 'http://127.0.0.1:11434/v1');
   assert.throws(() => normalizeLlmBaseUrl('http://remote.example/v1'), /HTTPS/);
   assert.throws(() => normalizeLlmBaseUrl('https://user:pass@example/v1'), /用户名/);

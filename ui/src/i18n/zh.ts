@@ -258,7 +258,7 @@ export const zh: Record<MessageKey, string> = {
   'assistant.newValueFor': '{key} 新值',
   'assistant.diffPreview': '差异预览（{count}）',
   'assistant.llmSummary': '可选：使用 OpenAI 兼容服务给修改建议（默认关闭）',
-  'assistant.llmPrivacy': '仅发送当前查询、所选型号/描述和允许修改的参数定义（{count} 项），不发送电路、lib/modelId、完整原参数或模型库。API Key 只用于 Authorization，不写入本地偏好。建议不会自动保存。',
+  'assistant.llmPrivacy': '仅发送当前查询、所选型号/描述和允许修改的参数定义（{count} 项），不发送电路、lib/modelId、完整原参数或模型库。API Key 仅用于 Authorization；是否在本机记住由“AI 服务设置”控制。建议不会自动保存。',
   'assistant.llmEnable': '启用本次会话的远程建议',
   'assistant.llmBaseUrl': 'AI 服务地址',
   'assistant.llmBasePlaceholder': 'https://host/v1 或 http://127.0.0.1:port/v1',

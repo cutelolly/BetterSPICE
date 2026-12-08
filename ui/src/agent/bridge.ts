@@ -26,6 +26,7 @@ import { autoStepOf } from '../panels/analysis/autoStepDoc';
 import { LIMITS } from '../web/claude/shape';
 import { loopSummary, loopToJson } from '../panels/analysis/loopGain';
 import { trf } from '@/i18n/tr';
+import { beginMcpInteraction, finishMcpInteraction } from './mcpHistory';
 
 type Json = any;
 export interface AgentRequest { rid: number; method: string; params: Json; author: string }
@@ -821,6 +822,24 @@ const methods: Record<string, (p: Json, author: string) => Json | Promise<Json>>
     presence(author, 'Verifying against ngspice');
     return invoke('verify_circuit', { json: JSON.stringify(engineInputDoc()), path: C.filePath.peek() ?? undefined }).catch((e: any) => { throw new RpcError(E_TOOL, String(e)); });
   },
+  async list_examples(p) {
+    const query = typeof p.query === 'string' ? p.query.toLocaleLowerCase() : '';
+    const category = typeof p.category === 'string' ? p.category.toLocaleLowerCase() : '';
+    const all: { path: string; name: string; category?: string; description?: string }[] = D.isDesktop()
+      ? await D.listExamples()
+      : (await import('../panels/examples/data')).examples.peek();
+    const filtered = all.filter(e => {
+      if (category && String(e.category ?? '').toLocaleLowerCase() !== category) return false;
+      return !query || `${e.name} ${e.category ?? ''} ${e.description ?? ''}`.toLocaleLowerCase().includes(query);
+    });
+    const offset = Math.max(0, Math.floor(Number(p.offset) || 0));
+    const limit = Math.max(1, Math.min(200, Math.floor(Number(p.limit) || 100)));
+    return { total: filtered.length, examples: filtered.slice(offset, offset + limit) };
+  },
+  get_events() {
+    // 与 MCP 的 since-last-call 语义一致：读取后清空，避免同一事件被反复回填给模型。
+    return { events: recentEvents.splice(0, recentEvents.length) };
+  },
 };
 
 /* ------------------------------------------------------------ library and engine-input helpers */
@@ -943,10 +962,16 @@ function htmlText(html: string, max: number): string {
 }
 
 async function handle(req: AgentRequest): Promise<{ result?: Json; error?: Json }> {
+  const historyId = beginMcpInteraction({ method: req.method, author: req.author, params: req.params });
+  const started = performance.now();
+  const done = (response: { result?: Json; error?: Json }) => {
+    finishMcpInteraction(historyId, !response.error, response.error ?? response.result ?? null, performance.now() - started);
+    return response;
+  };
   // own keys only: `constructor` / `toString` / `__proto__` are not methods
   const m = Object.prototype.hasOwnProperty.call(methods, req.method) ? methods[req.method] : undefined;
   // list_examples, list_parts, create_part and unknown methods: the hub answers natively.
-  if (!m) return { error: { code: E_METHOD, message: `The window does not implement ${req.method}.` } };
+  if (!m) return done({ error: { code: E_METHOD, message: `The window does not implement ${req.method}.` } });
   if (req.author?.startsWith('ai:')) U.agentSeen.value = true;
   // The user pressed Take over: refuse AI requests until the block expires (read-only queries still answer).
   const blocked = (U as any).isAIBlocked?.() as boolean | undefined;
@@ -955,49 +980,66 @@ async function handle(req: AgentRequest): Promise<{ result?: Json; error?: Json 
     const until = Number((U as any).aiBlockedUntil?.peek?.() || 0);
     const secs = Math.max(1, Math.ceil((until - Date.now()) / 1000));
     // -32001 as since 0.2 (agents rely on it); `data.reason` tells it from "not authenticated" (docs/AGENT_API.md, Errors)
-    return { error: { code: -32001, message: `user took over: ${req.method} refused, retry in ${secs} s or ask the user.`, data: { reason: 'took_over', retry_s: secs } } };
+    return done({ error: { code: -32001, message: `user took over: ${req.method} refused, retry in ${secs} s or ask the user.`, data: { reason: 'took_over', retry_s: secs } } });
   }
   try {
-    return { result: (await m(req.params || {}, req.author || 'ai:agent')) ?? null };
+    return done({ result: (await m(req.params || {}, req.author || 'ai:agent')) ?? null });
   } catch (e: any) {
-    if (e instanceof RpcError) return { error: { code: e.code, message: e.message, data: e.data } };
+    if (e instanceof RpcError) return done({ error: { code: e.code, message: e.message, data: e.data } });
     console.error(`agent bridge: ${req.method} failed`, e);
-    return { error: { code: -32603, message: `${req.method} failed in the window: ${e?.message || e}` } };
+    return done({ error: { code: -32603, message: `${req.method} failed in the window: ${e?.message || e}` } });
   }
+}
+
+/**
+ * AI 工作区执行 MCP 同名工具：复用 handle()，因此同样写入 MCP 交互历史、遵守 Take over，
+ * 并与外部 Agent 走完全相同的编辑器实现。
+ */
+export async function runBridgeMethod(method: string, params: Json = {}, author = 'ai:chat'): Promise<Json> {
+  const response = await handle({ rid: 0, method, params: params ?? {}, author });
+  if (response.error) throw new RpcError(response.error.code, response.error.message, response.error.data);
+  return (response.result ?? null) as Json;
 }
 
 /* ------------------------------------------------------------ transports */
 let emitFn: (event: string, data: Json) => void = () => {};
+/** get_events 的本地缓冲：保留最近 200 条，读取后清空（与 MCP 的 since-last-call 语义一致）。 */
+const recentEvents: { event: string; data: Json; time: number }[] = [];
+function recordEvent(event: string, data: Json): void {
+  recentEvents.push({ event, data, time: Date.now() });
+  if (recentEvents.length > 200) recentEvents.splice(0, recentEvents.length - 200);
+}
 
 function wireEvents() {
+  const emit = (event: string, data: Json) => { recordEvent(event, data); emitFn(event, data); };
   C.onChange(e => {
     // a different document: the last run belongs to the old one (get_measurements / get_waveform would answer with its data;
     // the headless server drops its results in open_circuit the same way)
     if (e.kind === 'load') lastSimulation.value = null;
-    emitFn('circuit.changed', { ops: e.ops, author: e.author, kind: e.kind, history: !!e.history });
+    emit('circuit.changed', { ops: e.ops, author: e.author, kind: e.kind, history: !!e.history });
   });
-  fn(C, 'onActivity')?.((a: any) => emitFn('activity', { author: a.author, summary: a.summary, partIds: a.partIds, time: a.time }));
+  fn(C, 'onActivity')?.((a: any) => emit('activity', { author: a.author, summary: a.summary, partIds: a.partIds, time: a.time }));
   let first = true;
-  effect(() => { const ids = C.selection.value; if (!first) emitFn('selection.changed', { ids }); });
+  effect(() => { const ids = C.selection.value; if (!first) emit('selection.changed', { ids }); });
   let viewTimer: ReturnType<typeof setTimeout> | null = null;
   effect(() => {
     const v = C.view.value;
     if (first) return;
     if (viewTimer) clearTimeout(viewTimer);
-    viewTimer = setTimeout(() => emitFn('view.changed', { zoom: v.zoom, center: [v.cx, v.cy] }), 150);
+    viewTimer = setTimeout(() => emit('view.changed', { zoom: v.zoom, center: [v.cx, v.cy] }), 150);
   });
   effect(() => {
     const running = S.running.value, halted = S.halted.value;
-    if (!first) emitFn('sim.state', { running, halted, t: S.time.peek(), speed: S.speed.peek(), engine: S.engineName.peek() });
+    if (!first) emit('sim.state', { running, halted, t: S.time.peek(), speed: S.speed.peek(), engine: S.engineName.peek() });
   });
-  effect(() => { const d = S.diags.value; if (!first) emitFn('sim.diags', { diags: d }); });
+  effect(() => { const d = S.diags.value; if (!first) emit('sim.diags', { diags: d }); });
   let lastFrame = 0;
   effect(() => {
     const f = S.frame.value;
     const now = performance.now();
     if (!f || first || now - lastFrame < 100) return; // 10 Hz
     lastFrame = now;
-    emitFn('sim.frame', { t: f.t, probes: liveProbes() });
+    emit('sim.frame', { t: f.t, probes: liveProbes() });
   });
   first = false;
 }

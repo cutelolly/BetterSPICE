@@ -60,6 +60,9 @@ const McpSettingsDialog = lazyComponent(() => import('@/agent/McpSettingsDialog'
 const CalcPicker = lazyComponent(() => import('@/calc/Picker').then(m => m.Picker));
 const ShareDialog = lazyComponent(() => import('@/panels/share/ShareDialog').then(m => m.ShareDialog));
 const ModelAssistant = lazyComponent(() => import('@/panels/model-assistant/ModelAssistant').then(m => m.ModelAssistant));
+const AiServiceSettingsDialog = lazyComponent(() => import('@/panels/model-assistant/AiServiceSettingsDialog').then(m => m.AiServiceSettingsDialog));
+const AiChatWorkspace = lazyComponent(() => import('@/agent/AiChatWorkspace').then(m => m.AiChatWorkspace));
+import { aiSettingsReturn } from '@/state/ui';
 import { loadExamples } from '@/panels/examples/data';
 import { tr, trf } from '@/i18n/tr';
 import { installTestHooks, loadStressDoc } from './testHooks';
@@ -73,8 +76,11 @@ import { HeldKeysNotice } from './HeldKeysNotice';
 import { checkHeldAtStart } from './heldKeys';
 import { PanelBoundary, setPanelErrorSink } from './ErrorBoundary';
 import { pushConsole } from '@/state/ui';
+import { loadAiService } from '@/panels/model-assistant/aiSettings';
 
 registerCoreCommands();
+// 已选择记住密钥时，在首次 AI 请求前恢复到内存；浏览器会立即返回会话模式。
+void loadAiService();
 installGuideKeys();
 // the live view's start-up kick for oscillators that sit balanced (as Simulate's)
 installLiveKick();
@@ -173,7 +179,7 @@ export function App() {
       {dialog.value === 'palette' && <Modal><Palette /></Modal>}
       {dialog.value === 'examples' && <Modal><Examples /></Modal>}
       {dialog.value === 'simsetup' && <Modal><SimSetup /></Modal>}
-      {dialog.value === 'wizard' && <Modal><PartWizard /></Modal>}
+      {(dialog.value === 'wizard' || (dialog.value === 'aiSettings' && aiSettingsReturn.value === 'wizard')) && <Modal><PartWizard /></Modal>}
       {dialog.value === 'module' && <Modal><ModuleDialog /></Modal>}
       {dialog.value === 'model' && <Modal><ModelDialog /></Modal>}
       {dialog.value === 'import' && <Modal><ImportReport /></Modal>}
@@ -189,7 +195,9 @@ export function App() {
       {dialog.value === 'calcpick' && <Modal key="calcpick"><CalcPicker /></Modal>}
       {dialog.value === 'claude' && <Modal key="claude"><ClaudeConnect /></Modal>}
       {dialog.value === 'mcp' && <Modal key="mcp"><McpSettingsDialog /></Modal>}
-      {dialog.value === 'assistant' && <Modal key="assistant"><ModelAssistant /></Modal>}
+      {(dialog.value === 'assistant' || (dialog.value === 'aiSettings' && aiSettingsReturn.value === 'assistant')) && <Modal key="assistant"><ModelAssistant /></Modal>}
+      {(dialog.value === 'aiChat' || (dialog.value === 'aiSettings' && aiSettingsReturn.value === 'aiChat')) && <Modal key="ai-chat"><AiChatWorkspace /></Modal>}
+      {dialog.value === 'aiSettings' && <Modal key="ai-service"><AiServiceSettingsDialog /></Modal>}
       {/* the start after a run that ended without closing: over every other dialog */}
       {crashAsk.value && <Modal key="crash"><CrashPrompt /></Modal>}
       <ReportProgress />

@@ -27,6 +27,7 @@ import { analysisKind, runCurrentAnalysis, hasSetup } from '@/panels/analysis/st
 import * as FILE from '@/editor/file';
 import { runImport } from '@/panels/import/importer';
 import { openModelDialog } from '@/panels/model/ModelDialog';
+import { closeAiServiceSettings, openAiServiceSettings } from '@/panels/model-assistant/AiServiceSettingsDialog';
 import { dockExtra } from '@/panels/dock-state';
 import { openModuleDialog } from '@/panels/modules/state';
 import { select } from '@/state/circuit';
@@ -168,6 +169,8 @@ function cyclePane(d: number) {
 }
 
 function escape() {
+  // AI 服务设置是叠加在向导/助手之上的第二层窗口，Esc 只关闭最上层。
+  if (dialog.value === 'aiSettings') { closeAiServiceSettings(); return; }
   // 等待回答（Connect Claude 的 Allow/Deny）或忙碌/安装中的对话框不能被 Esc 关闭。
   // 与 Modal 注入的右上角叉号共用 data-answer-required / data-close-disabled 规则，
   // 避免“叉号隐藏了但 Esc 仍能关闭”的不一致。
@@ -398,6 +401,8 @@ export function registerCoreCommands() {
     { id: 'tools.modelAssistant', label: 'Find similar models / derive a copy…', menuPath: 'Tools/Model assistant', group: 0, run: () => { void import('@/panels/model-assistant/ModelAssistant').then(m => m.openModelAssistant()); } },
     // 菜单项始终可打开：普通浏览器中也允许查看说明和可复制的配置，桌面专属操作在对话框内单独禁用。
     { id: 'tools.mcpSettings', label: 'MCP / Agent connections…', menuPath: 'Tools/MCP & Agent connections', group: 0, run: () => openDialog('mcp') },
+    { id: 'tools.aiService', label: 'AI service settings…', menuPath: 'Tools/AI service settings', group: 0, run: openAiServiceSettings },
+    { id: 'tools.aiChat', label: 'AI chat and skills…', menuPath: 'Tools/AI chat and skills', group: 0, priority: true, run: () => openDialog('aiChat') },
     // PARKED: the demo edits the open circuit (RL, C1) and was never confirmed for the release. Off unless switched on (shell/parked.ts).
     ...(parkedOn('aiDemo') ? [{ id: 'tools.aiDemo', label: 'Simulate an AI agent session (demo)', hotkey: 'Ctrl+Alt+I', menuPath: 'Tools/AI demo', group: 1, run: aiDemo }] : []),
     { id: 'tools.clearActivity', label: 'Clear activity log', hotkey: 'Ctrl+Alt+L', menuPath: 'Tools/Clear activity', group: 1, run: () => {
@@ -434,7 +439,7 @@ export function registerCoreCommands() {
     // the hosted web app: let Claude (the apps or Claude Code) work in this tab (ui/src/web/claude, web/claude.js)
     ...(IS_WEB_APP ? [{ id: 'help.claude', label: 'Connect Claude…', menuPath: 'Help/Connect Claude', group: 1, run: () => openDialog('claude') }] : []),
     { id: 'help.updates', label: 'Check for updates…', menuPath: 'Help/Check for updates', group: 1, enabled: inWindow, disabledHint: UPDATE_HINT, run: () => checkForUpdates() },
-    { id: 'help.autoUpdates', label: 'Check for updates automatically', menuPath: 'Help/Check for updates automatically', group: 1, enabled: inWindow, disabledHint: UPDATE_HINT, run: () => { setAutoCheck(!autoCheck.peek()); showToast(autoCheck.peek() ? 'BetterSPICE asks the update server once when it starts.' : 'BetterSPICE no longer asks for updates by itself. Help > Check for updates still does.', 6000); }, checked: () => autoCheck.value },
+    { id: 'help.autoUpdates', label: 'Check for updates automatically', menuPath: 'Help/Check for updates automatically', group: 1, enabled: inWindow, disabledHint: UPDATE_HINT, run: () => { setAutoCheck(!autoCheck.peek()); showToast(autoCheck.peek() ? 'Automatic update checks are on: at most once a day after startup.' : 'Automatic update checks are off. Help > Check for updates still asks only when you choose it.', 6000); }, checked: () => autoCheck.value },
     { id: 'help.report', label: 'Report a problem…', menuPath: 'Help/Report a problem', group: 2, run: () => openDialog('problem') },
     { id: 'help.suggest', label: 'Suggest a feature…', menuPath: 'Help/Suggest a feature', group: 2, run: () => openDialog('suggest') },
     { id: 'help.patch', label: 'Install patch file…', menuPath: 'Help/Install patch file', group: 1, enabled: inWindow, disabledHint: UPDATE_HINT, run: () => { void installPatchFile(); } },

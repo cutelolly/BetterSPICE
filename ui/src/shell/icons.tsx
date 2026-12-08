@@ -54,6 +54,8 @@ const ICONS: Record<string, string> = {
   pane: 'M2 3 L18 3 L18 17 L2 17 Z M2 10 L18 10',
   download: 'M10 2 L10 13 M6 9 L10 13 L14 9 M3 17 L17 17',
   ai: 'M10 2 L12 8 L18 10 L12 12 L10 18 L8 12 L2 10 L8 8 Z',
+  history: 'M3 4 L3 8 L7 8 M3.5 8 A7 7 0 1 1 3 11 M10 6 L10 10.5 L13 12',
+  shield: 'M10 2 L17 5 L16 11 C15.5 14.5 13 17 10 18 C7 17 4.5 14.5 4 11 L3 5 Z M7 10 L9 12 L13 8',
 };
 
 export type IconName = keyof typeof ICONS;

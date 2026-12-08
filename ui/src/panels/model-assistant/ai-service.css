@@ -1,0 +1,73 @@
+/* Tools > AI service settings. Scoped so the wizard and MCP dialog keep their own layout. */
+.ai-settings-backdrop { z-index: 70; }
+.dlg.ai-settings { width: min(720px, 94vw); max-height: min(88vh, 820px); }
+.ai-settings .dlg-h { padding-bottom: 8px; }
+.ai-settings .dlg-h .pill { font-size: 11px; color: var(--muted); }
+.ai-settings-body { overflow: auto; padding: 4px 22px 14px; display: flex; flex-direction: column; gap: 13px; }
+.ai-settings-body > .wiz-p { margin: 0; line-height: 1.55; }
+.ai-set-check { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; }
+.ai-set-check input { margin-top: 3px; flex: none; }
+.ai-set-check > span { display: flex; flex-direction: column; gap: 3px; }
+.ai-set-check b { font-size: 12px; font-weight: 600; }
+.ai-set-check small, .ai-set-grid small, .ai-set-prompt small { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.ai-set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ai-set-grid label, .ai-set-prompt { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ai-set-grid label > span:first-child, .ai-set-prompt > span:first-child { font-size: 12px; font-weight: 600; }
+.ai-set-grid .ai-set-key { grid-column: 1 / -1; }
+.ai-key-input { width: 100%; min-width: 0; }
+/* 禁止 Edge/IE 自带的密码揭示按钮绕过“永不显示原文”。 */
+.ai-key-input::-ms-reveal, .ai-key-input::-ms-clear { display: none; }
+.ai-set-prompt textarea { width: 100%; resize: vertical; min-height: 104px; font: inherit; line-height: 1.5; }
+.ai-set-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ai-set-footer { display: flex; align-items: center; gap: 8px; padding: 12px 22px 16px; }
+.ai-set-footer .grow { flex: 1; }
+.ai-settings .error { white-space: pre-wrap; }
+.ai-conn-state { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2, rgba(127, 127, 127, 0.06)); }
+.ai-conn-state > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ai-conn-state b { font-size: 12px; font-weight: 600; }
+.ai-conn-state span:not(.ai-conn-dot), .ai-conn-state small { color: var(--muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ai-conn-state.success { border-color: color-mix(in srgb, var(--ok, #38a169) 45%, var(--line)); }
+.ai-conn-state.success .ai-conn-dot { background: var(--ok, #38a169); }
+.ai-conn-state.error { border-color: color-mix(in srgb, var(--danger, #e53e3e) 50%, var(--line)); }
+.ai-conn-state.error b, .ai-conn-state.error span:not(.ai-conn-dot) { color: var(--danger, #e53e3e); }
+.ai-conn-state.error .ai-conn-dot { background: var(--danger, #e53e3e); }
+.ai-conn-dot { width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; flex: none; background: var(--muted); }
+.ai-conn-state.testing .ai-conn-dot { background: transparent; border: 2px solid var(--muted); border-top-color: var(--accent); animation: ai-conn-spin 0.8s linear infinite; }
+@keyframes ai-conn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ai-conn-state.testing .ai-conn-dot { animation: none; } }
+
+/* 高级配置与工具权限：沿用现有表单的间距与字号。 */
+.ai-set-group { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; }
+.ai-set-group > h3 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
+.ai-set-row { display: flex; flex-direction: column; gap: 6px; }
+.ai-set-row > span:first-child { font-size: 12px; font-weight: 600; }
+.ai-set-row small { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.ai-set-preset-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-set-preset-line > label { display: flex; align-items: center; gap: 7px; flex: 1 1 220px; min-width: 0; }
+.ai-set-preset-line > label > b { font-size: 11px; font-weight: 600; color: var(--muted); flex: none; width: 42px; }
+.ai-set-preset-line .input { flex: 1; min-width: 0; }
+.ai-set-presets { display: flex; gap: 4px; flex-wrap: wrap; }
+.ai-preset { appearance: none; border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 5px; padding: 2px 7px; font-size: 11px; cursor: pointer; }
+.ai-preset:hover:not(:disabled) { border-color: var(--accent); color: var(--fg); }
+.ai-preset.on { border-color: var(--accent); color: var(--accent); }
+.ai-preset:disabled { opacity: 0.45; cursor: default; }
+.ai-set-number { max-width: 160px; }
+.ai-set-inline { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ai-set-radio { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+.ai-set-sampling { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ai-set-sampling label { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ai-set-sampling b { font-size: 11px; font-weight: 600; color: var(--muted); }
+.ai-set-perms { display: flex; flex-direction: column; gap: 8px; }
+.ai-set-perm { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ai-set-perm > span { font-size: 12px; }
+.ai-set-perm select { max-width: 190px; }
+
+@media (max-width: 620px) {
+  .ai-set-sampling { grid-template-columns: 1fr; }
+  .ai-set-perm { flex-direction: column; align-items: flex-start; gap: 5px; }
+  .ai-set-perm select { max-width: none; width: 100%; }
+
+  .ai-set-grid { grid-template-columns: 1fr; }
+  .ai-set-grid .ai-set-key { grid-column: auto; }
+  .ai-settings-body, .ai-set-footer { padding-left: 14px; padding-right: 14px; }
+}

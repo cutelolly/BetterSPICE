@@ -5,6 +5,7 @@ import type { Pen, Style } from './pen';
 import { grad, type Lead, type SymDef, type SymState } from './types';
 import { TLINE_DRAW } from './tline-draw';
 import { popMark } from './passive';
+import { lightArrows as arrows } from './lightArrows';
 
 type Pt = [number, number];
 const L = (pin: number, ...pts: Pt[]): Lead => ({ pin, pts });
@@ -26,39 +27,6 @@ function diodeGlyph(pen: Pen, a: Pt, k: Pt, st: Style, h = 7) {
   line(pen, st, 2, a, b); line(pen, st, 2, t, k);
   pen.begin(); pen.M(b[0] + nx * h, b[1] + ny * h); pen.L(t[0], t[1]); pen.L(b[0] - nx * h, b[1] - ny * h); pen.Z(); pen.stroke(st, 2);
   line(pen, st, 2, [t[0] + nx * h, t[1] + ny * h], [t[0] - nx * h, t[1] - ny * h]);
-}
-/**
- * 绘制一组两条平行的光箭头。
- *
- * 背景：LED、光电二极管和光耦共用该图元。不同器件对箭头间距、头部大小及箭杆是否
- * 伸入三角头部的要求不同，因此通过可选参数覆盖，避免复制整套几何计算。
- *
- * @param pen 当前画布或 SVG 画笔；颜色 0 表示主体色。
- * @param x 基准箭头尖端的局部 X 坐标；另一支沿垂直于 ang 的方向偏移。
- * @param y 基准箭头尖端的局部 Y 坐标。
- * @param out false 表示射向器件（箭头位于 x,y），true 表示从器件向外发射。
- * @param ang 箭头方向角（弧度），默认 -2.3；光电二极管使用 -1.1。
- * @param spacing 单支箭头相对基准线的偏移量，两支总间距为 2*spacing，默认 5。
- * @param headLen 三角箭头沿方向的长度，同时决定头部底边位置，默认 5。
- * @param trimShaft 为 true 时箭杆终止于头部底边；为 false 时保留原有箭杆至尖端，
- *   以免改变 LED、光耦等既有器件外观。只有需要避免直线穿出三角头的器件开启。
- * @returns 无返回值；路径和填充直接写入 pen。
- * @throws 不主动捕获 pen 的写入异常；正常Pen实现不会因有限坐标抛出。
- * @example
- * arrows(pen, -6, -17, false, -1.1, 3, 4.5, true);
- * // 在光电二极管上方绘制间距 6px、箭杆不穿过头部的入射双箭头。
- */
-function arrows(pen: Pen, x: number, y: number, out = false, ang = -2.3, spacing = 5, headLen = 5, trimShaft = false) {
-  for (const o of [-spacing, spacing]) {
-    const ox = x + o * Math.cos(ang + Math.PI / 2), oy = y + o * Math.sin(ang + Math.PI / 2);
-    const fx = ox + 14 * Math.cos(ang), fy = oy + 14 * Math.sin(ang);
-    const [hx, hy, tx, ty] = out ? [fx, fy, ox, oy] : [ox, oy, fx, fy];
-    const a = Math.atan2(hy - ty, hx - tx);
-    // 箭杆只画到三角头部底边，避免直线穿过三角形并从尖端露出。
-    const sx = hx - headLen * Math.cos(a), sy = hy - headLen * Math.sin(a);
-    line(pen, 'body', 1.4, [tx, ty], trimShaft ? [sx, sy] : [hx, hy]);
-    pen.begin(); pen.M(hx, hy); pen.L(hx - headLen * Math.cos(a - 0.5), hy - headLen * Math.sin(a - 0.5)); pen.L(hx - headLen * Math.cos(a + 0.5), hy - headLen * Math.sin(a + 0.5)); pen.Z(); pen.fill('body');
-  }
 }
 function coil(pen: Pen, x: number, y0: number, y1: number, st: Style, right = true) {
   const n = Math.max(2, Math.round(Math.abs(y1 - y0) / 15)), h = (y1 - y0) / n;
@@ -255,7 +223,11 @@ const OPTO: SymDef = {
       if (live(s, 'blocked') > 0.5) { pen.begin(); pen.rect(-4, -12, 8, 24); pen.fill('body'); }
     } else if (v === 'reflective') {
       line(pen, 'body', 1.4, [-8, -4], [0, -24], [8, -4]);
-    } else arrows(pen, 6, -2, false, Math.PI);
+    } else {
+      // 光箭头整体向输出端右移 4 px；箭杆止于三角头部底边，避免直线穿过
+      // 实心箭头并从尖端或底边露出。slot/reflective 的结构光路由各自分支绘制。
+      arrows(pen, 10, -2, false, Math.PI, 5, 5, true);
+    }
     if (v === 'triac' || v === 'triac_zc') {
       const st = grad(2, 3, 0, -14, 0, 14);
       pen.begin(); pen.M(16, -14); pen.L(32, -14); pen.L(24, 0); pen.Z(); pen.stroke(st, 1.8);
@@ -416,10 +388,10 @@ const CAP3: SymDef = {
   /**
    * 绘制贯通导体、上下弧形极板和接地支路。
    *
-   * 背景：输入与输出由同一水平导体连接；上下两块半圆弧构成穿心式电容的
+   * 背景：输入与输出由同一水平导体连接；上下两块圆弧构成穿心式电容的
    * 极板，弧的开口端朝外、弧底或弧顶靠近导体，下极板中点引至 gnd。
-   * 弧线尺寸收紧为半径 7 px、线宽 2 px，与库内其它符号一致，并只保留
-   * in、out、gnd 三个真实端点。
+   * 圆弧总宽保持 14 px，靠近导体的顶点仍为 y=±3；120° 张角使弧身比
+   * 原半圆更浅，上下两块关于 y=0 严格对称。只保留 in、out、gnd 三个真实端点。
    *
    * @param pen 画布或 SVG 画笔；主导体使用引脚 0→1 渐变，上极板用引脚 0 色，下极板与接地支路用引脚 2 色。
    * @returns 无返回值；所有图形以 2 px 线宽写入画笔。
@@ -430,10 +402,17 @@ const CAP3: SymDef = {
   draw(pen) {
     // 直通导体：输入与输出由同一条水平线连接，表示信号穿过元件。
     line(pen, grad(0, 1, -20, 0, 20, 0), 2, [-20, 0], [20, 0]);
-    // 上极板：开口向上的半圆弧，弧底靠近导体但不与导体相交。
-    pen.begin(); pen.A(0, -10, 7, Math.PI, 0, true); pen.stroke(0, 2);
-    // 下极板：开口向下的半圆弧，弧顶靠近导体，并由弧顶中点向下接 gnd。
-    pen.begin(); pen.A(0, 10, 7, Math.PI, 0, false); pen.stroke(2, 2);
+    // 原半圆的左右端点为 x=±7、靠近导体的顶点为 y=±3。取 120° 圆弧：
+    // r=7/cos30°，下弧圆心为 (0,3+r)，上弧圆心为 (0,-3-r)；
+    // 两端的纵向位置为 ±(3+r/2)。只改变张角，不改变总宽、顶点和镜像关系。
+    const r = 7 / Math.cos(Math.PI / 6);
+    const cy = 3 + r;
+    const a0 = Math.PI / 6;
+    const a1 = Math.PI * 5 / 6;
+    // 上极板：从 30° 经 90° 到 150°，弧底为 (0,-3)，两端朝上。
+    pen.begin(); pen.A(0, -cy, r, a0, a1, false); pen.stroke(0, 2);
+    // 下极板：从 -150° 经 -90° 到 -30°，弧顶为 (0,3)，两端朝下。
+    pen.begin(); pen.A(0, cy, r, -a1, -a0, false); pen.stroke(2, 2);
     line(pen, 2, 2, [0, 3], [0, 12]);
   },
 };
@@ -639,7 +618,8 @@ const PHOTOTR: SymDef = {
  * @throws 本函数不主动抛出异常；s.pins 缺失时后续过滤可能抛出 TypeError，正常调用均提供引脚数组。
  * @example
  * const g = gateGeom(canonicalState('gate', 'nand2'));
- * // g.right === 32, g.outEnd === 40（气泡右缘 right + 8）
+ * // NAND: g.right === 32, g.bubbleX === 36, g.outEnd === 40；
+ * // INV: g.right === 24, g.bubbleX === 32, g.outEnd === 36。
  */
 function gateGeom(s: SymState) {
   const v = (s.variant || 'nand2').replace(/_p$/, '');
@@ -648,8 +628,9 @@ function gateGeom(s: SymState) {
   const H = /buf|inv/.test(fn) ? 20 : Math.max(24, (ins - 1) * 20 + 12);
   const neg = /^(nand|nor|xnor|inv|inv_st|tri_inv)$/.test(fn);
   const right = /and/.test(fn) ? 32 : /or/.test(fn) ? 28 : 24;
-  // 气泡左缘与门体右端相接，输出引线止于半径 4 的气泡外缘。
-  return { fn, ins, H, neg, right, outEnd: neg ? right + 8 : right };
+  // 三角形顶点较尖，斜接外缘需要额外间距；其他门的气泡左缘直接接门体右端。
+  const bubbleX = right + (/buf|inv/.test(fn) ? 8 : 4);
+  return { fn, ins, H, neg, right, bubbleX, outEnd: neg ? bubbleX + 4 : right };
 }
 function GN(s: SymState): string[] {
   const v = s.variant || 'nand2';
@@ -724,7 +705,10 @@ const GATE: SymDef = {
       pen.begin(); pen.M(-24, -H); pen.Q(8, -H, 28, 0); pen.Q(8, H, -24, H); pen.Q(-12, 0, -24, -H); pen.stroke(st, 2);
       if (g.fn.startsWith('x')) { pen.begin(); pen.M(-32, -H); pen.Q(-20, 0, -32, H); pen.stroke(st, 2); }
     }
-    if (g.neg) { pen.begin(); pen.circle(g.right + 4, 0, 4); pen.stroke(st, 2); }
+    if (g.neg) {
+      if (/buf|inv/.test(g.fn)) { pen.begin(); pen.M(g.right, 0); pen.L(g.bubbleX - 4, 0); pen.stroke(st, 2); }
+      pen.begin(); pen.circle(g.bubbleX, 0, 4); pen.stroke(st, 2);
+    }
   },
 };
 
@@ -794,7 +778,11 @@ const TWO: Record<string, SymDef> = {
   rtd: thermo('t°'),
   mov: rectBody(pen => { line(pen, 'body', 1.4, [-16, 10], [-8, 10], [8, -10], [16, -10]); pen.text('U', 0, -14, { size: 8, weight: 600 }); }, 32, 16),
   strain: rectBody(pen => { zig(pen, -10, 10, 0, 'body', 3); }),
-  ldr: rectBody(pen => arrows(pen, -2, -8, false, -2.2), 32, 22),
+  ldr: rectBody(pen => {
+    // 与光敏二极管使用相同的 3 px 法向间距、4.5 px 头部和截短箭杆。
+    // 基准移到本体右上方，使最低的箭头尖端与电阻顶边 y=-6 仍有约 8 px 净空。
+    arrows(pen, 4, -16, false, -1.1, 3, 4.5, true);
+  }, 32, 22, () => [-16, -36, 16, 22]),
   ferrite: {
     body: 28, half: 9,
     draw(pen) { pen.begin(); pen.rect(-10, -8, 20, 16); pen.fill('body'); line(pen, grad(0, 1, -14, 0, 14, 0), 2, [-14, 0], [-10, 0]); line(pen, 1, 2, [10, 0], [14, 0]); },
@@ -822,10 +810,9 @@ const TWO: Record<string, SymDef> = {
     draw(pen) {
       pen.begin(); pen.M(-8, -8); pen.L(8, 0); pen.L(-8, 8); pen.Z(); pen.stroke(grad(0, 1, -8, 0, 8, 0), 2);
       line(pen, 1, 2, [8, -8], [8, 8]);
-      // 入射光从右上方射向二极管。间距由 5 收窄到 3，整组尖端继续向左上移动，
-      // 使右下箭头与 x=8 的阴极竖线及三角形上斜边都留出可见间隙；
-      // 只调整光电二极管，不影响 LED 和光耦的光箭头。
-      arrows(pen, -6, -17, false, -1.1, 3, 4.5, true);
+      // 入射光从右上方射向二极管。整组较旧坐标右移 4px，使双箭头位于
+      // 三角形主体上方的视觉中心，同时与阴极竖线保留间隙。
+      arrows(pen, -2, -17, false, -1.1, 3, 4.5, true);
     },
   },
   lamp: {

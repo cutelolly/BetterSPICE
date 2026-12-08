@@ -51,9 +51,10 @@ thumbnail with a Remove button. Three boxes add more, and each starts off: the o
 schematic and an address the developer can answer to. The box "This is what will be sent" lists every field and picture.
 No diagnostics or log are sent with a suggestion. Nothing leaves the computer until you press Send.
 
-**Updates.** The desktop app asks for a newer version at most once a day: it reads a signed file on bspicesim.com, and
-GitHub only when the site does not answer. The request carries no circuit, file or personal data. The first start says
-so, and **Help > Check for updates automatically** turns the check off (**Help > Check for updates…** still works). After
+**Updates.** Automatic update checks are off by default, so starting the desktop app does not ask a server. If you enable
+**Help > Check for updates automatically**, it asks for a newer version at most once a day: it reads a signed file on
+bspicesim.com, and GitHub only when the site does not answer. The request carries no circuit, file or personal data.
+**Help > Check for updates…** always asks only when you choose it, and **Help > Install patch file** updates offline. After
 an update, the Updates dialog offers **Go back to <version>** and opens that release's page. On Windows, Debian and Arch the
 releases since 0.6.0 hold patches only: install the 0.5.0 full setup, then the patch of the version you want ([INSTALL.md](INSTALL.md)). Updates are for the desktop app: the web app is always the latest version.
 

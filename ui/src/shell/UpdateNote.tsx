@@ -12,7 +12,7 @@ export function UpdateNote() {
   return (
     <div class="tut-privacy" data-testid="update-note">
       <label><input type="checkbox" checked={autoCheck.value} onChange={e => setAutoCheck((e.currentTarget as HTMLInputElement).checked)} /> {t('updates.autoCheck')}</label>
-      <span class="muted"> {tr('At most once a day, BetterSPICE reads a signed file on bspicesim.com that names the newest version. If that site does not answer, it asks GitHub instead. The request carries no circuit, file or personal data, only the program name BetterSPICE-Update. Change it any time in Help. Nothing else leaves this PC, except a bug report you send yourself: Help > Report a problem shows everything in it first and sends it to report.bspicesim.com only when you press Send.')}</span>
+      <span class="muted"> {tr('Automatic update checks are off by default. If you turn them on, BetterSPICE reads a signed file on bspicesim.com at most once a day and asks GitHub only when that site does not answer. The request carries no circuit, file or personal data, only the program name BetterSPICE-Update. Help > Check for updates still asks only when you choose it. Reports and suggestions send only after you press Send, and optional AI suggestions contact a configured service only when you request them.')}</span>
     </div>
   );
 }

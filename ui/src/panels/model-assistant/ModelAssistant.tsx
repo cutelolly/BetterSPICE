@@ -2,9 +2,9 @@
 // 所有目录扫描、参数解析和校验均在本机完成；不向 LLM 或其他外部服务发送数据。
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { closeDialog, dialog, rememberPref, showToast } from '@/state/ui';
+import { closeDialog, dialog, showToast } from '@/state/ui';
 import { t } from '@/i18n';
-import { trf } from '@/i18n/tr';
+import { tr, trf } from '@/i18n/tr';
 import {
   ensureAll, ensureKinds, loadCatalog, models, type Model,
 } from '@/panels/library/catalog';
@@ -18,21 +18,15 @@ import {
   buildDerivedPart, diffParams, parseChangeRequest, suggestedMpn, validateParameterChanges,
   type ParameterChange,
 } from './derivative';
-import { requestLlmSuggestions, type LlmSettings } from './llm';
+import { requestLlmSuggestions } from './llm';
 import { assistantErrorText } from './errors';
+import { aiService, currentLlmSettings, loadAiService } from './aiSettings';
+import { openAiServiceSettings } from './AiServiceSettingsDialog';
 /** 对话框当前步骤：search 为候选列表， edit 为参数差异和另存表单。 */
 type Step = 'search' | 'edit';
 
 /** 供库入口预填的查询；只影响下一次打开，不持久化用户的自然语言内容。 */
 export const assistantQuery = signal('');
-
-/** 非敏感 LLM 服务偏好；enabled 和 apiKey 明确不持久化，避免刷新后自动启用或泄露密钥。 */
-const llmServicePrefs = signal({ baseUrl: '', model: '' });
-rememberPref('modelAssistantLlmService', llmServicePrefs, value => {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as { baseUrl?: unknown; model?: unknown };
-  return (v.baseUrl === undefined || typeof v.baseUrl === 'string') && (v.model === undefined || typeof v.model === 'string');
-});
 
 /**
  * 打开助手并带入当前库搜索词。
@@ -180,7 +174,6 @@ export function ModelAssistant() {
   const [mpn, setMpn] = useState('');
   const [saving, setSaving] = useState(false);
   const [llmOpen, setLlmOpen] = useState(false);
-  const [llm, setLlm] = useState<LlmSettings>({ enabled: false, baseUrl: llmServicePrefs.value.baseUrl, model: llmServicePrefs.value.model, apiKey: '' });
   const [llmBusy, setLlmBusy] = useState(false);
   const [llmRationale, setLlmRationale] = useState('');
   const [llmController, setLlmController] = useState<AbortController | null>(null);
@@ -193,6 +186,7 @@ export function ModelAssistant() {
   useEffect(() => {
     mounted.current = true;
     void loadCatalog();
+    void loadAiService();
     return () => {
       mounted.current = false;
       llmGeneration.current++;
@@ -351,7 +345,7 @@ export function ModelAssistant() {
     llmAbortRef.current = controller;
     setLlmController(controller);
     try {
-      const result = await requestLlmSuggestions(llm, {
+      const result = await requestLlmSuggestions(currentLlmSettings(), {
         mpn: selected.mpn, manufacturer: selected.mfr, description: selected.desc,
         type: device.type, variant: device.variant, query,
       }, defs, fetch, controller.signal);
@@ -480,14 +474,12 @@ export function ModelAssistant() {
           <details open={llmOpen} onToggle={e => setLlmOpen((e.target as HTMLDetailsElement).open)} style={{ marginTop: 10 }}>
             <summary>{t('assistant.llmSummary')}</summary>
             <p class="note">{t('assistant.llmPrivacy', { count: defs.length })}</p>
-            <label class="assistant-check"><input type="checkbox" checked={llm.enabled} onChange={e => setLlm({ ...llm, enabled: (e.target as HTMLInputElement).checked })} /> {t('assistant.llmEnable')}</label>
-            <div class="assistant-llm-grid">
-              <input class="input" value={llm.baseUrl} onInput={e => { const baseUrl = (e.target as HTMLInputElement).value; setLlm({ ...llm, baseUrl }); llmServicePrefs.value = { ...llmServicePrefs.value, baseUrl }; }} placeholder={t('assistant.llmBasePlaceholder')} aria-label={t('assistant.llmBaseUrl')} />
-              <input class="input" value={llm.model} onInput={e => { const model = (e.target as HTMLInputElement).value; setLlm({ ...llm, model }); llmServicePrefs.value = { ...llmServicePrefs.value, model }; }} placeholder={t('assistant.llmModelPlaceholder')} aria-label={t('assistant.llmModel')} />
-              <input class="input assistant-api-key" type="password" autoComplete="off" value={llm.apiKey} onInput={e => setLlm({ ...llm, apiKey: (e.target as HTMLInputElement).value })} placeholder={t('assistant.apiKeyPlaceholder')} aria-label={t('assistant.apiKey')} />
+            <div class="ai-suggest-status">
+              <span class={aiService.prefs.value.enabled ? 'ai-on' : 'ai-off'}>{aiService.prefs.value.enabled ? trf('AI service enabled · {model}', { model: aiService.prefs.value.model || '–' }) : tr('AI service off')}</span>
+              <button type="button" class="linklike" onClick={openAiServiceSettings}>{tr('AI service settings…')}</button>
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button class="btn2" disabled={llmBusy || !llm.enabled} onClick={() => void requestAiSuggestions()}>{llmBusy ? t('assistant.requesting') : t('assistant.requestAi')}</button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              <button class="btn2" disabled={llmBusy || !aiService.prefs.value.enabled} onClick={() => void requestAiSuggestions()}>{llmBusy ? t('assistant.requesting') : t('assistant.requestAi')}</button>
               {llmBusy && <button class="btn2" onClick={cancelLlmRequest}>{t('assistant.cancelRequest')}</button>}
             </div>
             {llmRationale && <p class="note">{llmRationale}</p>}

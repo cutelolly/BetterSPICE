@@ -1,0 +1,15 @@
+/* Compact AI assistant inside the part-wizard model step. */
+.ai-suggest { border: 1px solid var(--line); border-radius: 8px; padding: 0 12px 10px; background: color-mix(in srgb, var(--panel2) 55%, transparent); }
+.ai-suggest > summary { cursor: pointer; font-weight: 600; padding: 9px 0; }
+.ai-suggest-badge { margin-left: 7px; font-size: 10px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 6px; }
+.ai-suggest-body { display: flex; flex-direction: column; gap: 8px; }
+.ai-suggest-body > .wiz-p { margin: 0; }
+.ai-suggest-row { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+.ai-suggest-row > .input { flex: 1 1 280px; min-width: 0; }
+.ai-suggest-status { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.ai-suggest-status .ai-on { color: var(--ok, #3a9); }
+.ai-suggest-status .ai-off { color: var(--muted); }
+.linklike { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+.ai-suggest-result { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 7px; }
+.ai-suggest-result .data-table th, .ai-suggest-result .data-table td { padding: 4px 8px; }
+.ai-suggest-result > .wiz-p { max-height: 90px; overflow: auto; }

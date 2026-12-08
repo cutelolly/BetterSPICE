@@ -19,7 +19,7 @@ checksum in `SHA256SUMS.txt` on the release: `certutil -hashfile <file> SHA256` 
 | Disk | App only: the download is about 70 to 90 MB per system. Full: the download is 0.8 to 1.1 GB, and the library, 207,849 files, takes several GB once unpacked (the NixOS closure is 916 MB packed and 4.0 GB unpacked, and holds the library and everything the app needs). Allow 6 GB free for a Full install |
 | RAM | no minimum has been measured on small machines. Circuit size drives memory: a small circuit is light, a board with thousands of parts and long runs needs much more. With 8 GB or more you are well inside what the app has been used on; with less, close other programs and use the Fast live quality |
 | Graphics | a graphics card is not required: plots use the card (WebGL2) when the system offers it and the processor otherwise (View > Plot drawing) |
-| Internet | not needed to use the app. Needed for downloads and for update checks (once a day; they can be switched off) |
+| Internet | not needed to use the app. Needed for downloads, for a manual update check, or for automatic checks only after you explicitly enable them |
 
 ## Windows
 
@@ -86,8 +86,8 @@ closure.
 
 ## Updates
 
-**Help > Check for updates**, or the Update pill in the menu bar. The app checks at most once a day on its own (the check can be switched off
-in the update dialog), and **Check now** always asks. On Windows, Debian and Arch an update is a signed patch of only the files that
+**Help > Check for updates**, or **Check now** in the Updates dialog, always asks when you choose it. Automatic checks are **off by default**;
+after you explicitly enable **Help > Check for updates automatically**, the app checks at most once a day on its own. On Windows, Debian and Arch an update is a signed patch of only the files that
 changed; on a Mac the whole app is replaced; an AppImage is replaced by the new file. If anything fails the old files are put back. Your
 circuits, settings and library are not touched, so a beta installs over to 1.0 the same way. Updates need the internet; a patch file also
 installs by hand: **Help > Install patch file**.
@@ -100,8 +100,8 @@ setups, so going back takes two steps: install the 0.5.0 full setup from the
 the Full setup if you use its model library), then run the patch of the version you want from its own release page, for example
 BetterSPICE-0.9.0-Windows-Patch.exe from the 0.9.0 page. Close BetterSPICE first. When the setup says a newer version is installed,
 choose **Uninstall before installing** and leave **Delete the application data** unticked, so your settings stay. On a Mac take that
-version's .dmg, with an AppImage that version's AppImage. Then switch off the automatic check in the Updates dialog, or the next
-daily check offers the newer version again. Circuits saved with the newer version open in the
+version's .dmg, with an AppImage that version's AppImage. If you had enabled automatic checks, switch them off in the Updates dialog;
+otherwise the next daily check offers the newer version again. Circuits saved with the newer version open in the
 older one: anything it does not know is ignored there and kept in the file (docs/COMPATIBILITY.md). Every earlier release stays on
 the [releases page](https://github.com/arwidcool/BetterSPICE/releases).
 

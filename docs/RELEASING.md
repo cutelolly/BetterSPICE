@@ -130,7 +130,8 @@ Do step 2 **before** the key is needed: copies that never trusted the second key
 
 ## 7. The update path: the signed site file, then GitHub
 
-The app asks at most once a day. It reads `https://bspicesim.com/update/latest.json` and `latest.json.sig` first (same key as `app.json`),
+Automatic checks are opt-in and off by default; **Help > Check for updates** always works when explicitly chosen. After a user enables
+the automatic setting, the app asks at most once a day. It reads `https://bspicesim.com/update/latest.json` and `latest.json.sig` first (same key as `app.json`),
 and asks GitHub's API only when that fails. GitHub allows 60 anonymous requests an hour per address, so this keeps shared networks from
 failing. The file is `app.json` of the newest stable release plus `download_base` (the release's folder on github.com); the packages
 still come from GitHub release storage and are checked against the sizes and hashes in the signed file.
@@ -138,8 +139,8 @@ still come from GitHub release storage and are checked against the sizes and has
 After `release.py publish` (or `add`), upload `<folder>/site-update/latest.json` and `latest.json.sig` to the website's `/update/` folder.
 The website session owns that deploy. Rules: both files together; never a pre-release; the signature is over the exact bytes, so do not
 reformat the file; serve it with `Cache-Control: max-age=300` and `Content-Type: application/json`. Check with a clean profile that the
-app (or `curl`) sees the new version, and keep the GitHub release working, since it is the fallback. The setting **Check once a day**
-and the off switch in the settings win over the daily check: with the check off the app never asks.
+app (or `curl`) sees the new version, and keep the GitHub release working, since it is the fallback. The **Check for updates automatically**
+switch wins over the daily schedule: with it off the app never asks on its own, while a manual **Check for updates** still works.
 
 ## 8. The public mirror
 

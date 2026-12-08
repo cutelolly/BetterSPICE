@@ -5,7 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
 register('./ts-hooks.mjs', import.meta.url);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const src = f => fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
 globalThis.__BS_COMMIT__ = 'abc1234567';
 
@@ -43,8 +47,53 @@ test('Help has Report a problem and the automatic-update switch; the backend tak
   const lib = fs.readFileSync(new URL('../../src-tauri/src/lib.rs', import.meta.url), 'utf8');
   for (const c of ['browser::open_issue_page', 'desktop::log_tail']) assert.ok(lib.includes(c), c);
 });
-test('the quiet update check at start runs only while the switch is on', () => {
+test('the quiet update check at start runs only after explicit opt-in', () => {
   const u = src('shell/Updates.tsx');
+  assert.match(u, /const AUTO_KEY = 'bs\.update\.auto\.opt-in'/);
+  assert.match(u, /localStorage\.getItem\(AUTO_KEY\) === '1'/);
+  assert.match(u, /catch \{ return false; \}/);
   assert.match(u, /if \(autoCheck\.peek\(\)\) setTimeout\(\(\) => \{ void check\(true\)/);
+  assert.ok(!u.includes("getItem(AUTO_KEY) !== '0'"), 'the old default-on rule must not return');
   assert.ok(src('tutorial/Tutorial.tsx').includes('<UpdateNote />'), 'the Welcome card says it');
+});
+
+test('Windows WebView2 background networking and component updates are disabled for every host window', () => {
+  const lib = fs.readFileSync(new URL('../../src-tauri/src/lib.rs', import.meta.url), 'utf8');
+  assert.match(lib, /fn offline_webview_args/);
+  assert.match(lib, /"--disable-background-networking"/);
+  assert.match(lib, /"--disable-component-update"/);
+  assert.equal((lib.match(/offline_webview_args\(&mut cfg\)/g) ?? []).length, 2, 'main and browser-mode host');
+});
+
+test('automatic update checks default off, ignore the old ambiguous key, and honour explicit opt-in', async () => {
+  const storage = new Map();
+  globalThis.localStorage = {
+    getItem: key => storage.has(key) ? storage.get(key) : null,
+    setItem: (key, value) => storage.set(key, String(value)),
+  };
+  const vite = await createServer({ root: path.join(here, '..'), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
+  let loadCount = 0;
+  async function load() {
+    return vite.ssrLoadModule(`/src/shell/Updates.tsx?offline-test=${++loadCount}`);
+  }
+  try {
+    let U = await load();
+    assert.equal(U.autoCheck.peek(), false, 'clean profile');
+
+    storage.set('bs.update.auto', '1');
+    U = await load();
+    assert.equal(U.autoCheck.peek(), false, 'old stored value cannot prove opt-in');
+
+    storage.set('bs.update.auto.opt-in', '1');
+    U = await load();
+    assert.equal(U.autoCheck.peek(), true, 'explicit new opt-in');
+
+    U.setAutoCheck(false);
+    assert.equal(storage.get('bs.update.auto.opt-in'), '0');
+    U = await load();
+    assert.equal(U.autoCheck.peek(), false, 'explicit opt-out is remembered');
+  } finally {
+    await vite.close();
+    delete globalThis.localStorage;
+  }
 });

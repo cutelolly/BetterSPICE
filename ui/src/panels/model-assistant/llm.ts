@@ -8,6 +8,8 @@ export interface LlmSettings {
   baseUrl: string;
   model: string;
   apiKey: string;
+  /** 用户自定义的附加改模要求；不能替换核心 JSON/白名单系统规则。 */
+  instructions?: string;
 }
 
 /** 发送给 LLM 的最小候选摘要；不得包含电路、工程、密钥、完整模型库或 SPICE 文件正文。 */
@@ -47,6 +49,11 @@ export function normalizeLlmBaseUrl(value: string): string {
   const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]' || url.hostname === '::1';
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('AI 服务必须使用 HTTPS；仅本机 localhost 允许 HTTP。');
   if (url.username || url.password || url.hash || url.search) throw new Error('AI 服务地址不得包含用户名、密码、查询串或片段；密钥只填写在 API Key 字段。');
+  // 用户常把完整 POST 地址粘贴到 Base URL 字段；请求函数还会追加 /chat/completions。
+  // 只自动去除这一明确后缀，不猜测 /completions、/messages 或其他供应商路径。
+  if (/\/chat\/completions\/?$/i.test(url.pathname)) {
+    url.pathname = url.pathname.replace(/\/chat\/completions\/?$/i, '');
+  }
   return url.toString().replace(/\/$/, '');
 }
 
@@ -100,11 +107,13 @@ export function parseLlmSuggestion(content: string, defs: readonly ChangeParamDe
  * @example
  * buildLlmRequest(summary, defs); // messages[1].content 中不含 lib/modelId
  */
-export function buildLlmRequest(summary: LlmCandidateSummary, defs: readonly ChangeParamDef[]): Record<string, unknown> {
+export function buildLlmRequest(summary: LlmCandidateSummary, defs: readonly ChangeParamDef[], instructions = ''): Record<string, unknown> {
   const allowed = defs.slice(0, 128).map(d => ({
     key: d.key, unit: d.unit ?? null, min: d.min ?? null, max: d.max ?? null,
     options: d.options ?? null, integer: d.limit?.int ?? false,
   }));
+  // 自定义文本是不受信任的“偏好数据”，放在 user JSON 的独立字段中；核心 system 规则不可被其覆盖。
+  const extra = instructions.trim().slice(0, 4000);
   return {
     temperature: 0,
     max_tokens: 700,
@@ -118,6 +127,7 @@ export function buildLlmRequest(summary: LlmCandidateSummary, defs: readonly Cha
           description: (summary.description ?? '').slice(0, 500), type: summary.type, variant: summary.variant ?? null,
         },
         allowed_parameters: allowed,
+        ...(extra ? { user_instructions: extra } : {}),
       }) },
     ],
   };
@@ -145,7 +155,8 @@ export async function requestLlmSuggestions(settings: LlmSettings, summary: LlmC
   if (!settings.model.trim() || settings.model.length > 128) throw new Error('请填写 1–128 字符的 AI 模型名称。');
   if (settings.apiKey.length > 4096) throw new Error('API Key 过长。');
   const base = normalizeLlmBaseUrl(settings.baseUrl);
-  const body = buildLlmRequest(summary, defs);
+  if ((settings.instructions ?? '').length > 4000) throw new Error('附加提示词最多 4000 个字符。');
+  const body = buildLlmRequest(summary, defs, settings.instructions);
   body.model = settings.model.trim();
   const controller = new AbortController();
   let timedOut = false;

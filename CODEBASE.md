@@ -216,8 +216,8 @@ in `web/claude.js`, which relays tool calls to a browser tab the user paired.
 
 ### (e) An update is found and applied
 
-1. `ui/src/shell/Updates.tsx` calls `update_check` in `src-tauri/src/update.rs`, at most once a day when it runs on
-   its own (`bs_update::schedule`).
+1. `ui/src/shell/Updates.tsx` calls `update_check` in `src-tauri/src/update.rs` only when the user asks or has explicitly
+   enabled automatic checks. An enabled quiet check runs at most once a day (`bs_update::schedule`).
 2. `bs_update::net::check` (`crates/bs-update/src/net.rs`) first reads a small signed `latest.json` from the project's
    site and asks the GitHub Releases API only when that file is missing or does not verify. The manifest (`app.json` of
    a release) lists each package with its platform, kind, the oldest version it applies to, size and SHA-256.

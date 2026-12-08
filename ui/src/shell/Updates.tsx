@@ -22,7 +22,9 @@ type Step =
   | { s: 'restart'; message: string; canRestart: boolean }
   | { s: 'back'; version: string | null };
 
-const AUTO_KEY = 'bs.update.auto';
+// Automatic network checks are opt-in. The old key defaulted absent storage to "on", so its value cannot prove consent:
+// do not carry it over, even when the previous release had stored "1".
+const AUTO_KEY = 'bs.update.auto.opt-in';
 export const update = signal<UpdateInfo | null>(null);
 const status = signal<Status | null>(null);
 const step = signal<Step>({ s: 'idle' });
@@ -40,7 +42,7 @@ export function sentence(t: string): string {
   return /[.!?…]$/.test(c) ? c : c + '.';
 }
 const lines = (t: string) => t.split('\n').map(l => l.trim().replace(/^[-*]\s*/, '')).filter(Boolean);
-export const autoCheck = signal((() => { try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; } })());
+export const autoCheck = signal((() => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } })());
 export function setAutoCheck(on: boolean) { autoCheck.value = on; try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch { /* the choice lasts this run */ } }
 
 async function check(quiet: boolean) {
@@ -107,6 +109,7 @@ export async function startUpdates() {
       list: r.not_put_back.files.map(f => f.split(':')[0]).join(', '),
       from: r.not_put_back.from,
     }), 15000, { kind: 'warn' });
+    // No request on a clean or upgraded profile: the user must explicitly enable automatic checks.
     if (autoCheck.peek()) setTimeout(() => { void check(true); }, 2000);
   } catch (e) { console.warn('update status', e); }
 }

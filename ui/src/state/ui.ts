@@ -3,7 +3,7 @@ import { signal, computed, effect } from '@preact/signals';
 import { translateToast, translatePhrase } from '@/i18n/phrases';
 
 export type ViewMode = 'schematic' | 'analysis' | 'split';
-export type DialogId = 'examples' | 'palette' | 'wizard' | 'simsetup' | 'about' | 'shortcuts' | 'model' | 'import' | 'export' | 'module' | 'update' | 'share' | 'report' | 'whatsnew' | 'calc' | 'calcpick' | 'claude' | 'mcp' | 'problem' | 'assistant' | 'suggest' | null;
+export type DialogId = 'examples' | 'palette' | 'wizard' | 'simsetup' | 'about' | 'shortcuts' | 'model' | 'import' | 'export' | 'module' | 'update' | 'share' | 'report' | 'whatsnew' | 'calc' | 'calcpick' | 'claude' | 'mcp' | 'problem' | 'assistant' | 'suggest' | 'aiSettings' | 'aiChat' | null;
 export type ScopeTab = 'scope' | 'bode' | 'fft';
 export type SidePanel = 'inspector' | 'diagnostics' | 'activity';
 export type Author = 'user' | `ai:${string}`;
@@ -33,6 +33,10 @@ export function rememberPref<T>(key: string, s: { value: T; peek(): T }, ok: (v:
   });
 }
 export const dialog = signal<DialogId>(null);
+/** AI 设置作为叠加层打开前的底层对话框；关闭后恢复，避免卸载向导/助手草稿。 */
+export const aiSettingsReturn = signal<DialogId>(null);
+/** 从 AI 工作区临时打开向导/模型助手时，关闭它们应回到工作区。独立于 aiSettingsReturn，避免多层设置覆盖返回点。 */
+export const aiChatReturn = signal(false);
 export const openMenu = signal<string | null>(null);
 export const scopeTab = signal<ScopeTab>('scope');
 export const sidePanel = signal<SidePanel>('inspector');
@@ -203,7 +207,16 @@ export function dismissToast(id: number) { toastTimers.get(id)?.stop(); toasts.v
 export function holdToast(id: number, hold: boolean) { const t = toastTimers.get(id); if (hold) t?.pause(); else t?.resume(); }
 
 export function openDialog(d: DialogId) { openMenu.value = null; dialog.value = d; }
-export function closeDialog() { dialog.value = null; }
+export function closeDialog() {
+  const current = dialog.peek();
+  if ((current === 'wizard' || current === 'assistant') && aiChatReturn.peek()) {
+    aiChatReturn.value = false;
+    dialog.value = 'aiChat';
+    return;
+  }
+  if (current === 'aiChat') aiChatReturn.value = false;
+  dialog.value = null;
+}
 
 export const isAIActing = computed(() => agentPresence.value !== null);
 
