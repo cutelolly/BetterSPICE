@@ -593,14 +593,21 @@ const LED_BAR: SymDef = {
   },
 };
 const PHOTOTR: SymDef = {
-  leads: s => { const l = [L(0, s.pins[0], [18, -16], [8, -2]), L(1, s.pins[1], [18, 16], [8, 2])]; if (s.pins.length === 3) l.push(L(2, s.pins[2], [-4, 0])); return l; },
-  bbox: () => [-24, -26, 30, 26],
+  leads: s => { const l = [L(0, s.pins[0], [18, -16]), L(1, s.pins[1], [18, 16])]; if (s.pins.length === 3) l.push(L(2, s.pins[2], [2, 0])); return l; },
+  // 选择框覆盖圆圈外上方的入射光双箭头和两端引脚。
+  bbox: () => [-26, -43, 32, 26],
   draw(pen) {
     pen.begin(); pen.circle(8, 0, 22); pen.stroke('body', 1.4);
-    line(pen, 'body', 2, [0, -13], [0, 13]);
-    pen.begin(); pen.M(20, 24); pen.L(12, 21); pen.L(16, 16); pen.Z(); pen.fill(1);
-    // 入射光从右上方射向光电晶体管：尾部在右上，尖端落在圆内管芯上方。
-    arrows(pen, 10, -12, false, -1.0);
+    // 基极竖线右移到 x=2，与集电极/发射极斜线在 (2,±8) 处贴合，不再留缝。
+    line(pen, 'body', 2, [2, -14], [2, 14]);
+    line(pen, 'body', 2, [2, -8], [18, -16]);
+    line(pen, 'body', 2, [2, 8], [18, 16]);
+    // 发射极箭头沿斜线末端放置：底边在斜线上，尖端顺斜线朝外，不加横向偏移。
+    const ux = 16 / Math.hypot(16, 8), uy = 8 / Math.hypot(16, 8);
+    const tx = 18 + ux * 5, ty = 16 + uy * 5, bx = 18 - ux * 4, by = 16 - uy * 4;
+    pen.begin(); pen.M(tx, ty); pen.L(bx - uy * 4.5, by + ux * 4.5); pen.L(bx + uy * 4.5, by - ux * 4.5); pen.Z(); pen.fill(2);
+    // 与光电二极管相同的双箭头，放在圆圈外侧上方，斜向照射内部 PN 结。
+    arrows(pen, -2, -27, false, -1.1, 3, 4.5, true);
   },
 };
 
