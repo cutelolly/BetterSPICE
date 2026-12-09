@@ -593,21 +593,26 @@ const LED_BAR: SymDef = {
   },
 };
 const PHOTOTR: SymDef = {
-  leads: s => { const l = [L(0, s.pins[0], [18, -16]), L(1, s.pins[1], [18, 16])]; if (s.pins.length === 3) l.push(L(2, s.pins[2], [2, 0])); return l; },
+  leads: s => {
+    // 靠近圆圈的一段保持竖直：引脚 x 不变，直接落到圆边 (20, ±18.4)。
+    const l = [L(0, s.pins[0], [20, -18.4]), L(1, s.pins[1], [20, 18.4])];
+    if (s.pins.length === 3) l.push(L(2, s.pins[2], [2, 0]));
+    return l;
+  },
   // 选择框覆盖圆圈外上方的入射光双箭头和两端引脚。
   bbox: () => [-26, -43, 32, 26],
   draw(pen) {
     pen.begin(); pen.circle(8, 0, 22); pen.stroke('body', 1.4);
-    // 基极竖线右移到 x=2，与集电极/发射极斜线在 (2,±8) 处贴合，不再留缝。
+    // 基极竖线右移到 x=2，与集电极/发射极斜线在 (2,±8) 处贴合；斜线另一端落在圆周上。
     line(pen, 'body', 2, [2, -14], [2, 14]);
-    line(pen, 'body', 2, [2, -8], [18, -16]);
-    line(pen, 'body', 2, [2, 8], [18, 16]);
-    // 发射极箭头沿斜线末端放置：底边在斜线上，尖端顺斜线朝外，不加横向偏移。
-    const ux = 16 / Math.hypot(16, 8), uy = 8 / Math.hypot(16, 8);
-    const tx = 18 + ux * 5, ty = 16 + uy * 5, bx = 18 - ux * 4, by = 16 - uy * 4;
+    line(pen, 'body', 2, [2, -8], [20, -18.4]);
+    line(pen, 'body', 2, [2, 8], [20, 18.4]);
+    // 发射极箭头沿斜线末端放置：底边在斜线上，尖端顺斜线朝圆边，不加横向偏移。
+    const ux = 18 / Math.hypot(18, 10.4), uy = 10.4 / Math.hypot(18, 10.4);
+    const tx = 20 + ux * 4, ty = 18.4 + uy * 4, bx = 20 - ux * 4, by = 18.4 - uy * 4;
     pen.begin(); pen.M(tx, ty); pen.L(bx - uy * 4.5, by + ux * 4.5); pen.L(bx + uy * 4.5, by - ux * 4.5); pen.Z(); pen.fill(2);
-    // 与光电二极管相同的双箭头，放在圆圈外侧上方，斜向照射内部 PN 结。
-    arrows(pen, -2, -27, false, -1.1, 3, 4.5, true);
+    // 入射光双箭头与黄色手绘方向一致：从左上射向右下，靠近圆圈但不进入。
+    arrows(pen, -6.4, -36.5, true, 1.1, 3, 4.5, true);
   },
 };
 
@@ -820,9 +825,8 @@ const TWO: Record<string, SymDef> = {
     draw(pen) {
       pen.begin(); pen.M(-8, -8); pen.L(8, 0); pen.L(-8, 8); pen.Z(); pen.stroke(grad(0, 1, -8, 0, 8, 0), 2);
       line(pen, 1, 2, [8, -8], [8, 8]);
-      // 入射光从右上方射向二极管。整组较旧坐标右移 4px，使双箭头位于
-      // 三角形主体上方的视觉中心，同时与阴极竖线保留间隙。
-      arrows(pen, -2, -17, false, -1.1, 3, 4.5, true);
+      // 入射光按黄色手绘方向：双箭头在左上，尖端朝右下射向 PN 结，不进入三角形。
+      arrows(pen, -6.4, -24.5, true, 1.1, 3, 4.5, true);
     },
   },
   lamp: {
