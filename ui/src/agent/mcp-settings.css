@@ -1,7 +1,14 @@
 /* Tools > MCP / Agent connections. Scoped under .mcp-settings so no shared form styles are changed. */
-.mcp-settings { width: 720px; height: min(760px, calc(100vh - 32px)); overflow: hidden; }
-.mcp-settings .dlg-h { gap: 10px; }
+/* 固定外框高度：切换顶部开关时内容多少变化只影响 .mcp-body 的滚动，不会让居中弹窗上下跳动。 */
+.mcp-settings {
+  width: 720px; height: min(86vh, 760px); max-height: calc(100vh - 32px);
+  min-height: 0; overflow: hidden;
+}
+/* 标题、运行状态和 Esc 提示始终保持一行；状态文字变化时不改变标题栏高度。 */
+.mcp-settings .dlg-h { gap: 10px; flex-wrap: nowrap; min-height: 44px; }
+.mcp-settings .dlg-h h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcp-settings .dlg-h .x { margin-left: auto; }
+.mcp-settings .mcp-state { flex: none; }
 .mcp-state {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--rule);
   color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap;
@@ -39,10 +46,11 @@
 .mcp-section { flex: none; border: 1px solid var(--rule); padding: 13px 14px; min-width: 0; }
 .mcp-section h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
 /* 服务总开关：标题、说明和开关位于同一行，状态直接来自实际监听器。 */
-.mcp-service-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 13px; }
+.mcp-service-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: nowrap; min-height: 40px; margin-bottom: 13px; }
+.mcp-service-head > div:first-child { min-width: 0; }
 .mcp-service-head h3 { margin-bottom: 3px; }
 .mcp-service-desc { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
-.mcp-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; cursor: pointer; font-size: 12px; font-weight: 600; }
+.mcp-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .mcp-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
 .mcp-switch-track {
   position: relative; width: 36px; height: 20px; flex: none;
@@ -58,7 +66,8 @@
 .mcp-switch input:focus-visible + .mcp-switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mcp-switch input:disabled ~ .mcp-switch-track, .mcp-switch input:disabled ~ .mcp-switch-text { opacity: .5; }
 .mcp-switch:has(input:disabled) { cursor: default; }
-.mcp-switch-text { min-width: 42px; color: var(--text); }
+/* 固定文字槽宽度：启用/禁用/应用中… 的宽度变化不会挤压左侧说明，切换开关时整行高度保持稳定。 */
+.mcp-switch-text { flex: none; width: 72px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcp-stats { display: grid; grid-template-columns: 1.5fr .8fr .8fr; gap: 8px; }
 .mcp-stats > div { min-width: 0; background: color-mix(in srgb, var(--rule) 28%, transparent); padding: 8px 10px; }
 .mcp-stats span { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }

@@ -23,8 +23,6 @@ import { showToast } from '@/state/ui';
 import { isDesktop } from '@/agent/desktop';
 import { MenuBar } from './MenuBar';
 import { Toolbar } from './Toolbar';
-import { LiveQualityBanner } from './LiveQualityBanner';
-import { LiveKickNotice } from './LiveKickNotice';
 import { installLiveKick } from '@/state/liveKick';
 import { StatusBar } from './StatusBar';
 import { Palette } from './Palette';
@@ -134,7 +132,7 @@ function Side() {
 function Center() {
   const m = viewMode.value;
   if (m === 'analysis') return <div class="center-an"><PanelBoundary name="analysis" label="The Analysis view"><AnalysisView /></PanelBoundary></div>;
-  return <div class="center-sch"><DocTabs /><LiveQualityBanner /><LiveKickNotice /><CanvasSlot /></div>;
+  return <div class="center-sch"><DocTabs /><CanvasSlot /></div>;
 }
 
 export function App() {

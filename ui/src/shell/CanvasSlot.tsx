@@ -4,6 +4,8 @@ import { halted, diags, doc } from './adapters';
 import { AgentPresence } from './AgentPresence';
 import { EditorCanvas } from './editor-slot';
 import { EnergyLedger } from './EnergyLedger';
+import { LiveQualityBanner } from './LiveQualityBanner';
+import { LiveKickNotice } from './LiveKickNotice';
 import { runCommand, hotkeyOf } from './commands';
 import { placeItem, DRAG_MIME } from '@/panels/library/place';
 import { tool } from '@/state/circuit';
@@ -48,6 +50,11 @@ export function CanvasSlot() {
   const wireKey = hotkeyOf('tool.wire'), paletteKey = hotkeyOf('palette'), exKey = hotkeyOf('examples.open');
   return (
     <main class="canvas" aria-label={tr('Schematic')} onDragOver={onDragOver} onDrop={onDrop}>
+      {/* 倍速/质量提示悬浮在画布顶部，不占据文档流高度：拖动面板边框时画布内容不会上下晃动。 */}
+      <div class="live-banners">
+        <LiveQualityBanner />
+        <LiveKickNotice />
+      </div>
       <EditorCanvas />
       {/* not while placing or drawing: its buttons sit at the centre, where the first part is usually dropped */}
       {/* and only while nothing at all is drawn: a sheet of power flags or wires is no longer empty to look at */}

@@ -60,6 +60,24 @@ fn root() -> PathBuf {
     patch::root_of(&exe())
 }
 
+/// 当前安装的文件（Linux 上是 AppImage）：文件名、大小和写入时间。对话框把它们当作这份副本的构建信息。
+/// 这里不猜任何值：读不到时返回空值，由界面如实显示“未记录”。
+fn install_info() -> Value {
+    let p = appimage().unwrap_or_else(exe);
+    let meta = std::fs::metadata(&p).ok();
+    let modified = meta
+        .as_ref()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    json!({
+        "file": p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        "size": meta.as_ref().map(|m| m.len()).unwrap_or(0),
+        "modified": modified,
+    })
+}
+
 /// Where update.json may be: beside the app (the installers put it there), then the settings folder.
 fn token_dirs() -> Vec<PathBuf> {
     let r = root();
@@ -278,6 +296,7 @@ pub async fn update_status<R: Runtime>(app: tauri::AppHandle<R>) -> Value {
         "access": !net::access(&token_dirs()).token.is_empty(),
         "repo": net::REPO,
         "recovered": rec,
+        "install": install_info(),
         "previous": std::fs::read_to_string(history_file()).ok().and_then(|h| previous_version(&h, &app.package_info().version.to_string())),
     })
 }
@@ -442,7 +461,9 @@ pub async fn patch_info<R: Runtime>(app: tauri::AppHandle<R>, path: String) -> R
         let same = !bs_update::version::newer(&m.version, &current);
         let refusal = patch::refusal(&m, &plat, &current);
         let size: u64 = m.files.iter().map(|f| f.size).sum();
-        Ok(json!({ "version": m.version, "date": m.date, "commit": m.commit, "notes": m.notes, "files": m.files.len(), "removed": m.remove.len(), "size": size, "refusal": refusal, "same": same }))
+        // 本地补丁文件本身没有可对照的清单校验值，这里对文件计算，供对话框显示
+        let sha256 = patch::sha256_file(Path::new(&path)).unwrap_or_default();
+        Ok(json!({ "version": m.version, "date": m.date, "commit": m.commit, "notes": m.notes, "files": m.files.len(), "removed": m.remove.len(), "size": size, "sha256": sha256, "refusal": refusal, "same": same }))
     })
     .await
     .map_err(|e| e.to_string())?

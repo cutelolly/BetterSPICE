@@ -10,11 +10,13 @@ import { isDesktop, tauriInvoke as invoke } from '@/agent/desktop';
 import { isBrowserMode } from '@/shell/browserMode';
 import { t as tr } from '@/i18n';
 import { trf } from '@/i18n/tr';
+import { WHATS_NEW } from './whatsnew';
 
-export interface UpdateInfo { version: string; date: string; commit: string; notes: string; prerelease: boolean; package: { asset: string; kind: string; size: number } | null }
-interface Status { version: string; platform: string; how: string; root: string; access: boolean; repo: string; recovered?: { rolled_back?: string | null; finished?: { version: string; from: string; changed: number } | null; not_put_back?: { version: string; from: string; files: string[] } | null; start_again?: boolean } | null; previous?: string | null }
+export interface UpdateInfo { version: string; date: string; commit: string; notes: string; prerelease: boolean; package: { asset: string; kind: string; size: number; sha256: string } | null }
+interface InstallInfo { file: string; size: number; modified: number }
+interface Status { version: string; platform: string; how: string; root: string; access: boolean; repo: string; install?: InstallInfo | null; recovered?: { rolled_back?: string | null; finished?: { version: string; from: string; changed: number } | null; not_put_back?: { version: string; from: string; files: string[] } | null; start_again?: boolean } | null; previous?: string | null }
 interface CheckResult { ok: boolean; update: UpdateInfo | null; latest: string; error: string; warning: string; rate_limited?: boolean }
-interface PatchInfo { version: string; date: string; commit: string; notes: string; files: number; removed: number; size: number; refusal: string | null; same: boolean }
+interface PatchInfo { version: string; date: string; commit: string; notes: string; files: number; removed: number; size: number; sha256: string; refusal: string | null; same: boolean }
 type Step =
   | { s: 'idle' } | { s: 'checking' } | { s: 'none'; latest: string } | { s: 'error'; error: string }
   | { s: 'found' } | { s: 'work'; stage: 'download' | 'install'; done: number; total: number }
@@ -31,6 +33,14 @@ const step = signal<Step>({ s: 'idle' });
 const warning = signal('');
 
 const mb = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} MB` : `${Math.ceil(n / 1e3)} kB`);
+/** 本地时间 YYYY-MM-DD HH:mm；0 或无效值返回空串（界面按“未记录”显示）。 */
+function fmtTime(secs: number): string {
+  if (!secs) return '';
+  const d = new Date(secs * 1000);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 /** the update server's texts are clause fragments ("this copy has no access ... (HTTP 404)"): shown on their own in the
  *  dialog they start with a capital and end with a full stop (HX3-R2) */
 export function sentence(t: string): string {
@@ -126,6 +136,14 @@ export function UpdatePill() {
 /** The last full setup before the releases that hold patches only (on Windows, Debian and Arch). */
 const LAST_FULL_SETUP = '0.5.0';
 
+/** 版本时间线（新到旧）。发布日期只取仓库里能查到的记录：1.1.0 见 README 的目录日期，1.0.0 见
+ *  docs/release/1.0.0-changes.md；其余版本仓库没有记录日期，如实显示“未记录”。要点取自 What's new，避免另造一份。 */
+const RELEASE_DATES: Record<string, string> = {
+  '1.1.0': '2026-12-05',
+  '1.0.0': '2026-11-28',
+};
+const TIMELINE_VERSIONS = ['1.1.0', '1.0.0', '0.9.0', '0.8.3', '0.8.2', '0.8.0'];
+
 /** True when version `a` is `b` or older (plain x.y.z numbers). */
 function atOrBefore(a: string, b: string): boolean {
   const x = a.split('.').map(Number), y = b.split('.').map(Number);
@@ -171,6 +189,44 @@ function Notes({ text }: { text: string }) {
   return <ul class="update-notes">{l.map((x, i) => <li key={i}>{x}</li>)}</ul>;
 }
 
+/** 一组“名称: 值”的版本信息行，长值（文件名、提交号）在对话框内换行。 */
+function Meta({ rows }: { rows: [string, preact.ComponentChildren][] }) {
+  return <dl class="update-meta">{rows.map(([label, value], i) => <div key={i}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+
+/** SHA-256：完整显示并可复制；取不到时不伪造，直接写“不可用”并说明原因。 */
+function Sha({ value, hint }: { value: string; hint: string }) {
+  const copy = () => {
+    const p = navigator.clipboard?.writeText(value);
+    if (p) void p.then(() => showToast(tr('Copied the values.')), () => showToast(tr('Could not copy to the clipboard.'), 4000, { kind: 'warn' }));
+    else showToast(tr('Could not copy to the clipboard.'), 4000, { kind: 'warn' });
+  };
+  return <>
+    {value
+      ? <div class="update-sha-row"><code class="update-sha" data-testid="update-sha">{value}</code><button class="btn2 sm" onClick={copy}>{tr('updates.copy')}</button></div>
+      : <p class="update-sha-missing" data-testid="update-sha">{tr('updates.shaUnavailable')}</p>}
+    <p class="muted update-sha-hint">{hint}</p>
+  </>;
+}
+
+/** 各版本的发布时间与要点；列表在对话框内滚动，内容复用 What's new 的标题。 */
+function Timeline() {
+  return <section class="update-history">
+    <h3>{tr('updates.timeline')}</h3>
+    <ul class="update-timeline">
+      {TIMELINE_VERSIONS.map(v => {
+        const rel = WHATS_NEW.find(w => w.version === v);
+        const points = (rel?.items ?? []).slice(0, 2).map(i => tr(i.title)).join(' · ');
+        return <li key={v}>
+          <span class="ut-ver">{v}</span>
+          <span class="ut-date">{RELEASE_DATES[v] || tr('updates.dateUnknown')}</span>
+          <span class="ut-note">{points}</span>
+        </li>;
+      })}
+    </ul>
+  </section>;
+}
+
 export function UpdateDialog() {
   useEffect(() => { if (dialog.value === 'update' && status.peek() === null && isDesktop()) void invoke<Status>('update_status').then(s => { status.value = s; }).catch(() => {}); }, []);
   if (dialog.value !== 'update') return null;
@@ -185,21 +241,63 @@ export function UpdateDialog() {
   const backLine = (st.s === 'none' || st.s === 'error' || st.s === 'found') && cur
     ? <p class="muted update-back">{prev ? trf('You had {version} before the last update.', { version: prev }) : tr('Earlier versions stay on the releases page.')} <button class="btn2 sm" data-testid="update-back" onClick={() => { step.value = { s: 'back', version: prev }; }}>{prev ? trf('Go back to {version}…', { version: prev }) : tr('Go back to an earlier version…')}</button></p>
     : null;
+  // 当前副本的信息：版本、发布日期（仅仓库有记录时）、渠道、安装文件与构建时间。构建标识没有来源时如实写“未记录”。
+  const inst = cur?.install ?? null;
+  const currentRows: [string, preact.ComponentChildren][] = [];
+  if (cur) {
+    currentRows.push([tr('updates.version'), cur.version]);
+    if (RELEASE_DATES[cur.version]) currentRows.push([tr('updates.releaseDate'), RELEASE_DATES[cur.version]]);
+    currentRows.push([tr('updates.channel'), tr('updates.channelStable')]);
+    currentRows.push([tr('updates.installFile'), inst?.file ? `${inst.file} · ${mb(inst.size)}` : tr('updates.unrecorded')]);
+    currentRows.push([tr('updates.buildTime'), fmtTime(inst?.modified ?? 0) || tr('updates.unrecorded')]);
+    currentRows.push([tr('updates.buildId'), tr('updates.unrecorded')]);
+  }
   if (st.s === 'checking' || st.s === 'idle') {
     body = <p>{tr('updates.checking')}</p>; foot = closeBtn();
   } else if (st.s === 'none') {
-    body = <p>{tr('updates.newest', { version: cur?.version ?? st.latest })}</p>; foot = <>{patchBtn}{closeBtn(true)}</>;
+    body = <>
+      <p>{tr('updates.newest', { version: cur?.version ?? st.latest })}</p>
+      <Meta rows={currentRows} />
+      <div class="update-sha-block">
+        <div class="update-sha-label">{tr('updates.sha256')}</div>
+        <Sha value="" hint={tr('updates.shaHintCurrent')} />
+      </div>
+      <Timeline />
+    </>;
+    foot = <>{patchBtn}{closeBtn(true)}</>;
   } else if (st.s === 'error') {
-    body = <p class="update-err" role="alert">{sentence(st.error)}</p>; foot = <>{patchBtn}{closeBtn(true)}</>;
+    body = <>
+      <p class="update-err" role="alert">{sentence(st.error)}</p>
+      <Meta rows={currentRows} />
+      <div class="update-sha-block">
+        <div class="update-sha-label">{tr('updates.sha256')}</div>
+        <Sha value="" hint={tr('updates.shaHintCurrent')} />
+      </div>
+      <Timeline />
+    </>;
+    foot = <>{patchBtn}{closeBtn(true)}</>;
   } else if (st.s === 'found' && u) {
     const pkg = u.package;
     const nix = cur?.how === 'nix';
+    const rows: [string, preact.ComponentChildren][] = [
+      [tr('updates.version'), u.version],
+      [tr('updates.releaseDate'), u.date || tr('updates.unrecorded')],
+      [tr('updates.buildId'), u.commit ? u.commit.slice(0, 8) : tr('updates.unrecorded')],
+      [tr('updates.channel'), u.prerelease ? tr('updates.channelTest') : tr('updates.channelStable')],
+    ];
+    if (pkg) rows.push([tr('updates.package'), `${pkg.asset} · ${mb(pkg.size)}`]);
     body = <>
       <p>{tr('BetterSPICE')} <b>{u.version}</b> {tr('is ready')}{u.date ? ` (${u.date})` : ''}{tr('. You have')} {cur?.version}.{u.prerelease ? ' This is a test build.' : ''}</p>
+      <Meta rows={rows} />
+      <div class="update-sha-block">
+        <div class="update-sha-label">{tr('updates.sha256')}</div>
+        <Sha value={pkg?.sha256 ?? ''} hint={tr('updates.shaHintDownload')} />
+      </div>
       <Notes text={u.notes} />
       {pkg ? <p class="muted">{pkg.kind === 'patch' ? trf('A patch of {size}: only what changed. Your circuits, settings and the model library stay.', { size: mb(pkg.size) }) : pkg.kind === 'setup' ? trf('This copy is too old for a patch: the full setup, {size}, opens on screen.', { size: mb(pkg.size) }) : trf('{size} to download.', { size: mb(pkg.size) })}</p>
         : nix ? <p class="muted">{tr("This copy is installed through Nix, whose files can't be changed from here. The release's flake or closure updates it: see the NixOS README in the release.")}</p>
           : <p class="muted">{tr('There is no package for this kind of install (')}{cur?.platform}).</p>}
+      <Timeline />
     </>;
     foot = <>{closeBtn()}{pkg && <button class="btn2 pri" data-testid="update-go" onClick={() => { void run('update_install'); }}>{pkg.kind === 'setup' ? tr('Download and open setup') : tr('Update')}</button>}</>;
   } else if (st.s === 'work') {
@@ -215,11 +313,23 @@ export function UpdateDialog() {
     foot = st.stage === 'download' ? <button class="btn2" onClick={() => { void invoke('update_cancel'); }}>{tr('updates.cancel')}</button> : null;
   } else if (st.s === 'patch') {
     const i = st.info;
+    const rows: [string, preact.ComponentChildren][] = [
+      [tr('updates.version'), i.version],
+      [tr('updates.releaseDate'), i.date || tr('updates.unrecorded')],
+      [tr('updates.buildId'), i.commit ? i.commit.slice(0, 8) : tr('updates.unrecorded')],
+      [tr('updates.package'), `${mb(i.size)} · ${trf('{count} files', { count: i.files })}`],
+    ];
     body = <>
       <p>{tr('Patch to')} <b>{i.version}</b>{i.date ? ` (${i.date})` : ''}: {i.files} {tr('files,')} {mb(i.size)} {tr('once unpacked. You have')} {cur?.version}.</p>
+      <Meta rows={rows} />
+      <div class="update-sha-block">
+        <div class="update-sha-label">{tr('updates.sha256')}</div>
+        <Sha value={i.sha256} hint={tr('updates.shaHintLocal')} />
+      </div>
       <Notes text={i.notes} />
       {i.refusal ? <p class="update-err" role="alert">{sentence(i.refusal)} {tr('Nothing will be changed.')}</p>
         : <p class="muted">{i.same ? tr('This copy already has this version: only files that differ are replaced.') : tr('Your circuits, settings and the model library stay. If anything goes wrong, every file is put back.')}</p>}
+      <Timeline />
     </>;
     foot = <>{closeBtn()}{!i.refusal && <button class="btn2 pri" data-testid="patch-go" onClick={() => { void run('patch_apply', { path: st.path }); }}>{tr('updates.install')}</button>}</>;
   } else if (st.s === 'back') {

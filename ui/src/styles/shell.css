@@ -242,6 +242,16 @@
 .lk-banner { border-bottom-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg, transparent)); }
 .lk-banner b { color: var(--text); }
 .lk-banner .mini-btn.pri { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+/* 画布顶部的倍速/质量与启动提示：绝对定位悬浮，不占据文档流高度，拖动面板边框时画布内容不再上下晃动。
+   容器本身不吃指针事件；只有提示里的按钮可点击。z-index 低于 AgentPresence(6) 和底部状态标签，避免遮挡。 */
+.live-banners {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 3;
+  display: flex; flex-direction: column; align-items: stretch;
+  pointer-events: none;
+}
+.live-banners > .lq-banner { pointer-events: none; background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.live-banners > .lk-banner { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.live-banners .mini-btn { pointer-events: auto; }
 .speed-range.short { width: 90px; }
 /* compact timebase (Toolbar.tsx CompactTimebase): a readout button, the full controls in a popover */
 .tbc { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; height: 32px; padding: 0 22px 0 8px; position: relative; border: 1px solid var(--rule); border-radius: var(--radius-surface); background: none; line-height: 1.1; white-space: nowrap; }
@@ -426,9 +436,28 @@ body.popout-body { margin: 0; height: 100vh; overflow: hidden; background: var(-
 /* the app's own updates (Updates.tsx) */
 .update-pill { flex: none; height: 22px; padding: 0 10px; border-radius: 11px; border: 1px solid var(--accent); background: transparent; color: var(--accent-text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .update-pill:hover { background: var(--accent); color: var(--on-accent); }
-.dlg.update { width: min(560px, 94vw); }
+.dlg.update { width: min(620px, 94vw); }
+.dlg.update .about-b { max-height: min(64vh, 640px); overflow: auto; }
 .update-notes { margin: 8px 0; padding-left: 18px; max-height: 240px; overflow: auto; font-size: 13px; }
 .update-notes li { margin: 2px 0; }
+/* 版本详细信息（Updates.tsx）：名称与值两列，长文件名和哈希在对话框内换行 */
+.update-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin: 8px 0; font-size: 12.5px; }
+.update-meta dt { color: var(--muted); }
+.update-meta dd { margin: 0; overflow-wrap: anywhere; }
+.update-sha-block { margin: 8px 0; }
+.update-sha-label { font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
+.update-sha-row { display: flex; align-items: flex-start; gap: 8px; }
+.update-sha { flex: 1; min-width: 0; font: 11px/1.45 var(--mono, ui-monospace, Consolas, monospace); overflow-wrap: anywhere; user-select: text; }
+.update-sha-missing { margin: 0; font-size: 12.5px; color: var(--muted); }
+.update-sha-hint { margin: 4px 0 0; font-size: 11.5px; }
+.update-history { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.update-history h3 { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.update-timeline { list-style: none; margin: 0; padding: 0; max-height: 190px; overflow: auto; font-size: 12.5px; }
+.update-timeline li { display: grid; grid-template-columns: 52px 92px minmax(0, 1fr); gap: 8px; padding: 3px 0; border-top: 1px solid var(--rule); }
+.update-timeline li:first-child { border-top: 0; }
+.update-timeline .ut-ver { font-weight: 600; }
+.update-timeline .ut-date { color: var(--muted); }
+.update-timeline .ut-note { overflow-wrap: anywhere; }
 .update-err { color: var(--danger); overflow-wrap: anywhere; }
 .update-bar { height: 4px; background: var(--rule); margin: 8px 0; }
 .update-bar i { display: block; height: 100%; background: var(--accent); transition: width 150ms linear; }

@@ -347,11 +347,15 @@ function RecentFamily() {
       }}>
         <span class="car">{open ? '▾' : '▸'}</span><PartSym type="res" fallback="res" w={22} h={16} /><span class="cl">{t('library.recent')}</span><em>{list.length}</em>
       </button>
-      {open && <div class="sub">{list.map((it, i) => (
-        <button key={i} class="mrow vres" title={trf('Place {label}', { label: itemLabel(it) })} onClick={() => { void placeItem(it).then(ok => { if (!ok) showToast(trf('{label} is no longer in the catalog', { label: itemLabel(it) })); }); }} {...dragFrom(it)}>
-          {it.k === 'part' ? <PartSym type={it.type} variant={it.variant} fallback="ic" w={40} h={28} /> : <span class="exi">{tr('IC')}</span>}<b>{itemLabel(it)}</b><span class="d">{it.k === 'part' ? t('library.part') : t('library.model')}</span>
-        </button>
-      ))}</div>}
+      {open && <div class="sub">{list.map((it, i) => {
+        // 只在显示层翻译元件名；Recent 的存储与比较仍用原始 label，避免影响搜索和去重。
+        const label = it.k === 'part' ? tr(itemLabel(it)) : itemLabel(it);
+        return (
+          <button key={i} class="mrow vres" title={trf('Place {label}', { label })} onClick={() => { void placeItem(it).then(ok => { if (!ok) showToast(trf('{label} is no longer in the catalog', { label })); }); }} {...dragFrom(it)}>
+            {it.k === 'part' ? <PartSym type={it.type} variant={it.variant} fallback="ic" w={40} h={28} /> : <span class="exi">{tr('IC')}</span>}<b>{label}</b><span class="d">{it.k === 'part' ? t('library.part') : t('library.model')}</span>
+          </button>
+        );
+      })}</div>}
     </div>
   );
 }

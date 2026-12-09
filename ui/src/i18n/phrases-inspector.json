@@ -727,5 +727,26 @@
   "Pins are the names in your code. Type to complete, point at a name to see its value.": "引脚使用代码中的名称。输入时可自动补全，指向名称可查看其数值。",
   "Rhai program (old ctrl API, pins from pinmap).": "Rhai 程序（旧版 ctrl API，引脚来自 pinmap）。",
   "Export needs a program in the Arduino style (braces, setup and loop). A program in the line style has no braces to carry over: start from the Arduino-style template.": "导出需要 Arduino 风格的程序（花括号、setup 和 loop）。行式程序没有可转换的花括号结构，请从 Arduino 风格模板开始。",
-  "The program has a character the language does not know, so it cannot be exported.": "程序包含该语言无法识别的字符，因此无法导出。"
+  "The program has a character the language does not know, so it cannot be exported.": "程序包含该语言无法识别的字符，因此无法导出。",
+
+  "Used by the Tolerance analysis. Left empty it counts as {pct} %. 0 means exact.": "用于容差分析。留空按 {pct}% 计。0 表示精确值。",
+  "Used by the Tolerance analysis. 0 or empty means exact.": "用于容差分析。0 或留空：精确值。",
+
+  "Typical values, not any maker’s datasheet. A current-sense shunt is a resistor: pick a sense package.": "典型值，并非任何制造商的数据手册。电流检测分流器就是电阻：请选择检测封装。",
+  "Typical power ratings for the whole track. The warning uses the power in the whole part.": "整个轨道的典型功率额定值。警告使用整个元件的功率。",
+  "Typical rated or saturation currents at about 10 µH (they fall as L rises). A toroid depends entirely on its core.": "约 10 µH 时的典型额定电流或饱和电流（随 L 增大而下降）。环形电感完全取决于其磁芯。",
+  "Typical powers of the usual zener packages. The package sets the power, the forward current is typed.": "常见齐纳封装的典型功率。封装决定功率，正向电流需手动输入。",
+  "Typical average forward currents of the usual packages (SS1x/SS2x/SS3x style).": "常见封装的典型平均正向电流（SS1x/SS2x/SS3x 系列）。",
+  "Typical forward currents of small-signal packages (1N4148, BAS16 style).": "小信号封装的典型正向电流（1N4148、BAS16 系列）。",
+  "Typical average forward currents of rectifier packages (1N400x, M1-M7, S2, S3 style).": "整流器封装的典型平均正向电流（1N400x、M1-M7、S2、S3 系列）。",
+  "Indicator LEDs run on about 20 mA, power LEDs by their watts.": "指示 LED 约工作在 20 mA，功率 LED 则按其瓦数。",
+  "Absolute maximum ratings from the datasheet. The voltage class sets only the voltage: type the current and power.": "数据手册中的绝对最大额定值。电压等级只设定电压：电流和功率需手动输入。",
+  "Typical working voltages of aluminium electrolytics. Reverse voltage beyond 0.5 V warns.": "铝电解电容的典型工作电压。反向电压超过 0.5 V 时会警告。",
+  "Typical working voltages of tantalum capacitors (derate by half in a power rail). Reverse voltage beyond 0.5 V warns.": "钽电容的典型工作电压（在电源轨中降额一半使用）。反向电压超过 0.5 V 时会警告。",
+  "Typical working voltages of polymer capacitors. Reverse voltage beyond 0.5 V warns.": "聚合物电容的典型工作电压。反向电压超过 0.5 V 时会警告。",
+  "Per cell 2.7 V is usual. Reverse voltage beyond 0.5 V warns.": "每个单体通常为 2.7 V。反向电压超过 0.5 V 时会警告。",
+  "Typical DC working voltages of film capacitors.": "薄膜电容的典型直流工作电压。",
+  "The peak of the AC rating, since the reading is instantaneous.": "交流额定值的峰值，因为读数是瞬时值。",
+  "Typical working voltages of trimmer capacitors.": "微调电容的典型工作电压。",
+  "Typical X7R figures for the size. A ceramic loses capacitance under DC bias, which only the capacitance curve above models.": "该尺寸的典型 X7R 数值。陶瓷电容在直流偏压下会损失容量，只有上方的电容曲线会对此建模。"
 }

@@ -51,6 +51,9 @@ export function localizeParamNote(note: string): string {
   if ((m = /^Linear term: (.*) × \(1 \+ TC1 ΔT \+ TC2 ΔT²\), ΔT = Temperature − Model temperature \(the SPICE TC1\)\. 0 means none\.$/.exec(note))) {
     return trf('Linear term: {what} × (1 + TC1 ΔT + TC2 ΔT²), ΔT = Temperature − Model temperature (the SPICE TC1). 0 means none.', { what: tr(m[1]) });
   }
+  if ((m = /^Used by the Tolerance analysis\. Left empty it counts as (.+) %\. 0 means exact\.$/.exec(note))) {
+    return trf('Used by the Tolerance analysis. Left empty it counts as {pct} %. 0 means exact.', { pct: m[1] });
+  }
   if ((m = /^(.*) Used by the Tolerance analysis\. 0 or empty: exact\.$/.exec(note))) {
     return trf('{note} Used by the Tolerance analysis. 0 or empty: exact.', { note: tr(m[1]) });
   }

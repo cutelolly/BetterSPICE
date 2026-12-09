@@ -374,7 +374,8 @@ export function AiChatWorkspace({ dock = false, embedded = false, popout = false
           <button type="button" class="btn2 sm" onClick={openAiServiceSettings}>{tr('AI settings')}</button>
           {!popout && <button type="button" class="btn2 sm" title={tr('Open the AI conversation in its own window')} aria-label={tr('Open the AI conversation in its own window')} onClick={() => { if (popOut('ai') !== null && !dock) closeDialog(); }}><Icon name="popout" size={14} /></button>}
           {dock && <>
-            <button type="button" class="btn2 sm" title={tr('Expand to the full AI workspace')} aria-label={tr('Expand to the full AI workspace')} onClick={() => { aiDock.value = false; openDialog('aiChat'); }}><Icon name="popout" size={14} /></button>
+            {/* 停靠面板的“展开到完整工作区”不是弹出窗口：改用四角外扩图标，与右侧真正的弹窗图标区分。 */}
+            <button type="button" class="btn2 sm" title={tr('Expand to the full AI workspace')} aria-label={tr('Expand to the full AI workspace')} onClick={() => { aiDock.value = false; openDialog('aiChat'); }}><Icon name="expand" size={14} /></button>
             <button type="button" class="btn2 sm" title={tr('Close the AI panel')} aria-label={tr('Close the AI panel')} onClick={() => { aiDock.value = false; }}><Icon name="close" size={14} /></button>          </>}
         </header>
 
