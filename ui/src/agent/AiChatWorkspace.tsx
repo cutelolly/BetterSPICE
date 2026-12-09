@@ -21,6 +21,7 @@ import {
 import { promptContext, runSkillAction, type SkillActionOutcome } from './skillActions';
 import { SkillGlyph, SkillManager } from './SkillManager';
 import { McpHistoryPanel } from './McpHistoryPanel';
+import { popOut } from '@/panels/scope/popout';
 import './ai-chat.css';
 
 type MainView = 'chat' | 'skills';
@@ -32,8 +33,10 @@ interface ConfirmRequest { name: string; category: ToolCategory; args: string }
  * AI 对话工作区。
  * @param dock 为 true 时渲染成右侧贴边面板（隐藏技能栏与 MCP 侧栏），放大按钮切换到完整工作区；
  *             否则渲染为完整的模态工作区。两种形态共用同一份全局会话数据。
+ * @param popout 为 true 时渲染在独立 OS 窗口中（panels/scope/popout.ts 的 'ai' 弹窗），
+ *               使用完整多栏布局并铺满窗口内容区。
  */
-export function AiChatWorkspace({ dock = false }: { dock?: boolean }) {
+export function AiChatWorkspace({ dock = false, embedded = false, popout = false }: { dock?: boolean; embedded?: boolean; popout?: boolean }) {
   const [view, setView] = useState<MainView>('chat');
   const [showMcp, setShowMcp] = useState(!dock);
   const [draft, setDraft] = useState('');
@@ -361,7 +364,7 @@ export function AiChatWorkspace({ dock = false }: { dock?: boolean }) {
   }
 
   const frame = (
-      <div class={'dlg ai-workspace' + (dock ? ' dock' : '') + (showMcp ? ' mcp-open' : '')} role="dialog" aria-modal={dock ? 'false' : 'true'} aria-labelledby="ai-workspace-title" data-testid="ai-chat-workspace">
+      <div class={'dlg ai-workspace' + (dock ? ' dock' : '') + (embedded ? ' embedded' : '') + (popout ? ' popout' : '') + (showMcp ? ' mcp-open' : '')} role="dialog" aria-modal={popout ? undefined : dock && !embedded ? 'false' : embedded ? undefined : 'true'} aria-labelledby="ai-workspace-title" data-testid="ai-chat-workspace">
         <header class="ai-ws-h">
           <span class="ai-ws-logo"><Icon name="ai" size={20} /></span>
           <div class="ai-ws-title"><h2 id="ai-workspace-title">{tr('AI circuit workspace')}</h2><span>{tr('Local skills, circuit-aware chat and MCP activity')}</span></div>
@@ -369,10 +372,10 @@ export function AiChatWorkspace({ dock = false }: { dock?: boolean }) {
             {currentLlmSettings().enabled ? tr('AI service enabled') : tr('Local skills only')}
           </span>
           <button type="button" class="btn2 sm" onClick={openAiServiceSettings}>{tr('AI settings')}</button>
+          {!popout && <button type="button" class="btn2 sm" title={tr('Open the AI conversation in its own window')} aria-label={tr('Open the AI conversation in its own window')} onClick={() => { if (popOut('ai') !== null && !dock) closeDialog(); }}><Icon name="popout" size={14} /></button>}
           {dock && <>
             <button type="button" class="btn2 sm" title={tr('Expand to the full AI workspace')} aria-label={tr('Expand to the full AI workspace')} onClick={() => { aiDock.value = false; openDialog('aiChat'); }}><Icon name="popout" size={14} /></button>
-            <button type="button" class="btn2 sm" title={tr('Close the AI panel')} aria-label={tr('Close the AI panel')} onClick={() => { aiDock.value = false; }}><Icon name="close" size={14} /></button>
-          </>}
+            <button type="button" class="btn2 sm" title={tr('Close the AI panel')} aria-label={tr('Close the AI panel')} onClick={() => { aiDock.value = false; }}><Icon name="close" size={14} /></button>          </>}
         </header>
 
         <div class="ai-chat-tabs" role="tablist" aria-label={tr('Conversation tabs')}>
@@ -420,22 +423,27 @@ export function AiChatWorkspace({ dock = false }: { dock?: boolean }) {
             ) : (
               <>
                 <div class="ai-chat-head">
-                  {editingTitle ? (
-                    <input class="input ai-title-input" autoFocus value={titleDraft} maxLength={80} onInput={e => setTitleDraft(e.currentTarget.value)} onBlur={saveTitle} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveTitle(); } if (e.key === 'Escape') setEditingTitle(false); }} />
-                  ) : <b class="ai-chat-title" title={tr('Rename conversation')} onDblClick={() => { setTitleDraft(session.title); setEditingTitle(true); }}>{session.title}</b>}
-                  <span>{trf('{count} messages', { count: String(session.messages.length) })}</span>
-                  <span class="grow" />
-                  <span class="ai-model-label" title={currentModelLabel() || tr('No model selected')}>{currentModelLabel() || tr('No model')}</span>
-                  <label class="ai-effort" title={tr('Reasoning effort sent with each request')}>
-                    <span>{tr('Thinking')}</span>
-                    <select value={aiService.prefs.value.reasoningEffort} aria-label={tr('Reasoning effort')} disabled={pending !== null}
-                      onChange={e => setEffort(e.currentTarget.value as ReasoningEffort)}>
-                      {REASONING_EFFORTS.map(v => <option value={v} key={v}>{tr(REASONING_EFFORT_LABELS[v])}</option>)}
-                    </select>
-                  </label>
-                  <span class="ai-usage-total" title={tr('Tokens used by this conversation')}>↑{usage.prompt} ↓{usage.completion}</span>
-                  <button type="button" class="ai-text-btn" onClick={() => { setTitleDraft(session.title); setEditingTitle(true); }}>{tr('Rename')}</button>
-                  <button type="button" class="ai-text-btn" disabled={!session.messages.length} onClick={() => { if (window.confirm(tr('Clear all messages in this conversation?'))) clearChat(session.id); }}>{tr('Clear')}</button>
+                  <div class="ai-chat-head-main">
+                    {editingTitle ? (
+                      <input class="input ai-title-input" autoFocus value={titleDraft} maxLength={80} onInput={e => setTitleDraft(e.currentTarget.value)} onBlur={saveTitle} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveTitle(); } if (e.key === 'Escape') setEditingTitle(false); }} />
+                    ) : <b class="ai-chat-title" title={tr('Rename conversation')} onDblClick={() => { setTitleDraft(session.title); setEditingTitle(true); }}>{session.title}</b>}
+                    <span class="ai-message-count">{trf('{count} messages', { count: String(session.messages.length) })}</span>
+                    <div class="ai-chat-actions">
+                      <button type="button" class="ai-text-btn" onClick={() => { setTitleDraft(session.title); setEditingTitle(true); }}>{tr('Rename')}</button>
+                      <button type="button" class="ai-text-btn" disabled={!session.messages.length} onClick={() => { if (window.confirm(tr('Clear all messages in this conversation?'))) clearChat(session.id); }}>{tr('Clear')}</button>
+                    </div>
+                  </div>
+                  <div class="ai-chat-head-meta">
+                    <span class="ai-model-label" title={currentModelLabel() || tr('No model selected')}>{currentModelLabel() || tr('No model')}</span>
+                    <label class="ai-effort" title={tr('Reasoning effort sent with each request')}>
+                      <span>{tr('Thinking')}</span>
+                      <select value={aiService.prefs.value.reasoningEffort} aria-label={tr('Reasoning effort')} disabled={pending !== null}
+                        onChange={e => setEffort(e.currentTarget.value as ReasoningEffort)}>
+                        {REASONING_EFFORTS.map(v => <option value={v} key={v}>{tr(REASONING_EFFORT_LABELS[v])}</option>)}
+                      </select>
+                    </label>
+                    <span class="ai-usage-total" title={tr('Tokens used by this conversation')}>↑{usage.prompt} ↓{usage.completion}</span>
+                  </div>
                 </div>
                 <div class="ai-messages" ref={scrollRef} aria-live="polite">
                   {!session.messages.length ? (
@@ -484,7 +492,7 @@ export function AiChatWorkspace({ dock = false }: { dock?: boolean }) {
                     </div>
                   )}
                   {!aiService.prefs.value.toolPermissions.enabled && (
-                    <div class="ai-composer-warning" role="status">
+                    <div class="ai-composer-warning ai-tool-warning-float" role="status">
                       {tr('AI tool execution is off. Enable it in AI settings to let the assistant read the circuit, run analyses or read project files.')}
                       <button type="button" class="ai-text-btn" onClick={openAiServiceSettings}>{tr('Open AI settings')}</button>
                     </div>
@@ -513,7 +521,9 @@ export function AiChatWorkspace({ dock = false }: { dock?: boolean }) {
         </div>
       </div>
   );
-  return dock ? <div class="ai-dock-shell">{frame}</div> : (
+  if (dock) return embedded ? frame : <div class="ai-dock-shell">{frame}</div>;
+  if (popout) return frame;
+  return (
     <div class="backdrop ai-chat-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) closeDialog(); }}>
       {frame}
     </div>

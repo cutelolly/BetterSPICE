@@ -65,7 +65,12 @@ function viewerStubs(): Plugin {
       const r = await this.resolve(source, importer, { ...opts, skipSelf: true });
       return r && VIEWER_STUBS.test(r.id) ? STUB_ID : null;
     },
-    load(id) { return id === STUB_ID ? 'export {}; export const Updates = () => null; export const UpdateDialog = () => null;' : null; },
+    load(id) {
+      // 查看器构建把 bridge/更新器替换为空模块；AI 工作区的工具层仍会引用 runBridgeMethod，给出拒绝实现以通过打包。
+      return id === STUB_ID
+        ? 'export {}; export const Updates = () => null; export const UpdateDialog = () => null; export function runBridgeMethod() { return Promise.reject(new Error("The AI bridge is not available in this viewer.")); }'
+        : null;
+    },
   };
 }
 

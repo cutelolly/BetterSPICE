@@ -62,12 +62,14 @@ export function referenceJson(r: RefInput | null, max = 1500) {
   return { kind: r.kind, label: r.label, x: pick(r.x), series };
 }
 
-/** The options object the native `report` command takes (docs/USER_GUIDE.md, Write a report). */
-export function reportOptions(choice: ReportChoice, ran: string[], theme: 'dark' | 'light', extra: { fftWindow?: string; reference?: RefInput | null } = {}) {
+/** The options object the native `report` command takes (docs/USER_GUIDE.md, Write a report). `language` makes the
+ *  report follow the interface language: 'zh' writes the report in Chinese, 'en' (or leaving it out) keeps it English. */
+export function reportOptions(choice: ReportChoice, ran: string[], theme: 'dark' | 'light', extra: { fftWindow?: string; reference?: RefInput | null; language?: 'en' | 'zh' } = {}) {
   const all = choice.sections.length === REPORT_SECTIONS.length;
   const o: Record<string, unknown> = { runMissing: choice.runMissing, ran, theme };
   if (!all) o.sections = REPORT_SECTIONS.filter(s => choice.sections.includes(s.id)).map(s => s.id);
   if (extra.fftWindow) o.fftWindow = extra.fftWindow;
+  if (extra.language) o.language = extra.language;
   const ref = referenceJson(extra.reference ?? null);
   if (ref) o.reference = ref;
   return o;

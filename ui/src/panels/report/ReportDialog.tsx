@@ -63,7 +63,7 @@ export function ReportDialog() {
         <div class="dlg-h"><h2>{tr('Generate report')}</h2><span class="x">{tr('Esc to close')}</span></div>
         <div class="report-b">
           <p>{tr('One HTML file with the analyses you have run, each in its own section. It prints cleanly to PDF from the browser.')}</p>
-          <div class="report-secs" role="group" aria-label={tr('Sections')}>
+          <div class="report-secs" role="group" aria-label={tr('Report sections')}>
             {REPORT_SECTIONS.map(s => (
               <label key={s.id} class="report-sec" title={can(s.id) ? tr(s.help) : tr('Needs the desktop app: a browser writes the short report.')}>
                 <input type="checkbox" checked={can(s.id) && ch.sections.includes(s.id)} disabled={!can(s.id)} onChange={() => toggle(s.id)} />

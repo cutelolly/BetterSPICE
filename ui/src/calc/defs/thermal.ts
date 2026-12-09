@@ -6,6 +6,7 @@
 import { register, type CalcDef, type CalcState, type Solved, type Visual } from '../types';
 import type { Op } from '../../editor/docops';
 import { thDefaults } from '../adv/thermal/model';
+import { tr, trf } from '@/i18n/tr';
 
 const PREFIX: [number, string][] = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'u']];
 function fmt(v: number, unit = ''): string {
@@ -31,10 +32,10 @@ function solve(s: CalcState): Solved {
   const { p, ta, rjc, rcs, tjmax } = s.v;
   if (s.solve === 'rsa') v.rsa = rsaFor(p, ta, tjmax, rjc, rcs);
   const rsa = v.rsa;
-  if (s.solve === 'rsa' && rsa <= 0) warnings.push(`θJC and θCS alone give Tj ${fmt(ta + p * (rjc + rcs), '°C')} at ${fmt(p, 'W')}. No heatsink holds ${tjmax} °C. Lower the power, the ambient or the resistances.`);
+  if (s.solve === 'rsa' && rsa <= 0) warnings.push(trf('θJC and θCS alone give Tj {tj} at {p}. No heatsink holds {limit} °C. Lower the power, the ambient or the resistances.', { tj: fmt(ta + p * (rjc + rcs), '°C'), p: fmt(p, 'W'), limit: tjmax }));
   const t = ladder(p, ta, rjc, rcs, Math.max(rsa, 0));
   const pMax = powerFor(ta, tjmax, rjc, rcs, Math.max(rsa, 0));
-  if (s.solve !== 'rsa' && t.tj > tjmax) warnings.push(`Tj ${+t.tj.toFixed(1)} °C is above the ${tjmax} °C limit. Use θSA ≤ ${+rsaFor(p, ta, tjmax, rjc, rcs).toFixed(2)} °C/W or lower the power.`);
+  if (s.solve !== 'rsa' && t.tj > tjmax) warnings.push(trf('Tj {tj} °C is above the {limit} °C limit. Use θSA ≤ {rsa} °C/W or lower the power.', { tj: +t.tj.toFixed(1), limit: tjmax, rsa: +rsaFor(p, ta, tjmax, rjc, rcs).toFixed(2) }));
   else if (s.solve !== 'rsa' && t.tj > tjmax - 15) warnings.push('Tj is within 15 °C of the limit. Keep margin for hot days and for θ rising with age.');
   if (t.ts > 90) warnings.push('Heatsink above 90 °C, hot enough to burn skin and to heat nearby parts.');
   if (rcs > 2) warnings.push('θCS above 2 °C/W points to a poor interface. Check the pad or paste and the mounting torque.');
@@ -60,7 +61,7 @@ function ladderSvg(e: any): string {
   for (const n of nodes) s += `<circle cx="${n.x}" cy="60" r="5" fill="${n.c}"/>` + t(n.x, 92, `${n.n} ${+n.v.toFixed(1)} °C`, n.c);
   for (const r of rs) s += t((r.a + r.b) / 2, 44, r.n, '#888') + t((r.a + r.b) / 2, 77, `${+r.v.toPrecision(3)}`, '#D0D0D0', 'middle', 10);
   s += t(52, 22, `${fmt(e.p, 'W')}`, '#FF6B00', 'start');
-  s += t(175, 116, `Heat flows left to right: each resistance drops P × θ degrees`, '#6E6E6E', 'middle', 10);
+  s += t(175, 116, tr('Heat flows left to right: each resistance drops P × θ degrees'), '#6E6E6E', 'middle', 10);
   return s;
 }
 
@@ -89,7 +90,7 @@ const def: CalcDef = {
       { lhs: 'T<sub>c</sub>', num: 'T<sub>a</sub> + P · (θ<sub>CS</sub> + θ<sub>SA</sub>)' },
       { lhs: 'T<sub>s</sub>', num: 'T<sub>a</sub> + P · θ<sub>SA</sub>' },
       { lhs: 'θ<sub>SA</sub>', num: 'T<sub>j,max</sub> − T<sub>a</sub>', den: 'P' },
-      { text: 'minus θJC and θCS for the heatsink needed at the limit.' },
+      { text: tr('minus θJC and θCS for the heatsink needed at the limit.') },
     ],
   }),
   visuals,
@@ -97,7 +98,7 @@ const def: CalcDef = {
     id: 'note', label: 'Add the result as a note', primary: true,
     ops: (s, r, c) => {
       const e = r.extra;
-      const text = `Thermal: ${fmt(e.p, 'W')} at ${e.ta} °C ambient\nTj ${+e.tj.toFixed(1)} °C, Tc ${+e.tc.toFixed(1)} °C, Ts ${+e.ts.toFixed(1)} °C\nθJC ${e.rjc} + θCS ${e.rcs} + θSA ${+e.rsa.toFixed(2)} °C/W`;
+      const text = trf('Thermal: {p} at {ta} °C ambient\nTj {tj} °C, Tc {tc} °C, Ts {ts} °C\nθJC {rjc} + θCS {rcs} + θSA {rsa} °C/W', { p: fmt(e.p, 'W'), ta: e.ta, tj: +e.tj.toFixed(1), tc: +e.tc.toFixed(1), ts: +e.ts.toFixed(1), rjc: e.rjc, rcs: e.rcs, rsa: +e.rsa.toFixed(2) });
       void s;
       return [{ op: 'graphic', g: { kind: 'text', at: c.placeAt, text } } as Op];
     },

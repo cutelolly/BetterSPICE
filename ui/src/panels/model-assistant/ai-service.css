@@ -1,6 +1,10 @@
 /* Tools > AI service settings. Scoped so the wizard and MCP dialog keep their own layout. */
 .ai-settings-backdrop { z-index: 70; }
 .dlg.ai-settings { width: min(720px, 94vw); max-height: min(88vh, 820px); }
+/* 独立窗口：设置页铺满窗口，不显示遮罩；表单在窗口内滚动。 */
+.ai-settings-popout { height: 100vh; display: flex; flex-direction: column; background: var(--ground); }
+.ai-settings-popout .dlg.ai-settings { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; display: flex; flex-direction: column; }
+.ai-settings-popout .ai-settings-body { flex: 1; min-height: 0; }
 .ai-settings .dlg-h { padding-bottom: 8px; }
 .ai-settings .dlg-h .pill { font-size: 11px; color: var(--muted); }
 .ai-settings-body { overflow: auto; padding: 4px 22px 14px; display: flex; flex-direction: column; gap: 13px; }

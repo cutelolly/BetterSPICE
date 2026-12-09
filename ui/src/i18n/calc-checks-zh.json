@@ -263,5 +263,8 @@
   "surge": "浪涌",
   "parts": "器件",
   "runs": "次运行",
-  "power": "功率"
+  "power": "功率",
+  "Sink ΔT vs catalogue 75 °C": "散热器温差相对目录值 75 °C",
+  "θ worse": "热阻偏大",
+  "margin": "余量"
 }

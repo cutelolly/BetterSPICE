@@ -1,6 +1,7 @@
 // Tools > AI 服务设置：向导和模型助手共享的连接、密钥与附加提示词配置。
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { aiSettingsReturn, dialog, openDialog, showToast } from '@/state/ui';
+import { aiSettingsOut, popOut } from '@/panels/scope/popout';
 import { tr, trf } from '@/i18n/tr';
 import { testAiConnection } from '@/agent/aiChat';
 import { assistantErrorText } from './errors';
@@ -22,7 +23,7 @@ const TOOL_CATEGORY_LABELS: Record<ToolCategory, string> = {
   write: 'Save and import files',
 };
 
-export function AiServiceSettingsDialog() {
+export function AiServiceSettingsDialog({ popout }: { popout?: boolean }) {
   const [draft, setDraft] = useState<AiServicePrefs>(() => aiPrefsSnapshot());
   // 仅保存本次输入的临时草稿；已有密钥只显示“存在”，永不回填到输入框。
   const [apiKey, setApiKey] = useState('');
@@ -35,6 +36,7 @@ export function AiServiceSettingsDialog() {
   const [saved, setSaved] = useState(false);
   const testAbort = useRef<AbortController | null>(null);
   const statusRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const mounted = useRef(true);
   const hasStoredKey = (status.stored || !!aiService.apiKey.value) && !apiKey;
   const testing = testState === 'testing';
@@ -45,6 +47,18 @@ export function AiServiceSettingsDialog() {
     void refreshAiSecretStatus().then(next => { if (mounted.current) setStatus(next); });
     return () => { mounted.current = false; testAbort.current?.abort(); };
   }, []);
+
+  useEffect(() => {
+    // 独立窗口里的 Esc 关闭窗口；弹窗的键盘事件不经过主窗口快捷键。
+    if (!popout) return;
+    const win = rootRef.current?.ownerDocument.defaultView;
+    if (!win) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) { e.preventDefault(); closeAiServiceSettings(); }
+    };
+    win.addEventListener('keydown', onKey);
+    return () => win.removeEventListener('keydown', onKey);
+  }, [popout, busy]);
 
   useEffect(() => {
     // 状态区在长表单底部；保存后自动测试或手动测试时确保结果立即可见。
@@ -183,8 +197,8 @@ export function AiServiceSettingsDialog() {
         : tr('Persistent key storage is unavailable in this build');
 
   return (
-    <div class="backdrop ai-settings-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) closeAiServiceSettings(); }}>
-      <div class="dlg ai-settings" role="dialog" aria-modal="true" aria-labelledby="ai-settings-title" data-testid="ai-service-settings">
+    <div ref={rootRef} class={popout ? 'ai-settings-popout' : 'backdrop ai-settings-backdrop'} onMouseDown={e => { if (!popout && e.target === e.currentTarget && !busy) closeAiServiceSettings(); }}>
+      <div class="dlg ai-settings" role="dialog" aria-modal={popout ? undefined : 'true'} aria-labelledby="ai-settings-title" data-testid="ai-service-settings">
         <div class="dlg-h">
           <h2 id="ai-settings-title">{tr('AI service settings')}</h2>
           <span class="pill">{tr('AI chat, part wizard and model assistant')}</span>
@@ -369,12 +383,17 @@ export function AiServiceSettingsDialog() {
   );
 }
 
-/** 叠加层：记录底层向导/助手，App 同时渲染两层，因此不会卸载未保存表单。 */
+/** 打开 AI 服务设置：优先放进独立窗口，避免长表单在主窗口里遮挡画布和 AI 面板。 */
 export function openAiServiceSettings() {
+  if (popOut('aiSettings') !== null) return;
+  // 浏览器拦截弹窗时才回退到主窗口模态；记录底层向导/助手，关闭后恢复。
   if (dialog.value !== 'aiSettings') aiSettingsReturn.value = dialog.value;
   openDialog('aiSettings');
 }
 export function closeAiServiceSettings() {
+  // 独立窗口直接关闭，pagehide 会清理 popouts 状态。
+  const out = aiSettingsOut.peek();
+  if (out) { out.win.close(); return; }
   const back = aiSettingsReturn.value;
   aiSettingsReturn.value = null;
   openDialog(back);

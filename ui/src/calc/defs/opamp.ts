@@ -7,6 +7,7 @@ import { register, type CalcDef, type CalcOpen, type CalcState, type Solved, typ
 import { placePins, defaultVariant } from '../../editor/symbols/catalog';
 import type { Op } from '../../editor/docops';
 import { defaults as advDefaults } from '../adv/opamp/defaults';
+import { tr, trf } from '@/i18n/tr';
 
 type Pt = [number, number];
 const E12 = [1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
@@ -87,13 +88,13 @@ function solve(s: CalcState): Solved {
   const zin = mode === 'inverting' ? r1 : mode === 'summing' ? r1 : mode === 'difference' ? 2 * r1 : Infinity;
   if (Math.min(r1, rf) < 1e3) warnings.push('A resistor under 1 kΩ loads the output hard. Scale both resistors up by the same factor.');
   if (Math.max(r1, rf) > 1e6) warnings.push('A resistor over 1 MΩ adds noise and makes the input bias current matter. Scale both down.');
-  if (fc < 20e3) warnings.push(`The bandwidth is ${fmt(fc, 'Hz')}. A signal near it loses gain and shifts in phase. Use an op-amp with more gain-bandwidth.`);
-  if (gErr > 1) warnings.push(`The finite open-loop gain costs ${+gErr.toPrecision(2)} % of the gain. Use an op-amp with more DC gain or a lower stage gain.`);
-  if (mode === 'summing' && Math.abs(r1 - r2) / r1 > 0.5) warnings.push(`R1 and R2 differ by ${Math.round(Math.abs(r2 / r1 - 1) * 100)} %. Input 1 is weighted ${+(-rf / r1).toPrecision(3)} V/V and input 2 ${+(-rf / r2).toPrecision(3)} V/V. Use equal resistors for an equal sum.`);
+  if (fc < 20e3) warnings.push(trf('The bandwidth is {fc}. A signal near it loses gain and shifts in phase. Use an op-amp with more gain-bandwidth.', { fc: fmt(fc, 'Hz') }));
+  if (gErr > 1) warnings.push(trf('The finite open-loop gain costs {err} % of the gain. Use an op-amp with more DC gain or a lower stage gain.', { err: +gErr.toPrecision(2) }));
+  if (mode === 'summing' && Math.abs(r1 - r2) / r1 > 0.5) warnings.push(trf('R1 and R2 differ by {pct} %. Input 1 is weighted {w1} V/V and input 2 {w2} V/V. Use equal resistors for an equal sum.', { pct: Math.round(Math.abs(r2 / r1 - 1) * 100), w1: +(-rf / r1).toPrecision(3), w2: +(-rf / r2).toPrecision(3) }));
   const outputs: Solved['outputs'] = [
     { label: 'Gain', value: g, unit: 'V/V', accent: true },
     { label: 'Gain in dB', value: 20 * Math.log10(Math.abs(g)), unit: 'dB' },
-    ...(s.solve === 'rf' ? [{ label: 'Rf exact', value: rf, unit: 'Ω' }, { label: 'Rf nearest ' + series, value: rfStd, unit: 'Ω', text: `${fmt(rfStd, 'Ω')} gives ${+Math.abs(gStd).toPrecision(4)} V/V` }] : []),
+    ...(s.solve === 'rf' ? [{ label: 'Rf exact', value: rf, unit: 'Ω' }, { label: trf('Rf nearest {series}', { series }), value: rfStd, unit: 'Ω', text: trf('{r} gives {g} V/V', { r: fmt(rfStd, 'Ω'), g: +Math.abs(gStd).toPrecision(4) }) }] : []),
     { label: 'Noise gain', value: ng, unit: 'V/V' },
     { label: 'Bandwidth (-3 dB)', value: fc, unit: 'Hz' },
     { label: 'Input impedance', value: zin, unit: 'Ω', text: isFinite(zin) ? fmt(zin, 'Ω') : 'the op-amp input, very high' },
@@ -209,7 +210,7 @@ const openFor = (_s: CalcState, r: Solved): CalcOpen => {
       { name: 'Gain', kind: 'gain', signal: 'V(OUT)', min: gdb - 0.1, max: gdb + 0.1, args: { at: fLow } },
       { name: 'Bandwidth', kind: 'bw3db', signal: 'V(OUT)', min: e.fc * 0.9, max: e.fc * 1.1 },
     ],
-    note: `Placed the ${e.mode} stage with a 1 kHz test sine and ran an AC analysis. The gain should read ${+gdb.toFixed(2)} dB and the -3 dB point ${fmt(e.fc, 'Hz')}.`,
+    note: trf('Placed the {mode} stage with a 1 kHz test sine and ran an AC analysis. The gain should read {gain} dB and the -3 dB point {fc}.', { mode: tr(e.mode), gain: +gdb.toFixed(2), fc: fmt(e.fc, 'Hz') }),
   };
 };
 

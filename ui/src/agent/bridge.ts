@@ -722,6 +722,7 @@ const methods: Record<string, (p: Json, author: string) => Json | Promise<Json>>
   place_part: (p, a) => applyAs([{ op: 'place_part', partRef: String(need(p.partRef ?? p.ref, 'partRef')), at: p.at, rot: p.rot, mirror: p.mirror, id: p.id, p: p.p }], a),
   'parts.list': p => partsList(p),
   parts_list: p => partsList(p),
+  list_parts: p => listParts(p),
   'parts.get': p => partsGet(p),
   parts_get: p => partsGet(p),
   model_info: p => modelInfoTool(p),
@@ -853,8 +854,28 @@ async function userLib() { return import('../editor/userlib'); }
 function itemSummary(it: any) {
   return { id: it.id, kind: it.kind, source: it.source, file: it.file, name: it.name, description: it.description, type: it.type, variant: it.variant, symbol: it.symbol, error: it.error };
 }
-async function partsList(p: Json) {
+/**
+ * `list_parts`：parts/ 库中的 .bspart 清单（MPN、厂商、类别、描述），供 AI 选择器件。
+ * 外部 MCP 由 hub 扫描 parts/ 目录；AI 工作区直接调用窗口桥接，因此在这里复用已加载的内置器件库。
+ */
+async function listParts(p: Json) {
   const L = await userLib();
+  if (!L.userLibReady.peek()) await L.loadUserLibrary();
+  const q = String(p.query || '').toLowerCase();
+  const items = L.userParts.peek().filter(it => it.kind === 'part' && it.source === 'library' && !it.error
+    && (!q || [it.name, it.file, it.description, it.type, it.data?.identity?.manufacturer].some(s => String(s || '').toLowerCase().includes(q))));
+  return {
+    parts: items.map(it => ({
+      path: it.file,
+      mpn: it.data?.identity?.mpn || it.name,
+      manufacturer: it.data?.identity?.manufacturer ?? '',
+      kind: it.type ?? it.data?.type ?? '',
+      description: it.description ?? '',
+    })),
+  };
+}
+
+async function partsList(p: Json) {  const L = await userLib();
   if (!L.userLibReady.peek()) await L.loadUserLibrary();
   const q = String(p.query || '').toLowerCase();
   const kind = p.kind === 'symbol' ? 'symbol' : p.kind === 'all' ? null : 'part';
@@ -970,7 +991,7 @@ async function handle(req: AgentRequest): Promise<{ result?: Json; error?: Json 
   };
   // own keys only: `constructor` / `toString` / `__proto__` are not methods
   const m = Object.prototype.hasOwnProperty.call(methods, req.method) ? methods[req.method] : undefined;
-  // list_examples, list_parts, create_part and unknown methods: the hub answers natively.
+  // list_examples, create_part and unknown methods: the hub answers natively; list_parts is implemented above for the AI workspace.
   if (!m) return done({ error: { code: E_METHOD, message: `The window does not implement ${req.method}.` } });
   if (req.author?.startsWith('ai:')) U.agentSeen.value = true;
   // The user pressed Take over: refuse AI requests until the block expires (read-only queries still answer).

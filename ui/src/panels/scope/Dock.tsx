@@ -44,6 +44,11 @@ import { ProbeSuggest } from './ProbeSuggest';
 import { bandOn, bandStatus, bandTick, bandOf, setBand } from '@/state/band';
 import './band.css';
 import { tr, trf } from '@/i18n/tr';
+import { lazyComponent } from '@/shell/lazy';
+
+// 独立 AI 窗口的内容按需加载：与主窗口的 AI 对话框共用同一份会话信号。
+const AiChatWorkspaceLazy = lazyComponent<{ popout?: boolean }>(() => import('@/agent/AiChatWorkspace').then(m => m.AiChatWorkspace));
+const AiSettingsLazy = lazyComponent<{ popout?: boolean }>(() => import('@/panels/model-assistant/AiServiceSettingsDialog').then(m => m.AiServiceSettingsDialog));
 
 /** The scope header's "+" list: every net (voltage) and every two-pin part (current) of the circuit, searchable. A
  *  click adds it to this scope; an entry the scope already shows (✓) is removed by a click. */
@@ -169,6 +174,16 @@ function ScopePane({ i, n, home }: { i: number; n: number; home: number }) {
   const [menu, setMenu] = useState<{ x: number; y: number; doc: Document; only?: string } | null>(null);
   const [picker, setPicker] = useState<{ x: number; y: number; doc: Document } | null>(null);
   const [dropOver, setDropOver] = useState(false);
+  /** 面板头部图例：绘图区里指针所在曲线的对应项底部亮起一条橙色小横条（直接改 DOM，不触发重渲染） */
+  const legendRef = useRef<HTMLDivElement>(null);
+  const markLegend = (name: string | null) => {
+    const box = legendRef.current;
+    if (!box) return;
+    for (const el of Array.from(box.querySelectorAll<HTMLElement>('[data-trace]'))) {
+      const on = el.dataset.trace === name;
+      if (on !== el.hasAttribute('data-hi')) { if (on) el.setAttribute('data-hi', ''); else el.removeAttribute('data-hi'); }
+    }
+  };
   /** the window the plot last reported (its own zoom; null = full range) */
   const [seen, setSeen] = useState<[number, number] | null>(null);
   useEffect(() => setSeen(null), [scopeReset.value]);
@@ -264,9 +279,9 @@ function ScopePane({ i, n, home }: { i: number; n: number; home: number }) {
       onDragOver={e => { if (e.dataTransfer?.types.includes('application/x-bs-trace')) { e.preventDefault(); setDropOver(true); } }} onDragLeave={() => setDropOver(false)} onDrop={onDrop as any}>
       <div class="sp-head">
         <span class="sp-name" title={active ? tr('New probes go to this scope') : tr('Click to send new probes to this scope')}>{paneGroup(i) ? <>{tr('Scope')} {i + 1} · <b>{paneGroup(i)}</b></> : <>{tr('Scope')} {i + 1}</>}</span>
-        <div class="sp-legend">
+        <div class="sp-legend" ref={legendRef}>
           {data.series.map(t => (
-            <TraceChip key={t.name} label={t.shown ?? t.name} color={t.color} off={o.hidden.includes(t.name)} value={readVal(floored(lastFinite(t.values), t.unit), t.unit, 3)}
+            <TraceChip key={t.name} label={t.shown ?? t.name} color={t.color} off={o.hidden.includes(t.name)} value={readVal(floored(lastFinite(t.values), t.unit), t.unit, 3)} trace={t.name}
               title={t.shown && t.shown !== t.name
                 ? trf('{name} (automatic name {auto}): click to hide or show, double-click to name it, right-click for options (remove, move, colour), drag onto another scope to move it', { name: t.shown, auto: t.name })
                 : trf('{name}: click to hide or show, double-click to name it, right-click for options (remove, move, colour), drag onto another scope to move it', { name: t.shown ?? t.name })}
@@ -307,7 +322,7 @@ function ScopePane({ i, n, home }: { i: number; n: number; home: number }) {
       </div>
       <div class="sp-plot scope-live">
         {/* no probes: say how to add one, with no axes of a plot that has nothing to show */}
-        {data.series.length ? <WaveView x={data.x} xOffset={data.tEnd} xUnit="s" live nameOf={n => data.series.find(q => q.name === n)?.shown ?? n} playhead={running.value ? null : scopePlayhead.value} onPlayhead={t => { scopePlayhead.value = t; }} panes={panes} cursors={scopeCursors.value} readout={scopeCursors.value} resetKey={scopeReset.value} zoomCmd={scopeZoom.value} onRangeChange={onRange} xRange={xRange} fullRange={fullRange} scrolling={!o.trigger.on} filling={!!fullRange && fullRange[0] > -data.window} onContextMenu={e => setMenu({ x: e.clientX, y: e.clientY, doc: (e.target as Node).ownerDocument ?? document })} />
+        {data.series.length ? <WaveView x={data.x} xOffset={data.tEnd} xUnit="s" live nameOf={n => data.series.find(q => q.name === n)?.shown ?? n} playhead={running.value ? null : scopePlayhead.value} onPlayhead={t => { scopePlayhead.value = t; }} onHotChange={markLegend} panes={panes} cursors={scopeCursors.value} readout={scopeCursors.value} resetKey={scopeReset.value} zoomCmd={scopeZoom.value} onRangeChange={onRange} xRange={xRange} fullRange={fullRange} scrolling={!o.trigger.on} filling={!!fullRange && fullRange[0] > -data.window} onContextMenu={e => setMenu({ x: e.clientX, y: e.clientY, doc: (e.target as Node).ownerDocument ?? document })} />
           : <div class="sp-empty" role="status"><span>{i === 0 && n === 1 ? tr('No probes yet.') : tr('Empty scope.')} {tr('Select a part and press Add to scope in the Inspector, drag a trace name here, or')}</span>
             <button class="btn2 sm" onClick={() => { activeScope.value = i; C.setTool('probe'); }}><Icon name="probe" size={14} />{tr('Probe tool (P)')}</button>{i === 0 && <ProbeSuggest scope={i} />}</div>}
         {(o.hold || o.trigger.on || o.scale !== 'auto') && (
@@ -356,7 +371,7 @@ const plotData = computed(() => {
 /** Pop-out windows: their content is rendered from here into the other window's document (same state). */
 export function Popouts() {
   return <>{popouts.value.map(p => createPortal(
-    p.kind === 'dock' ? <Dock popout={p.id} /> : p.kind === 'analysis' ? <AnalysisView popout={p.id} /> : p.kind === 'modules' ? <ModulePins popout={p.id} /> : p.kind === 'guide' ? <GuideLazy place="popout" /> : <PopScopes id={p.id} />, p.root))}</>;
+    p.kind === 'dock' ? <Dock popout={p.id} /> : p.kind === 'analysis' ? <AnalysisView popout={p.id} /> : p.kind === 'modules' ? <ModulePins popout={p.id} /> : p.kind === 'guide' ? <GuideLazy place="popout" /> : p.kind === 'ai' ? <AiChatWorkspaceLazy popout /> : p.kind === 'aiSettings' ? <AiSettingsLazy popout /> : <PopScopes id={p.id} />, p.root))}</>;
 }
 
 function PopScopes({ id }: { id: number }) {

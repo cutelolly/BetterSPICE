@@ -2,6 +2,7 @@
 import { register } from '../types';
 import { dbDefaults } from '../adv/db/model';
 import type { CalcDef, CalcState, Solved, Output, Visual } from '../types';
+import { tr, trf } from '@/i18n/tr';
 
 const PFX: [number, string][] = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
 function eng(v: number, u: string, d = 4): string {
@@ -82,7 +83,7 @@ function solve(s: CalcState): Solved {
   const outputs: Output[] = order.filter(u => u !== unit).map(u => {
     const isDb = u.startsWith('dB');
     const val = l[u];
-    return { label: LAB[u], value: val, unit: isDb ? 'dB' : u === 'W' ? 'W' : 'V', digits: 4, accent: u === (unit === 'Vrms' ? 'dBm' : 'Vrms') || undefined, text: isDb ? `${num(val)} ${LAB[u]}` : eng(val, u === 'W' ? 'W' : 'V') + (u === 'Vrms' ? ' rms' : u === 'Vpk' ? ' peak' : u === 'Vpp' ? ' p-p' : '') };
+    return { label: LAB[u], value: val, unit: isDb ? 'dB' : u === 'W' ? 'W' : 'V', digits: 4, accent: u === (unit === 'Vrms' ? 'dBm' : 'Vrms') || undefined, text: isDb ? `${num(val)} ${LAB[u]}` : eng(val, u === 'W' ? 'W' : 'V') + (u === 'Vrms' ? tr(' rms') : u === 'Vpk' ? tr(' peak') : u === 'Vpp' ? tr(' p-p') : '') };
   });
   return { v, outputs, warnings, extra: { tab: t, unit, l } };
 }
@@ -128,7 +129,7 @@ const def: CalcDef = {
     }
     const order: Unit[] = ['dBm', 'dBW', 'dBV', 'dBu', 'dBuV', 'Vrms', 'Vpk', 'Vpp', 'W'];
     const l = r.extra.l;
-    return [{ kind: 'table', title: `All levels into ${num(r.v.z, 4)} Ω`, head: ['Unit', 'Value'], rows: order.map(u => [LAB[u], u.startsWith('dB') ? `${num(l[u])} dB` : eng(l[u], u === 'W' ? 'W' : 'V')]), highlight: order.indexOf(r.extra.unit) }];
+    return [{ kind: 'table', title: trf('All levels into {z} Ω', { z: num(r.v.z, 4) }), head: ['Unit', 'Value'], rows: order.map(u => [LAB[u], u.startsWith('dB') ? `${num(l[u])} dB` : eng(l[u], u === 'W' ? 'W' : 'V')]), highlight: order.indexOf(r.extra.unit) }];
   },
   solveDefault: 'db',
   advanced: {

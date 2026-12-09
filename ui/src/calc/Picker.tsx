@@ -22,7 +22,8 @@ function Mark({ s, q }: { s: string; q: string }) {
   if (i < 0) return <>{s}</>;
   return <>{s.slice(0, i)}<mark>{s.slice(i, i + w.length)}</mark>{s.slice(i + w.length)}</>;
 }
-const short = (d: CalcDef) => d.blurb.split(/(?<=\.)\s/)[0].replace(/\.$/, '');
+/** 第一句说明：先按当前语言取整段描述，再切出第一句，英文和中文都取到对应短句 */
+const short = (d: CalcDef) => tr(d.blurb).split(/\.\s|。/)[0].replace(/\.$/, '');
 /** search rank: title first, then keywords, then the blurb */
 const rank = (d: CalcDef, q: string) => { const w = q.toLowerCase().trim(); return d.title.toLowerCase().includes(w) ? 0 : d.keywords.some(k => k.toLowerCase().includes(w)) ? 1 : 2; };
 

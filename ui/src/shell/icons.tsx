@@ -66,7 +66,7 @@ export function Icon({ name, size = 19 }: { name: string; size?: number }) {
       <path d={ICONS[name] ?? ''} />
       {/* 电源图标顶部原为短横线，现改为 VCC 字样，避免与接地符号混淆 */}
       {name === 'power' && (
-        <text x="10" y="4.8" text-anchor="middle" font-size="4.6" font-family="ui-monospace, monospace" font-weight="700" fill="currentColor" stroke="none">VCC</text>
+        <text x="10" y="5.4" text-anchor="middle" font-size="6" font-family="ui-monospace, monospace" font-weight="700" fill="currentColor" stroke="none">VCC</text>
       )}
     </svg>
   );

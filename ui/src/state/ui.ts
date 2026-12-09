@@ -100,7 +100,15 @@ export function togglePane(p: Pane) {
 }
 /** Bring a hidden pane back: a command that needs it (a dock tab key, / search, My parts) shows it instead of acting
  *  on something the user cannot see. */
-export function showPane(p: Pane) { if (hiddenPanes.peek().includes(p)) togglePane(p); }
+export function showPane(p: Pane) {
+  if (hiddenPanes.peek().includes(p)) togglePane(p);
+  // 检查器因编辑请求重新出现时，同时从“只保留停靠栏”的折叠状态展开。
+  if (p === 'side') sideCollapsed.value = false;
+}
+/** 右侧栏是否只显示竖向停靠图标（与 View 菜单的完全隐藏不同）。 */
+export const sideCollapsed = signal(false);
+/** 切换右侧栏的折叠/展开。 */
+export function toggleSideCollapsed(value = !sideCollapsed.peek()) { sideCollapsed.value = value; }
 export const activeTool = signal<string>('select');
 export const docTitle = signal('rectifier_ldo.bsc');
 export const docSaved = signal(true);
@@ -211,8 +219,14 @@ export function holdToast(id: number, hold: boolean) { const t = toastTimers.get
  * 面板头部的放大按钮会切换到完整工作区。
  */
 export const aiDock = signal(false);
-/** 打开或关闭贴边 AI 面板；不传参数时在两种状态间切换。 */
-export function toggleAiDock(open = !aiDock.peek()) { aiDock.value = open; }
+/**
+ * 打开或关闭右侧 AI 页签。
+ * 打开时同时展开右侧栏，避免 AI 内容处于折叠状态；关闭后回到检查器页签。
+ */
+export function toggleAiDock(open = !aiDock.peek()) {
+  aiDock.value = open;
+  if (open) showPane('side');
+}
 
 export function openDialog(d: DialogId) { openMenu.value = null; dialog.value = d; }
 export function closeDialog() {

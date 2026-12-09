@@ -1,5 +1,7 @@
 {
   "Expand to the full AI workspace": "放大为完整 AI 工作区",
+  "Open the AI conversation in its own window": "在独立窗口中打开 AI 对话助手",
+  "BetterSPICE · AI conversation": "BetterSPICE · AI 对话助手",
   "Close the AI panel": "关闭 AI 面板",
   "AI chat panel": "AI 对话面板",
   "{name} was deleted or moved on disk. The circuit is still open here and is now unsaved: Save writes it back to {path}, Save as puts it somewhere else.": "{name} 已在磁盘上被删除或移动。当前电路仍在此窗口中打开，但尚未保存：“保存”会将其写回 {path}，“另存为”可保存到其他位置。",

@@ -9,6 +9,7 @@ import { ladderH, lcLadder, find3db, cdb, unitOf, type El } from '../lib/num';
 import { ladderOps } from '../lib/ladder';
 import { ladderSketch } from '../lib/sketch';
 import { defaults as advDefaults } from '../adv/filter/defaults';
+import { tr, trf } from '@/i18n/tr';
 
 const TWO_PI = 2 * Math.PI;
 const isLadder = (s: CalcState) => s.c.cfg === 'PI' || s.c.cfg === 'T';
@@ -69,9 +70,9 @@ function solve(s: CalcState): Solved {
   } else {
     outputs.push({ label: 'Rolloff', value: 20 * d.els.length, unit: '', text: `${20 * d.els.length} dB/dec` });
     outputs.push({ label: 'Load', value: d.rl, unit: 'Ω' });
-    if (s.c.apx === 'cheb') notes.push(`The cutoff of a Chebyshev filter is the edge of its 0.5 dB ripple band. Measured from the gain at ${d.low ? 'DC' : 'high frequency'}, the gain is 3 dB down at ${eng(d.f3, 'Hz')}.`);
-    if (d.els.length % 2 === 0 && s.c.apx === 'cheb') notes.push(`An even-order Chebyshev filter needs a load of ${eng(d.rl, 'Ω')} for the response shown.`);
-    if ((s.c.e ?? 'exact') !== 'exact') notes.push(`With ${s.c.e} values the −3 dB point moves ${((d.f3 / (s.c.apx === 'cheb' ? find3dbExact(s) : d.fc) - 1) * 100).toFixed(1)} % from the exact design.`);
+    if (s.c.apx === 'cheb') notes.push(trf('The cutoff of a Chebyshev filter is the edge of its 0.5 dB ripple band. Measured from the gain at {at}, the gain is 3 dB down at {f3}.', { at: d.low ? tr('DC') : tr('high frequency'), f3: eng(d.f3, 'Hz') }));
+    if (d.els.length % 2 === 0 && s.c.apx === 'cheb') notes.push(trf('An even-order Chebyshev filter needs a load of {rl} for the response shown.', { rl: eng(d.rl, 'Ω') }));
+    if ((s.c.e ?? 'exact') !== 'exact') notes.push(trf('With {series} values the −3 dB point moves {pct} % from the exact design.', { series: s.c.e as string, pct: ((d.f3 / (s.c.apx === 'cheb' ? find3dbExact(s) : d.fc) - 1) * 100).toFixed(1) }));
   }
   if (!(d.fc > 0) || !isFinite(d.fc)) warnings.push('Enter positive values to get a cutoff.');
   return { v, outputs, notes, warnings, extra: d };
@@ -102,7 +103,7 @@ function formulas(s: CalcState) {
   }
   const n = Math.round(+(s.c.n ?? '3')), g = lcLadder(n, s.c.apx === 'cheb' ? 'cheb' : 'butter', true, true, 1, 1).g;
   return {
-    title: `${s.c.apx === 'cheb' ? 'Chebyshev 0.5 dB' : 'Butterworth'} ladder, prototype values g<sub>k</sub>`,
+    title: trf('{apx} ladder, prototype values g<sub>k</sub>', { apx: s.c.apx === 'cheb' ? tr('Chebyshev 0.5 dB') : tr('Butterworth') }),
     items: (s.c.tab === 'high'
       ? [{ lhs: 'C<sub>k</sub>', num: '1', den: '2πf<sub>c</sub>Z<sub>0</sub>g<sub>k</sub>' }, { lhs: 'L<sub>k</sub>', num: 'Z<sub>0</sub>', den: '2πf<sub>c</sub>g<sub>k</sub>' }]
       : [{ lhs: 'C<sub>k</sub>', num: 'g<sub>k</sub>', den: '2πf<sub>c</sub>Z<sub>0</sub>' }, { lhs: 'L<sub>k</sub>', num: 'g<sub>k</sub>Z<sub>0</sub>', den: '2πf<sub>c</sub>' }] as any[])
@@ -154,7 +155,7 @@ function targets(r: Solved | null, ctx: CalcContext, s: CalcState): { id: string
 }
 
 const actions: CalcAction[] = [
-  { id: 'place', label: 'Place as circuit', primary: true, ops: placeOps, open: (_s, r) => ({ view: 'schematic', note: `Placed the filter (${names(r.extra)}) with source V1 and probes IN and OUT.` }) },
+  { id: 'place', label: 'Place as circuit', primary: true, ops: placeOps, open: (_s, r) => ({ view: 'schematic', note: trf('Placed the filter ({names}) with source V1 and probes IN and OUT.', { names: names(r.extra) }) }) },
   {
     id: 'ac', label: 'Place and run AC analysis', ops: placeOps,
     open: (_s, r) => {
@@ -163,12 +164,12 @@ const actions: CalcAction[] = [
         view: 'split',
         analysis: { kind: 'ac', args: acSweep(d) },
         measurements: filterMeasurements(d),
-        note: `Placed the filter (${names(d)}) with source V1 and probes IN and OUT, then ran the AC analysis. The −3 dB point is checked against the calculator.`,
+        note: trf('Placed the filter ({names}) with source V1 and probes IN and OUT, then ran the AC analysis. The −3 dB point is checked against the calculator.', { names: names(d) }),
       };
     },
   },
   {
-    id: 'apply', label: (s, ctx) => { const t = targets(null, ctx, s); return `Apply to selected parts${t ? ` (${t.map(x => x.id).join(', ')})` : ''}`; },
+    id: 'apply', label: (s, ctx) => { const t = targets(null, ctx, s); return t ? trf('Apply to selected parts ({ids})', { ids: t.map(x => x.id).join(', ') }) : tr('Apply to selected parts'); },
     when: (s, ctx) => !!targets(null, ctx, s),
     ops: (s, r, ctx) => (targets(r, ctx, s) ?? []).map(t => ({ op: 'set', id: t.id, key: t.key, value: t.v } as Op)),
   },
@@ -214,8 +215,8 @@ const def: CalcDef = {
   suggest: (sel): CalcSuggestion | null => {
     const R = sel.find(p => p.type === 'res'), C = sel.find(p => p.type === 'cap'), L = sel.find(p => p.type === 'ind');
     const r = +R?.p?.r, c = +C?.p?.c, l = +L?.p?.l;
-    if (R && C && r > 0 && c > 0) return { why: `${R.id} ${eng(r, 'Ω')} and ${C.id} ${eng(c, 'F')} selected: RC low pass at ${eng(1 / (TWO_PI * r * c), 'Hz')}`, v: { r, c }, c: { cfg: 'RC' }, solve: 'f', parts: [R.id, C.id] };
-    if (R && L && r > 0 && l > 0) return { why: `${R.id} ${eng(r, 'Ω')} and ${L.id} ${eng(l, 'H')} selected: RL low pass at ${eng(r / (TWO_PI * l), 'Hz')}`, v: { r, l }, c: { cfg: 'RL' }, solve: 'f', parts: [R.id, L.id] };
+    if (R && C && r > 0 && c > 0) return { why: trf('{r} {rv} and {c} {cv} selected: RC low pass at {f}', { r: R.id, rv: eng(r, 'Ω'), c: C.id, cv: eng(c, 'F'), f: eng(1 / (TWO_PI * r * c), 'Hz') }), v: { r, c }, c: { cfg: 'RC' }, solve: 'f', parts: [R.id, C.id] };
+    if (R && L && r > 0 && l > 0) return { why: trf('{r} {rv} and {l} {lv} selected: RL low pass at {f}', { r: R.id, rv: eng(r, 'Ω'), l: L.id, lv: eng(l, 'H'), f: eng(r / (TWO_PI * l), 'Hz') }), v: { r, l }, c: { cfg: 'RL' }, solve: 'f', parts: [R.id, L.id] };
     return null;
   },
 };

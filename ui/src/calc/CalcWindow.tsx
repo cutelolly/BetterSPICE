@@ -37,7 +37,7 @@ export function matches(d: CalcDef, q: string): boolean {
 }
 const fmtIn = (x: number) => (isFinite(x) ? String(+x.toPrecision(4)) : '');
 export function fmtOut(o: Output): string {
-  if (o.text) return o.text;
+  if (o.text) return tr(o.text);
   if (!isFinite(o.value)) return '–';
   if (!o.unit) return String(+o.value.toPrecision(o.digits ?? 3));
   return eng(o.value, o.unit, o.digits ?? 3);
@@ -120,7 +120,7 @@ function FormulaBox({ f }: { f: { title: string; items: Formula[] } }) {
     <div class="calc-card">
       <div class="calc-lbl calc-ftitle" dangerouslySetInnerHTML={{ __html: tr(f.title) }} />
       <div class="calc-formula">
-        {f.items.map((x, i) => 'text' in x ? <Html key={i} s={x.text} /> : (
+        {f.items.map((x, i) => 'text' in x ? <Html key={i} s={tr(x.text)} /> : (
           <span key={i}><Html s={x.lhs} /> = {x.den ? <span class="frac"><Html s={x.num} /><Html s={x.den} /></span> : <Html s={x.num} />}</span>
         ))}
       </div>
@@ -289,7 +289,7 @@ function CalcView({ def }: { def: CalcDef }) {
         <button class="btn2" onClick={copy}>{tr('Copy values')}</button>
       </div>
       {acts.length > 0 && <p class="calc-note">{tr('The buttons place the circuit at a free spot in view, drawn with library symbols and wires, with a source and probes, as one step you can undo. Apply writes the values into the parts you selected.')}</p>}
-      {def.source && <p class="calc-src">{def.source}</p>}
+      {def.source && <p class="calc-src">{tr(def.source)}</p>}
       </div>
     </section>
   );

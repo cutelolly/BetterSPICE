@@ -300,6 +300,9 @@ div.diag-row { cursor: pointer; }
 .wave.with-read { grid-template-columns: minmax(0, 1fr) var(--wave-read-w, 300px); }
 .wave-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .wave-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 14px 0 56px; flex: none; }
+/* 指针停在某条曲线附近时，它的图例项底部亮起一条橙色小横条，与悬浮读数里高亮的那一行对应 */
+.wave-legend .lg, .sp-legend .lg { position: relative; }
+.wave-legend .lg[data-hi]::after, .sp-legend .lg[data-hi]::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 2px; border-radius: 1px; background: var(--accent); }
 .wave-plot { flex: 1; position: relative; overflow: hidden; min-width: 0; min-height: 0; cursor: crosshair; }
 .wave-plot canvas { position: absolute; left: 0; top: 0; display: block; }
 .wave-pane-x { position: absolute; z-index: 3; width: 22px; height: 20px; display: grid; place-items: center; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius-surface); background: var(--scope-bg); color: var(--muted); cursor: pointer; }
@@ -577,11 +580,43 @@ table.meas.spec td { white-space: normal; overflow-wrap: anywhere; }
 .imp-b { padding: 8px 22px 16px; overflow: auto; }
 .imp-row { padding: 6px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; font-size: 12px; }
 
-/* side: inspector scrolls on its own, measurements fill the rest with a virtual list */
+/* 右侧停靠区：竖向页签栏 + 内容体；检查器与 AI 共用同一侧栏。 */
 .side { display: flex; flex-direction: column; overflow: hidden; }
 .side > .panel.insp-panel { flex: 0 1 auto; max-height: 64%; overflow: auto; position: relative; }
 :root[style*="--meas-h"] .side > .panel.insp-panel { flex: 1 1 0; max-height: none; }
 :root[style*="--meas-h"] .side > .meas-panel { flex: none; height: var(--meas-h); }
+.side.app-side { flex-direction: row; }
+.side-body { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.side-rail {
+  flex: none; width: 30px; display: flex; flex-direction: column; align-items: stretch;
+  border-left: 1px solid var(--rule); background: var(--ground); order: 2; z-index: 3;
+}
+.side-rail-btn {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+  width: 29px; min-height: 48px; padding: 8px 0 7px; border: 0; border-radius: 0;
+  background: transparent; color: var(--muted); font-size: 12px; line-height: 1; white-space: nowrap;
+}
+.side-rail-btn > svg { flex: none; }
+/* 整个单词侧向排列；垂直方向的高度随单词长度收缩，避免文字上方出现大片空白。 */
+.side-rail-label {
+  writing-mode: vertical-rl; text-orientation: sideways;
+  max-height: 112px; overflow: hidden; text-overflow: ellipsis;
+}
+.side-rail-label > b { font: inherit; font-weight: 400; white-space: nowrap; }
+.side-rail-btn:hover { color: var(--text); background: var(--raised); }
+.side-rail-btn[aria-pressed='true'] { color: var(--text); background: var(--surface); }
+.side-rail-btn[aria-pressed='true']::before {
+  content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; background: var(--accent);
+}
+.side-rail-spacer { flex: 1 1 auto; }
+.side-rail-collapse { min-height: 34px; padding: 7px 0; border-top: 1px solid var(--rule); }
+.side-collapsed { width: 30px; min-width: 30px; }
+.side-collapsed .side-rail { border-left: 0; }
+.side-collapsed .side-rail-btn { width: 29px; }
+.side > .resizer { order: 0; }
+.side-body > .panel.insp-panel { flex: 0 1 auto; max-height: 64%; overflow: auto; position: relative; }
+:root[style*="--meas-h"] .side-body > .panel.insp-panel { flex: 1 1 0; max-height: none; }
+:root[style*="--meas-h"] .side-body > .meas-panel { flex: none; height: var(--meas-h); }
 .meas-panel { position: relative; }
 .meas-panel { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
 .meas-v { flex: 1; min-height: 0; }
@@ -612,11 +647,17 @@ table.meas.spec td { white-space: normal; overflow-wrap: anywhere; }
 .lvl.placeholder { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--rule)); }
 .var.planned { opacity: .55; }
 .dlg.expimg { width: 1000px; height: 640px; }
-.exp-b { flex: 1; min-height: 0; display: grid; grid-template-columns: 380px minmax(0, 1fr); }
-.exp-opts { padding: 14px 22px; border-right: 1px solid var(--rule); display: grid; gap: 14px; align-content: start; }
+.exp-b { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) min(380px, 44%); }
+/* 预览在左、设置区在右：DOM 仍是设置在前，用 order 放到第二列。 */
+.exp-opts { order: 2; padding: 14px 22px; border-left: 1px solid var(--rule); display: grid; gap: 14px; align-content: start; }
 .exp-row { display: grid; gap: 6px; font-weight: 600; }
 .exp-row .seg { justify-self: start; }
-.exp-prev { padding: 14px; display: grid; place-items: center; min-height: 0; overflow: auto; background: var(--ground); }
+.exp-prev { order: 1; padding: 14px; display: grid; place-items: center; min-height: 0; overflow: auto; background: var(--ground); }
+/* 窄窗口：设置区改到预览下方，避免两列都挤到无法阅读。 */
+@media (max-width: 760px) {
+  .exp-b { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; overflow: auto; }
+  .exp-opts { border-left: 0; border-top: 1px solid var(--rule); }
+}
 .exp-prev img { max-width: 100%; max-height: 100%; border: 1px solid var(--rule); }
 .logic-host { position: absolute; inset: 0; }
 .prow .btn2 { justify-self: start; }

@@ -164,7 +164,7 @@ export default function View({ a, set, full, Head, ctx, place }: AdvViewProps) {
   const gPart = <Group key="part" title={tr('Part')}>
     {pills('pkg', Object.keys(PKGT).map(k => [k, k] as [string, string]), v => pkgPatch(a, v))}
     <Sub>{tr('Zth j-c, Foster fit')}</Sub>
-    {a.fos.map((f: any, i: number) => <F2 key={i}><Num label={`Stage ${i + 1} R`} value={r.T.fos[i].r} unit="°C/W" onChange={x => setFos(i, 'r', x)} /><Num label={`Stage ${i + 1} τ`} value={f.t} unit="s" onChange={x => setFos(i, 't', x)} /></F2>)}
+    {a.fos.map((f: any, i: number) => <F2 key={i}><Num label={trf('Stage {n} R', { n: i + 1 })} value={r.T.fos[i].r} unit="°C/W" onChange={x => setFos(i, 'r', x)} /><Num label={trf('Stage {n} τ', { n: i + 1 })} value={f.t} unit="s" onChange={x => setFos(i, 't', x)} /></F2>)}
     <F2><Num label="θJC" value={r.rjc} unit="°C/W" onChange={x => set({ rjc: x })} /></F2>
   </Group>;
   const gTim = <Group key="tim" title={tr('Interface (TIM)')}>

@@ -8,6 +8,7 @@ import { ladderH, type El } from '../lib/num';
 import { ladderOps } from '../lib/ladder';
 import { ladderSketch } from '../lib/sketch';
 import { defaultsLC } from '../adv/lc/data';
+import { tr, trf } from '@/i18n/tr';
 
 const TWO_PI = 2 * Math.PI;
 const parallel = (s: CalcState) => s.c.tab === 'parallel';
@@ -76,12 +77,12 @@ const actions: CalcAction[] = [
           { name: 'Resonance gain at f0', kind: 'gain', signal: 'V(OUT)', args: { at: +x.f0.toPrecision(6) }, min: -0.05, max: 0.05 },
           { name: 'Resonance phase at f0', kind: 'phase', signal: 'V(OUT)', args: { at: +x.f0.toPrecision(6) }, min: -1, max: 1 },
         ],
-        note: `Placed the resonant circuit and ran the AC analysis. At f0 = ${eng(x.f0, 'Hz')} the gain must be 0 dB and the phase 0 degrees.`,
+        note: trf('Placed the resonant circuit and ran the AC analysis. At f0 = {f0} the gain must be 0 dB and the phase 0 degrees.', { f0: eng(x.f0, 'Hz') }),
       };
     },
   },
   {
-    id: 'apply', label: (_s, ctx) => { const l = ctx.selection.find(p => p.type === 'ind'), c = ctx.selection.find(p => p.type === 'cap'); return `Apply to selected parts${l && c ? ` (${l.id}, ${c.id})` : ''}`; },
+    id: 'apply', label: (_s, ctx) => { const l = ctx.selection.find(p => p.type === 'ind'), c = ctx.selection.find(p => p.type === 'cap'); return l && c ? trf('Apply to selected parts ({ids})', { ids: `${l.id}, ${c.id}` }) : tr('Apply to selected parts'); },
     when: (_s, ctx) => ctx.selection.some(p => p.type === 'ind') && ctx.selection.some(p => p.type === 'cap'),
     ops: (_s, r, ctx) => {
       const x = r.extra as ReturnType<typeof lcSolve>, l = ctx.selection.find(p => p.type === 'ind')!, c = ctx.selection.find(p => p.type === 'cap')!;
@@ -124,7 +125,7 @@ const def: CalcDef = {
   suggest: (sel): CalcSuggestion | null => {
     const L = sel.find(p => p.type === 'ind'), C = sel.find(p => p.type === 'cap');
     const l = +L?.p?.l, c = +C?.p?.c;
-    if (L && C && l > 0 && c > 0) return { why: `${L.id} ${eng(l, 'H')} and ${C.id} ${eng(c, 'F')} selected: resonance at ${eng(1 / (TWO_PI * Math.sqrt(l * c)), 'Hz')}`, v: { l, c }, solve: 'f', parts: [L.id, C.id] };
+    if (L && C && l > 0 && c > 0) return { why: trf('{l} {lv} and {c} {cv} selected: resonance at {f}', { l: L.id, lv: eng(l, 'H'), c: C.id, cv: eng(c, 'F'), f: eng(1 / (TWO_PI * Math.sqrt(l * c)), 'Hz') }), v: { l, c }, solve: 'f', parts: [L.id, C.id] };
     return null;
   },
 };

@@ -2,6 +2,8 @@
 //! Colours come from CSS custom properties defined by the page (`--tr1`, `--rule`, ...), so the
 //! print stylesheet can switch the whole report to a light ground.
 
+use crate::report::Lang;
+
 pub struct Trace<'a> {
     pub x: &'a [f64],
     pub y: &'a [f64],
@@ -263,6 +265,8 @@ pub struct Hist<'a> {
     pub nominal: Option<f64>,
     pub width: f64,
     pub height: f64,
+    /// 图内文字（限值、标称值、柱状提示）的语言。
+    pub lang: Lang,
 }
 
 /// Histogram as vector SVG. Bars inside the limits are drawn in the accent, bars outside in the fail colour.
@@ -290,13 +294,14 @@ pub fn histogram(h: &Hist) -> String {
         let bad = h.limit_min.is_some_and(|m| mid < m) || h.limit_max.is_some_and(|m| mid > m);
         let bh = c as f64 / cmax * ph;
         s.push_str(&format!(
-            "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" fill=\"{}\" fill-opacity=\"0.85\" stroke=\"var(--scope-bg)\" stroke-width=\"0.6\"><title>{} runs</title></rect>",
+            "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" fill=\"{}\" fill-opacity=\"0.85\" stroke=\"var(--scope-bg)\" stroke-width=\"0.6\"><title>{} {}</title></rect>",
             ml + i as f64 * bw,
             mt + ph - bh,
             bw,
             bh,
             if bad { "var(--danger)" } else { "var(--tr1)" },
-            c
+            c,
+            h.lang.t("runs", "次运行")
         ));
     }
     for t in ticks(h.lo, h.hi, 5.0) {
@@ -317,13 +322,13 @@ pub fn histogram(h: &Hist) -> String {
         }
     };
     if let Some(v) = h.limit_min {
-        line(v, "min limit", "var(--warn)", 0);
+        line(v, h.lang.t("min limit", "最小限值"), "var(--warn)", 0);
     }
     if let Some(v) = h.limit_max {
-        line(v, "max limit", "var(--warn)", 1);
+        line(v, h.lang.t("max limit", "最大限值"), "var(--warn)", 1);
     }
     if let Some(v) = h.nominal {
-        line(v, "nominal", "var(--info)", 2);
+        line(v, h.lang.t("nominal", "标称值"), "var(--info)", 2);
     }
     s.push_str("</svg>");
     s
@@ -371,7 +376,7 @@ mod tests {
         let marks = [Mark { vertical: true, value: 100.0, label: "-3 dB 100Hz", color: "var(--warn)" }, Mark { vertical: false, value: -3.0, label: "-3 dB", color: "var(--warn)" }, Mark { vertical: true, value: f64::NAN, label: "x", color: "red" }];
         let s = chart(&[Trace { x: &x, y: &y, color: "var(--tr1)", dashed: false, width: 1.5, label: "" }], &Axes { log_x: true, x_unit: "Hz", y_unit: "dB", marks: &marks, ..Axes::default() });
         assert!(s.contains("-3 dB 100Hz") && !s.contains("NaN") && !s.contains("inf") && !s.contains("<image"));
-        let h = histogram(&Hist { counts: &[1, 4, 9, 4, 1], lo: 0.0, hi: 5.0, unit: "V", title: "t", limit_min: Some(1.0), limit_max: Some(4.0), nominal: Some(2.5), width: 600.0, height: 200.0 });
+        let h = histogram(&Hist { counts: &[1, 4, 9, 4, 1], lo: 0.0, hi: 5.0, unit: "V", title: "t", limit_min: Some(1.0), limit_max: Some(4.0), nominal: Some(2.5), width: 600.0, height: 200.0, lang: Lang::En });
         assert!(h.contains("min limit") && h.contains("var(--danger)") && h.matches("<rect").count() >= 6, "{h}");
         let b = bars("sens", &[("R1".into(), 70.0, "70 %".into()), ("R2".into(), 0.0, "0 %".into())], 500.0);
         assert!(b.contains("70 %") && b.starts_with("<svg") && b.ends_with("</svg>"));

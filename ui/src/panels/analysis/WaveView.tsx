@@ -53,6 +53,8 @@ export interface WaveViewProps {
   rangeLag?: number;
   /** a legend entry is hovered (null when the pointer leaves) */
   onSeriesHover?: (name: string | null) => void;
+  /** the trace nearest the pointer in the plot changed (null when none): the live scope marks its legend chip with it */
+  onHotChange?: (name: string | null) => void;
   /** force the visible x range (e.g. a scope trigger); overrides zoom while set */
   xRange?: [number, number] | null;
   /** right-click on the plot (the browser menu is suppressed) */
@@ -816,16 +818,31 @@ export function WaveView(props: WaveViewProps) {
       const py = paneTop(e.pi) + paneH - ((v - a0) / (a1 - a0)) * paneH;
       return { s: e.s, ci: e.ci, pi: e.pi, v, py, d: isFinite(v) ? Math.abs(py - at[1]) : Infinity };
     });
-    // (the nearest trace of a linked plot is the one a click, Delete or the right-click menu means; few traces in a plain
-    // plot are not singled out)
+    // 指针最近的曲线（在触发距离内即算）：悬浮读数里高亮它的一行，图例项底部亮起横条，曲线本身加粗
     let hot: string | null = null;
-    if (!few || props.linked) { let m: typeof rows[number] | undefined; for (const r of rows) if (!m || r.d < m.d) m = r; if (m && m.d < NEAR_PX) hot = m.s.name; }
+    { let m: typeof rows[number] | undefined; for (const r of rows) if (!m || r.d < m.d) m = r; if (m && m.d < NEAR_PX) hot = m.s.name; }
     if (!few) rows = rows.sort((a, b) => a.d - b.d).slice(0, NEAR_ROWS);
     return { rows, of: cand.length, hot };
   };
   const near: Near | null = hov ? nearestAt(hov) : null;
   useEffect(() => { if (props.linked) plotHot.value = near?.hot ?? null; }, [near?.hot]);
   useEffect(() => () => { if (props.linked) plotHot.value = null; }, []);
+  // 指针所在的那条曲线，其图例项底部亮起一条橙色小横条：直接标记 DOM，避免为此订阅信号而重渲染整个分析面板。
+  // 用 data-hi 属性而不是类名，preact 重渲染改写类名时横条也不会丢。
+  const legendRef = useRef<HTMLDivElement>(null);
+  const lastHot = useRef<string | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    const hot = near?.hot ?? null;
+    if (lastHot.current !== hot) {
+      lastHot.current = hot;
+      const box = legendRef.current;
+      if (box) for (const el of Array.from(box.querySelectorAll<HTMLElement>('[data-trace]'))) {
+        if (el.dataset.trace === hot) el.setAttribute('data-hi', ''); else el.removeAttribute('data-hi');
+      }
+    }
+    // 每次渲染都通知外部图例（面板头部可能在期间重建了），由接收方做幂等切换
+    props.onHotChange?.(hot);
+  });
   const shown = (s: Series) => (props.nameOf ? props.nameOf(s.name) : s.name);
   // a kept reference trace's row also says how far the live trace is from it ("Δ +12.3 mV"): live minus reference
   const refDelta = (s: Series, v: number, at: number) => {
@@ -839,8 +856,8 @@ export function WaveView(props: WaveViewProps) {
     <div class={'wave' + (showRead ? ' with-read' : '')}>
       <div class="wave-main">
       {props.legend && (allSeries.length > 0 || props.legendItems) && (
-        <div class="wave-legend">
-          {props.legendItems ?? allSeries.map(({ s, ci }) => <span key={s.name + ci} class="lg" onMouseEnter={() => props.onSeriesHover?.(s.name)} onMouseLeave={() => props.onSeriesHover?.(null)}><i style={{ background: cssColour(s, ci) }} />{shown(s)}</span>)}
+        <div class="wave-legend" ref={legendRef}>
+          {props.legendItems ?? allSeries.map(({ s, ci }) => <span key={s.name + ci} class="lg" data-trace={s.name} onMouseEnter={() => props.onSeriesHover?.(s.name)} onMouseLeave={() => props.onSeriesHover?.(null)}><i style={{ background: cssColour(s, ci) }} />{shown(s)}</span>)}
           {props.legendExtra}
         </div>
       )}
@@ -858,7 +875,9 @@ export function WaveView(props: WaveViewProps) {
           const tx = toX(hov[0]);
           const flip = hov[0] > size.w - 230;
           const hasMore = near.of > near.rows.length;
-          const fit = fitTip(near.rows.length, hasMore, size.h, hov[1]);
+          // the card stays inside the plot area: the strip under it holds the axis labels and the highlighted
+          // current frequency, which the pointer card must never cover
+          const fit = fitTip(near.rows.length, hasMore, size.h - axisPadB, hov[1]);
           // a pane too short for every row keeps the nearest traces, in their own order
           const keep = fit.rows < near.rows.length ? new Set([...near.rows].sort((a, b) => a.d - b.d).slice(0, fit.rows)) : null;
           const rows = keep ? near.rows.filter(r => keep.has(r)) : near.rows;

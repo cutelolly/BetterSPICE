@@ -279,6 +279,8 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 /* View > Hide library / inspector / dock (state/ui.ts hiddenPanes): the pane's track collapses to 0 */
 .app.hide-lib { --lib-w: 0px; } .app.hide-lib > .lib { display: none; }
 .app.hide-side { --side-w: 0px; } .app.hide-side > .side { display: none; }
+/* 折叠为竖向图标条：只收窄右侧网格列，不影响 View 菜单的完全隐藏。 */
+.app.side-is-collapsed:not(.hide-side) { --side-w: 30px; }
 .app.hide-dock:not(.m-split) { grid-template-rows: 34px 50px minmax(0, 1fr) 0 26px; } .app.hide-dock:not(.m-split) > .scope { display: none; }
 
 /* pop-out windows (panels/scope/popout.ts): the dock or some scopes in their own OS window */

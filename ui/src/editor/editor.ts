@@ -2211,7 +2211,7 @@ export class Editor {
       const at = this.snap(sx, sy), kind = t.kind;
       const put = (name: string) => C.applyOps(kind === 'global' ? { op: 'global', name, at } : { op: 'port', name, at });
       if (t.name) { put(t.name); return; }
-      inlineEdit(this.host, sx, sy, { label: kind === 'global' ? 'Global label name' : 'Sheet port name', value: kind === 'global' ? 'SDA' : 'IN', validate: validName, hint: 'Enter to place · Esc to cancel', onCommit: put });
+      inlineEdit(this.host, sx, sy, { label: kind === 'global' ? tr('Global label name') : tr('Sheet port name'), value: kind === 'global' ? 'SDA' : 'IN', validate: validName, hint: tr('Enter to place · Esc to cancel'), onCommit: put });
       return;
     }
     if (t.kind === 'graphic') {
@@ -2227,7 +2227,7 @@ export class Editor {
       const at = this.snap(sx, sy);
       if (t.name) { C.applyOps({ op: 'label', name: t.name, at }); return; }
       inlineEdit(this.host, sx, sy, {
-        label: 'Net label name', value: suggestLabel(), validate: validName, hint: 'Enter to place · Esc to cancel',
+        label: tr('Net label name'), value: suggestLabel(), validate: validName, hint: tr('Enter to place · Esc to cancel'),
         onCommit: name => { C.applyOps({ op: 'label', name, at }); lastLabel = name; },
       });
       return;

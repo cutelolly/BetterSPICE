@@ -12,6 +12,36 @@ use crate::html::{esc, now_utc};
 use crate::plot::si;
 use crate::{device_class, fmt};
 
+/// 报表正文的输出语言：英文为基准（现有输出逐字不变），中文用于界面语言为 zh 时。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lang {
+    #[default]
+    En,
+    Zh,
+}
+
+impl Lang {
+    /// 是否为中文报表。
+    pub fn is_zh(self) -> bool {
+        self == Lang::Zh
+    }
+
+    /// 取一条静态文案：英文保持原样，中文取译文。
+    pub fn t<'a>(self, en: &'a str, zh: &'a str) -> &'a str {
+        if self.is_zh() {
+            zh
+        } else {
+            en
+        }
+    }
+}
+
+/// `language` 选项是否为中文：接受 zh、zh-CN、zh_CN，不区分大小写与下划线。
+pub fn is_zh_language(value: &str) -> bool {
+    let norm = value.trim().to_ascii_lowercase().replace('_', "-");
+    norm == "zh" || norm == "zh-cn"
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ReportOptions {
     /// Probe label for the FFT (default: the first probe).
@@ -40,6 +70,8 @@ pub struct ReportOptions {
     pub fft_window: Option<String>,
     /// `dark`, `light` or `auto` (the viewer's own colour scheme, the default). Print is always on paper.
     pub theme: Option<String>,
+    /// 报表正文语言：`zh`、`zh-CN`、`zh_CN`（不区分大小写）为中文，其它或缺省为英文。
+    pub language: Option<String>,
 }
 
 /// A kept reference run: x (time, swept value or frequency) and named series (volts or amperes, or gain in dB for AC).
@@ -66,19 +98,47 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("appendix", "Appendix"),
 ];
 
+/// 栏目标题：英文与 [`SECTIONS`] 一致，中文为报表语言为 zh 时的译名。
+pub fn section_title(id: &str, lang: Lang) -> &'static str {
+    match (id, lang) {
+        ("summary", Lang::Zh) => "摘要",
+        ("parts", Lang::Zh) => "原理图与元件",
+        ("tran", Lang::Zh) => "瞬态",
+        ("ac", Lang::Zh) => "交流分析",
+        ("dc", Lang::Zh) => "直流扫描与工作点",
+        ("step", Lang::Zh) => "参数步进",
+        ("tol", Lang::Zh) => "容差",
+        ("spectrum", Lang::Zh) => "频谱",
+        ("diagnostics", Lang::Zh) => "诊断与运行记录",
+        ("appendix", Lang::Zh) => "附录",
+        (_, Lang::Zh) => "",
+        (id, Lang::En) => SECTIONS.iter().find(|(k, _)| *k == id).map(|(_, t)| *t).unwrap_or(""),
+    }
+}
+
 impl ReportOptions {
     pub fn wants(&self, id: &str) -> bool {
         self.sections.as_ref().is_none_or(|s| s.iter().any(|x| x == id))
     }
 
+    /// 报表正文的语言；缺省或无法识别的值按英文处理。
+    pub fn lang(&self) -> Lang {
+        if self.language.as_deref().is_some_and(is_zh_language) {
+            Lang::Zh
+        } else {
+            Lang::En
+        }
+    }
+
     /// Options from a JSON object: `sections` (array or comma separated text), `runMissing`, `theme`, `fftProbe`,
-    /// `fftWindow`, `ran` (array) and `reference` ({kind, label, x, series: [{name, values}]}). Unknown section names are
+    /// `fftWindow`, `ran` (array), `language` and `reference` ({kind, label, x, series: [{name, values}]}). Unknown section names are
     /// refused with the list of valid ones.
     pub fn from_json(v: &Value) -> Result<ReportOptions, String> {
         let mut o = ReportOptions::default();
         let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(String::from);
         o.fft_probe = text("fftProbe");
         o.fft_window = text("fftWindow");
+        o.language = text("language");
         o.run_missing = v.get("runMissing").and_then(|x| x.as_bool()).unwrap_or(false);
         if let Some(t) = text("theme") {
             let t = t.to_ascii_lowercase();
@@ -402,26 +462,36 @@ pub fn param_text(v: &Value) -> String {
     }
 }
 
-pub fn model_source(kind: &str, p: &serde_json::Map<String, Value>) -> String {
+pub fn model_source(kind: &str, p: &serde_json::Map<String, Value>, lang: Lang) -> String {
     for k in ["lib", "file", "subckt", "model"] {
         if let Some(Value::String(s)) = p.get(k) {
-            return format!("{k}: {s}{}", if device_class(kind) == "exact" && k == "model" { " (parameters as listed; built-in ngspice equations)" } else { "" });
+            let suffix = if device_class(kind) == "exact" && k == "model" {
+                lang.t(" (parameters as listed; built-in ngspice equations)", "（参数按所列；使用内置 ngspice 方程）")
+            } else {
+                ""
+            };
+            return format!("{k}: {s}{suffix}");
         }
     }
     match device_class(kind) {
-        "exact" => "built-in, ngspice model equations and defaults (exact class)".into(),
-        "approximate" => "built-in behavioural model (approximate class)".into(),
+        "exact" => lang.t("built-in, ngspice model equations and defaults (exact class)", "内置，使用 ngspice 模型方程与默认值（精确类别）").into(),
+        "approximate" => lang.t("built-in behavioural model (approximate class)", "内置行为模型（近似类别）").into(),
         _ => "–".into(),
     }
 }
 
 /// The note under the part list about what the device classes mean.
-pub fn device_note() -> String {
-    "Exact-class parts use ngspice's own model equations and are compared with ngspice point by point. Approximate-class parts are built-in behavioural models. Vendor models are read from the library file named in the source column.".into()
+pub fn device_note(lang: Lang) -> String {
+    lang.t(
+        "Exact-class parts use ngspice's own model equations and are compared with ngspice point by point. Approximate-class parts are built-in behavioural models. Vendor models are read from the library file named in the source column.",
+        "精确类别元件使用 ngspice 自身的模型方程，并与 ngspice 逐点对比。近似类别元件为内置行为模型。厂商模型从“模型来源”列所指的库文件读取。",
+    )
+    .into()
 }
 
 /// Verification status of the device classes used (a table with its heading).
 pub fn status_table(c: &Circuit, o: &ReportOptions) -> String {
+    let lang = o.lang();
     let mut h = String::new();
     let status = load_status(o);
     // status key per part: "type:variant" (reg: "reg:<kind>") when the status has one, else the type
@@ -438,15 +508,36 @@ pub fn status_table(c: &Circuit, o: &ReportOptions) -> String {
     let mut kinds: Vec<String> = c.parts.iter().filter(|p| p.kind != "gnd").map(key).collect();
     kinds.sort();
     kinds.dedup();
-    h.push_str("<h3>Verification status of the device models used</h3><table class=\"tight\"><thead><tr><th>Device</th><th>Class</th><th>Status against ngspice</th><th class=\"n\">Worst error in the suite</th><th>Suite run</th></tr></thead>");
+    h.push_str(&format!(
+        "<h3>{}</h3><table class=\"tight\"><thead><tr><th>{}</th><th>{}</th><th>{}</th><th class=\"n\">{}</th><th>{}</th></tr></thead>",
+        lang.t("Verification status of the device models used", "所用器件模型的验证状态"),
+        lang.t("Device", "器件"),
+        lang.t("Class", "类别"),
+        lang.t("Status against ngspice", "相对 ngspice 的状态"),
+        lang.t("Worst error in the suite", "套件中的最大误差"),
+        lang.t("Suite run", "套件运行时间")
+    ));
     for k in &kinds {
         let st = status.iter().find(|s| &s.device == k);
         let (cls, txt, worst, date) = match st {
             Some(s) if s.class == "approximate" => (
                 s.class.clone(),
                 match s.approx_pct {
-                    Some(p) => format!("<span class=\"warn\">approximate +/-{} %</span> <span class=\"sub\">{}</span>", crate::approx::pct(p), esc(&s.approx_note)),
-                    None => format!("<span class=\"warn\">not measured</span> <span class=\"sub\">{}</span>", esc(&s.approx_note)),
+                    // 中文报表只给出误差范围：套件生成的说明是数据中的英文句子
+                    Some(p) => {
+                        if lang.is_zh() {
+                            format!("<span class=\"warn\">近似 ±{} %</span>", crate::approx::pct(p))
+                        } else {
+                            format!("<span class=\"warn\">approximate +/-{} %</span> <span class=\"sub\">{}</span>", crate::approx::pct(p), esc(&s.approx_note))
+                        }
+                    }
+                    None => {
+                        if lang.is_zh() {
+                            "<span class=\"warn\">未测量</span>".to_string()
+                        } else {
+                            format!("<span class=\"warn\">not measured</span> <span class=\"sub\">{}</span>", esc(&s.approx_note))
+                        }
+                    }
                 },
                 s.worst.clone(),
                 s.date.clone(),
@@ -454,7 +545,13 @@ pub fn status_table(c: &Circuit, o: &ReportOptions) -> String {
             Some(s) => (
                 s.class.clone(),
                 if s.analyses_pass == s.analyses {
-                    format!("<span class=\"pass\">verified</span> ({} of {} analyses in {} circuits)", s.analyses_pass, s.analyses, s.circuits)
+                    if lang.is_zh() {
+                        format!("<span class=\"pass\">已验证</span>（{} 个电路，{} / {} 项分析）", s.circuits, s.analyses_pass, s.analyses)
+                    } else {
+                        format!("<span class=\"pass\">verified</span> ({} of {} analyses in {} circuits)", s.analyses_pass, s.analyses, s.circuits)
+                    }
+                } else if lang.is_zh() {
+                    format!("<span class=\"warn\">部分验证</span>（{} / {} 项分析通过）", s.analyses_pass, s.analyses)
                 } else {
                     format!("<span class=\"warn\">partly verified</span> ({} of {} analyses pass)", s.analyses_pass, s.analyses)
                 },
@@ -463,14 +560,35 @@ pub fn status_table(c: &Circuit, o: &ReportOptions) -> String {
             ),
             None => (
                 device_class(k).to_string(),
-                if device_class(k) == "exact" { "<span class=\"warn\">not in the suite</span>".to_string() } else { "approximate class: not compared with ngspice point by point".to_string() },
+                if device_class(k) == "exact" {
+                    format!("<span class=\"warn\">{}</span>", lang.t("not in the suite", "不在套件中"))
+                } else {
+                    lang.t("approximate class: not compared with ngspice point by point", "近似类别：未与 ngspice 逐点对比").to_string()
+                },
                 "\u{2013}".into(),
                 "\u{2013}".into(),
             ),
         };
-        h.push_str(&format!("<tr><td>{}</td><td>{}</td><td>{}</td><td class=\"n\">{}</td><td class=\"sub\">{}</td></tr>", esc(k), esc(&cls), txt, esc(&worst), esc(&date)));
+        let cls_show = match cls.as_str() {
+            "exact" => lang.t("exact", "精确"),
+            "approximate" => lang.t("approximate", "近似"),
+            _ => cls.as_str(),
+        };
+        // 套件把近似类别的误差写成 “approximate ±x %”，中文报表换成 “近似 ±x %”
+        let worst_show = if lang.is_zh() {
+            worst.strip_prefix("approximate ").map(|r| format!("近似 {r}")).unwrap_or_else(|| worst.clone())
+        } else {
+            worst.clone()
+        };
+        h.push_str(&format!("<tr><td>{}</td><td>{}</td><td>{}</td><td class=\"n\">{}</td><td class=\"sub\">{}</td></tr>", esc(k), esc(cls_show), txt, esc(&worst_show), esc(&date)));
     }
-    h.push_str("</table><p class=\"sub\">Exact-class devices are compared with ngspice by <code>bspice verify</code>. Tolerances are in docs/VERIFICATION.md.</p>");
+    h.push_str(&format!(
+        "</table><p class=\"sub\">{}</p>",
+        lang.t(
+            "Exact-class devices are compared with ngspice by <code>bspice verify</code>. Tolerances are in docs/VERIFICATION.md.",
+            "精确类别器件由 <code>bspice verify</code> 与 ngspice 对比。容差见 docs/VERIFICATION.md。"
+        )
+    ));
     h
 }
 
@@ -706,6 +824,49 @@ mod tests {
         let o = opts(serde_json::json!({"sections": ["tran"], "reference": {"kind": "tran", "label": "Transient 1 ms", "x": [0, 0.0005, 0.001], "series": [{"name": "V out", "values": [4, 4.5, 4]}]}}));
         let html = build(&doc, "d.bsc", &o).unwrap();
         assert!(html.contains("stroke-dasharray=\"5 4\"") && html.contains("kept reference run, Transient 1 ms"), "{}", body(&html));
+    }
+
+    #[test]
+    fn the_report_follows_the_interface_language() {
+        let doc = divider(serde_json::json!({}), serde_json::json!({}));
+        let en = build(&doc, "d.bsc", &opts(serde_json::json!({"sections": ["summary", "parts"]}))).unwrap();
+        let zh = build(&doc, "d.bsc", &opts(serde_json::json!({"sections": ["summary", "parts"], "language": "zh-CN"}))).unwrap();
+        assert!(en.contains("Schematic and parts") && en.contains("Verdicts") && en.contains("Part list"), "{}", body(&en));
+        assert!(zh.contains("原理图与元件") && zh.contains("结论") && zh.contains("元件清单"), "{}", body(&zh));
+        assert!(!zh.contains("Schematic and parts") && !zh.contains("Part list") && !zh.contains("Verdicts"), "中文报表不应留下英文栏目名");
+        assert!(zh.contains("lang=\"zh\"") && en.contains("lang=\"en\""));
+        // 全部栏目一起构建时，中文报表里不应留下英文栏目、标题或提示句
+        let full = build(&doc, "d.bsc", &opts(serde_json::json!({"language": "zh"}))).unwrap();
+        for gone in [
+            "Schematic and parts",
+            "Part list",
+            "Verdicts",
+            "Named measurements",
+            "was not run",
+            "Settings used",
+            "Verification status of the device models used",
+            "Generated by BetterSPICE. Print",
+            "Operating point against ratings",
+            "Toleranced parts",
+            "Gain and bandwidth",
+            "Measurements per step",
+            "Convergence doctor",
+            "SPICE netlist",
+            "Diagnostics and run notes",
+            "Analyses in this report",
+            "Tolerance not run",
+        ] {
+            assert!(!full.contains(gone), "中文报表中仍有英文：{gone}");
+        }
+        // 动态句子也要有中文版本
+        let ran = build(&doc, "d.bsc", &opts(serde_json::json!({"language": "zh", "runMissing": true, "sections": ["tran"]}))).unwrap();
+        assert!(ran.contains("0 至") && ran.contains("最大步长") && ran.contains("积分方法"), "{}", body(&ran));
+        assert!(!ran.contains("0 to ") && !ran.contains("points kept"), "瞬态说明仍是英文");
+        // zh、zh_CN 与任意大小写都按中文处理；缺省或其它值是英文
+        assert_eq!(ReportOptions::from_json(&serde_json::json!({"language": "ZH_cn"})).unwrap().lang(), Lang::Zh);
+        assert_eq!(ReportOptions::from_json(&serde_json::json!({"language": "zh"})).unwrap().lang(), Lang::Zh);
+        assert_eq!(ReportOptions::from_json(&serde_json::json!({"language": "en"})).unwrap().lang(), Lang::En);
+        assert_eq!(ReportOptions::default().lang(), Lang::En);
     }
 
     #[test]

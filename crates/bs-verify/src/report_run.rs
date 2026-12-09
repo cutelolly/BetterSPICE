@@ -10,7 +10,7 @@ use bs_engine::tolerance::{self, Base, Mode, Out, RunResult};
 use bs_engine::{Circuit, Diag, OpResult, Waves};
 use serde_json::Value;
 
-use crate::report::{AcSettings, Probe, ReportOptions};
+use crate::report::{AcSettings, Lang, Probe, ReportOptions};
 use crate::spectrum::{self, Distortion, Spectrum};
 
 /// A note on a section: the analysis was not run, or it failed.
@@ -129,11 +129,18 @@ impl Ctx<'_> {
     pub fn note(&mut self, sec: &'static str, failed: bool, what: &str, why: impl Into<String>) {
         self.msgs.entry(sec).or_default().push(Msg { failed, what: what.into(), why: why.into() });
     }
+    /// 报表正文语言（来自 [`ReportOptions::language`]）。
+    pub fn lang(&self) -> Lang {
+        self.o.lang()
+    }
     pub fn method_name(&self) -> &'static str {
-        match self.so.method {
-            Method::Trap => "trapezoidal",
-            Method::Gear => "Gear-2",
-            Method::Euler => "backward Euler",
+        match (self.so.method, self.lang()) {
+            (Method::Trap, Lang::Zh) => "梯形法",
+            (Method::Gear, Lang::Zh) => "Gear-2",
+            (Method::Euler, Lang::Zh) => "后向欧拉",
+            (Method::Trap, _) => "trapezoidal",
+            (Method::Gear, _) => "Gear-2",
+            (Method::Euler, _) => "backward Euler",
         }
     }
 }
@@ -265,17 +272,22 @@ pub fn applicable(defs: &[MeasureDef], base: &str) -> Vec<MeasureDef> {
 
 /// Measurements for a tolerance or step analysis when the circuit has none: the final value of the first signals, or the
 /// -3 dB frequency and a mid-band gain of the first AC signal (as the app does).
-pub fn auto_defs(base: &str, names: &[String], f_mid: Option<f64>) -> Vec<MeasureDef> {
+pub fn auto_defs(base: &str, names: &[String], f_mid: Option<f64>, lang: Lang) -> Vec<MeasureDef> {
     let mk = |name: String, kind: &str, signal: &str, at: Option<f64>| MeasureDef { name, kind: kind.into(), signal: signal.into(), at, ..Default::default() };
     if base == "ac" {
         let Some(s) = names.first() else { return vec![] };
-        let mut v = vec![mk(format!("{s} -3 dB frequency"), "bw3db", s, None)];
+        let mut v = vec![mk(format!("{s}{}", lang.t(" -3 dB frequency", " -3 dB 频率")), "bw3db", s, None)];
         if let Some(f) = f_mid {
-            v.push(mk(format!("{s} gain at {} Hz", crate::report_html::sig4(f)), "gain", s, Some(f)));
+            let name = if lang.is_zh() {
+                format!("{s} 在 {} Hz 的增益", crate::report_html::sig4(f))
+            } else {
+                format!("{s} gain at {} Hz", crate::report_html::sig4(f))
+            };
+            v.push(mk(name, "gain", s, Some(f)));
         }
         return v;
     }
-    names.iter().take(3).map(|s| mk(if base == "op" { s.clone() } else { format!("{s} final") }, if base == "op" { "value" } else { "final" }, s, None)).collect()
+    names.iter().take(3).map(|s| mk(if base == "op" { s.clone() } else { format!("{s}{}", lang.t(" final", " 终值")) }, if base == "op" { "value" } else { "final" }, s, None)).collect()
 }
 
 /// Series named after the probes, so a measurement can say "V out" as it can in the app.
@@ -311,13 +323,13 @@ pub fn eval_out(defs: &[MeasureDef], out: &Out, probes: &[Probe]) -> Vec<Measure
 
 // ------------------------------------------------------------------------------------------------ the runs
 
-fn run_diags_of(d: &[Diag]) -> String {
-    d.iter().find(|x| x.is_error()).or(d.first()).map(|x| format!("{} {}", x.message, x.fix).trim().to_string()).unwrap_or_else(|| "The run failed.".into())
+fn run_diags_of(d: &[Diag], lang: Lang) -> String {
+    d.iter().find(|x| x.is_error()).or(d.first()).map(|x| format!("{} {}", x.message, x.fix).trim().to_string()).unwrap_or_else(|| lang.t("The run failed.", "运行失败。").into())
 }
 
 fn base_out(cx: &Ctx, c: &Circuit, base: &str) -> Result<(Out, Base), String> {
     let b = base_of(cx, base)?;
-    let mut out = tolerance::run_base(c, &b).map_err(|d| run_diags_of(&d))?;
+    let mut out = tolerance::run_base(c, &b).map_err(|d| run_diags_of(&d, cx.lang()))?;
     if let Out::Waves(w) = &mut out {
         add_probe_series(w, &cx.probes);
     }
@@ -326,14 +338,15 @@ fn base_out(cx: &Ctx, c: &Circuit, base: &str) -> Result<(Out, Base), String> {
 
 /// The analysis a tolerance or step run repeats, with the settings of its own tab.
 pub fn base_of(cx: &Ctx, base: &str) -> Result<Base, String> {
+    let lang = cx.lang();
     Ok(match base {
         "op" => Base::Op,
         "ac" => {
-            let a = saved_ac(cx).or_else(|| first_source(cx.c, &["vsin", "vdc", "vpulse", "isin", "idc"]).map(|source| AcSettings { source, fstart: 1.0, fstop: 1e6, ppd: 20 })).ok_or("The AC analysis needs an input source and the circuit has none.")?;
+            let a = saved_ac(cx).or_else(|| first_source(cx.c, &["vsin", "vdc", "vpulse", "isin", "idc"]).map(|source| AcSettings { source, fstart: 1.0, fstop: 1e6, ppd: 20 })).ok_or(lang.t("The AC analysis needs an input source and the circuit has none.", "交流分析需要输入源，而此电路没有。"))?;
             Base::Ac { source: a.source, f_start: a.fstart, f_stop: a.fstop, ppd: a.ppd }
         }
         "dc" => {
-            let d = dc_from(cx, block(cx.c, "dc")).ok_or("The DC sweep needs a swept source (a DC voltage or current source) and a step that moves from start to stop.")?;
+            let d = dc_from(cx, block(cx.c, "dc")).ok_or(lang.t("The DC sweep needs a swept source (a DC voltage or current source) and a step that moves from start to stop.", "直流扫描需要一个被扫描的源（直流电压源或电流源），以及能从起点步进到终点的步长。"))?;
             Base::Dc { source: d.source, start: d.start, stop: d.stop, step: d.step }
         }
         _ => {
@@ -451,6 +464,7 @@ pub const STEP_WRITE: &str = "Writing the report";
 pub fn run_all(cx: &mut Ctx) {
     use crate::report_progress as prog;
     let o = cx.o;
+    let lang = o.lang();
     let want = |id: &str| o.wants(id);
     let need_tran = avail(cx, "tran") && (want("tran") || want("spectrum") || want("summary"));
     let need_ac = avail(cx, "ac") && (want("ac") || want("summary"));
@@ -478,7 +492,7 @@ pub fn run_all(cx: &mut Ctx) {
             }
             Err(d) => {
                 cx.run_diags.extend(d.iter().cloned());
-                cx.note("dc", true, "The operating point", run_diags_of(&d));
+                cx.note("dc", true, lang.t("The operating point", "工作点"), run_diags_of(&d, lang));
             }
         }
     }
@@ -499,13 +513,13 @@ pub fn run_all(cx: &mut Ctx) {
                     cx.tran = Some(TranRun { stop, max_step: ms, w });
                 }
                 Err(d) => {
-                    cx.note("tran", true, "The transient", run_diags_of(&d));
+                    cx.note("tran", true, lang.t("The transient", "瞬态"), run_diags_of(&d, lang));
                     cx.run_diags.extend(d);
                 }
             }
         }
     } else if want("tran") {
-        cx.note("tran", false, "The transient", "Run a transient in the app first, or tick \"run what is missing\" when you generate the report.");
+        cx.note("tran", false, lang.t("The transient", "瞬态"), lang.t("Run a transient in the app first, or tick \"run what is missing\" when you generate the report.", "请先在应用中运行瞬态分析，或在生成报告时勾选“运行缺失项”。"));
     }
     // AC
     if prog::stop_now() {
@@ -520,14 +534,14 @@ pub fn run_all(cx: &mut Ctx) {
                     cx.ac = Some(AcRun { s: a, r });
                 }
                 Err(d) => {
-                    cx.note("ac", true, "The AC analysis", run_diags_of(&d));
+                    cx.note("ac", true, lang.t("The AC analysis", "交流分析"), run_diags_of(&d, lang));
                     cx.run_diags.extend(d);
                 }
             },
-            None => cx.note("ac", false, "The AC analysis", "The circuit has no input source to drive it. Add a source or set the AC input in the simulation setup."),
+            None => cx.note("ac", false, lang.t("The AC analysis", "交流分析"), lang.t("The circuit has no input source to drive it. Add a source or set the AC input in the simulation setup.", "此电路没有可驱动的输入源。请添加源，或在仿真设置中指定交流输入。")),
         }
     } else if want("ac") {
-        cx.note("ac", false, "The AC analysis", "Run an AC sweep in the app first, or tick \"run what is missing\" when you generate the report.");
+        cx.note("ac", false, lang.t("The AC analysis", "交流分析"), lang.t("Run an AC sweep in the app first, or tick \"run what is missing\" when you generate the report.", "请先在应用中运行交流扫描，或在生成报告时勾选“运行缺失项”。"));
     }
     // DC sweep
     if prog::stop_now() {
@@ -543,14 +557,14 @@ pub fn run_all(cx: &mut Ctx) {
                     cx.dc = Some(DcRun { source: d.source, start: d.start, stop: d.stop, step: d.step, w });
                 }
                 Err(dg) => {
-                    cx.note("dc", true, "The DC sweep", run_diags_of(&dg));
+                    cx.note("dc", true, lang.t("The DC sweep", "直流扫描"), run_diags_of(&dg, lang));
                     cx.run_diags.extend(dg);
                 }
             },
-            None => cx.note("dc", false, "The DC sweep", "The circuit has no DC source to sweep, or the sweep range is not valid."),
+            None => cx.note("dc", false, lang.t("The DC sweep", "直流扫描"), lang.t("The circuit has no DC source to sweep, or the sweep range is not valid.", "此电路没有可扫描的直流源，或扫描范围无效。")),
         }
     } else if want("dc") {
-        cx.note("dc", false, "The DC sweep", "Run a DC sweep in the app first, or tick \"run what is missing\" when you generate the report. The operating point below needs no sweep.");
+        cx.note("dc", false, lang.t("The DC sweep", "直流扫描"), lang.t("Run a DC sweep in the app first, or tick \"run what is missing\" when you generate the report. The operating point below needs no sweep.", "请先在应用中运行直流扫描，或在生成报告时勾选“运行缺失项”。下面的工作点不需要扫描。"));
     }
     // parameter step
     if prog::stop_now() {
@@ -561,7 +575,7 @@ pub fn run_all(cx: &mut Ctx) {
             prog::stage(STEP_STEP);
             run_step(cx);
         } else {
-            cx.note("step", false, "The parameter step", "Run a parameter step in the app first, or tick \"run what is missing\" when you generate the report.");
+            cx.note("step", false, lang.t("The parameter step", "参数步进"), lang.t("Run a parameter step in the app first, or tick \"run what is missing\" when you generate the report.", "请先在应用中运行参数步进，或在生成报告时勾选“运行缺失项”。"));
         }
     }
     // tolerance
@@ -572,7 +586,7 @@ pub fn run_all(cx: &mut Ctx) {
         prog::stage(STEP_TOL);
         run_tol(cx);
     } else if want("tol") {
-        cx.note("tol", false, "The tolerance analysis", "Run a tolerance analysis in the app first, or tick \"run what is missing\" when you generate the report.");
+        cx.note("tol", false, lang.t("The tolerance analysis", "容差分析"), lang.t("Run a tolerance analysis in the app first, or tick \"run what is missing\" when you generate the report.", "请先在应用中运行容差分析，或在生成报告时勾选“运行缺失项”。"));
     }
     // spectrum
     if prog::stop_now() {
@@ -584,27 +598,27 @@ pub fn run_all(cx: &mut Ctx) {
             run_fft(cx);
         } else if avail(cx, "fft") {
             if !cx.msgs.contains_key("tran") {
-                cx.note("spectrum", false, "The spectrum", "It needs a transient result, and none was available.");
+                cx.note("spectrum", false, lang.t("The spectrum", "频谱"), lang.t("It needs a transient result, and none was available.", "它需要瞬态结果，但当前没有可用的瞬态结果。"));
             } else {
-                cx.note("spectrum", false, "The spectrum", "It needs a transient result, and the transient did not run (see the transient section).");
+                cx.note("spectrum", false, lang.t("The spectrum", "频谱"), lang.t("It needs a transient result, and the transient did not run (see the transient section).", "它需要瞬态结果，而瞬态并未运行（见瞬态章节）。"));
             }
         } else {
-            cx.note("spectrum", false, "The spectrum", "Open the FFT in the app first, or tick \"run what is missing\" when you generate the report.");
+            cx.note("spectrum", false, lang.t("The spectrum", "频谱"), lang.t("Open the FFT in the app first, or tick \"run what is missing\" when you generate the report.", "请先在应用中打开 FFT，或在生成报告时勾选“运行缺失项”。"));
         }
     }
     // named measurements on the runs that exist
     let defs = cx.defs.clone();
     for d in defs {
         let (res, on) = if is_ac_kind(&d.kind) {
-            (cx.ac.as_ref().map(|a| measure::eval(&defs_for_ac(std::slice::from_ref(&d), &cx.probes)[0], &Data::Ac(&a.r))), "AC")
+            (cx.ac.as_ref().map(|a| measure::eval(&defs_for_ac(std::slice::from_ref(&d), &cx.probes)[0], &Data::Ac(&a.r))), lang.t("AC", "交流"))
         } else if let Some(t) = &cx.tran {
-            (Some(measure::eval(&d, &Data::Waves(&t.w))), "transient")
+            (Some(measure::eval(&d, &Data::Waves(&t.w))), lang.t("transient", "瞬态"))
         } else if let Some(s) = &cx.dc {
-            (Some(measure::eval(&d, &Data::Waves(&s.w))), "DC sweep")
+            (Some(measure::eval(&d, &Data::Waves(&s.w))), lang.t("DC sweep", "直流扫描"))
         } else if let Some(op) = &cx.op {
-            (Some(measure::eval(&d, &Data::Op(op))), "operating point")
+            (Some(measure::eval(&d, &Data::Op(op))), lang.t("operating point", "工作点"))
         } else {
-            (None, "not run")
+            (None, lang.t("not run", "未运行"))
         };
         cx.meas.push(MeasRow { def: d, result: res, on });
     }
@@ -635,13 +649,13 @@ fn temp_runs(cx: &Ctx, get: &dyn Fn(&str) -> Option<String>, corners: bool) -> R
                     let k = ((b - a).abs() / s + 1e-9).floor() as usize + 1;
                     (0..k.min(12)).map(|i| a + (if b >= a { 1.0 } else { -1.0 }) * i as f64 * s).collect()
                 }
-                _ => return Err(format!("The temperatures \"{t}\" are not a list or a range such as -40 to 125 step 25.")),
+                _ => return Err(if cx.lang().is_zh() { format!("温度“{t}”既不是列表，也不是诸如 -40 to 125 step 25 的范围。") } else { format!("The temperatures \"{t}\" are not a list or a range such as -40 to 125 step 25.") }),
             }
         }
         _ => temps,
     };
     if temps.is_empty() || temps.iter().any(|t| !(-273.0..=1000.0).contains(t)) {
-        return Err("The step setup has no usable temperatures. Write them as -40, 25, 85 (degrees C).".into());
+        return Err(cx.lang().t("The step setup has no usable temperatures. Write them as -40, 25, 85 (degrees C).", "步进设置没有可用的温度。请写成 -40, 25, 85（单位 °C）。").into());
     }
     if !corners {
         return Ok((temps.iter().map(|&t| (format!("{} °C", num_label(t)), t, bs_engine::temperature::at(cx.c, t))).collect(), String::new(), String::new()));
@@ -649,9 +663,9 @@ fn temp_runs(cx: &Ctx, get: &dyn Fn(&str) -> Option<String>, corners: bool) -> R
     let sup = get("supply").filter(|s| !s.trim().is_empty());
     let src = match &sup {
         Some(s) => s.split('.').next().unwrap_or(s).trim().to_string(),
-        None => cx.c.parts.iter().find(|p| matches!(p.kind.as_str(), "vdc" | "battery")).map(|p| p.id.clone()).ok_or("Corners vary a supply, and the circuit has no DC source.")?,
+        None => cx.c.parts.iter().find(|p| matches!(p.kind.as_str(), "vdc" | "battery")).map(|p| p.id.clone()).ok_or(cx.lang().t("Corners vary a supply, and the circuit has no DC source.", "角点分析需要改变电源值，而此电路没有直流源。"))?,
     };
-    let part = cx.c.parts.iter().find(|p| p.id == src).ok_or_else(|| format!("The supply {src} is not a part of the circuit."))?;
+    let part = cx.c.parts.iter().find(|p| p.id == src).ok_or_else(|| if cx.lang().is_zh() { format!("电源 {src} 不是此电路中的元件。") } else { format!("The supply {src} is not a part of the circuit.") })?;
     let key = sup.as_deref().and_then(|s| s.split_once('.')).map(|(_, k)| k.to_string()).unwrap_or_else(|| match part.kind.as_str() {
         "idc" => "i".into(),
         "vsin" | "isin" => "dc".into(),
@@ -663,7 +677,7 @@ fn temp_runs(cx: &Ctx, get: &dyn Fn(&str) -> Option<String>, corners: bool) -> R
         values = vec![0.9 * nominal, nominal, 1.1 * nominal];
     }
     if values.is_empty() {
-        return Err(format!("Give the supply values of the corners (min, nominal, max of {src})."));
+        return Err(if cx.lang().is_zh() { format!("请给出角点分析中 {src} 的电源取值（最小、标称、最大）。") } else { format!("Give the supply values of the corners (min, nominal, max of {src}).") });
     }
     let unit = if key == "i" { "A" } else { "V" };
     let mut out = vec![];
@@ -689,20 +703,20 @@ fn run_step(cx: &mut Ctx) {
     }
     let param = get("param").or_else(|| cx.c.parts.iter().find(|p| p.kind == "res").map(|p| format!("{}.r", p.id)));
     let Some(param) = param else {
-        cx.note("step", false, "The parameter step", "The circuit has no resistor to vary and the step setup names no parameter.");
+        cx.note("step", false, cx.lang().t("The parameter step", "参数步进"), cx.lang().t("The circuit has no resistor to vary and the step setup names no parameter.", "此电路没有可变化的电阻，步进设置也没有指定参数。"));
         return;
     };
     let Some((part, key)) = param.split_once('.') else {
-        cx.note("step", true, "The parameter step", format!("The parameter \"{param}\" is not written as part.key, for example R1.r."));
+        cx.note("step", true, cx.lang().t("The parameter step", "参数步进"), if cx.lang().is_zh() { format!("参数“{param}”不是 part.key 的形式，例如 R1.r。") } else { format!("The parameter \"{param}\" is not written as part.key, for example R1.r.") });
         return;
     };
     if !cx.c.parts.iter().any(|p| p.id == part) {
-        cx.note("step", true, "The parameter step", format!("The parameter \"{param}\" names a part the circuit does not have."));
+        cx.note("step", true, cx.lang().t("The parameter step", "参数步进"), if cx.lang().is_zh() { format!("参数“{param}”所指的元件不在电路中。") } else { format!("The parameter \"{param}\" names a part the circuit does not have.") });
         return;
     }
     let values = parse_values(&get("values").unwrap_or_else(|| "100, 220, 470, 1k, 2.2k".into()));
     if values.is_empty() {
-        cx.note("step", true, "The parameter step", "The step setup has no readable values. Write them separated by commas, for example 1k, 2.2k, 4.7k.");
+        cx.note("step", true, cx.lang().t("The parameter step", "参数步进"), cx.lang().t("The step setup has no readable values. Write them separated by commas, for example 1k, 2.2k, 4.7k.", "步进设置没有可读取的取值。请用逗号分隔，例如 1k, 2.2k, 4.7k。"));
         return;
     }
     let base = base_name(get("base"));
@@ -710,7 +724,7 @@ fn run_step(cx: &mut Ctx) {
     let defs_saved = applicable(&cx.defs, &base);
     let (mut defs, mut auto) = (defs_saved, false);
     if defs.is_empty() {
-        defs = auto_defs(&base, &signal_names(cx, &base), None);
+        defs = auto_defs(&base, &signal_names(cx, &base), None, cx.lang());
         auto = true;
     }
     let mut runs = vec![];
@@ -756,7 +770,7 @@ fn run_temp_step(cx: &mut Ctx, get: &dyn Fn(&str) -> Option<String>, corners: bo
     let (plan, part, key) = match temp_runs(cx, get, corners) {
         Ok(p) => p,
         Err(e) => {
-            cx.note("step", true, "The temperature step", e);
+            cx.note("step", true, cx.lang().t("The temperature step", "温度步进"), e);
             return;
         }
     };
@@ -765,7 +779,7 @@ fn run_temp_step(cx: &mut Ctx, get: &dyn Fn(&str) -> Option<String>, corners: bo
     let mut defs = applicable(&cx.defs, &base);
     let mut auto = false;
     if defs.is_empty() {
-        defs = auto_defs(&base, &signal_names(cx, &base), None);
+        defs = auto_defs(&base, &signal_names(cx, &base), None, cx.lang());
         auto = true;
     }
     let mut runs = vec![];
@@ -815,13 +829,13 @@ fn run_tol(cx: &mut Ctx) {
     let seed = cfg.as_ref().and_then(|v| jnum(v, "seed")).unwrap_or(1.0).max(0.0) as u64;
     let parts = tolerance::tol_parts(cx.c);
     if parts.is_empty() {
-        cx.note("tol", false, "The tolerance analysis", "No part has a tolerance. Resistors (1 %), capacitors (10 %) and inductors (20 %) have one by default, other parts need a tolerance set.");
+        cx.note("tol", false, cx.lang().t("The tolerance analysis", "容差分析"), cx.lang().t("No part has a tolerance. Resistors (1 %), capacitors (10 %) and inductors (20 %) have one by default, other parts need a tolerance set.", "没有元件设置容差。电阻（1%）、电容（10%）和电感（20%）默认带容差，其他元件需要手动设置容差。"));
         return;
     }
     let base = match base_of(cx, &base_s) {
         Ok(b) => b,
         Err(e) => {
-            cx.note("tol", true, "The tolerance analysis", e);
+            cx.note("tol", true, cx.lang().t("The tolerance analysis", "容差分析"), e);
             return;
         }
     };
@@ -833,7 +847,7 @@ fn run_tol(cx: &mut Ctx) {
             Base::Ac { f_start, f_stop, .. } => Some((f_start * f_stop).sqrt()),
             _ => None,
         };
-        defs = auto_defs(&base_s, &signal_names(cx, &base_s), f_mid);
+        defs = auto_defs(&base_s, &signal_names(cx, &base_s), f_mid, cx.lang());
         auto = true;
     }
     let metric = get("metric").and_then(|m| defs.iter().position(|d| d.name.eq_ignore_ascii_case(&m))).unwrap_or(0);
@@ -854,7 +868,7 @@ fn run_tol(cx: &mut Ctx) {
                 (RunResult { values, measures, out: None, error: None }, out)
             }
             Err(d) => {
-                let msg = run_diags_of(&d);
+                let msg = run_diags_of(&d, cx.lang());
                 let measures = defs.iter().map(|m| MeasureResult { name: m.name.clone(), kind: m.kind.clone(), value: None, unit: String::new(), pass: measure::verdict(None, m.min, m.max), min: m.min, max: m.max, note: Some(msg.clone()) }).collect();
                 (RunResult { values, measures, out: None, error: Some(msg) }, Out::Op(OpResult::default()))
             }
@@ -862,7 +876,7 @@ fn run_tol(cx: &mut Ctx) {
     };
     let (nominal, nominal_out) = one(parts.iter().map(|p| p.nominal).collect());
     if let Some(e) = &nominal.error {
-        cx.note("tol", true, "The tolerance analysis", format!("The nominal run failed, so there is nothing to compare: {e}"));
+        cx.note("tol", true, cx.lang().t("The tolerance analysis", "容差分析"), if cx.lang().is_zh() { format!("标称运行失败，没有可对比的数据：{e}") } else { format!("The nominal run failed, so there is nothing to compare: {e}") });
         return;
     }
     let (x, nom_curves) = out_curves(cx, &nominal_out, None);
@@ -914,7 +928,7 @@ fn run_tol(cx: &mut Ctx) {
         Mode::Worst => {
             corners = Some("ordered");
             if defs.is_empty() {
-                cx.note("tol", true, "The tolerance analysis", format!("Worst case with {} toleranced parts needs a measurement to order the corners by. Add one, for example the final value of the output.", parts.len()));
+                cx.note("tol", true, cx.lang().t("The tolerance analysis", "容差分析"), if cx.lang().is_zh() { format!("最坏情况分析在 {} 个带容差元件下需要一个测量来排序角点。请添加测量，例如输出的终值。", parts.len()) } else { format!("Worst case with {} toleranced parts needs a measurement to order the corners by. Add one, for example the final value of the output.", parts.len()) });
                 return;
             }
             let m = metric.min(defs.len() - 1);
@@ -967,8 +981,15 @@ fn run_fft(cx: &mut Ctx) {
         None => cx.probes.first(),
     };
     let Some(p) = probe else {
-        let why = if cx.probes.is_empty() { "The circuit has no probes. Place a probe on the signal to analyse.".to_string() } else { format!("There is no probe \"{}\". Probes: {}.", want.unwrap_or_default(), cx.probes.iter().map(|p| p.label.as_str()).collect::<Vec<_>>().join(", ")) };
-        cx.note("spectrum", false, "The spectrum", why);
+        let zh = cx.lang().is_zh();
+        let why = if cx.probes.is_empty() {
+            cx.lang().t("The circuit has no probes. Place a probe on the signal to analyse.", "此电路没有探针。请在要分析的信号上放置探针。").to_string()
+        } else if zh {
+            format!("没有名为“{}”的探针。现有探针：{}。", want.unwrap_or_default(), cx.probes.iter().map(|p| p.label.as_str()).collect::<Vec<_>>().join(", "))
+        } else {
+            format!("There is no probe \"{}\". Probes: {}.", want.unwrap_or_default(), cx.probes.iter().map(|p| p.label.as_str()).collect::<Vec<_>>().join(", "))
+        };
+        cx.note("spectrum", false, cx.lang().t("The spectrum", "频谱"), why);
         return;
     };
     let Some(y) = crate::report::probe_values(&t.w, p) else { return };
@@ -977,7 +998,7 @@ fn run_fft(cx: &mut Ctx) {
     let from = cfg.as_ref().and_then(|v| jnum(v, "from")).unwrap_or(0.1).min(t.stop * 0.5).max(0.0);
     let k0 = t.w.t.partition_point(|&x| x < from);
     if t.w.t.len() - k0.min(t.w.t.len()) < 16 {
-        cx.note("spectrum", true, "The spectrum", "Not enough data for an FFT. Use a longer stop time or an earlier \"use data from\" time.");
+        cx.note("spectrum", true, cx.lang().t("The spectrum", "频谱"), cx.lang().t("Not enough data for an FFT. Use a longer stop time or an earlier \"use data from\" time.", "FFT 数据不足。请延长停止时间，或把“数据起点”设得更早。"));
         return;
     }
     let (u, dt) = spectrum::uniform_grid(&t.w.t[k0..], &y[k0..], points, spectrum::FFT_CAP);

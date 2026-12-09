@@ -169,6 +169,9 @@ export function symbolSvg(type: string, variant?: string, opts: { params?: Recor
   for (const p of s.pins) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
   const pad = 3;
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  // 太阳能电池的光箭头画在符号框之外（箭尾到 y≈-38），缩略图要把它纳入 viewBox，否则库里看不到箭头；
+  // 只扩缩略图，symbolBBox 不变，画布上的选择框仍按原框显示。
+  if (type === 'solar') y0 = Math.min(y0, -41);
   const w = x1 - x0, h = y1 - y0;
   const size = (opts.width ? ` width="${opts.width}"` : '') + (opts.height ? ` height="${opts.height}"` : '');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}"${size} fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${pen.out.join('')}</svg>`;

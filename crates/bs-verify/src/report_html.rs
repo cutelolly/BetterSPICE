@@ -4,6 +4,7 @@
 use bs_engine::measure::MeasureResult;
 
 use crate::html::esc;
+use crate::report::Lang;
 
 /// Barlow, embedded so the report is one file and looks the same offline (SIL Open Font License, ui/public/fonts).
 const FONT_400: &[u8] = include_bytes!("../../../ui/public/fonts/barlow-latin-400-normal.woff2");
@@ -62,14 +63,15 @@ pre.net{font-size:9px}
 "#;
 
 /// The page head: embedded fonts, styles, `theme` is "dark", "light" or "auto" (the viewer's own colour scheme).
-pub fn head(title: &str, theme: &str) -> String {
+pub fn head(title: &str, theme: &str, lang: Lang) -> String {
     let theme = match theme {
         "light" | "dark" => theme,
         _ => "auto",
     };
     let face = |w: u32, d: &[u8]| format!("@font-face{{font-family:Barlow;font-weight:{w};font-style:normal;font-display:swap;src:url(data:font/woff2;base64,{}) format('woff2')}}", b64(d));
     format!(
-        "<!doctype html>\n<html lang=\"en\" data-theme=\"{theme}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\">\n<title>{}</title>\n<style>{}{}{}{}{}</style></head><body>\n",
+        "<!doctype html>\n<html lang=\"{}\" data-theme=\"{theme}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\">\n<title>{}</title>\n<style>{}{}{}{}{}</style></head><body>\n",
+        if lang.is_zh() { "zh" } else { "en" },
         esc(title),
         face(400, FONT_400),
         face(500, FONT_500),
@@ -192,7 +194,7 @@ pub fn qm(x: f64, unit: &str) -> String {
 }
 
 /// A small ratio as a percent without an exponent ("0.000003 %").
-pub fn pct_fine(x: f64) -> String {
+pub fn pct_fine(x: f64, lang: Lang) -> String {
     if !x.is_finite() {
         return "\u{2013}".into();
     }
@@ -200,7 +202,7 @@ pub fn pct_fine(x: f64) -> String {
         return format!("{} %", sig4(x));
     }
     if x.abs() < 1e-6 {
-        return if x == 0.0 { "0 %".into() } else { "less than 0.0000001 %".into() };
+        return if x == 0.0 { "0 %".into() } else { lang.t("less than 0.0000001 %", "小于 0.0000001 %").into() };
     }
     let dec = (3.0 - x.abs().log10().floor()).clamp(3.0, 8.0) as usize;
     format!("{} %", trim_zeros(format!("{x:.dec$}")))
@@ -217,20 +219,28 @@ pub fn opt(v: Option<f64>, unit: &str) -> String {
     v.map(|x| q(x, unit)).unwrap_or_else(|| "\u{2013}".into())
 }
 
-pub fn limits_text(min: Option<f64>, max: Option<f64>, unit: &str) -> String {
+pub fn limits_text(min: Option<f64>, max: Option<f64>, unit: &str, lang: Lang) -> String {
     match (min, max) {
         (None, None) => "\u{2013}".into(),
-        (Some(a), None) => format!("min {}", qm(a, unit)),
-        (None, Some(b)) => format!("max {}", qm(b, unit)),
-        (Some(a), Some(b)) => format!("{} to {}", qm(a, unit), qm(b, unit)),
+        (Some(a), None) => format!("{} {}", lang.t("min", "最小"), qm(a, unit)),
+        (None, Some(b)) => format!("{} {}", lang.t("max", "最大"), qm(b, unit)),
+        (Some(a), Some(b)) => format!("{} {} {}", qm(a, unit), lang.t("to", "至"), qm(b, unit)),
     }
 }
 
-pub fn verdict_cell(pass: Option<bool>) -> &'static str {
-    match pass {
-        Some(true) => "<span class=\"pass\">PASS</span>",
-        Some(false) => "<span class=\"fail\">FAIL</span>",
-        None => "<span class=\"na\">no limit</span>",
+pub fn verdict_cell(pass: Option<bool>, lang: Lang) -> &'static str {
+    if lang.is_zh() {
+        match pass {
+            Some(true) => "<span class=\"pass\">通过</span>",
+            Some(false) => "<span class=\"fail\">失败</span>",
+            None => "<span class=\"na\">无限值</span>",
+        }
+    } else {
+        match pass {
+            Some(true) => "<span class=\"pass\">PASS</span>",
+            Some(false) => "<span class=\"fail\">FAIL</span>",
+            None => "<span class=\"na\">no limit</span>",
+        }
     }
 }
 
@@ -264,12 +274,20 @@ pub fn verdict_tile(title: &str, state: &str, text: &str, detail: &str) -> Strin
     format!("<div class=\"v {state}\"><b>{}</b><span>{}</span>{}</div>", esc(title), esc(text), if detail.is_empty() { String::new() } else { format!("<small>{}</small>", esc(detail)) })
 }
 
-pub fn not_run(what: &str, why: &str) -> String {
-    format!("<div class=\"note notrun\"><b>{} was not run.</b> {}</div>", esc(what), esc(why))
+pub fn not_run(what: &str, why: &str, lang: Lang) -> String {
+    if lang.is_zh() {
+        format!("<div class=\"note notrun\"><b>{what}未运行。</b> {}</div>", esc(why))
+    } else {
+        format!("<div class=\"note notrun\"><b>{} was not run.</b> {}</div>", esc(what), esc(why))
+    }
 }
 
-pub fn failed(what: &str, why: &str) -> String {
-    format!("<div class=\"note\"><b class=\"fail\">{} failed.</b> {}</div>", esc(what), esc(why))
+pub fn failed(what: &str, why: &str, lang: Lang) -> String {
+    if lang.is_zh() {
+        format!("<div class=\"note\"><b class=\"fail\">{what}失败。</b> {}</div>", esc(why))
+    } else {
+        format!("<div class=\"note\"><b class=\"fail\">{} failed.</b> {}</div>", esc(what), esc(why))
+    }
 }
 
 #[cfg(test)]
@@ -294,24 +312,25 @@ mod tests {
         assert_eq!(plain(61.8, "deg"), "61.8\u{b0}");
         assert_eq!(pct(97.5), "97.5 %");
         assert_eq!(pct(100.0), "100 %");
-        assert_eq!(pct_fine(0.0000031), "0.0000031 %");
-        assert_eq!(pct_fine(0.0123), "0.0123 %");
-        assert_eq!(pct_fine(12.34), "12.34 %");
-        assert_eq!(pct_fine(1e-9), "less than 0.0000001 %");
+        assert_eq!(pct_fine(0.0000031, Lang::En), "0.0000031 %");
+        assert_eq!(pct_fine(0.0123, Lang::En), "0.0123 %");
+        assert_eq!(pct_fine(12.34, Lang::En), "12.34 %");
+        assert_eq!(pct_fine(1e-9, Lang::En), "less than 0.0000001 %");
     }
 
     #[test]
     fn the_head_is_one_file_with_fonts_and_a_theme() {
-        let h = head("a <b>", "light");
+        let h = head("a <b>", "light", Lang::En);
         assert!(h.contains("data-theme=\"light\"") && h.contains("data:font/woff2;base64,") && h.contains("a &lt;b&gt;"));
         assert!(!h.contains("googleapis"), "no external request");
-        assert!(head("x", "weird").contains("data-theme=\"auto\""));
+        assert!(head("x", "weird", Lang::En).contains("data-theme=\"auto\""));
     }
 
     #[test]
     fn limits_read_in_words() {
-        assert_eq!(limits_text(None, None, "V"), "\u{2013}");
-        assert_eq!(limits_text(Some(4.5), Some(5.5), "V"), "4.5 V to 5.5 V");
-        assert_eq!(limits_text(None, Some(2.0), "%"), "max 2 %");
+        assert_eq!(limits_text(None, None, "V", Lang::En), "\u{2013}");
+        assert_eq!(limits_text(Some(4.5), Some(5.5), "V", Lang::En), "4.5 V to 5.5 V");
+        assert_eq!(limits_text(None, Some(2.0), "%", Lang::En), "max 2 %");
+        assert_eq!(limits_text(Some(4.5), Some(5.5), "V", Lang::Zh), "4.5 V 至 5.5 V");
     }
 }

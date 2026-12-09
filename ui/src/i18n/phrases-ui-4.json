@@ -211,7 +211,7 @@
   "One HTML file with the analyses you have run, each in its own section. It prints cleanly to PDF from the browser.": "单个 HTML 文件，包含已运行的各项分析，每项单独一节。可从浏览器清晰地打印为 PDF。",
   "desktop app only": "仅桌面应用",
   "Run what is missing": "运行缺失的分析",
-  "All sections": "全部章节",
+  "All sections": "全选",
   "Generate": "生成",
   "All scopes are in their own windows.": "所有示波器均位于独立窗口中。",
   "Bring them back": "将它们移回",

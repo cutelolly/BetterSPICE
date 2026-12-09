@@ -4,6 +4,7 @@ import type { CalcDef, CalcState, Solved, Output, Visual } from '../types';
 import type { Op as EditOp } from '../../editor/docops';
 import { pickWire } from './trace';
 import { zLine as advLine, zDefaults } from '../adv/impedance/model';
+import { trf } from '@/i18n/tr';
 
 const MIL = 2.54e-5, IN = 0.0254;
 const ETA0 = 376.730313668, C0 = 299792458;
@@ -155,7 +156,7 @@ function solve(s: CalcState): Solved {
     { label: 'Effective εr', value: r.eeff, unit: '', digits: 3, text: num(r.eeff, 3) },
     { label: 'Delay per mm', value: delayMm, unit: 'ps/mm', digits: 3, text: `${num(delayMm, 3)} ps/mm` },
     { label: 'Delay per inch', value: delayIn, unit: 'ps/in', digits: 3, text: `${num(delayIn, 3)} ps/in` },
-    { label: `Delay of ${eng(v.len, 'm')}`, value: tpd * v.len, unit: 's', digits: 3, text: eng(tpd * v.len, 's') },
+    { label: trf('Delay of {len}', { len: eng(v.len, 'm') }), value: tpd * v.len, unit: 's', digits: 3, text: eng(tpd * v.len, 's') },
     { label: 'L per length', value: Lp, unit: 'H/m', digits: 3, text: `${num(Lp * 1e6, 3)} nH/mm` },
     { label: 'C per length', value: Cp, unit: 'F/m', digits: 3, text: `${num(Cp * 1e-3 * 1e12, 3)} pF/mm` },
     { label: 'Width for target', value: wt ?? NaN, unit: 'mm', accent: s.solve === 'w', digits: 3, text: wt == null ? 'not reachable' : `${num(wt * 1e3, 3)} mm` },
@@ -290,7 +291,7 @@ const def: CalcDef = {
     });
     return [
       { kind: 'svg', title: 'Cross section', svg: xsSvg(k, r.v.w, r.v.h, r.v.t, r.v.s, r.v.h2, r.v.er, main), w: 400, h: 240 },
-      { kind: 'table', title: `${isDiff(k) ? 'Zdiff' : 'Z0'} against trace width`, head: ['Width', isDiff(k) ? 'Zdiff' : 'Z0', 'εeff'], rows, highlight: 2 },
+      { kind: 'table', title: trf('{z} against trace width', { z: isDiff(k) ? 'Zdiff' : 'Z0' }), head: ['Width', isDiff(k) ? 'Zdiff' : 'Z0', 'εeff'], rows, highlight: 2 },
     ];
   },
   actions: [

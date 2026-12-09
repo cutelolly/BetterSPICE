@@ -6,6 +6,7 @@ import { register, type CalcDef, type CalcState, type Solved, type Visual, type 
 import { placePins, defaultVariant } from '../../editor/symbols/catalog';
 import type { Op } from '../../editor/docops';
 import { ledDefaults } from '../adv/led/model';
+import { tr, trf } from '@/i18n/tr';
 
 type Pt = [number, number];
 
@@ -71,7 +72,7 @@ function solve(s: CalcState): Solved {
   }
   const vfT = m.v(iT);
   if (rExact <= 0) {
-    warnings.push(`Supply ${fmt(vs, 'V')} is below the string voltage ${fmt(cnt * vfT, 'V')} at ${fmt(iT, 'A')}. Raise the supply or use fewer LEDs in series.`);
+    warnings.push(trf('Supply {vs} is below the string voltage {vf} at {i}. Raise the supply or use fewer LEDs in series.', { vs: fmt(vs, 'V'), vf: fmt(cnt * vfT, 'V'), i: fmt(iT, 'A') }));
     rExact = 0;
   }
   const [lo, hi] = rExact > 0 ? around(rExact, series) : [0, 0];
@@ -84,20 +85,20 @@ function solve(s: CalcState): Solved {
   const pTot = vs * iAct;
   if (s.solve !== 'i') v.r = rStd;
   const rating = RATINGS.find(x => x >= pR * 2) ?? RATINGS[RATINGS.length - 1];
-  if (pR > 0.25) warnings.push(`Resistor ${fmt(pR, 'W')} is above the 0.25 W of a quarter-watt part. Use a ${fmt(rating, 'W')} resistor or lower the supply.`);
-  else if (pR > 0.125) warnings.push(`Resistor ${fmt(pR, 'W')}. A 1/8 W part runs hot, use 1/4 W or larger.`);
-  if (iAct > 0.03) warnings.push(`Current ${fmt(iAct, 'A')} is above the 20 to 30 mA of an indicator LED. Check the LED's absolute maximum current.`);
-  if (rExact > 0 && s.solve !== 'i' && Math.abs(iAct / iT - 1) > 0.1) warnings.push(`Nearest ${series} value gives ${fmt(iAct, 'A')}, ${Math.round(Math.abs(iAct / iT - 1) * 100)} % off target. Use E96 or two resistors in series.`);
+  if (pR > 0.25) warnings.push(trf('Resistor {p} is above the 0.25 W of a quarter-watt part. Use a {rating} resistor or lower the supply.', { p: fmt(pR, 'W'), rating: fmt(rating, 'W') }));
+  else if (pR > 0.125) warnings.push(trf('Resistor {p}. A 1/8 W part runs hot, use 1/4 W or larger.', { p: fmt(pR, 'W') }));
+  if (iAct > 0.03) warnings.push(trf("Current {i} is above the 20 to 30 mA of an indicator LED. Check the LED's absolute maximum current.", { i: fmt(iAct, 'A') }));
+  if (rExact > 0 && s.solve !== 'i' && Math.abs(iAct / iT - 1) > 0.1) warnings.push(trf('Nearest {series} value gives {i}, {pct} % off target. Use E96 or two resistors in series.', { series, i: fmt(iAct, 'A'), pct: Math.round(Math.abs(iAct / iT - 1) * 100) }));
   if (cnt * vfT > vs * 0.9 && rExact > 0) warnings.push('The LEDs drop over 90 % of the supply, so the current follows the supply and Vf closely. A current source holds it steadier.');
   const designing = s.solve !== 'i';
   const outputs = [
     designing ? { label: 'Standard value', value: rStd, unit: 'Ω', accent: true } : { label: 'LED current', value: iAct, unit: 'A', accent: true },
     ...(designing ? [{ label: 'Exact value', value: rExact, unit: 'Ω' }] : []),
-    ...(!designing || !(rExact > 0) || lo === hi ? [] : [{ label: `Neighbours in ${series}`, value: lo, unit: 'Ω', text: `${fmt(lo, 'Ω')} and ${fmt(hi, 'Ω')}` }]),
+    ...(!designing || !(rExact > 0) || lo === hi ? [] : [{ label: trf('Neighbours in {series}', { series }), value: lo, unit: 'Ω', text: `${fmt(lo, 'Ω')}${tr(' and ')}${fmt(hi, 'Ω')}` }]),
     ...(designing ? [{ label: 'Current with it', value: iAct, unit: 'A' }] : []),
     { label: 'Vf per LED', value: vfAct, unit: 'V' },
     { label: 'Resistor power', value: pR, unit: 'W' },
-    { label: 'Resistor rating', value: rating, unit: 'W', text: pR > 0 ? `at least ${fmt(rating, 'W')}` : '-' },
+    { label: 'Resistor rating', value: rating, unit: 'W', text: pR > 0 ? trf('at least {rating}', { rating: fmt(rating, 'W') }) : '-' },
     { label: 'LED power', value: cnt * pLed, unit: 'W' },
     { label: 'Supply power', value: pTot, unit: 'W' },
   ];

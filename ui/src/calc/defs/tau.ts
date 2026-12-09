@@ -8,6 +8,7 @@ import type { El } from '../lib/num';
 import { ladderOps } from '../lib/ladder';
 import { ladderSketch } from '../lib/sketch';
 import { defaultsTau } from '../adv/tau/data';
+import { tr, trf } from '@/i18n/tr';
 
 const isRL = (s: CalcState) => s.c.tab === 'RL';
 
@@ -29,11 +30,11 @@ function solve(s: CalcState): Solved {
     v: x.v,
     outputs: [
       { label: 'Time constant', value: x.tau, unit: 's', accent: true },
-      { label: `Time to ${+(x.p * 100).toPrecision(4)} %`, value: x.tp, unit: 's' },
+      { label: trf('Time to {pct} %', { pct: +(x.p * 100).toPrecision(4) }), value: x.tp, unit: 's' },
       { label: 'Rise time 10 to 90 %', value: x.rise, unit: 's' },
       { label: 'Settling to 2 %', value: x.settle, unit: 's' },
     ],
-    notes: [`After one τ the ${isRL(s) ? 'current' : 'capacitor voltage'} is at 63.2 % of the step, after 5 τ at 99.3 %.`],
+    notes: [trf('After one τ the {what} is at 63.2 % of the step, after 5 τ at 99.3 %.', { what: tr(isRL(s) ? 'current' : 'capacitor voltage') })],
     extra: x,
   };
 }
@@ -76,13 +77,13 @@ const actions: CalcAction[] = [
           { name: 'Rise time 10 to 90 %', kind: 'rise', signal: 'V(OUT)', min: +(x.rise * 0.99).toPrecision(6), max: +(x.rise * 1.01).toPrecision(6) },
           { name: 'Settling to 2 %', kind: 'settling', signal: 'V(OUT)', args: { band: 0.02 }, min: +(x.settle * 0.99).toPrecision(6), max: +(x.settle * 1.01).toPrecision(6) },
         ],
-        note: `Placed the step and the ${isRL(_s) ? 'L and R' : 'R and C'}, then ran a transient of 10 τ. The rise and settling times are checked against τ = ${eng(x.tau, 's')}.`,
+        note: trf('Placed the step and the {parts}, then ran a transient of 10 τ. The rise and settling times are checked against τ = {tau}.', { parts: tr(isRL(_s) ? 'L and R' : 'R and C'), tau: eng(x.tau, 's') }),
       };
     },
   },
   { id: 'place', label: 'Place as circuit', ops: placeOps, open: { view: 'schematic', note: 'Placed the step source and the time constant with probes IN and OUT.' } },
   {
-    id: 'apply', label: (s, ctx) => { const a = ctx.selection.find(p => p.type === 'res'), b = ctx.selection.find(p => p.type === (isRL(s) ? 'ind' : 'cap')); return `Apply to selected parts${a && b ? ` (${a.id}, ${b.id})` : ''}`; },
+    id: 'apply', label: (s, ctx) => { const a = ctx.selection.find(p => p.type === 'res'), b = ctx.selection.find(p => p.type === (isRL(s) ? 'ind' : 'cap')); return a && b ? trf('Apply to selected parts ({ids})', { ids: `${a.id}, ${b.id}` }) : tr('Apply to selected parts'); },
     when: (s, ctx) => ctx.selection.some(p => p.type === 'res') && ctx.selection.some(p => p.type === (isRL(s) ? 'ind' : 'cap')),
     ops: (s, r, ctx) => {
       const a = ctx.selection.find(p => p.type === 'res')!, b = ctx.selection.find(p => p.type === (isRL(s) ? 'ind' : 'cap'))!;
@@ -131,7 +132,7 @@ const def: CalcDef = {
   suggest: (sel): CalcSuggestion | null => {
     const R = sel.find(p => p.type === 'res'), C = sel.find(p => p.type === 'cap'), L = sel.find(p => p.type === 'ind');
     const r = +R?.p?.r, c = +C?.p?.c, l = +L?.p?.l;
-    if (R && C && r > 0 && c > 0) return { why: `${R.id} and ${C.id}: τ = ${eng(r * c, 's')}`, v: { r, c }, c: { tab: 'RC' }, solve: 't', parts: [R.id, C.id] };
+    if (R && C && r > 0 && c > 0) return { why: trf('{r} and {c}: τ = {tau}', { r: R.id, c: C.id, tau: eng(r * c, 's') }), v: { r, c }, c: { tab: 'RC' }, solve: 't', parts: [R.id, C.id] };
     if (R && L && r > 0 && l > 0) return { why: `${R.id} and ${L.id}: τ = ${eng(l / r, 's')}`, v: { r, l }, c: { tab: 'RL' }, solve: 't', parts: [R.id, L.id] };
     return null;
   },

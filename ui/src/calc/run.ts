@@ -98,7 +98,7 @@ export function suggestions(ctx: CalcContext): Suggestion[] {
     if (def.suggest) { try { s = def.suggest(ctx.selection); } catch { s = null; } }
     else {
       const v: Record<string, number> = {}, from: string[] = [];
-      for (const f of def.fields) { const x = f.from?.startsWith('part:') ? fromValue(f, { ...ctx, measured: {} }) : null; if (x) { v[f.key] = x.v; from.push(`${tr(f.label).toLowerCase()} ${x.why}`); } }
+      for (const f of def.fields) { const x = f.from?.startsWith('part:') ? fromValue(f, { ...ctx, measured: {} }) : null; if (x) { v[f.key] = x.v; from.push(trf('{field} {why}', { field: tr(f.label).toLowerCase(), why: x.why })); } }
       if (from.length) s = { why: trf('Fills {fields}', { fields: from.join(', ') }), v };
       else { const p = ctx.selection.find(q => def.keywords.some(k => k.toLowerCase() === q.type.toLowerCase())); if (p) s = { why: trf('{id} selected', { id: p.id }), parts: [p.id] }; }
     }

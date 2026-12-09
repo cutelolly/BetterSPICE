@@ -3,6 +3,7 @@ import { register } from '../types';
 import type { CalcDef, CalcState, Solved, Output, Visual } from '../types';
 import { pickWire, seriesOps } from './trace';
 import { wGeom, wAmp, wTemp, INS, wDefaults } from '../adv/wire/model';
+import { tr, trf } from '@/i18n/tr';
 
 const RHO20 = 1.7241e-8;       // ohm m, annealed copper 100 % IACS (ASTM B258)
 const TC = 0.00393;
@@ -62,7 +63,7 @@ function solve(s: CalcState): Solved {
   const mode = s.solve === 'If' ? 'If' : 'tf';
   if (mode === 'If') v.If = onderdonkI(A, v.tf, v.Ta); else v.tf = onderdonkT(A, v.If, v.Ta);
   const warnings: string[] = [];
-  if (v.I > amp) warnings.push(`${num(v.I, 3)} A is above the ampacity of ${num(amp, 3)} A for ${ins.name} at ${num(v.Ta, 3)} °C. Use a larger size or a higher insulation class.`);
+  if (v.I > amp) warnings.push(trf('{i} A is above the ampacity of {amp} A for {ins} at {ta} °C. Use a larger size or a higher insulation class.', { i: num(v.I, 3), amp: num(amp, 3), ins: tr(ins.name), ta: num(v.Ta, 3) }));
   if (v.tf < 0.005) warnings.push('Under 5 ms the heating is not adiabatic for thick wire and Onderdonk is optimistic at the short end. Check the fuse maker curves.');
   if (v.tf > 10) warnings.push('Onderdonk assumes no heat leaves the wire, which fails for long times. Beyond about 10 s use Preece, the steady melting current.');
   if (awgEq < -3 || awgEq > 40) warnings.push('The size is outside the AWG 0000 to 40 range.');
@@ -138,7 +139,7 @@ const def: CalcDef = {
       {
         kind: 'xy', title: 'Fusing current against time (Onderdonk)', xLabel: 'time to fuse (s)', yLabel: 'fusing current (A)', logX: true,
         series: [{ name: `${num(x.A, 3)} mm²`, pts: fuseSeries(x.A, r.v.Ta), color: '#FF6B00' }],
-        markers: [{ x: r.v.tf, y: r.v.If, label: `${eng(r.v.If, 'A')} fuses in ${eng(r.v.tf, 's')}` }],
+        markers: [{ x: r.v.tf, y: r.v.If, label: trf('{i} fuses in {t}', { i: eng(r.v.If, 'A'), t: eng(r.v.tf, 's') }) }],
       },
       { kind: 'table', title: 'Neighbouring sizes', head: ['AWG', 'mm²', 'Ω/km', 'Ampacity A'], rows, highlight: rows.findIndex(q => q[0] === String(n0)) },
     ];

@@ -18,6 +18,8 @@ export interface TraceChipProps {
   onRemove(): void;
   onEnter?(): void;
   onLeave?(): void;
+  /** the trace's own name, kept as `data-trace` so the plot can mark the chip the pointer is on */
+  trace?: string;
   /** the live scope's chips can be dragged onto another scope */
   drag?: { type: string; data: string };
   /** double-click: name the trace's probe (engine/probeName.ts) */
@@ -26,7 +28,7 @@ export interface TraceChipProps {
 
 export function TraceChip(p: TraceChipProps) {
   return (
-    <span class={'lg tr-chip' + (p.off ? ' off' : '')} draggable={!!p.drag} title={p.title}
+    <span class={'lg tr-chip' + (p.off ? ' off' : '')} data-trace={p.trace} draggable={!!p.drag} title={p.title}
       onDragStart={p.drag ? (e => { e.dataTransfer!.setData(p.drag!.type, p.drag!.data); e.dataTransfer!.effectAllowed = 'move'; }) : undefined}
       onContextMenu={e => { e.preventDefault(); e.stopPropagation(); p.onMenu(e as unknown as MouseEvent); }}
       onMouseEnter={p.onEnter} onMouseLeave={p.onLeave}

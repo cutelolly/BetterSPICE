@@ -8,6 +8,7 @@
 // Capacitor ripple and ESR ripple are added (the capacitor current's peak is at the same moment as the ESR step for
 // the buck, the usual worst-case sum of both documents).
 import { register, type AdvLink, type AdvState, type CalcDef, type CalcOpen, type CalcState, type Solved, type Visual, type CalcContext } from '../types';
+import { tr, trf } from '@/i18n/tr';
 import type { Op } from '../../editor/docops';
 
 type Pt = [number, number];
@@ -79,7 +80,7 @@ function solve(s: CalcState): Solved {
   }
   const vd = s.c.rect === 'diode' ? s.v.vd : 0;
   const d0 = dutyOf(boost, vin, vout, eta, vd);
-  if (d0 >= 0.95) warnings.push(`Duty is ${+(d0 * 100).toPrecision(3)} %, above 95 %. Controllers cannot make an off-time that short, and losses limit the step-up. Lower the step-up ratio or use two stages.`);
+  if (d0 >= 0.95) warnings.push(trf('Duty is {d} %, above 95 %. Controllers cannot make an off-time that short, and losses limit the step-up. Lower the step-up ratio or use two stages.', { d: +(d0 * 100).toPrecision(3) }));
   const iavg0 = boost ? iout / (1 - d0) : iout;
   let l: number;
   if (s.solve === 'l') { l = inductorFor(boost, vin, vout, fs, s.v.ripple / 100 * iavg0, eta, vd); v.l = l; } else l = s.v.l;
@@ -94,10 +95,10 @@ function solve(s: CalcState): Solved {
   // below the boundary a diode stage goes discontinuous; a synchronous stage in forced PWM stays in CCM with the
   // inductor current going negative (TI SLVA057 2.2, Erickson and Maksimovic ch. 5): the placed circuit does that
   const below = iout < st.icrit, sync = s.c.rect !== 'diode', dcm = below && !sync;
-  if (!isFinite(cMin)) warnings.push(`ESR ripple alone is ${fmt(esr * (boost ? st.ipk : st.dil), 'V')}, over the ${fmt(dv, 'V')} allowed. Use a capacitor with lower ESR or allow more ripple.`);
-  if (dcm) warnings.push(`Load current ${fmt(iout, 'A')} is below the CCM boundary of ${fmt(st.icrit, 'A')}. The stage runs in discontinuous mode and the duty and ripple equations do not hold. Raise the inductance or the frequency.`);
-  else if (below) warnings.push(`Load current ${fmt(iout, 'A')} is below the CCM boundary of ${fmt(st.icrit, 'A')}. With a synchronous switch in forced PWM the inductor current goes negative to ${fmt(st.imin, 'A')} and the stage stays in CCM. The light-load loss stays high. Raise the inductance or the frequency, or use diode emulation.`);
-  else if (st.dil / st.iavg > 1.2) warnings.push(`Ripple current is ${Math.round(st.dil / st.iavg * 100)} % of the average current. The CCM boundary is at ${Math.round(st.icrit / iout * 100)} % of the load, so light loads ${sync ? 'drive the inductor current negative' : 'go discontinuous'}. Raise the inductance.`);
+  if (!isFinite(cMin)) warnings.push(trf('ESR ripple alone is {ripple}, over the {allowed} allowed. Use a capacitor with lower ESR or allow more ripple.', { ripple: fmt(esr * (boost ? st.ipk : st.dil), 'V'), allowed: fmt(dv, 'V') }));
+  if (dcm) warnings.push(trf('Load current {iout} is below the CCM boundary of {icrit}. The stage runs in discontinuous mode and the duty and ripple equations do not hold. Raise the inductance or the frequency.', { iout: fmt(iout, 'A'), icrit: fmt(st.icrit, 'A') }));
+  else if (below) warnings.push(trf('Load current {iout} is below the CCM boundary of {icrit}. With a synchronous switch in forced PWM the inductor current goes negative to {imin} and the stage stays in CCM. The light-load loss stays high. Raise the inductance or the frequency, or use diode emulation.', { iout: fmt(iout, 'A'), icrit: fmt(st.icrit, 'A'), imin: fmt(st.imin, 'A') }));
+  else if (st.dil / st.iavg > 1.2) warnings.push(trf('Ripple current is {p} % of the average current. The CCM boundary is at {b} % of the load, so light loads {what}. Raise the inductance.', { p: Math.round(st.dil / st.iavg * 100), b: Math.round(st.icrit / iout * 100), what: sync ? tr('drive the inductor current negative') : tr('go discontinuous') }));
   else if (st.dil / st.iavg < 0.1) warnings.push('Ripple current is under 10 %, which needs a large inductor. 20 to 40 % is usual.');
   if (eta < 1) warnings.push('The duty includes the efficiency set above, so it is a little above the ideal ratio.');
   const outputs: Solved['outputs'] = [
@@ -252,7 +253,9 @@ const openFor = (s: CalcState, r: Solved): CalcOpen => {
       { name: 'Output mean', kind: 'mean', signal: 'V(OUT)', min: e.vout * (sync ? 0.97 : 0.9), max: e.vout * (sync ? 1.03 : 1.03), args: { from } },
       { name: 'Inductor ripple current', kind: 'ripple', signal: 'I(L_PS)', min: e.dil * 0.9, max: e.dil * 1.1, args: { from } },
     ],
-    note: `Placed the ${e.boost ? 'boost' : 'buck'} stage with an ideal switch pair and ran a transient. Output ripple should read about ${fmt(e.dvAct, 'V')}, inductor ripple ${fmt(e.dil, 'A')}.`,
+    note: e.boost
+      ? trf('Placed the boost stage with an ideal switch pair and ran a transient. Output ripple should read about {ripple}, inductor ripple {rippleL}.', { ripple: fmt(e.dvAct, 'V'), rippleL: fmt(e.dil, 'A') })
+      : trf('Placed the buck stage with an ideal switch pair and ran a transient. Output ripple should read about {ripple}, inductor ripple {rippleL}.', { ripple: fmt(e.dvAct, 'V'), rippleL: fmt(e.dil, 'A') }),
   };
 };
 

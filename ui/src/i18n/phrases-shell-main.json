@@ -19,5 +19,9 @@
   "Maximum step": "最大步长",
   "A simulation is running ({seconds} s): click to cancel it": "仿真正在运行（{seconds} 秒）：点击取消",
   "Simulate: an accurate transient run for the Analysis view{hotkey}": "仿真：为分析视图执行精确瞬态运行{hotkey}",
-  "The window": "整个窗口"
+  "The window": "整个窗口",
+  "Inspector, measurements and AI": "检查器、测量与 AI",
+  "Side panels": "侧边面板",
+  "Expand side panel": "展开侧边面板",
+  "Collapse side panel": "折叠侧边面板"
 }

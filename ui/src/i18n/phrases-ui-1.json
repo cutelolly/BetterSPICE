@@ -291,7 +291,7 @@
   "Place and run sampling": "放置并运行采样分析",
   "R1 to the first selected resistor, R2 to the second": "R1 对应所选的第一个电阻，R2 对应第二个",
   "Apply to selection": "应用到所选对象",
-  "The ADC pin is placed as Cf and a current source for the pin leakage. The operating point shows the leakage drop through Rth. The worst case puts the tempco in the direction that raises the output, so its highest run is the worst high at T max. The sampling run adds the ADC's switch and Cs (emptied between samples) and runs to the steady state. The Monte Carlo histograms stay calculator-only (the worst case bounds them).": "ADC 引脚放置为 Cf 和一个模拟引脚漏电流的电流源。工作点分析显示漏电流在 Rth 上产生的压降。最坏情况将温度系数取为使输出升高的方向，因此其最高输出是 T max 下的最坏高值。采样分析加入 ADC 开关和 Cs（采样之间放电），并运行至稳态。蒙特卡洛直方图仅在计算器中显示（最坏情况给出其边界）。",
+  "The ADC pin is placed as Cf and a current source for the pin leakage. The operating point shows the leakage drop through Rth. The worst case puts the tempco in the direction that raises the output, so its highest run is the worst high at T max. The sampling run adds the ADC's switch and Cs (emptied between samples) and runs to the steady state. The Monte Carlo histograms stay calculator-only (the worst case bounds them).": "ADC 引脚放置 Cf 和一个模拟引脚漏电流的电流源。工作点分析显示漏电流在 Rth 上产生的压降。最坏情况将温度系数取为使输出升高的方向，因此其最高输出是 T max 下的最坏高值。采样分析加入 ADC 开关和 Cs（采样之间放电），并运行至稳态。蒙特卡洛直方图仅在计算器中显示（最坏情况给出其边界）。",
   "Worst case": "最坏情况",
   "Ratio error vs temperature": "比率误差与温度的关系",
   "Tolerance spread (Monte Carlo)": "容差离散（蒙特卡洛）",

@@ -8,6 +8,7 @@ import type { El } from '../lib/num';
 import { ladderOps } from '../lib/ladder';
 import { ladderSketch } from '../lib/sketch';
 import { defaultsReact } from '../adv/reactance/data';
+import { tr, trf } from '@/i18n/tr';
 
 const TWO_PI = 2 * Math.PI;
 const isC = (s: CalcState) => s.c.tab === 'C';
@@ -71,12 +72,12 @@ const actions: CalcAction[] = [
         view: 'split',
         analysis: { kind: 'ac', args: { source: 'V1', fStart: +(v.f / 100).toPrecision(4), fStop: +(v.f * 100).toPrecision(4), ppd: 100 } },
         measurements: [{ name: 'Reactance check gain', kind: 'gain', signal: 'V(OUT)', args: { at: f }, min: -3.0603, max: -2.9603 }, { name: 'Reactance check phase', kind: 'phase', signal: 'V(OUT)', args: { at: f }, ...(r.extra.c ? { min: -45.5, max: -44.5 } : { min: 44.5, max: 45.5 }) }],
-        note: `Placed the part with a ${eng(v.x, 'Ω')} resistor in front. Where the reactance equals R the output is 3.01 dB down, and the analysis checks that at ${eng(v.f, 'Hz')}.`,
+        note: trf('Placed the part with a {r} resistor in front. Where the reactance equals R the output is 3.01 dB down, and the analysis checks that at {f}.', { r: eng(v.x, 'Ω'), f: eng(v.f, 'Hz') }),
       };
     },
   },
   {
-    id: 'apply', label: (s, ctx) => { const p = ctx.selection.find(q => q.type === (isC(s) ? 'cap' : 'ind')); return `Apply to selected part${p ? ` (${p.id})` : ''}`; },
+    id: 'apply', label: (s, ctx) => { const p = ctx.selection.find(q => q.type === (isC(s) ? 'cap' : 'ind')); return p ? trf('Apply to selected part ({id})', { id: p.id }) : tr('Apply to selected part'); },
     when: (s, ctx) => ctx.selection.some(q => q.type === (isC(s) ? 'cap' : 'ind')),
     ops: (s, r, ctx) => { const p = ctx.selection.find(q => q.type === (isC(s) ? 'cap' : 'ind'))!; return [{ op: 'set', id: p.id, key: isC(s) ? 'c' : 'l', value: +(isC(s) ? r.v.c : r.v.l).toPrecision(6) }]; },
   },
@@ -107,8 +108,8 @@ const def: CalcDef = {
   source: 'Reactance of ideal parts. A real capacitor has ESL and a real inductor winding capacitance: past their self-resonance the curves turn over.',
   suggest: (sel): CalcSuggestion | null => {
     const L = sel.find(p => p.type === 'ind'), C = sel.find(p => p.type === 'cap');
-    if (L && +L.p?.l > 0 && !C) return { why: `${L.id} ${eng(+L.p.l, 'H')} selected: XL = ${eng(TWO_PI * 1e6 * +L.p.l, 'Ω')} at 1 MHz`, v: { l: +L.p.l }, c: { tab: 'L' }, solve: 'x', parts: [L.id] };
-    if (C && +C.p?.c > 0 && !L) return { why: `${C.id} ${eng(+C.p.c, 'F')} selected: XC = ${eng(1 / (TWO_PI * 1e6 * +C.p.c), 'Ω')} at 1 MHz`, v: { c: +C.p.c }, c: { tab: 'C' }, solve: 'x', parts: [C.id] };
+    if (L && +L.p?.l > 0 && !C) return { why: trf('{id} {value} selected: XL = {x} at 1 MHz', { id: L.id, value: eng(+L.p.l, 'H'), x: eng(TWO_PI * 1e6 * +L.p.l, 'Ω') }), v: { l: +L.p.l }, c: { tab: 'L' }, solve: 'x', parts: [L.id] };
+    if (C && +C.p?.c > 0 && !L) return { why: trf('{id} {value} selected: XC = {x} at 1 MHz', { id: C.id, value: eng(+C.p.c, 'F'), x: eng(1 / (TWO_PI * 1e6 * +C.p.c), 'Ω') }), v: { c: +C.p.c }, c: { tab: 'C' }, solve: 'x', parts: [C.id] };
     return null;
   },
 };

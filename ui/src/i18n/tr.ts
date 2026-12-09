@@ -127,7 +127,7 @@ export function hasPhrase(english: string): boolean {
  */
 export function trCheck(text: string): string {
   if (locale.value !== 'zh' || !text) return text;
-  const whole = phrases.get(text) ?? checkPhrases.get(text);
+  const whole = checkPhrases.get(text) ?? phrases.get(text);
   if (whole) return whole;
   // 数字片段（含小数、紧跟的已知单位）不翻译；其余连续字母串按词组查询
   return text.replace(/(\d[\d.,]*\s*(?:(?:[kMGTmunµp]?(?:V|A|W|Ω|Hz|F|H|s|B|m|g|K)|dB[munµp]?|LSB|ppm|AWG|mil|mm|cm|in|%|°C|°F|rms|pk)(?![A-Za-z]))?|[A-Za-zµΩ°%][A-Za-zµΩ°%'.\-\/]*(?:\s+[A-Za-zµΩ°%][A-Za-zµΩ°%'.\-\/]*)*)/g, m => {

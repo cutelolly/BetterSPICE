@@ -11,7 +11,7 @@ import { tr, trf } from '@/i18n/tr';
 
 export interface Popout {
   id: number;
-  kind: 'dock' | 'scopes' | 'analysis' | 'modules' | 'guide';
+  kind: 'dock' | 'scopes' | 'analysis' | 'modules' | 'guide' | 'ai' | 'aiSettings';
   win: Window;
   /** element in the pop-out document the portal renders into */
   root: HTMLElement;
@@ -26,6 +26,10 @@ export const dockOut = computed(() => popouts.value.find(p => p.kind === 'dock')
 export const analysisOut = computed(() => popouts.value.find(p => p.kind === 'analysis') ?? null);
 /** the module pin window lives in a pop-out */
 export const modulesOut = computed(() => popouts.value.find(p => p.kind === 'modules') ?? null);
+/** the AI conversation workspace lives in a pop-out */
+export const aiOut = computed(() => popouts.value.find(p => p.kind === 'ai') ?? null);
+/** the AI service settings live in a pop-out */
+export const aiSettingsOut = computed(() => popouts.value.find(p => p.kind === 'aiSettings') ?? null);
 
 let nextId = 1;
 /** The Analysis pop-out was opened from the full Analysis view: the main window shows the schematic meanwhile (it would
@@ -53,21 +57,31 @@ function copyRootAttrs(from: HTMLElement, to: HTMLElement) {
  * 背景：窗口共享主页面的 JS 状态和信号，不复制仿真数据。窗口标题和弹窗拦截提示
  * 走统一翻译入口；调用方显式传入的 title 已由调用方负责本地化，这里不再重复翻译。
  *
- * @param kind 弹出内容类型：dock、scopes、analysis、modules 或 guide。
+ * @param kind 弹出内容类型：dock、scopes、analysis、modules、guide 或 ai。
  * @param scopes kind 为 scopes 时移动的示波器索引；其他类型可省略。
  * @param title 可选的自定义窗口标题；省略时按 kind 生成当前语言标题。
  * @returns 新窗口 id；同类窗口已存在时聚焦并返回原 id；被浏览器拦截时显示提示并返回 null。
  * @example
  * popOut('guide', [], tr('BetterSPICE · User guide')); // 打开或聚焦指南窗口
  */
-export function popOut(kind: 'dock' | 'scopes' | 'analysis' | 'modules' | 'guide', scopes: number[] = [], title?: string): number | null {
+export function popOut(kind: 'dock' | 'scopes' | 'analysis' | 'modules' | 'guide' | 'ai' | 'aiSettings', scopes: number[] = [], title?: string): number | null {
   if (kind === 'dock' && dockOut.peek()) { dockOut.peek()!.win.focus(); return dockOut.peek()!.id; }
   if (kind === 'analysis' && analysisOut.peek()) { analysisOut.peek()!.win.focus(); return analysisOut.peek()!.id; }
   if (kind === 'modules' && modulesOut.peek()) { modulesOut.peek()!.win.focus(); return modulesOut.peek()!.id; }
   if (kind === 'guide') { const g = popouts.peek().find(p => p.kind === 'guide'); if (g) { g.win.focus(); return g.id; } }
+  if (kind === 'ai' && aiOut.peek()) { aiOut.peek()!.win.focus(); return aiOut.peek()!.id; }
+  if (kind === 'aiSettings' && aiSettingsOut.peek()) { aiSettingsOut.peek()!.win.focus(); return aiSettingsOut.peek()!.id; }
   const id = nextId++;
-  const w = kind === 'analysis' ? 1200 : kind === 'dock' ? 1100 : kind === 'modules' ? 900 : kind === 'guide' ? 980 : 820, h = kind === 'analysis' ? 720 : kind === 'dock' ? 560 : kind === 'modules' ? 640 : kind === 'guide' ? 760 : Math.min(900, 260 + 220 * Math.max(0, scopes.length - 1));
-  const left = Math.round((window.screenX || 0) + (window.outerWidth || 1600) - w - 40), top = Math.round((window.screenY || 0) + 120);
+  // AI 工作区需要足够大的内容区同时容纳技能栏、消息区和输入区；仍受屏幕可用区域约束。
+  const availW = window.screen?.availWidth || 1600, availH = window.screen?.availHeight || 900;
+  const aiW = Math.min(1180, Math.max(640, availW - 80)), aiH = Math.min(820, Math.max(480, availH - 100));
+  // AI 设置表单较长，窗口要容纳整页并留出滚动空间。
+  const setW = Math.min(960, Math.max(720, availW - 120)), setH = Math.min(900, Math.max(600, availH - 80));
+  const w = kind === 'ai' ? aiW : kind === 'aiSettings' ? setW : kind === 'analysis' ? 1200 : kind === 'dock' ? 1100 : kind === 'modules' ? 900 : kind === 'guide' ? 980 : 820, h = kind === 'ai' ? aiH : kind === 'aiSettings' ? setH : kind === 'analysis' ? 720 : kind === 'dock' ? 560 : kind === 'modules' ? 640 : kind === 'guide' ? 760 : Math.min(900, 260 + 220 * Math.max(0, scopes.length - 1));
+  const left0 = Math.round((window.screenX || 0) + (window.outerWidth || 1600) - w - 40), top0 = Math.round((window.screenY || 0) + 120);
+  // 大窗口可能超出屏幕：只对 AI 窗口和 AI 设置窗口夹紧位置，不影响其他弹窗原有的摆放。
+  const clamped = kind === 'ai' || kind === 'aiSettings';
+  const left = clamped ? Math.max(0, Math.min(left0, availW - w - 8)) : left0, top = clamped ? Math.max(0, Math.min(top0, availH - h - 8)) : top0;
   const win = window.open('about:blank', `bs-popout-${id}`, `popup,width=${w},height=${h},left=${left},top=${top}`);
   if (!win) {
     showToast(tr('The pop-out window could not be opened (pop-ups are blocked in this window).'));
@@ -75,7 +89,7 @@ export function popOut(kind: 'dock' | 'scopes' | 'analysis' | 'modules' | 'guide
   }
   const d = win.document;
   d.open(); d.write('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>'); d.close();
-  d.title = title ?? (kind === 'guide' ? tr('BetterSPICE · User guide') : kind === 'modules' ? tr('BetterSPICE · Modules') : kind === 'analysis' ? tr('BetterSPICE · Analysis (Simulate results)') : kind === 'dock' ? tr('BetterSPICE · Scopes and analysis') : trf('BetterSPICE · {names}', { names: scopes.length > 1 ? trf('Scopes {list}', { list: scopes.map(s => s + 1).join(', ') }) : trf('Scope {number}', { number: scopes[0] + 1 }) }));
+  d.title = title ?? (kind === 'ai' ? tr('BetterSPICE · AI conversation') : kind === 'aiSettings' ? tr('BetterSPICE · AI service settings') : kind === 'guide' ? tr('BetterSPICE · User guide') : kind === 'modules' ? tr('BetterSPICE · Modules') : kind === 'analysis' ? tr('BetterSPICE · Analysis (Simulate results)') : kind === 'dock' ? tr('BetterSPICE · Scopes and analysis') : trf('BetterSPICE · {names}', { names: scopes.length > 1 ? trf('Scopes {list}', { list: scopes.map(s => s + 1).join(', ') }) : trf('Scope {number}', { number: scopes[0] + 1 }) }));
   copyHead(document, d);
   copyRootAttrs(document.documentElement, d.documentElement);
   d.body.className = 'popout-body';
@@ -103,7 +117,8 @@ export function popOut(kind: 'dock' | 'scopes' | 'analysis' | 'modules' | 'guide
   };
   win.addEventListener('keydown', fwd);
   win.addEventListener('keyup', e => { if (e.key === ' ') fwd(e); });
-  win.addEventListener('contextmenu', e => { const t = e.target as HTMLElement | null; if (!t?.closest('input, textarea')) e.preventDefault(); }, true);
+  // AI 对话窗口里右键要能复制回答文字：只在这类窗口放行，其他弹窗维持原有的拦截。
+  win.addEventListener('contextmenu', e => { const t = e.target as HTMLElement | null; if (!t?.closest('input, textarea, .ai-workspace, .ai-settings')) e.preventDefault(); }, true);
   const gone = () => { mo.disconnect(); mo2.disconnect(); forget(id); };
   win.addEventListener('pagehide', gone);
   win.addEventListener('beforeunload', gone);

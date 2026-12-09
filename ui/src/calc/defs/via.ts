@@ -3,6 +3,7 @@ import { register } from '../types';
 import type { CalcDef, CalcState, Solved, Output, Visual } from '../types';
 import { pickWire, seriesOps } from './trace';
 import { viDefaults, platingReq } from '../adv/via/model';
+import { trf } from '@/i18n/tr';
 
 const MIL = 2.54e-5, IN = 0.0254;
 const RHO20 = 1.724e-8, TC = 0.00393, K_CU = 385; // W/(m K)
@@ -41,11 +42,11 @@ function solve(s: CalcState): Solved {
   if (v.D1 < v.d + 2 * v.tp) warnings.push('The pad is smaller than the plated hole.');
   if (v.h / v.d > 10) warnings.push('Aspect ratio over 10 to 1. Plating in a hole this deep is hard to make, so ask the fabricator or use a larger hole.');
   if (v.h < v.d) warnings.push('The inductance formula assumes a via longer than it is wide.');
-  if (v.I / n > m.Imax) warnings.push(`${num(v.I / n, 3)} A per via is more than one via carries for +${num(v.dT, 3)} °C. Use ${need} or more.`);
+  if (v.I / n > m.Imax) warnings.push(trf('{i} A per via is more than one via carries for +{dT} °C. Use {need} or more.', { i: num(v.I / n, 3), dT: num(v.dT, 3), need }));
   const need6012 = platingReq('through', s.c.cls ?? '2');
-  if (v.tp < need6012) warnings.push(`Plating ${num(v.tp * 1e6, 3)} µm is under the IPC-6012 class ${s.c.cls ?? '2'} average of ${need6012 * 1e6} µm. Specify at least ${need6012 * 1e6} µm in the hole.`);
+  if (v.tp < need6012) warnings.push(trf('Plating {tp} µm is under the IPC-6012 class {cls} average of {avg} µm. Specify at least {need} µm in the hole.', { tp: num(v.tp * 1e6, 3), cls: s.c.cls ?? '2', avg: need6012 * 1e6, need: need6012 * 1e6 }));
   const outputs: Output[] = [
-    { label: 'Resistance', value: Rn, unit: 'Ω', accent: true, digits: 3, text: eng(Rn, 'Ω') + (n > 1 ? ` (${n} in parallel)` : '') },
+    { label: 'Resistance', value: Rn, unit: 'Ω', accent: true, digits: 3, text: eng(Rn, 'Ω') + (n > 1 ? trf(' ({n} in parallel)', { n }) : '') },
     { label: 'Inductance', value: Ln, unit: 'H', digits: 3, text: eng(Ln, 'H') },
     { label: 'Capacitance', value: Cn, unit: 'F', digits: 3, text: eng(Cn, 'F') },
     { label: 'Current per via', value: m.Imax, unit: 'A', digits: 3, text: eng(m.Imax, 'A') },

@@ -7,6 +7,7 @@ import { register, type CalcDef, type CalcOpen, type CalcState, type Solved, typ
 import { placePins, defaultVariant } from '../../editor/symbols/catalog';
 import type { Op } from '../../editor/docops';
 import { defaults555 } from '../adv/timer555/data';
+import { trf } from '@/i18n/tr';
 
 type Pt = [number, number];
 const LN2 = Math.LN2;
@@ -60,7 +61,7 @@ function solve(s: CalcState): Solved {
   }
   const q = astable(v.ra, v.rb, c, diode, vcc, vd);
   v.f = q.f; if (s.solve !== 'ra') v.duty = q.duty * 100; else v.duty = Math.min(Math.max(s.v.duty, 1), 99);
-  if (v.ra < 1e3) warnings.push(`RA below 1 kΩ lets the discharge pin pass ${fmt(vcc / Math.max(v.ra, 1e-3), 'A')} while it shorts RA. Keep RA at 1 kΩ or more.`);
+  if (v.ra < 1e3) warnings.push(trf('RA below 1 kΩ lets the discharge pin pass {i} while it shorts RA. Keep RA at 1 kΩ or more.', { i: fmt(vcc / Math.max(v.ra, 1e-3), 'A') }));
   if (v.rb < 1e3) warnings.push('RB below 1 kΩ is outside the datasheet range of 1 kΩ to 10 MΩ.');
   if (v.ra + v.rb > 10e6) warnings.push('RA + RB above 10 MΩ is limited by the threshold input current.');
   if (!diode && q.duty <= 0.5 + 1e-9) warnings.push('The duty cannot go under 50 % without the diode across RB.');
@@ -191,12 +192,12 @@ const openFor = (_s: CalcState, r: Solved): CalcOpen => {
     return { view: 'split' as const, analysis: { kind: 'tran' as const, args: { stop: T * 4.5, maxStep: e.t / 400 } }, measurements: [
       { name: 'Output frequency', kind: 'freq', signal: 'V(OUT)', min: 0.95 / T, max: 1.05 / T, args: { from: T * 0.5 } },
       { name: 'Output duty', kind: 'duty', signal: 'V(OUT)', min: 18, max: 22, args: { from: T * 0.5 } },
-    ], note: `Placed the monostable and ran a transient. The output pulse should last ${fmt(e.t, 's')}, one every ${fmt(T, 's')}.` };
+    ], note: trf('Placed the monostable and ran a transient. The output pulse should last {t}, one every {period}.', { t: fmt(e.t, 's'), period: fmt(T, 's') }) };
   }
   return { view: 'split' as const, analysis: { kind: 'tran' as const, args: { stop: e.T * 12, maxStep: e.T / 300 } }, measurements: [
     { name: 'Output frequency', kind: 'freq', signal: 'V(OUT)', min: e.f * 0.95, max: e.f * 1.05, args: { from: e.T * 3 } },
     { name: 'Output duty', kind: 'duty', signal: 'V(OUT)', min: e.duty * 100 - 3, max: e.duty * 100 + 3, args: { from: e.T * 3 } },
-  ], note: `Placed the astable and ran a transient. Frequency should read ${fmt(e.f, 'Hz')} and duty ${Math.round(e.duty * 1000) / 10} %. The 555 output loaded by 10 kΩ sits a little under the supply, so the duty reads a few tenths of a percent off.` };
+  ], note: trf('Placed the astable and ran a transient. Frequency should read {f} and duty {d} %. The 555 output loaded by 10 kΩ sits a little under the supply, so the duty reads a few tenths of a percent off.', { f: fmt(e.f, 'Hz'), d: Math.round(e.duty * 1000) / 10 }) };
 };
 
 const def: CalcDef = {

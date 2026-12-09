@@ -9,7 +9,7 @@ import { effect } from '@preact/signals';
 import '@/styles/base.css';
 import '@/styles/shell.css';
 import '@/styles/panels.css';
-import { viewMode, dialog, theme, themeId, voltageColours, toasts, dismissToast, holdToast, openMenu, hiddenPanes, showPane, docTitle, docSaved, busyNote, aiDock, toggleAiDock } from '@/state/ui';
+import { viewMode, dialog, theme, themeId, voltageColours, toasts, dismissToast, holdToast, openMenu, hiddenPanes, showPane, docTitle, docSaved, busyNote, aiDock, toggleAiDock, sideCollapsed, toggleSideCollapsed } from '@/state/ui';
 import { installHotkeys } from './commands';
 import { hotkeysEnabled, uiRequest } from '@/editor';
 import { openCats } from '@/panels/library/Library';
@@ -97,14 +97,36 @@ loadStressDoc().catch(e => console.error('stress doc failed', e));
 setPanelErrorSink((panel, msg) => pushConsole('BetterSPICE', trf('The {panel} panel stopped after an error: {message}', { panel: tr(panel), message: msg }), 'error'));
 
 function Side() {
+  const ai = aiDock.value;
+  const collapsed = sideCollapsed.value;
   return (
-    <aside class="side" aria-label={tr('Inspector and measurements')}>
-      <Resizer v="--side-w" edge="left" min={260} max={() => window.innerWidth * 0.45} label="the inspector" />
-      <section class="panel insp-panel">
-        <h2>{tr('Inspector')}<button type="button" class="ai-dock-btn" title={tr('AI chat panel')} aria-label={tr('AI chat panel')} aria-pressed={aiDock.value} onClick={() => toggleAiDock()}><Icon name="ai" size={14} /></button></h2>
-        <PanelBoundary name="inspector" label="The Inspector"><Inspector /></PanelBoundary>
-      </section>
-      <PanelBoundary name="measurements" label="Measurements"><Measurements /></PanelBoundary>
+    <aside class={'side app-side' + (collapsed ? ' side-collapsed' : '') + (ai ? ' side-ai' : ' side-inspector')} aria-label={tr('Inspector, measurements and AI')}>
+      {!collapsed && <Resizer v="--side-w" edge="left" min={260} max={() => window.innerWidth * 0.45} label="the inspector" />}
+      {/* 竖向停靠栏：检查器与 AI 互斥切换；再次点击当前页签即折叠为图标条。 */}
+      <nav class="side-rail" aria-label={tr('Side panels')}>
+        <button type="button" class="side-rail-btn" aria-pressed={!ai && !collapsed} title={tr('Inspector and measurements')}
+          onClick={() => { if (!ai && !collapsed) toggleSideCollapsed(true); else { toggleAiDock(false); toggleSideCollapsed(false); } }}>
+          <Icon name="pane" size={18} /><span class="side-rail-label"><b>{tr('Inspector')}</b></span>
+        </button>
+        <button type="button" class="side-rail-btn" aria-pressed={ai && !collapsed} title={tr('AI chat panel')}
+          onClick={() => { if (ai && !collapsed) toggleSideCollapsed(true); else { toggleAiDock(true); toggleSideCollapsed(false); } }}>
+          <Icon name="ai" size={18} /><span class="side-rail-label"><b>AI</b></span>
+        </button>
+        <span class="side-rail-spacer" />
+        <button type="button" class="side-rail-btn side-rail-collapse" title={collapsed ? tr('Expand side panel') : tr('Collapse side panel')} aria-label={collapsed ? tr('Expand side panel') : tr('Collapse side panel')}
+          onClick={() => toggleSideCollapsed()}>
+          <Icon name={collapsed ? 'chevron' : 'dockin'} size={16} />
+        </button>
+      </nav>
+      {!collapsed && <div class="side-body">
+        {ai && dialog.value !== 'aiChat' ? <AiChatWorkspace dock embedded /> : <>
+          <section class="panel insp-panel">
+            <h2>{tr('Inspector')}</h2>
+            <PanelBoundary name="inspector" label="The Inspector"><Inspector /></PanelBoundary>
+          </section>
+          <PanelBoundary name="measurements" label="Measurements"><Measurements /></PanelBoundary>
+        </>}
+      </div>}
     </aside>
   );
 }
@@ -167,7 +189,7 @@ export function App() {
   return (
     <div onDragOver={e => { if (acceptsFiles(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } }}
       onDrop={e => { if (!acceptsFiles(e)) return; e.preventDefault(); void openDroppedFiles([...(e.dataTransfer?.files ?? [])]); }}
-      class={`app m-${m === 'split' && analysisOut.value ? 'schematic' : m}` + (dockOut.value && (m !== 'split' || analysisOut.value) ? ' dock-out' : '') + hiddenPanes.value.map(p => ' hide-' + p).join('')}>
+      class={`app m-${m === 'split' && analysisOut.value ? 'schematic' : m}` + (dockOut.value && (m !== 'split' || analysisOut.value) ? ' dock-out' : '') + hiddenPanes.value.map(p => ' hide-' + p).join('') + (sideCollapsed.value ? ' side-is-collapsed' : '')}>
       <MenuBar />
       <Toolbar />
       <PanelBoundary name="library" label="The Library" class="lib"><Library /></PanelBoundary>
@@ -175,8 +197,6 @@ export function App() {
       <Side />
       {m === 'split' && !analysisOut.value ? <div class="split-an"><Resizer v="--split-h" edge="top" min={120} max={() => window.innerHeight - 260} label="the split view" /><PanelBoundary name="analysis" label="The Analysis view"><AnalysisView /></PanelBoundary></div> : <PanelBoundary name="dock" label="The scope dock" class="scope"><Dock /></PanelBoundary>}
       <StatusBar />
-      {/* 贴边 AI 面板：与完整工作区共用会话，放大后切换到模态工作区 */}
-      {aiDock.value && dialog.value !== 'aiChat' && <AiChatWorkspace dock />}
       <Popouts />
       <GuideFloat />
       {/* Ctrl+F6 says which pane has the keys */}

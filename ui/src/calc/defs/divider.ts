@@ -12,6 +12,7 @@ import { seriesValues, around, signedFixed, type El } from '../lib/num';
 import { ladderOps } from '../lib/ladder';
 import { ladderSketch } from '../lib/sketch';
 import { defaults as advDefaults } from '../adv/divider/defaults';
+import { tr, trf } from '@/i18n/tr';
 
 export interface Pair { r1: number; r2: number; vout: number; err: number; i: number; p: number }
 const par = (a: number, b: number) => (isFinite(b) ? a * b / (a + b) : a);
@@ -53,9 +54,9 @@ export function solveDivider(unknown: Unknown, k: Known, rl = Infinity): Solutio
   for (const key of ['vs', 'r1', 'r2', 'vo'] as Unknown[]) {
     if (key === unknown) continue;
     const x = k[key];
-    if (!Number.isFinite(x)) return bad(`The ${NAME[key]} is not a number.`);
-    if (x < 0) return bad(`The ${NAME[key]} cannot be negative. Keep the supply positive and swap the resistors if the polarity is the other way.`);
-    if ((key === 'r1' || key === 'r2') && x === 0) return bad(`${NAME[key]} cannot be zero: a resistor of zero ohms is a wire.`);
+    if (!Number.isFinite(x)) return bad(trf('The {name} is not a number.', { name: tr(NAME[key]) }));
+    if (x < 0) return bad(trf('The {name} cannot be negative. Keep the supply positive and swap the resistors if the polarity is the other way.', { name: tr(NAME[key]) }));
+    if ((key === 'r1' || key === 'r2') && x === 0) return bad(trf('{name} cannot be zero: a resistor of zero ohms is a wire.', { name: tr(NAME[key]) }));
   }
   if (!(rl > 0)) return bad('The load has to be above zero ohms.');
   const { vs, r1, r2, vo } = k;
@@ -63,13 +64,13 @@ export function solveDivider(unknown: Unknown, k: Known, rl = Infinity): Solutio
   if (unknown === 'vo') return { ok: true, vs, r1, r2, vo: vs * par(r2, rl) / (r1 + par(r2, rl)) };
   if (!(vo > 0)) return bad(unknown === 'vs' ? 'The output voltage has to be above zero to work the input out from it.' : 'The output voltage has to be above zero to work a resistor out from it. At zero volts R2 would have to be a short.');
   if (unknown === 'vs') { const q = par(r2, rl); return { ok: true, vs: vo * (r1 + q) / q, r1, r2, vo }; }
-  if (vo > vs) return bad(`Vout (${eng(vo, 'V')}) is above Vs (${eng(vs, 'V')}). A divider only gives an output below its input.`);
+  if (vo > vs) return bad(trf('Vout ({vo}) is above Vs ({vs}). A divider only gives an output below its input.', { vo: eng(vo, 'V'), vs: eng(vs, 'V') }));
   if (vo === vs) return bad('Vout equals Vs. That needs R1 at zero ohms (a wire) or R2 open, so there is no divider to size.');
   if (unknown === 'r1') return { ok: true, vs, r1: par(r2, rl) * (vs / vo - 1), r2, vo };
   // R2: the bottom resistance R2' = R1 Vout / (Vs - Vout), then the load taken out of it
   const q = r1 * vo / (vs - vo);
   if (!isFinite(rl)) return { ok: true, vs, r1, r2: q, vo };
-  if (!(q < rl)) return bad(`With R1 = ${eng(r1, 'Ω')} and a load of ${eng(rl, 'Ω')} the output cannot reach ${eng(vo, 'V')}. The most it gives is ${eng(vs * rl / (r1 + rl), 'V')} with R2 open. Raise the load, lower R1 or ask for a lower output.`);
+  if (!(q < rl)) return bad(trf('With R1 = {r1} and a load of {rl} the output cannot reach {vo}. The most it gives is {max} with R2 open. Raise the load, lower R1 or ask for a lower output.', { r1: eng(r1, 'Ω'), rl: eng(rl, 'Ω'), vo: eng(vo, 'V'), max: eng(vs * rl / (r1 + rl), 'V') }));
   return { ok: true, vs, r1, r2: q * rl / (rl - q), vo };
 }
 
@@ -89,7 +90,7 @@ const hasLoad = (s: CalcState) => s.c.load === 'yes';
 const isPick = (s: CalcState) => s.c.mode === 'pick';
 const isSolve = (s: CalcState) => !isPick(s);
 const LOADNOTE = 'The load is in parallel with R2.';
-const heavy = (rl: number, total: number) => `The load of ${eng(rl, 'Ω')} is close to the divider resistance (${eng(total, 'Ω')}), so the output moves with it. A lower total resistance or a buffer keeps it steady.`;
+const heavy = (rl: number, total: number) => trf('The load of {rl} is close to the divider resistance ({total}), so the output moves with it. A lower total resistance or a buffer keeps it steady.', { rl: eng(rl, 'Ω'), total: eng(total, 'Ω') });
 
 function solvePick(s: CalcState): Solved {
   const rl = hasLoad(s) ? s.v.rl : Infinity;
@@ -110,7 +111,9 @@ function solvePick(s: CalcState): Solved {
       { label: 'Divider power', value: best.p, unit: 'W' },
     ] : [{ label: 'Ratio', value: ratio, unit: '', digits: 4 }],
     warnings,
-    notes: [`Ratio Vout / Vin = ${ratio.toFixed(4)}.${hasLoad(s) ? ' ' + LOADNOTE : ''}`],
+    notes: [hasLoad(s)
+      ? trf('Ratio Vout / Vin = {ratio}. {note}', { ratio: ratio.toFixed(4), note: tr(LOADNOTE) })
+      : trf('Ratio Vout / Vin = {ratio}.', { ratio: ratio.toFixed(4) })],
     extra: { mode: 'pick', pairs, best, rl, vs: s.v.vin },
   };
 }
@@ -141,7 +144,16 @@ function solveFree(s: CalcState): Solved {
   return {
     v: { ...s.v, vs: sol.vs, r1: sol.r1, r2: sol.r2, vo: f.vo },
     outputs, warnings,
-    notes: [...(unknown === 'r1' || unknown === 'r2' ? [`The ${unknown === 'r1' ? 'R1' : 'R2'} worked out is not a standard value. The nearest E24 values are ${around(sol[unknown], 'E24').map(x => eng(x, 'Ω')).join(' and ')}, the nearest E96 ${around(sol[unknown], 'E96').map(x => eng(x, 'Ω')).join(' and ')}. Pick from a series finds the best pair.`] : []), `Press SOLVE on the value to work out and fill in the other three. The output resistance is R1 in parallel with R2, the resistance a load on the output sees.${hasLoad(s) ? ' ' + LOADNOTE : ''}`],
+    notes: [
+      ...(unknown === 'r1' || unknown === 'r2' ? [trf('The {part} worked out is not a standard value. The nearest E24 values are {e24}, the nearest E96 {e96}. Pick from a series finds the best pair.', {
+        part: unknown === 'r1' ? 'R1' : 'R2',
+        e24: around(sol[unknown], 'E24').map(x => eng(x, 'Ω')).join(tr(' and ')),
+        e96: around(sol[unknown], 'E96').map(x => eng(x, 'Ω')).join(tr(' and ')),
+      })] : []),
+      hasLoad(s)
+        ? trf('Press SOLVE on the value to work out and fill in the other three. The output resistance is R1 in parallel with R2, the resistance a load on the output sees. {note}', { note: tr(LOADNOTE) })
+        : trf('Press SOLVE on the value to work out and fill in the other three. The output resistance is R1 in parallel with R2, the resistance a load on the output sees.', {}),
+    ],
     extra: { mode: 'solve', unknown, pairs: [], best, rl, vs: sol.vs },
   };
 }
@@ -174,17 +186,17 @@ function placeOps(_s: CalcState, r: Solved, ctx: CalcContext): Op[] {
 const actions: CalcAction[] = [
   {
     id: 'live', label: 'Place and run live', primary: true, ops: placeOps, when: has,
-    open: (_s, r) => ({ view: 'schematic', live: true, note: `Placed the divider (${eng(r.extra.best.r1, 'Ω')} over ${eng(r.extra.best.r2, 'Ω')}) with OUT probed. The live view shows ${eng(r.extra.best.vout, 'V', 4)} on OUT.` }),
+    open: (_s, r) => ({ view: 'schematic', live: true, note: trf('Placed the divider ({r1} over {r2}) with OUT probed. The live view shows {vout} on OUT.', { r1: eng(r.extra.best.r1, 'Ω'), r2: eng(r.extra.best.r2, 'Ω'), vout: eng(r.extra.best.vout, 'V', 4) }) }),
   },
   {
     id: 'op', label: 'Place and check the operating point', ops: placeOps, when: has,
     open: (_s, r) => {
       const v = r.extra.best.vout as number;
-      return { view: 'split', analysis: { kind: 'op', args: {} }, measurements: [{ name: 'Divider output', kind: 'value', signal: 'V(OUT)', min: +(v * 0.999).toPrecision(6), max: +(v * 1.001).toPrecision(6) }], note: `Placed the divider and ran the operating point. OUT must read ${eng(v, 'V', 5)}.` };
+      return { view: 'split', analysis: { kind: 'op', args: {} }, measurements: [{ name: 'Divider output', kind: 'value', signal: 'V(OUT)', min: +(v * 0.999).toPrecision(6), max: +(v * 1.001).toPrecision(6) }], note: trf('Placed the divider and ran the operating point. OUT must read {v}.', { v: eng(v, 'V', 5) }) };
     },
   },
   {
-    id: 'apply', label: (_s, ctx) => { const rs = ctx.selection.filter(p => p.type === 'res'); return `Apply to selected resistors${rs.length >= 2 ? ` (${rs[0].id} top, ${rs[1].id} bottom)` : ''}`; },
+    id: 'apply', label: (_s, ctx) => { const rs = ctx.selection.filter(p => p.type === 'res'); return rs.length >= 2 ? trf('Apply to selected resistors ({r1} top, {r2} bottom)', { r1: rs[0].id, r2: rs[1].id }) : tr('Apply to selected resistors'); },
     when: (_s, ctx) => ctx.selection.filter(p => p.type === 'res').length >= 2,
     ops: (_s, r, ctx) => { const rs = ctx.selection.filter(p => p.type === 'res'), b = r.extra.best as Pair | undefined; return b ? [{ op: 'set', id: rs[0].id, key: 'r', value: b.r1 }, { op: 'set', id: rs[1].id, key: 'r', value: b.r2 }] : []; },
   },
@@ -249,7 +261,7 @@ const def: CalcDef = {
     const rs = sel.filter(p => p.type === 'res' && +p.p?.r > 0);
     if (rs.length < 2) return null;
     const [a, b] = rs, ratio = +b.p.r / (+a.p.r + +b.p.r);
-    return { why: `${a.id} and ${b.id} selected: ratio ${ratio.toFixed(3)}, ${eng(5 * ratio, 'V', 4)} from 5 V`, c: { mode: 'solve' }, v: { vs: 5, r1: +a.p.r, r2: +b.p.r }, solve: 'vo', parts: [a.id, b.id] };
+    return { why: trf('{r1} and {r2} selected: ratio {ratio}, {vout} from 5 V', { r1: a.id, r2: b.id, ratio: ratio.toFixed(3), vout: eng(5 * ratio, 'V', 4) }), c: { mode: 'solve' }, v: { vs: 5, r1: +a.p.r, r2: +b.p.r }, solve: 'vo', parts: [a.id, b.id] };
   },
 };
 register(def);

@@ -3,6 +3,7 @@ import { register } from '../types';
 import type { CalcDef, CalcState, Solved, Output, CalcContext, Visual } from '../types';
 import { crossedAt, type Op as EditOp } from '../../editor/docops';
 import { trMods, trDefaults } from '../adv/trace/model';
+import { tr, trf } from '@/i18n/tr';
 
 const MIL = 2.54e-5;            // m
 const OZ_MIL = 1.378;           // 1 oz copper, mil
@@ -133,7 +134,7 @@ function solve(s: CalcState): Solved {
     if (wMil < 5 || wMil > 400) warnings.push('The IPC-2152 fit is documented for traces of about 5 to 400 mil wide.');
     if (v.I > 25) warnings.push('The IPC-2152 data was measured up to about 25 A.');
   }
-  if (Ttr > 105) warnings.push(`The trace runs at ${num(Ttr, 3)} °C. FR-4 glass transition is about 130 to 170 °C, keep margin and mind nearby parts.`);
+  if (Ttr > 105) warnings.push(trf('The trace runs at {t} °C. FR-4 glass transition is about 130 to 170 °C, keep margin and mind nearby parts.', { t: num(Ttr, 3) }));
   if (v.w < 0.075e-3) warnings.push('A trace under 3 mil is limited by the fabricator, not by the current.');
   const outputs: Output[] = [
     { label: 'Width', value: wMm, unit: 'mm', accent: mode === 'w', digits: 3, text: `${num(wMm, 3)} mm` },
@@ -172,7 +173,7 @@ function pcbSvg(wMm: number, LMm: number, dT: number, I: number, R: number, inne
     `<text x="${(x0 + x1) / 2}" y="${cy - px / 2 - 30}" fill="#FF6B00" font-size="16" text-anchor="middle">${num(LMm, 3)} mm</text>`;
   s += `<path d="M${(x0 + x1) / 2 + 40} ${cy - px / 2}v${px}" stroke="#FFFFFF" stroke-width="1" stroke-dasharray="2 2"/>` +
     `<text x="${(x0 + x1) / 2 + 46}" y="${cy + 4}" fill="#FFFFFF" font-size="16" font-weight="600">${num(wMm, 3)} mm</text>`;
-  s += `<text x="16" y="${H - 16}" fill="#888888" font-size="15">${num(I, 3)} A · +${num(dT, 3)} °C · ${eng(R, 'Ω')} · drop ${eng(I * R, 'V')}</text>`;
+  s += `<text x="16" y="${H - 16}" fill="#888888" font-size="15">${num(I, 3)} A · +${num(dT, 3)} °C · ${eng(R, 'Ω')} · ${tr('drop')} ${eng(I * R, 'V')}</text>`;
   return s;
 }
 
@@ -188,7 +189,7 @@ function xsSvg(wMm: number, oz: number, inner: boolean, plane: boolean): string 
   s += `<path d="M${cx - w / 2} ${yb - h - 14}h${w}M${cx - w / 2} ${yb - h - 19}v10M${cx + w / 2} ${yb - h - 19}v10" stroke="#FF6B00" stroke-width="1.5"/>`;
   s += `<text x="${cx}" y="${yb - h - 24}" fill="#FF6B00" font-size="17" font-weight="600" text-anchor="middle">${num(wMm, 3)} mm</text>`;
   s += `<text x="${cx + w / 2 + 8}" y="${yb - h / 2 + 4}" fill="#888888" font-size="15">${num(oz * 35, 3)} µm</text>`;
-  s += `<text x="20" y="${H - 10}" fill="#888888" font-size="15">${inner ? 'inner layer, inside the board' : 'outer layer, in air'} (thickness drawn 3 times larger)</text>`;
+  s += `<text x="20" y="${H - 10}" fill="#888888" font-size="15">${inner ? tr('inner layer, inside the board') : tr('outer layer, in air')} ${tr('(thickness drawn 3 times larger)')}</text>`;
   return s;
 }
 
@@ -251,13 +252,13 @@ const def: CalcDef = {
   formulas: s => is2152(s)
     ? { title: 'IPC-2152 fit (Brooks and Adam)', items: [
       { lhs: 'ΔT', num: 'K · I^a · W^b · Th^c' },
-      { text: `a, b, c = ${fit2152(isInner(s), ozOf(s), 50).slice(1).join(', ')}, K = ${isInner(s) ? FIT_INT[String(ozNear(ozOf(s)))].k.map(q => q[1]).filter((x, i, a) => a.indexOf(x) === i).join(' to ') : '215.3'} (W and Th in mil, K by width for internal 0.5 and 3 oz, Appendix 6)` },
+      { text: trf('a, b, c = {abc}, K = {k} (W and Th in mil, K by width for internal 0.5 and 3 oz, Appendix 6)', { abc: fit2152(isInner(s), ozOf(s), 50).slice(1).join(', '), k: isInner(s) ? FIT_INT[String(ozNear(ozOf(s)))].k.map(q => q[1]).filter((x, i, a) => a.indexOf(x) === i).join(tr(' to ')) : '215.3' }) },
       { text: 'board and plane: area × 24.93 t^−0.755 (board, mil) × (0.00313 d + 0.4045) (plane distance d, mil), ΔT × area^(−b)' },
       { lhs: 'R', num: 'ρ(T) · L', den: 'W · t' },
       { text: 'ρ(T) = 1.724e-8 Ω m · (1 + 0.00393 (T − 20))' },
     ] }
     : { title: 'IPC-2221 formulas', items: [
-      { lhs: 'I', num: `k · ΔT^0.44 · A^0.725 (k = ${isInner(s) ? '0.024 inner' : '0.048 outer'}, A in mil²)` },
+      { lhs: 'I', num: trf('k · ΔT^0.44 · A^0.725 (k = {k}, A in mil²)', { k: isInner(s) ? tr('0.024 inner') : tr('0.048 outer') }) },
       { lhs: 'W', num: 'A', den: 't · 1.378 mil/oz' },
       { lhs: 'R', num: 'ρ(T) · L', den: 'W · t' },
       { text: 'ρ(T) = 1.724e-8 Ω m · (1 + 0.00393 (T − 20))' },
@@ -275,7 +276,7 @@ const def: CalcDef = {
     const out: Visual[] = [
       { kind: 'pcb', title: 'Top view', svg: pcbSvg(x.wMm, r.v.L * 1e3, r.v.dT, r.v.I, x.R, inner), w: 560, h: 300 },
       { kind: 'svg', title: 'Cross section', svg: xsSvg(x.wMm, oz, inner, s.c.plane === 'adj'), w: 360, h: 190 },
-      { kind: 'table', title: `Width for ${eng(r.v.I, 'A')} and +${num(r.v.dT, 3)} °C, by copper`, head: ['Copper', 'Outer layer', 'Inner layer'], rows: tbl, highlight: [0.5, 1, 2, 3, 4].indexOf(oz) },
+      { kind: 'table', title: trf('Width for {i} and +{dT} °C, by copper', { i: eng(r.v.I, 'A'), dT: num(r.v.dT, 3) }), head: ['Copper', 'Outer layer', 'Inner layer'], rows: tbl, highlight: [0.5, 1, 2, 3, 4].indexOf(oz) },
     ];
     return out;
   },
@@ -291,7 +292,7 @@ const def: CalcDef = {
       when: (s, ctx) => !!pickWire(ctx),
       ops: (s, r, ctx) => {
         const w = pickWire(ctx)!;
-        const text = `PCB trace ${num(r.extra.wMm, 3)} mm (${num(r.extra.wMil, 3)} mil) x ${num(r.v.L * 1e3, 3)} mm, ${r.extra.oz} oz ${isInner(s) ? 'inner' : 'outer'}, ${eng(r.extra.R, 'Ω')}, ${eng(r.v.I, 'A')} for +${num(r.v.dT, 3)} °C`;
+        const text = trf('PCB trace {w} mm ({mil} mil) x {len} mm, {oz} oz {layer}, {r}, {i} for +{dT} °C', { w: num(r.extra.wMm, 3), mil: num(r.extra.wMil, 3), len: num(r.v.L * 1e3, 3), oz: r.extra.oz, layer: tr(isInner(s) ? 'inner' : 'outer'), r: eng(r.extra.R, 'Ω'), i: eng(r.v.I, 'A'), dT: num(r.v.dT, 3) });
         return [{ op: 'graphic', g: { kind: 'text', at: [Math.min(w[0], w[2]), Math.min(w[1], w[3]) - 3], text } as any }];
       },
     },

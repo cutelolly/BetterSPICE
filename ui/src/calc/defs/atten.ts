@@ -9,6 +9,7 @@ import { ladderH, ladderZin, nearest, cabs, signedFixed, type El } from '../lib/
 import { ladderOps } from '../lib/ladder';
 import { ladderSketch } from '../lib/sketch';
 import { defaults as advDefaults } from '../adv/atten/defaults';
+import { tr, trf } from '@/i18n/tr';
 
 const isT = (s: CalcState) => s.c.tab === 'T';
 
@@ -77,13 +78,13 @@ const actions: CalcAction[] = [
         analysis: { kind: 'ac', args: { source: 'V1', fStart: 10, fStop: 1e6, ppd: 20 } },
         // a matched source halves the voltage: OUT is the pad's attenuation plus 6.02 dB below the source
         measurements: [{ name: 'Pad gain at 1 kHz', kind: 'gain', signal: 'V(OUT)', args: { at: 1000 }, min: +(g - 0.02).toFixed(3), max: +(g + 0.02).toFixed(3) }],
-        note: `Placed the pad between a ${eng(r.extra.z, 'Ω')} source and load. OUT must be ${(-g).toFixed(2)} dB below the source: the pad's ${act.db.toFixed(2)} dB plus 6.02 dB of the matched source.`,
+        note: trf("Placed the pad between a {z} source and load. OUT must be {db} dB below the source: the pad's {pad} dB plus 6.02 dB of the matched source.", { z: eng(r.extra.z, 'Ω'), db: (-g).toFixed(2), pad: act.db.toFixed(2) }),
       };
     },
   },
   { id: 'place', label: 'Place as circuit', ops: placeOps, open: { view: 'schematic', note: 'Placed the pad with a matched source and load, and probes IN and OUT.' } },
   {
-    id: 'apply', label: (_s, ctx) => { const rs = ctx.selection.filter(p => p.type === 'res'); return `Apply to selected resistors${rs.length >= 3 ? ` (${rs.slice(0, 3).map(p => p.id).join(', ')})` : ''}`; },
+    id: 'apply', label: (_s, ctx) => { const rs = ctx.selection.filter(p => p.type === 'res'); return rs.length >= 3 ? trf('Apply to selected resistors ({ids})', { ids: rs.slice(0, 3).map(p => p.id).join(', ') }) : tr('Apply to selected resistors'); },
     when: (_s, ctx) => ctx.selection.filter(p => p.type === 'res').length >= 3,
     ops: (_s, r, ctx) => { const rs = ctx.selection.filter(p => p.type === 'res'); return [r.extra.r1, r.extra.r2, r.extra.r1].map((v: number, i: number) => ({ op: 'set', id: rs[i].id, key: 'r', value: +v.toPrecision(6) } as Op)); },
   },

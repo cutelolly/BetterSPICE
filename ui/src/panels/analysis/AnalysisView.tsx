@@ -562,7 +562,7 @@ function AnalysisBody({ popout }: { popout?: number }) {
   const chipHover = useRef<string | null>(null);
   const chips = chipKind && !bigList ? chipSeries.map((x, k) => {
     const name = labelOf(x.name), v = ph !== null && view ? interpAt(view.x, x.values, ph) : NaN;
-    return [x, <TraceChip key={x.name} label={name} color={colourOf.get(x.name) ?? ov.colour[x.name] ?? `var(--tr${(k % 6) + 1})`} off={ov.hidden.includes(x.name)}
+    return [x, <TraceChip key={x.name} label={name} color={colourOf.get(x.name) ?? ov.colour[x.name] ?? `var(--tr${(k % 6) + 1})`} off={ov.hidden.includes(x.name)} trace={x.name}
       value={isFinite(v) ? readVal(v, x.unit, 4) : undefined}
       title={trf('{name}{hint}: click to hide or show, right-click for options (remove, colour, rename{moveToPane}){drag}', { name, hint: autoHint(x.name), moveToPane: isTran ? tr(', move to a pane') : '', drag: isTran ? tr('; drag onto a pane to move it') : '' })} removeTitle={trf('Take {name} off the plot', { name })}
       drag={isTran ? { type: AN_DRAG, data: x.name } : undefined}

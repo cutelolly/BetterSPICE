@@ -44,8 +44,7 @@ export const analog: Record<string, SymDef> = {
     bbox: s => (s.variant === 'shunt' ? [-14, -14, 14, 14] : [-18, -16, 18, 16]),
     draw(pen, s) {
       if (s.variant === 'shunt') {
-        // 照参考图绘制：细矩形框、尖朝上的实心三角形、左低右高的三段阴极折线。
-        pen.begin(); pen.rect(-11, -12, 22, 24); pen.stroke('body', 2);
+        // 尖朝上的实心三角形、左低右高的三段阴极折线，不画外框。
         pen.begin(); pen.M(-7, 4); pen.L(7, 4); pen.L(0, -7); pen.Z(); pen.fill('body');
         pen.begin(); pen.M(-7, -4); pen.L(-4, -7); pen.L(6, -7); pen.L(8, -11); pen.stroke('body', 2);
         return;

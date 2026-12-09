@@ -82,6 +82,9 @@
   "\"{text}\" is not a voltage. Type for example 1.65.": "“{text}”不是有效电压。请输入例如 1.65。",
   "Rename net {name}": "重命名网络 {name}",
   "Net label name": "网络标签名称",
+  "Global label name": "全局标签名称",
+  "Sheet port name": "图纸端口名称",
+  "Enter to place · Esc to cancel": "按 Enter 放置 · 按 Esc 取消",
   "Enter to apply · Esc to cancel": "按 Enter 应用 · 按 Esc 取消",
   "Type a name or press Esc.": "请输入名称，或按 Esc 取消。",
   "Names cannot contain spaces. Use _ instead.": "名称不能包含空格，请改用下划线 _。"
