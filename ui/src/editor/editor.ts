@@ -16,7 +16,7 @@ import * as S from '../state/sim';
 import { openFile, saveFile, isDesktop } from './file';
 import { readText } from '../agent/desktop';
 import { previewMove, wireId, labelId, isWireId, parseWireId, elementIds, groundDomains, freeDomain, isBlankSubckt, graphicId } from './docops';
-import { showToast } from '../state/ui';
+import { showToast, viewMode } from '../state/ui';
 import { tr, trf } from '@/i18n/tr';
 import { layoutExtras, drawGraphics, drawConnectors, drawBuses, hitExtras, type ExtraTheme } from './extras';
 import { pathPrefix, viewDiags } from './flatten';
@@ -294,6 +294,8 @@ export class Editor {
   legacyDraw = false;
   /** draws by kind since the page started (tools/qa/live-draw.mjs reads them) */
   drawStats = { full: 0, dots: 0, wires: 0 };
+  /** 窗口是否持有焦点：失焦（切到别的程序）时原理图不可见，动画类重绘不必进行（省电）。 */
+  focused = true;
 
   /** offscreen: a hidden editor that only renders an export; it never writes the shared view, viewport or inline host */
   constructor(public host: HTMLElement, public offscreen = false) {
@@ -319,6 +321,14 @@ export class Editor {
     this.pen = new CanvasPen(this.ctx, this.penTheme);
     this.applyThemeToPen();
 
+    // 失焦时停掉动画类重绘；回到前台时强制补一帧，画面不会停在旧状态（省电）。
+    if (!offscreen) {
+      const onBlur = () => { this.focused = false; };
+      const onFocus = () => { this.focused = true; this.markDirty(); };
+      window.addEventListener('blur', onBlur);
+      window.addEventListener('focus', onFocus);
+      this.disposers.push(() => { window.removeEventListener('blur', onBlur); window.removeEventListener('focus', onFocus); });
+    }
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(host);
     this.disposers.push(() => ro.disconnect());
@@ -522,6 +532,8 @@ export class Editor {
     this.raf = requestAnimationFrame(t => this.loop(t));
     const dtw = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
+    // 窗口最小化/失焦，或分析视图占满窗口时，原理图不可见：跳过动画重绘（省电；恢复可见后由 needDraw 补一帧）。
+    const unseen = !this.offscreen && (document.hidden || !this.focused || viewMode.peek() === 'analysis');
     const f = S.frame.peek();
     const running = S.running.peek();
     const halted = S.halted.peek();
@@ -560,7 +572,7 @@ export class Editor {
       this.viewChanged();
     }
     const fl = C.flash.peek();
-    if (fl) { if (now > fl.until) C.flash.value = null; this.markDirty(); }
+    if (fl) { if (now > fl.until) C.flash.value = null; this.needDraw = true; } // 闪动只画在动态层，不重建静态层
     const ai = C.aiCursor.peek();
     if (ai) {
       const tx = ai.at[0] * G, ty = ai.at[1] * G;
@@ -570,19 +582,19 @@ export class Editor {
     } else this.aiPos = null;
     // a pan / zoom just paused: one more frame re-renders the cached layer crisp at the final view
     if (this.lastPan && now - this.lastPan > 160 && (this.baseView.scale !== this.scale || this.baseView.ox !== this.ox || this.baseView.oy !== this.oy)) { this.lastPan = 0; this.needDraw = true; this.baseDirty = true; }
-    if (C.highlights.peek()) this.needDraw = true; // pulsing (the base layer redraws while a highlight exists)
+    if (!unseen && C.highlights.peek()) this.needDraw = true; // pulsing (the base layer redraws while a highlight exists)
     if (this.pendingPreview) {
       const pp = this.pendingPreview;
       this.pendingPreview = null;
       if (this.drag?.kind === 'move') { this.updatePreview(pp.ids, pp.dx, pp.dy); this.needDraw = true; }
     }
-    if (this.needDraw) {
+    if (!unseen && this.needDraw) {
       this.needDraw = false;
       const t0 = performance.now();
       this.draw(now);
       this.drawMs = this.drawMs * 0.9 + 0.1 * (performance.now() - t0);
       this.fpsN++;
-    } else if (this.dotsDue || this.wiresDue) {
+    } else if (!unseen && (this.dotsDue || this.wiresDue)) {
       const t0 = performance.now();
       this.drawLive(now);
       this.drawMs = this.drawMs * 0.9 + 0.1 * (performance.now() - t0);
@@ -673,7 +685,9 @@ export class Editor {
     // while running, the cached layer re-renders for pin colours and live symbol states: 25 Hz, or 10 Hz when the
     // GPU draws the wires and one re-render is expensive (big sheets)
     const liveEvery = this.glOn && this.baseMs > 4 ? 100 : 40;
-    if (this.baseDirty || viewMoved || blurry || (running && this.liveBase && now - this.baseAt > liveEvery) || C.highlights.peek() || C.flash.peek()) {
+    // the cached static layer is rebuilt only for real content/view changes: a pulsing highlight or a flash is drawn
+    // on the dynamic layer alone (the old condition rebuilt the whole layer every frame while one existed)
+    if (this.baseDirty || viewMoved || blurry || (running && this.liveBase && now - this.baseAt > liveEvery)) {
       const keep = { ctx: this.ctx, w: this.w, h: this.h, ox: this.ox, oy: this.oy };
       this.ctx = this.baseCtx; this.pen.ctx = this.baseCtx;
       this.w += 2 * M; this.h += 2 * M; this.ox += M; this.oy += M;

@@ -48,7 +48,7 @@ export const passive: Record<string, SymDef> = {
      */
     leadEnds: s => [-4, s.variant === 'polarized' || s.variant === 'tantalum' || s.variant === 'polymer' ? 5 : 4],
     dotSkip: () => [-4, 4],
-    box: s => (s.variant === 'polarized' || s.variant === 'tantalum' || s.variant === 'supercap' || s.variant === 'polymer' ? [-13, -14, 8, 13] : s.variant === 'trimmer' ? [-12, -16, 12, 16] : [-4, -13, 4, 13]),
+    box: s => (s.variant === 'polarized' || s.variant === 'tantalum' || s.variant === 'supercap' || s.variant === 'polymer' ? [-13, -14, 8, 13] : s.variant === 'trimmer' ? [-12, -16, 14, 16] : [-4, -13, 4, 13]),
     /**
      * 绘制电容极板、极性加号和微调标记。
      *
@@ -77,7 +77,14 @@ export const passive: Record<string, SymDef> = {
       } else {
         pen.begin(); pen.M(4, -12); pen.L(4, 12); pen.stroke(1);
       }
-      if (v === 'trimmer') { pen.begin(); pen.M(-10, 12); pen.L(10, -12); pen.M(6, -14); pen.L(12, -10); pen.stroke('body', 1.5); }
+      if (v === 'trimmer') {
+        // 短斜线与长斜线垂直，长斜线端头正好落在短斜线中点（短线下端略伸出选择框，box 随之扩到 x=14）。
+        const x0 = -10, y0 = 12, x1 = 10, y1 = -12;
+        const len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+        const half = 4, nx = -uy, ny = ux;
+        pen.begin(); pen.M(x0, y0); pen.L(x1, y1); pen.stroke('body', 1.5);
+        pen.begin(); pen.M(x1 + nx * half, y1 + ny * half); pen.L(x1 - nx * half, y1 - ny * half); pen.stroke('body', 1.5);
+      }
     },
   },
   ind: {
@@ -88,7 +95,15 @@ export const passive: Record<string, SymDef> = {
       for (let k = 0; k < 4; k++) pen.A(-13.5 + k * 9, 0, 4.5, Math.PI, 0, false);
       pen.stroke(grad(0, 1, -18, 0, 18, 0));
       if (s.variant === 'power') { pen.begin(); pen.M(-16, -8); pen.L(16, -8); pen.stroke('body', 1.5); }
-      if (s.variant === 'adjustable') { pen.begin(); pen.M(-12, 8); pen.L(12, -12); pen.M(12, -12); pen.L(6, -11); pen.M(12, -12); pen.L(11, -6); pen.stroke('body', 1.5); }
+      if (s.variant === 'adjustable') {
+        // 实心三角箭头与光敏器件相同；斜线止于三角底边，不穿过尖端。
+        const x0 = -12, y0 = 8, x1 = 12, y1 = -12;
+        const len = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+        const head = 8, half = 4.5, nx = -uy, ny = ux;
+        const bx = x1 - ux * head, by = y1 - uy * head;
+        pen.begin(); pen.M(x0, y0); pen.L(bx, by); pen.stroke('body', 1.5);
+        pen.begin(); pen.M(x1, y1); pen.L(bx + nx * half, by + ny * half); pen.L(bx - nx * half, by - ny * half); pen.Z(); pen.fill('body');
+      }
     },
   },
   wireseg: {

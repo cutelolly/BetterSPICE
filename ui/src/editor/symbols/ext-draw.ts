@@ -607,9 +607,9 @@ const PHOTOTR: SymDef = {
     line(pen, 'body', 2, [2, -14], [2, 14]);
     line(pen, 'body', 2, [2, -8], [20, -18.4]);
     line(pen, 'body', 2, [2, 8], [20, 18.4]);
-    // 发射极箭头沿斜线末端放置：底边在斜线上，尖端顺斜线朝圆边，不加横向偏移。
+    // 发射极箭头沿斜线向内放置：尖端落在圆周内侧（不再伸出圆圈），底边随之内移。
     const ux = 18 / Math.hypot(18, 10.4), uy = 10.4 / Math.hypot(18, 10.4);
-    const tx = 20 + ux * 4, ty = 18.4 + uy * 4, bx = 20 - ux * 4, by = 18.4 - uy * 4;
+    const tx = 20 - ux * 4, ty = 18.4 - uy * 4, bx = tx - ux * 8, by = ty - uy * 8;
     pen.begin(); pen.M(tx, ty); pen.L(bx - uy * 4.5, by + ux * 4.5); pen.L(bx + uy * 4.5, by - ux * 4.5); pen.Z(); pen.fill(2);
     // 入射光双箭头与黄色手绘方向一致：从左上射向右下，靠近圆圈但不进入。
     arrows(pen, -6.4, -36.5, true, 1.1, 3, 4.5, true);

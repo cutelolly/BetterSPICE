@@ -38,9 +38,141 @@ export const SCENARIOS = {
   },
 };
 
+/**
+ * 从零绘制场景：每个步骤对应一次工具调用。
+ *
+ * 坐标按 BetterSPICE 的 20 格网格推算：两脚器件引脚位于放置中心水平或垂直 ±2 格，
+ * 接地符号的引脚就在放置点。这里的坐标是显式设计好的，不依赖界面点击。
+ */
+export const DRAW_SCENARIOS = {
+  rc: {
+    id: 'rc',
+    title: 'RC 低通滤波器',
+    summary: 'V1（5 V、1 kHz 正弦）→ R1 1 kΩ → VOUT → C1 100 nF → 地',
+    analysisLabel: '瞬态仿真 5 ms（最大步长 1 µs）',
+    probeSignal: 'V(VOUT)',
+    steps: [
+      ['open_circuit', () => ({ json: { bsc: 1, name: 'AI 绘制：RC 低通滤波器', parts: [], wires: [] } })],
+      ['add_part', () => ({ type: 'vsin', id: 'V1', at: [10, 10], p: { amp: 5, freq: 1000 } })],
+      ['add_part', () => ({ type: 'res', id: 'R1', at: [20, 8], p: { r: 1000 } })],
+      ['add_part', () => ({ type: 'cap', id: 'C1', at: [30, 10], rot: 90, p: { c: 100e-9 } })],
+      ['add_part', () => ({ type: 'gnd', id: 'GND1', at: [30, 14] })],
+      // V1 正端（10,8）到 R1 左端（18,8）
+      ['add_wire', () => ({ a: [10, 8], b: [18, 8] })],
+      // R1 右端（22,8）到 C1 上端（30,8），中间是输出节点 VOUT
+      ['add_wire', () => ({ a: [22, 8], b: [30, 8] })],
+      // 公共地母线：V1 负端（10,12）到 C1 下端（30,12）
+      ['add_wire', () => ({ a: [10, 12], b: [30, 12] })],
+      // C1 下端（30,12）接到接地符号（30,14）
+      ['add_wire', () => ({ a: [30, 12], b: [30, 14] })],
+      // 给输出节点命名并加电压探针，使结果视图直接显示 V(VOUT) 曲线
+      ['apply', () => ({ ops: [
+        { op: 'label', name: 'VOUT', at: [26, 8] },
+        { op: 'probe', probe: { label: 'VOUT', kind: 'v', at: [26, 8] } },
+      ] })],
+      ['run_analysis', () => ({ analysis: 'tran', stop: '5m', maxStep: '1u' })],
+      // 用引擎信号名读取探针波形：验证 run_analysis 之后的探针别名解析（修复前会报 No signal）
+      ['get_waveform', () => ({ name: 'V(VOUT)', maxPoints: 500 })],
+      // 再读取本轮分析的全部测量值，形成交叉核对
+      ['get_measurements', () => ({})],
+    ],
+  },
+  divider: {
+    id: 'divider',
+    title: '电阻分压器',
+    summary: 'V1 10 V 直流 → R1 1 kΩ → VOUT → R2 3 kΩ → 地',
+    analysisLabel: '直流工作点分析',
+    probeSignal: 'V(VOUT)',
+    steps: [
+      ['open_circuit', () => ({ json: { bsc: 1, name: 'AI 绘制：电阻分压器', parts: [], wires: [] } })],
+      ['add_part', () => ({ type: 'vdc', id: 'V1', at: [10, 10], p: { v: 10 } })],
+      ['add_part', () => ({ type: 'res', id: 'R1', at: [20, 8], p: { r: 1000 } })],
+      ['add_part', () => ({ type: 'res', id: 'R2', at: [32, 8], p: { r: 3000 } })],
+      ['add_part', () => ({ type: 'gnd', id: 'GND1', at: [38, 8] })],
+      ['add_wire', () => ({ a: [10, 8], b: [18, 8] })],
+      ['add_wire', () => ({ a: [22, 8], b: [30, 8] })],
+      ['add_wire', () => ({ a: [34, 8], b: [38, 8] })],
+      ['add_wire', () => ({ a: [10, 12], b: [38, 12] })],
+      ['add_wire', () => ({ a: [38, 8], b: [38, 12] })],
+      ['apply', () => ({ ops: [
+        { op: 'label', name: 'VOUT', at: [26, 8] },
+        { op: 'probe', probe: { label: 'VOUT', kind: 'v', at: [26, 8] } },
+      ] })],
+      ['run_analysis', () => ({ analysis: 'op' })],
+      ['get_measurements', () => ({})],
+    ],
+  },
+  rectifier: {
+    id: 'rectifier',
+    title: '二极管半波整流 + 两级 RC 滤波',
+    summary: 'V1（5 V、1 kHz 正弦）→ D1 半波整流 → R1 1 kΩ / C1 100 nF → R2 1 kΩ / C2 100 nF → VOUT',
+    analysisLabel: '瞬态仿真 5 ms（最大步长 1 µs）',
+    probeSignal: 'V(VOUT)',
+    steps: [
+      ['open_circuit', () => ({ json: { bsc: 1, name: 'AI 绘制：整流滤波电路', parts: [], wires: [] } })],
+      ['add_part', () => ({ type: 'vsin', id: 'V1', at: [10, 10], p: { amp: 5, freq: 1000 } })],
+      ['add_part', () => ({ type: 'diode', id: 'D1', at: [16, 8] })],
+      ['add_part', () => ({ type: 'res', id: 'R1', at: [26, 8], p: { r: 1000 } })],
+      ['add_part', () => ({ type: 'cap', id: 'C1', at: [30, 10], rot: 90, p: { c: 100e-9 } })],
+      ['add_part', () => ({ type: 'res', id: 'R2', at: [40, 8], p: { r: 1000 } })],
+      ['add_part', () => ({ type: 'cap', id: 'C2', at: [46, 10], rot: 90, p: { c: 100e-9 } })],
+      ['add_part', () => ({ type: 'gnd', id: 'GND1', at: [46, 14] })],
+      // V1 正端（10,8）→ D1 阳极（14,8）；阴极（18,8）→ R1 左端（24,8）
+      ['add_wire', () => ({ a: [10, 8], b: [14, 8] })],
+      ['add_wire', () => ({ a: [18, 8], b: [24, 8] })],
+      // R1 右端（28,8）→ C1 上端（30,8）→ R2 左端（38,8）
+      ['add_wire', () => ({ a: [28, 8], b: [30, 8] })],
+      ['add_wire', () => ({ a: [30, 8], b: [38, 8] })],
+      // R2 右端（42,8）→ C2 上端（46,8），中间是输出节点 VOUT
+      ['add_wire', () => ({ a: [42, 8], b: [46, 8] })],
+      // 公共地母线，接两个滤波电容下端与接地符号
+      ['add_wire', () => ({ a: [10, 12], b: [46, 12] })],
+      ['add_wire', () => ({ a: [46, 12], b: [46, 14] })],
+      ['apply', () => ({ ops: [
+        { op: 'label', name: 'VOUT', at: [44, 8] },
+        { op: 'probe', probe: { label: 'VOUT', kind: 'v', at: [44, 8] } },
+      ] })],
+      ['run_analysis', () => ({ analysis: 'tran', stop: '5m', maxStep: '1u' })],
+      ['get_waveform', () => ({ name: 'V(VOUT)', maxPoints: 500 })],
+      ['get_measurements', () => ({})],
+    ],
+  },
+  pspice: {
+    id: 'pspice',
+    title: 'TI 加密模型二极管 + PSpice for TI 联合仿真',
+    summary: 'VIN 5 V/1 kHz → D1（TI 加密模型 BYV28-150，PSpice for TI 解密）→ RL 1 kΩ → VOUT',
+    analysisLabel: '瞬态仿真 5 ms（PSpice for TI 运行）',
+    probeSignal: 'V(OUT)',
+    steps: [
+      // 加密厂商模型无法由内置引擎求解：整条电路交给本机 PSpice for TI 运行。
+      ['open_circuit', () => ({ json: {
+        bsc: 1, name: 'AI 绘制：TI 加密模型整流（PSpice for TI）',
+        parts: [
+          { id: 'VIN', type: 'vsin', pins: [[0, 0], [0, 4]], p: { amp: 5, freq: 1000 } },
+          { id: 'D1', type: 'subckt', pins: [[0, 0], [8, 0]], p: {
+            model: 'BYV28-150',
+            lib: 'C:/Soft/Cadence/PSpiceTI/tools/pspice/Library/cdn_psp_tipspice.lib',
+          } },
+          { id: 'RL', type: 'res', pins: [[8, 0], [0, 4]], p: { r: 1000 } },
+          { id: 'G', type: 'gnd', pins: [[0, 4]] },
+        ],
+        wires: [],
+        labels: [{ name: 'IN', at: [0, 0] }, { name: 'OUT', at: [8, 0] }],
+        probes: [{ label: 'VOUT', kind: 'v', at: [8, 0] }],
+      } })],
+      ['run_analysis', () => ({ analysis: 'tran', stop: '5m', maxStep: '1u' })],
+      ['get_waveform', () => ({ name: 'V(OUT)', maxPoints: 500 })],
+      ['get_measurements', () => ({})],
+    ],
+  },
+};
+
 /** 返回场景摘要，供 /health 使用。 */
 export function listScenarios() {
-  return Object.values(SCENARIOS).map(s => ({ id: s.id, title: s.title, example: s.example }));
+  return [
+    ...Object.values(SCENARIOS).map(s => ({ id: s.id, title: s.title, example: s.example })),
+    ...Object.values(DRAW_SCENARIOS).map(s => ({ id: s.id, title: s.title, draw: true })),
+  ];
 }
 
 /** 从常见位置读取控制 API 令牌。 */
@@ -191,6 +323,68 @@ export function detectScenario(text) {
   return '';
 }
 
+/** 识别“从零绘制”类请求；返回 DRAW_SCENARIOS 的键，无法识别时返回空字符串。 */
+export function detectDrawScenario(text) {
+  if (/pspice|联合仿真|厂商模型|加密/i.test(text)) return 'pspice';
+  if (/分压|voltage\s*divider/i.test(text)) return 'divider';
+  if (/整流|检波|rectif/i.test(text)) return 'rectifier';
+  if (/低通|rc\s*滤波|滤波|low-?pass|filter/i.test(text)) return 'rc';
+  return '';
+}
+
+/** 从工具回填文本中宽松解析 JSON；不是 JSON 或已被截断时返回 null。 */
+function parseToolJson(content) {
+  if (content && typeof content === 'object') return content;
+  if (typeof content !== 'string') return null;
+  try { return JSON.parse(content); } catch { return null; }
+}
+
+/** 电压数值格式化：4 位小数，绝对值较大时保留 1 位小数。 */
+function fmtVolt(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
+  return Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(4);
+}
+
+/**
+ * 从零绘制场景的最终答复：只引用当前轮次工具返回的真实数据，解析失败时明确说明，不编造数值。
+ */
+function buildDrawFinal(def, turn) {
+  const parsed = turn.filter(m => m?.role === 'tool').map(m => parseToolJson(m.content)).filter(v => v && typeof v === 'object');
+  const lines = [`已从零绘制${def.title}（${def.summary}），并执行${def.analysisLabel}。`];
+  const analysisRes = parsed.find(v => v && typeof v.points === 'number' && (Array.isArray(v.signals) || v.measurements));
+  if (analysisRes) {
+    const ms = typeof analysisRes.elapsedMs === 'number' ? `，耗时约 ${Math.round(analysisRes.elapsedMs)} ms` : '';
+    lines.push(`- 分析结果：${analysisRes.points} 个计算点${ms}，结果已显示在分析视图。`);
+  }
+  const measurements = (parsed.find(v => v?.last?.measurements)?.last?.measurements) || analysisRes?.measurements || {};
+  const key = Object.prototype.hasOwnProperty.call(measurements, def.probeSignal) ? def.probeSignal : Object.keys(measurements)[0];
+  const s = key ? measurements[key] : null;
+  if (s) {
+    lines.push(`- ${key}：最小值 ${fmtVolt(s.min)} V，最大值 ${fmtVolt(s.max)} V，峰峰值 ${fmtVolt(s.pp)} V，平均值 ${fmtVolt(s.mean)} V${s.rms !== undefined ? `，RMS ${fmtVolt(s.rms)} V` : ''}。`);
+  }
+  const wave = parsed.map(tryParseWaveform).find(Boolean);
+  if (wave) {
+    const st = analyzeWaveform(wave.x, wave.y, def.probeSignal);
+    lines.push(`- 波形：${st.points} 个采样点，${st.freqHz === null ? '无法由过零点确定频率' : `上升过零频率约 ${st.freqHz.toFixed(2)} Hz`}。`);
+  }
+  if (!analysisRes && !s) lines.push('- 未能从工具结果中解析到仿真数值，请在分析视图与波形面板查看实际结果。');
+  lines.push('以上数值全部来自工具返回的真实仿真数据。');
+  return { content: lines.join('\n') };
+}
+
+/**
+ * 从零绘制场景的状态机：按步骤顺序逐个发出工具调用。
+ * 已完成调用数取自本轮 role=tool 的记录数，与 UI 的工具循环一一对应。
+ */
+function buildDrawReply(def, turn, call) {
+  const finished = turn.filter(m => m?.role === 'tool').length;
+  if (finished < def.steps.length) {
+    const [name, argsFn] = def.steps[finished];
+    return { content: '', tool_calls: [call(name, argsFn(), 0)] };
+  }
+  return buildDrawFinal(def, turn);
+}
+
 /**
  * 本地模型的工具调用状态机。
  * UI 每轮会把 assistant(tool_calls) 与 tool 结果一起带回，因此只需根据已完成的工具决定下一步。
@@ -198,17 +392,13 @@ export function detectScenario(text) {
  */
 export function buildLocalModelReply(messages) {
   const all = messages || [];
-  const scenario = detectScenario(lastUserText(all));
-  if (!scenario) {
-    return { content: '本地测试模型支持三种电路：555 方波、文氏桥正弦波、三角波/方波函数发生器。请明确选择一种，并允许打开示例与运行仿真。' };
-  }
+  const text = lastUserText(all);
   // 只处理最后一条用户消息之后的本轮工具记录，避免上一轮的同名工具让新任务被误判为已完成。
   let turnStart = 0;
   for (let i = all.length - 1; i >= 0; i--) {
     if (all[i]?.role === 'user') { turnStart = i; break; }
   }
   const turn = all.slice(turnStart);
-  const def = SCENARIOS[scenario];
   const calls = [];
   const nameById = new Map();
   for (const m of turn) {
@@ -225,11 +415,11 @@ export function buildLocalModelReply(messages) {
     if (m?.role !== 'tool') continue;
     const name = nameById.get(m.tool_call_id) || m.name || '';
     done.add(name);
-    const text = typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '');
+    const raw = typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '');
     if (!resultByName.has(name)) resultByName.set(name, []);
-    resultByName.get(name).push(text);
+    resultByName.get(name).push(raw);
     // 工具失败时立即结束，避免本地规则模型反复重试同一个失败调用。
-    if (/tool .* failed|^\s*Error\b|"error"\s*:\s*"/i.test(text)) failed.set(name, text.slice(0, 500));
+    if (/tool .* failed|^\s*Error\b|"error"\s*:\s*"/i.test(raw)) failed.set(name, raw.slice(0, 500));
   }
   const call = (name, args, index = 0) => ({
     id: `call_local_${calls.length + 1}_${index}`,
@@ -241,6 +431,17 @@ export function buildLocalModelReply(messages) {
     const [name, detail] = [...failed.entries()][0];
     return { content: `执行中止：工具 ${name} 返回错误。\n${detail}\n请确认 BetterSPICE 已打开、控制 API 已启用后重试。` };
   }
+
+  // 从零绘制场景优先：本地模型按固定步骤真正调用 add_part / add_wire / run_analysis 等工具。
+  const draw = DRAW_SCENARIOS[detectDrawScenario(text)];
+  if (draw) return buildDrawReply(draw, turn, call);
+
+  const scenario = detectScenario(text);
+  if (!scenario) {
+    return { content: '本地测试模型支持两类请求：\n1. 从零绘制：例如「画一个 RC 低通滤波器，用 1kHz 正弦做瞬态仿真」或「画一个 10V、1k/3k 的电阻分压器」；\n2. 打开内置示例并仿真：555 方波、文氏桥正弦波、三角波/方波函数发生器。' };
+  }
+  const def = SCENARIOS[scenario];
+
   if (!done.has('open_example')) {
     return { content: '', tool_calls: [call('open_example', { path: def.example, newTab: true })] };
   }

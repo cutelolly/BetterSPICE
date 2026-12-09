@@ -284,9 +284,11 @@ function measureData(r: Json): MData | null {
 const savedDefs = (): MeasureDef[] => { const m = C.root.peek().measurements; return Array.isArray(m) ? m.filter((x: Json) => x && typeof x.name === 'string' && typeof x.kind === 'string') : []; };
 /** `{results, allPass}` of measurement definitions on the last simulate result. */
 /** The last result with every probe's signal also under the probe's names (its own and the automatic one, as the views
- *  show them: engine/probeName.ts), so get_waveform and measure take "Gate drive" or "V OUT" as well as V(OUT). A run of
- *  the engine names its signals V(net) / I(part); the probe's series is read out of them as the plot reads it (pickProbes,
- *  ngspice names, a difference probe as V(at) minus V(ref)). */
+ *  show them: engine/probeName.ts) and under the engine's signal name, so get_waveform and measure take "Gate drive",
+ *  "V OUT" and "V(OUT)" alike. A run of the engine names its signals V(net) / I(part); the probe's series is read out of
+ *  them as the plot reads it (pickProbes, ngspice names, a difference probe as V(at) minus V(ref)). The Analysis view's
+ *  run (run_analysis) names its series by the probes' labels only, so without the engine name its results had no V(OUT)
+ *  to read ("No signal" for the name the docs promise, 2026-12-09). */
 async function probeAliased(result: Json): Promise<Json> {
   const series: any[] = Array.isArray(result?.series) ? result.series : [];
   if (!series.length) return result;
@@ -294,18 +296,42 @@ async function probeAliased(result: Json): Promise<Json> {
   const d = AD.analysisDoc().doc;
   if (!d.probes.length) return result;
   const P = await import('../panels/analysis/probed');
+  const T = await import('../panels/analysis/tranCore');
   const map = await AD.analysisNetMap();
   const have = new Set(series.map(x => String(x.name).toLowerCase()));
   const extra: any[] = [];
-  const add = (p: BscProbe, mk: (name: string) => any) => {
-    for (const n of [probeName(p), p.label]) if (!have.has(n.toLowerCase())) { have.add(n.toLowerCase()); extra.push(mk(n)); }
+  const push = (n: string, mk: (name: string) => any) => {
+    if (!n || have.has(n.toLowerCase())) return;
+    have.add(n.toLowerCase());
+    extra.push(mk(n));
+  };
+  // the engine signal a probe reads (V(net), I(part), @M1[rpm]); a difference probe reads two, so it has no one name
+  const signalOf = (p: BscProbe): string | null => {
+    const s = T.probeSeries(p, d, map);
+    return !s.b && s.a && s.a !== 'gnd' ? s.a : null;
+  };
+  const namesOf = (p: BscProbe): string[] => {
+    const sig = signalOf(p);
+    return sig ? [probeName(p), p.label, sig] : [probeName(p), p.label];
   };
   if (Array.isArray(result.f) && series[0]?.mag_db) {
     const { out } = P.pickBodeProbes(series.map(x => ({ name: x.name, magDb: Float64Array.from(x.mag_db), phaseDeg: Float64Array.from(x.phase_deg) })), result.f, d.probes, d, map);
-    for (const o of out) { const p = d.probes.find(q => q.label === o.name); if (p) add(p, n => ({ name: n, probe: p.label, mag_db: Array.from(o.magDb), phase_deg: Array.from(o.phaseDeg) })); }
+    for (const p of d.probes) {
+      // the Analysis view's own run (run_analysis) has the probe under its label already; an engine run has it under
+      // V(net) / I(part) and pickBodeProbes reads it out
+      const own = series.find(x => String(x.name) === p.label || String(x.name) === probeName(p)) ?? out.find(o => o.name === p.label);
+      if (!own) continue;
+      const magDb = own.mag_db ?? own.magDb, phaseDeg = own.phase_deg ?? own.phaseDeg;
+      for (const n of namesOf(p)) push(n, name => ({ name, probe: p.label, mag_db: Array.from(magDb), phase_deg: Array.from(phaseDeg) }));
+    }
   } else if (Array.isArray(result.t) && series[0]?.values) {
     const { out } = P.pickProbes(series.map(x => ({ name: x.name, unit: x.unit ?? '', values: x.values })), result.t.length, d.probes, d, map);
-    for (const o of out) { const p = d.probes.find(q => q.label === o.name); if (p) add(p, n => ({ name: n, probe: p.label, unit: o.unit, values: Array.from(o.values) })); }
+    for (const p of d.probes) {
+      const own = series.find(x => (String(x.name) === p.label || String(x.name) === probeName(p)) && Array.isArray(x.values)) ?? out.find(o => o.name === p.label);
+      if (!own) continue;
+      const unit = own.unit ?? '';
+      for (const n of namesOf(p)) push(n, name => ({ name, probe: p.label, unit, values: Array.from(own.values) }));
+    }
   }
   return extra.length ? { ...result, series: [...series, ...extra] } : result;
 }

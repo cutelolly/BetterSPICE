@@ -20,6 +20,10 @@ const prompt = {
   '555': '请在 BetterSPICE 中打开并仿真 555 方波发生器，读取输出波形。',
   wien: '请在 BetterSPICE 中打开并仿真文氏桥正弦振荡器，读取输出波形。',
   triangle: '请在 BetterSPICE 中打开并仿真三角波/方波函数发生器，读取两路波形。',
+  rc: '请从零画一个 RC 低通滤波器：5V 1kHz 正弦源，1kΩ 电阻和 100nF 电容，做 5ms 瞬态仿真并显示输出波形。',
+  divider: '请从零画一个电阻分压器：10V 直流电源，R1 1kΩ、R2 3kΩ，输出接在两只电阻之间，做直流工作点分析。',
+  rectifier: '请从零画一个二极管半波整流加两级 RC 滤波的电路：5V 1kHz 正弦源、二极管、R1 1kΩ、C1 100nF、R2 1kΩ、C2 100nF，做 5ms 瞬态仿真并读取 VOUT 波形。',
+  pspice: '请打开一个使用 TI 加密模型的二极管整流电路，用 PSpice 联合仿真跑 5ms 瞬态并读取 VOUT 波形。',
 }[scenario];
 if (!prompt) { console.error(`未知场景 ${scenario}`); process.exit(2); }
 
@@ -32,7 +36,8 @@ const toolLog = [];
 const started = Date.now();
 
 try {
-  for (let round = 0; round < 12; round++) {
+  // 从零绘制场景有 13 个工具步骤，上限留出余量以便跑完并生成最终答复。
+  for (let round = 0; round < 20; round++) {
     const res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer local-test' },
