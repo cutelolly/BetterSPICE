@@ -44,7 +44,7 @@ function badPins(d: Dev): boolean {
   return true;
 }
 /** num.rs sclamp: smooth clamp of x into [lo, hi] with corner width w */
-const sclamp = (x: number, lo: number, hi: number, w: number) => { if (hi <= lo) return 0.5 * (lo + hi); const ww = Math.min(w, 0.25 * (hi - lo)); return smin2(smax2(x, lo, ww), hi, ww); };
+const sclamp = (x: number, lo: number, hi: number, corner: number) => { if (hi <= lo) return 0.5 * (lo + hi); const width = Math.min(corner, 0.25 * (hi - lo)); return smin2(smax2(x, lo, width), hi, width); };
 
 // ------------------------------------------------------- amplifier blocks
 
@@ -55,52 +55,52 @@ interface AmpP { kind: Kind; rail: number; vos: number; sv: number; cm: number }
 const NONE = -1;
 
 /** analog.rs amp_target: the row of Y, Y - tc (slew limited as sv tanh(e / sv)); v = [Y, n1 .. n7] (kind's node list) */
-function ampTarget(p: AmpP, sv: number, v: ArrayLike<number>, i: FdOut) {
-  for (let k = 0; k < i.length; k++) i[k] = 0;
-  let t: number, lo: number, hi: number;
-  const K = p.kind;
-  switch (K.k) {
+function ampTarget(amp: AmpP, slew: number, volt: ArrayLike<number>, cur: FdOut) {
+  for (let k = 0; k < cur.length; k++) cur[k] = 0;
+  let target: number, lo: number, hi: number;
+  const kind = amp.kind;
+  switch (kind.k) {
     case 'rg': {
-      const ip = v[1], im = v[2], r1 = v[3], r2 = v[4], rf_ = v[5], vp = v[6], vn = v[7];
+      const vInP = volt[1], vInN = volt[2], vRg1 = volt[3], vRg2 = volt[4], vRef = volt[5], vPos = volt[6], vNeg = volt[7];
       // buffer currents through rbuf, their targets carrying the input-referred error (buf_i)
-      const d = 0.5 * (p.vos + p.cm * (0.5 * (ip + im) - 0.5 * (vp + vn)));
-      const i1 = (ip + d - r1) / K.rbuf, i2 = (im - d - r2) / K.rbuf;
-      t = rf_ + (r1 - r2) + K.rf * (i1 - i2); lo = vn; hi = vp;
+      const verr = 0.5 * (amp.vos + amp.cm * (0.5 * (vInP + vInN) - 0.5 * (vPos + vNeg)));
+      const iPos = (vInP + verr - vRg1) / kind.rbuf, iNeg = (vInN - verr - vRg2) / kind.rbuf;
+      target = vRef + (vRg1 - vRg2) + kind.rf * (iPos - iNeg); lo = vNeg; hi = vPos;
       break;
     }
     case 'diff': {
-      const vcm = 0.5 * (v[1] + v[2]) - 0.5 * (v[4] + v[5]);
-      t = v[3] + K.gain * (v[1] - v[2] + p.vos + p.cm * vcm); lo = v[5]; hi = v[4];
+      const vcm = 0.5 * (volt[1] + volt[2]) - 0.5 * (volt[4] + volt[5]);
+      target = volt[3] + kind.gain * (volt[1] - volt[2] + amp.vos + amp.cm * vcm); lo = volt[5]; hi = volt[4];
       break;
     }
-    case 'mult': t = (v[1] - v[2]) * (v[3] - v[4]) / K.scale + v[5]; lo = v[7]; hi = v[6]; break;
-    case 'audio': { const vdd = v[3] - v[4]; t = v[4] + 0.5 * vdd + K.sign * K.gain * (v[1] - v[2]); lo = v[4]; hi = v[3]; break; }
+    case 'mult': target = (volt[1] - volt[2]) * (volt[3] - volt[4]) / kind.scale + volt[5]; lo = volt[7]; hi = volt[6]; break;
+    case 'audio': { const vdd = volt[3] - volt[4]; target = volt[4] + 0.5 * vdd + kind.sign * kind.gain * (volt[1] - volt[2]); lo = volt[4]; hi = volt[3]; break; }
     default: {
       // current through the internal 150 ohm emitter resistor of the gain network
-      const ig = ((v[5] - v[6]) - (v[1] - v[2])) / 150, vs = v[3] - v[4];
-      t = v[4] + 0.5 * vs + 30e3 * ig; lo = v[4]; hi = v[3];
+      const ig = ((volt[5] - volt[6]) - (volt[1] - volt[2])) / 150, vs = volt[3] - volt[4];
+      target = volt[4] + 0.5 * vs + 30e3 * ig; lo = volt[4]; hi = volt[3];
     }
   }
-  const rail = Math.min(p.rail, 0.25 * Math.max(Math.abs(hi - lo), 1e-3));
-  const tc = sclamp(t, lo + rail, hi - rail, 0.02);
-  const e = v[0] - tc;
-  i[0] = Number.isFinite(sv) ? sv * Math.tanh(e / sv) : e;
+  const rail = Math.min(amp.rail, 0.25 * Math.max(Math.abs(hi - lo), 1e-3));
+  const clamped = sclamp(target, lo + rail, hi - rail, 0.02);
+  const err = volt[0] - clamped;
+  cur[0] = Number.isFinite(slew) ? slew * Math.tanh(err / slew) : err;
 }
 /** analog.rs out_stage: nodes OUT, VP, VN, Y; OUT follows Y through r, the current from the rail that sources it */
-function outStage(r: number, v: ArrayLike<number>, i: FdOut) {
-  const io = (v[0] - v[3]) / r, w = 1e-7;
-  i[0] = io; i[1] = smax2(-io, 0, w); i[2] = -smax2(io, 0, w); i[3] = 0;
+function outStage(r: number, volt: ArrayLike<number>, cur: FdOut) {
+  const io = (volt[0] - volt[3]) / r, corner = 1e-7;
+  cur[0] = io; cur[1] = smax2(-io, 0, corner); cur[2] = -smax2(io, 0, corner); cur[3] = 0;
 }
 /** analog.rs out_stage_d: a class D half bridge, its current returned to VN, the supply VP -> VN carrying power / eff */
-function outStageD(r: number, eff: number, v: ArrayLike<number>, i: FdOut) {
-  const io = (v[0] - v[3]) / r, p = -io * (v[0] - v[2]), isup = p / (eff * smax2(v[1] - v[2], 0.5, 0.05));
-  i[0] = io; i[1] = isup; i[2] = -io - isup; i[3] = 0;
+function outStageD(r: number, eff: number, volt: ArrayLike<number>, cur: FdOut) {
+  const io = (volt[0] - volt[3]) / r, power = -io * (volt[0] - volt[2]), isup = power / (eff * smax2(volt[1] - volt[2], 0.5, 0.05));
+  cur[0] = io; cur[1] = isup; cur[2] = -io - isup; cur[3] = 0;
 }
 /** analog.rs buf_i: the input buffer of the rg inamp, nodes [rg, v+, v-, in, other in], rg follows in + sign (vos + vcm / CMRR) / 2 */
-function bufI(r: number, sg: number, vos: number, cm: number, v: ArrayLike<number>, i: FdOut) {
-  const vcm = 0.5 * (v[3] + v[4]) - 0.5 * (v[1] + v[2]);
-  outStage(r, [v[0], v[1], v[2], v[3] + sg * 0.5 * (vos + cm * vcm)], i);
-  i[4] = 0;
+function bufI(r: number, sign: number, vos: number, cmrr: number, volt: ArrayLike<number>, cur: FdOut) {
+  const vcm = 0.5 * (volt[3] + volt[4]) - 0.5 * (volt[1] + volt[2]);
+  outStage(r, [volt[0], volt[1], volt[2], volt[3] + sign * 0.5 * (vos + cmrr * vcm)], cur);
+  cur[4] = 0;
 }
 
 /** analog.rs INAMP_SV_MIN: the smallest linear range (V) of the inamp's slew tanh (a real input stage stays linear to
@@ -125,62 +125,62 @@ class Amp extends Dev {
   setup() {
     this.blocks = [];
     if (badPins(this)) return;
-    const p = this.part, nm = names(p), i = (s: string) => nm.indexOf(s);
+    const part = this.part, pinNames = names(part), pinOf = (s: string) => pinNames.indexOf(s);
     const prevOn = this.on;
     this.outs = []; this.taus = []; this.lin = []; this.isrc = []; this.bufs = []; this.bufOff = []; this.sd = null; this.vccs = null;
     const mk = (pin: number, vp: number, vn: number, r: number, kind: Kind, tn: number[], rail: number, vos: number): OutDef =>
       ({ pin, vp, vn, r, eff: null, p: { kind, rail, vos, sv: Infinity, cm: 0 }, tn });
-    if (p.type === 'inamp') {
-      const v = p.variant ?? 'rg', vp = i('v+'), vn = i('v-');
-      const vos = num(p, 'vos', 50e-6), cm = Math.pow(10, -num(p, 'cmrr_db', 100) / 20);
-      if (v === 'rg') {
-        const rf = num(p, 'rf', 24.7e3), rbuf = 0.01;
-        const o = mk(i('out'), vp, vn, 1, { k: 'rg', rf, rbuf }, [i('in+'), i('in-'), i('rg1'), i('rg2'), i('ref'), vp, vn], num(p, 'rail', 1.2), vos);
-        o.p.cm = cm; this.outs.push(o);
-        this.bufs.push([i('rg1'), i('in+'), rbuf], [i('rg2'), i('in-'), rbuf]);
-        this.bufOff.push([i('in-'), 1, vos, cm], [i('in+'), -1, vos, cm]);
+    if (part.type === 'inamp') {
+      const variant = part.variant ?? 'rg', vp = pinOf('v+'), vn = pinOf('v-');
+      const vos = num(part, 'vos', 50e-6), cm = Math.pow(10, -num(part, 'cmrr_db', 100) / 20);
+      if (variant === 'rg') {
+        const rf = num(part, 'rf', 24.7e3), rbuf = 0.01;
+        const out = mk(pinOf('out'), vp, vn, 1, { k: 'rg', rf, rbuf }, [pinOf('in+'), pinOf('in-'), pinOf('rg1'), pinOf('rg2'), pinOf('ref'), vp, vn], num(part, 'rail', 1.2), vos);
+        out.p.cm = cm; this.outs.push(out);
+        this.bufs.push([pinOf('rg1'), pinOf('in+'), rbuf], [pinOf('rg2'), pinOf('in-'), rbuf]);
+        this.bufOff.push([pinOf('in-'), 1, vos, cm], [pinOf('in+'), -1, vos, cm]);
       } else {
-        const o = mk(i('out'), vp, vn, 1, { k: 'diff', gain: num(p, 'gain', 1) }, [i('in+'), i('in-'), i('ref'), vp, vn, NONE, NONE], num(p, 'rail', 1.2), vos);
-        o.p.cm = cm; this.outs.push(o);
+        const out = mk(pinOf('out'), vp, vn, 1, { k: 'diff', gain: num(part, 'gain', 1) }, [pinOf('in+'), pinOf('in-'), pinOf('ref'), vp, vn, NONE, NONE], num(part, 'rail', 1.2), vos);
+        out.p.cm = cm; this.outs.push(out);
       }
       // pole at gbw / gain (closed loop), slew-limited at `slew`
-      const g = v === 'rg' ? 10 : Math.max(Math.abs(num(p, 'gain', 1)), 1);
-      const tau = g / (2 * Math.PI * num(p, 'gbw', 1e6));
+      const loopGain = variant === 'rg' ? 10 : Math.max(Math.abs(num(part, 'gain', 1)), 1);
+      const tau = loopGain / (2 * Math.PI * num(part, 'gbw', 1e6));
       this.taus.push(tau);
       // analog.rs inamp_sv: the slew tanh's range at least INAMP_SV_MIN (1 mV)
-      this.outs[0].p.sv = Math.max(tau * num(p, 'slew', 1.2e6), INAMP_SV_MIN);
-      this.isrc.push([num(p, 'iq', 1.3e-3), vp, vn]);
-    } else if (p.type === 'mult') {
-      const vp = i('v+'), vn = i('v-');
-      this.outs.push(mk(i('w'), vp, vn, 1, { k: 'mult', scale: num(p, 'scale', 10) }, [i('x1'), i('x2'), i('y1'), i('y2'), i('z'), vp, vn], 1, 0));
-      this.taus.push(1 / (2 * Math.PI * num(p, 'bw', 1e6)));
+      this.outs[0].p.sv = Math.max(tau * num(part, 'slew', 1.2e6), INAMP_SV_MIN);
+      this.isrc.push([num(part, 'iq', 1.3e-3), vp, vn]);
+    } else if (part.type === 'mult') {
+      const vp = pinOf('v+'), vn = pinOf('v-');
+      this.outs.push(mk(pinOf('w'), vp, vn, 1, { k: 'mult', scale: num(part, 'scale', 10) }, [pinOf('x1'), pinOf('x2'), pinOf('y1'), pinOf('y2'), pinOf('z'), vp, vn], 1, 0));
+      this.taus.push(1 / (2 * Math.PI * num(part, 'bw', 1e6)));
       this.isrc.push([4e-3, vp, vn]);
     } else {
-      const v = p.variant ?? 'btl', gain = num(p, 'gain', 20);
-      if (v === 'lm386') {
-        const vs = i('VS'), gnd = i('GND');
-        this.outs.push(mk(i('OUT'), vs, gnd, 0.5, { k: 'lm386' }, [i('GAIN1'), i('GAIN8'), vs, gnd, i('IN+'), i('IN-'), NONE], num(p, 'rail', 0.3), 0));
-        this.lin.push([1 / 1.35e3, i('GAIN1'), i('GAIN8')], [1 / 150, i('GAIN1'), i('GAIN8')], [1 / 50e3, i('IN+'), gnd], [1 / 50e3, i('IN-'), gnd]);
-        this.vccs = [i('GAIN1'), i('GAIN8'), i('IN+'), i('IN-')];
+      const variant = part.variant ?? 'btl', gain = num(part, 'gain', 20);
+      if (variant === 'lm386') {
+        const vs = pinOf('VS'), gnd = pinOf('GND');
+        this.outs.push(mk(pinOf('OUT'), vs, gnd, 0.5, { k: 'lm386' }, [pinOf('GAIN1'), pinOf('GAIN8'), vs, gnd, pinOf('IN+'), pinOf('IN-'), NONE], num(part, 'rail', 0.3), 0));
+        this.lin.push([1 / 1.35e3, pinOf('GAIN1'), pinOf('GAIN8')], [1 / 150, pinOf('GAIN1'), pinOf('GAIN8')], [1 / 50e3, pinOf('IN+'), gnd], [1 / 50e3, pinOf('IN-'), gnd]);
+        this.vccs = [pinOf('GAIN1'), pinOf('GAIN8'), pinOf('IN+'), pinOf('IN-')];
         // BYP: bias divider tap, 15 k to ground (open BYP is defined); the gain pins biased weakly
-        this.lin.push([1 / 15e3, i('BYP'), gnd], [1e-6, i('GAIN1'), gnd], [1e-6, i('GAIN8'), gnd]);
-        this.isrc.push([num(p, 'iq', 4e-3), vs, gnd]);
-      } else if (v === 'se') {
-        const vdd = i('VDD'), gnd = i('GND');
-        this.outs.push(mk(i('OUT'), vdd, gnd, 0.2, { k: 'audio', gain, sign: 1 }, [i('IN'), gnd, vdd, gnd, NONE, NONE, NONE], num(p, 'rail', 0.3), 0));
-        this.lin.push([1 / 20e3, i('IN'), gnd], [1 / 300e3, i('SD'), vdd]);
-        this.sd = [i('SD'), gnd];
-        this.isrc.push([num(p, 'iq', 4e-3), vdd, gnd]);
+        this.lin.push([1 / 15e3, pinOf('BYP'), gnd], [1e-6, pinOf('GAIN1'), gnd], [1e-6, pinOf('GAIN8'), gnd]);
+        this.isrc.push([num(part, 'iq', 4e-3), vs, gnd]);
+      } else if (variant === 'se') {
+        const vdd = pinOf('VDD'), gnd = pinOf('GND');
+        this.outs.push(mk(pinOf('OUT'), vdd, gnd, 0.2, { k: 'audio', gain, sign: 1 }, [pinOf('IN'), gnd, vdd, gnd, NONE, NONE, NONE], num(part, 'rail', 0.3), 0));
+        this.lin.push([1 / 20e3, pinOf('IN'), gnd], [1 / 300e3, pinOf('SD'), vdd]);
+        this.sd = [pinOf('SD'), gnd];
+        this.isrc.push([num(part, 'iq', 4e-3), vdd, gnd]);
       } else {
-        const vdd = i('VDD'), gnd = i('GND'), eff = num(p, 'eff', 0.85);
+        const vdd = pinOf('VDD'), gnd = pinOf('GND'), eff = num(part, 'eff', 0.85);
         // class D (PAM8302 / TPA2005): the supply draws the load power / eff
         for (const [pin, sign] of [['OUT+', 1], ['OUT-', -1]] as [string, number][]) {
-          const o = mk(i(pin), vdd, gnd, 0.2, { k: 'audio', gain: 0.5 * gain, sign }, [i('IN+'), i('IN-'), vdd, gnd, NONE, NONE, NONE], num(p, 'rail', 0.3), 0);
-          o.eff = eff; this.outs.push(o);
+          const out = mk(pinOf(pin), vdd, gnd, 0.2, { k: 'audio', gain: 0.5 * gain, sign }, [pinOf('IN+'), pinOf('IN-'), vdd, gnd, NONE, NONE, NONE], num(part, 'rail', 0.3), 0);
+          out.eff = eff; this.outs.push(out);
         }
-        this.lin.push([1 / 20e3, i('IN+'), gnd], [1 / 20e3, i('IN-'), gnd], [1 / 300e3, i('SD'), vdd]);
-        this.sd = [i('SD'), gnd];
-        this.isrc.push([num(p, 'iq', 4e-3), vdd, gnd]);
+        this.lin.push([1 / 20e3, pinOf('IN+'), gnd], [1 / 20e3, pinOf('IN-'), gnd], [1 / 300e3, pinOf('SD'), vdd]);
+        this.sd = [pinOf('SD'), gnd];
+        this.isrc.push([num(part, 'iq', 4e-3), vdd, gnd]);
       }
       const tau = 1 / (2 * Math.PI * 100e3);
       while (this.taus.length < this.outs.length) this.taus.push(tau);
@@ -204,24 +204,24 @@ class Amp extends Dev {
   private svNow: number[] = [];
   blockList() {
     if (this.bKey === this.internal && this.blocks.length) return this.blocks;
-    const b: { nd: number[]; f: (v: number[], i: FdOut) => void }[] = [];
-    this.outs.forEach((o, k) => {
+    const list: { nd: number[]; f: (v: number[], i: FdOut) => void }[] = [];
+    this.outs.forEach((out, k) => {
       const y = this.y(k);
-      b.push({ nd: [y, ...o.tn.map(q => this.node(q))], f: (v, i) => ampTarget(o.p, this.svNow[k], v, i) });
-      b.push({ nd: [this.node(o.pin), this.node(o.vp), this.node(o.vn), y], f: o.eff !== null ? (v, i) => outStageD(this.on ? o.r : 1e9, o.eff!, v, i) : (v, i) => outStage(this.on ? o.r : 1e9, v, i) });
+      list.push({ nd: [y, ...out.tn.map(pin => this.node(pin))], f: (volt, cur) => ampTarget(out.p, this.svNow[k], volt, cur) });
+      list.push({ nd: [this.node(out.pin), this.node(out.vp), this.node(out.vn), y], f: out.eff !== null ? (volt, cur) => outStageD(this.on ? out.r : 1e9, out.eff!, volt, cur) : (volt, cur) => outStage(this.on ? out.r : 1e9, volt, cur) });
     });
-    this.bufs.forEach(([rg, inp, r], k) => {
+    this.bufs.forEach(([rgPin, inPin, rBuf], k) => {
       const vp = this.outs[0].vp, vn = this.outs[0].vn, off = this.bufOff[k];
-      if (off) { const [other, sg, vos, cm] = off; b.push({ nd: [this.node(rg), this.node(vp), this.node(vn), this.node(inp), this.node(other)], f: (v, i) => bufI(r, sg, vos, cm, v, i) }); }
-      else b.push({ nd: [this.node(rg), this.node(vp), this.node(vn), this.node(inp)], f: (v, i) => outStage(r, v, i) });
+      if (off) { const [other, sign, vos, cmrr] = off; list.push({ nd: [this.node(rgPin), this.node(vp), this.node(vn), this.node(inPin), this.node(other)], f: (volt, cur) => bufI(rBuf, sign, vos, cmrr, volt, cur) }); }
+      else list.push({ nd: [this.node(rgPin), this.node(vp), this.node(vn), this.node(inPin)], f: (volt, cur) => outStage(rBuf, volt, cur) });
     });
-    this.blocks = b; this.bKey = this.internal;
-    return b;
+    this.blocks = list; this.bKey = this.internal;
+    return list;
   }
   stampA(c: Ctx) {
     if (this.open) return;
     this.outs.forEach((_, k) => this.cap(k).stampA(c, this.taus[k]));
-    for (const [g, a, b] of this.lin) stG(c, this.n[a], this.n[b], g);
+    for (const [conductance, nodeA, nodeB] of this.lin) stG(c, this.n[nodeA], this.n[nodeB], conductance);
     // LM386: in+ / in- drive a Norton into the gain pins, (v(in+) - v(in-)) / 150 out of GAIN1, into GAIN8
     if (this.vccs) stGm(c, this.n[this.vccs[0]], this.n[this.vccs[1]], this.n[this.vccs[2]], this.n[this.vccs[3]], -1 / 150);
   }
@@ -229,60 +229,60 @@ class Amp extends Dev {
   stampNL(c: Ctx) {
     if (this.open) return;
     // the slew limit is a rate: none in a DC solve
-    this.svNow = this.outs.map(o => (c.dc ? Infinity : o.p.sv));
-    const bl = this.blockList();
-    bl.forEach((bk, k) => { const v = bk.nd.map(q => nv(c, q)); this.lv[k] = v.slice(); fdStamp(c, bk.nd, v, bk.f); });
-    const kq = this.on ? 1 : 1e-3, vs: number[] = [];
-    for (const [i00, a, b] of this.isrc) {
-      const i0 = i00 * kq, na = this.n[a], nb = this.n[b], v = nv(c, na) - nv(c, nb);
-      const th = Math.tanh(v / 0.3), gg = i0 * (1 - th * th) / 0.3;
-      stG(c, na, nb, gg); stI(c, na, nb, i0 * th - gg * v);
-      vs.push(v);
+    this.svNow = this.outs.map(out => (c.dc ? Infinity : out.p.sv));
+    const blocks = this.blockList();
+    blocks.forEach((block, k) => { const volt = block.nd.map(node => nv(c, node)); this.lv[k] = volt.slice(); fdStamp(c, block.nd, volt, block.f); });
+    const iqScale = this.on ? 1 : 1e-3, supplyV: number[] = [];
+    for (const [full, nodeA, nodeB] of this.isrc) {
+      const i0 = full * iqScale, na = this.n[nodeA], nb = this.n[nodeB], volt = nv(c, na) - nv(c, nb);
+      const th = Math.tanh(volt / 0.3), conductance = i0 * (1 - th * th) / 0.3;
+      stG(c, na, nb, conductance); stI(c, na, nb, i0 * th - conductance * volt);
+      supplyV.push(volt);
     }
-    this.lv[bl.length] = vs;
+    this.lv[blocks.length] = supplyV;
   }
   update(c: Ctx) {
     if (this.open) return 0;
-    const bl = this.blockList();
-    let d = 0;
-    bl.forEach((bk, k) => { if (this.lv[k]) d = Math.max(d, fdMoved(c, bk.nd, this.lv[k])); });
-    const vs = this.lv[bl.length] ?? [];
-    this.isrc.forEach(([, a, b], k) => { const v = nv(c, this.n[a]) - nv(c, this.n[b]), dv = Math.abs(v - (vs[k] ?? v)); if (dv > 1e-6 + 1e-3 * Math.abs(v)) d = Math.max(d, dv); });
-    return d;
+    const blocks = this.blockList();
+    let moved = 0;
+    blocks.forEach((block, k) => { if (this.lv[k]) moved = Math.max(moved, fdMoved(c, block.nd, this.lv[k])); });
+    const supplyV = this.lv[blocks.length] ?? [];
+    this.isrc.forEach(([, nodeA, nodeB], k) => { const volt = nv(c, this.n[nodeA]) - nv(c, this.n[nodeB]), dv = Math.abs(volt - (supplyV[k] ?? volt)); if (dv > 1e-6 + 1e-3 * Math.abs(volt)) moved = Math.max(moved, dv); });
+    return moved;
   }
   /** SD level with hysteresis (VIL 0.7 V / VIH 1.1 V above GND): enabled, or null for an amp without SD */
   sdLevel(c: Ctx): boolean | null {
     if (!this.sd) return null;
-    const v = nv(c, this.n[this.sd[0]]) - nv(c, this.n[this.sd[1]]);
-    return this.on ? v > 0.7 : v > 1.1;
+    const level = nv(c, this.n[this.sd[0]]) - nv(c, this.n[this.sd[1]]);
+    return this.on ? level > 0.7 : level > 1.1;
   }
-  event(c: Ctx) { if (this.open || c.dc) return false; const s = this.sdLevel(c); return s !== null && s !== this.on; }
+  event(c: Ctx) { if (this.open || c.dc) return false; const enabled = this.sdLevel(c); return enabled !== null && enabled !== this.on; }
   accept(c: Ctx) {
     if (this.open) return;
-    const s = this.sdLevel(c);
-    if (s !== null && s !== this.on) { this.on = s; this.changed = true; }
+    const enabled = this.sdLevel(c);
+    if (enabled !== null && enabled !== this.on) { this.on = enabled; this.changed = true; }
     this.outs.forEach((_, k) => this.cap(k).accept(c, this.taus[k]));
     this.pins(c);
     this.yOut = this.outs.length ? nv(c, this.y(0)) : 0;
   }
   yOut = 0;
   pins(c: Ctx) {
-    const out = this.n.map(() => 0), i4 = [0, 0, 0, 0, 0], X = (q: number) => nv(c, this.node(q));
-    const kq = this.on ? 1 : 1e-3;
-    this.outs.forEach((o, k) => {
-      const r = this.on ? o.r : 1e9, w = [X(o.pin), X(o.vp), X(o.vn), nv(c, this.y(k))];
-      if (o.eff !== null) outStageD(r, o.eff, w, i4); else outStage(r, w, i4);
-      out[o.pin] += i4[0]; out[o.vp] += i4[1]; out[o.vn] += i4[2];
+    const out = this.n.map(() => 0), stageI = [0, 0, 0, 0, 0], voltAt = (pin: number) => nv(c, this.node(pin));
+    const iqScale = this.on ? 1 : 1e-3;
+    this.outs.forEach((outDef, k) => {
+      const rOut = this.on ? outDef.r : 1e9, volt = [voltAt(outDef.pin), voltAt(outDef.vp), voltAt(outDef.vn), nv(c, this.y(k))];
+      if (outDef.eff !== null) outStageD(rOut, outDef.eff, volt, stageI); else outStage(rOut, volt, stageI);
+      out[outDef.pin] += stageI[0]; out[outDef.vp] += stageI[1]; out[outDef.vn] += stageI[2];
     });
-    for (const [g, a, b] of this.lin) { const i = (nv(c, this.n[a]) - nv(c, this.n[b])) * g; out[a] += i; out[b] -= i; }
-    for (const [i0, a, b] of this.isrc) { const i = kq * i0 * Math.tanh((nv(c, this.n[a]) - nv(c, this.n[b])) / 0.3); out[a] += i; out[b] -= i; }
-    this.bufs.forEach(([rg, inp, r], k) => {
+    for (const [conductance, nodeA, nodeB] of this.lin) { const i = (nv(c, this.n[nodeA]) - nv(c, this.n[nodeB])) * conductance; out[nodeA] += i; out[nodeB] -= i; }
+    for (const [i0, nodeA, nodeB] of this.isrc) { const i = iqScale * i0 * Math.tanh((nv(c, this.n[nodeA]) - nv(c, this.n[nodeB])) / 0.3); out[nodeA] += i; out[nodeB] -= i; }
+    this.bufs.forEach(([rgPin, inPin, rBuf], k) => {
       const vp = this.outs[0].vp, vn = this.outs[0].vn, off = this.bufOff[k];
-      if (off) bufI(r, off[1], off[2], off[3], [X(rg), X(vp), X(vn), X(inp), X(off[0])], i4);
-      else outStage(r, [X(rg), X(vp), X(vn), X(inp)], i4);
-      out[rg] += i4[0]; out[vp] += i4[1]; out[vn] += i4[2];
+      if (off) bufI(rBuf, off[1], off[2], off[3], [voltAt(rgPin), voltAt(vp), voltAt(vn), voltAt(inPin), voltAt(off[0])], stageI);
+      else outStage(rBuf, [voltAt(rgPin), voltAt(vp), voltAt(vn), voltAt(inPin)], stageI);
+      out[rgPin] += stageI[0]; out[vp] += stageI[1]; out[vn] += stageI[2];
     });
-    if (this.vccs) { const i = (X(this.vccs[2]) - X(this.vccs[3])) / 150; out[this.vccs[0]] -= i; out[this.vccs[1]] += i; }
+    if (this.vccs) { const i = (voltAt(this.vccs[2]) - voltAt(this.vccs[3])) / 150; out[this.vccs[0]] -= i; out[this.vccs[1]] += i; }
     this.pinI = out;
   }
   lte(c: Ctx, o: LteRec) { if (!this.open) this.outs.forEach((_, k) => this.cap(k).rec(c, o, this.taus[k])); }
@@ -310,20 +310,20 @@ class Resistors extends Dev {
     const p = this.part;
     if (p.type === 'pot_dual') {
       const rr = num(p, 'r', 10e3), rEnd = num(p, 'r_end', 0.005 * rr), log = p.variant === 'log';
-      const pos = clampf(num(p, 'pos', 0.5), 0, 1), f = log ? (Math.pow(10, 2 * pos) - 1) / 99 : pos;
+      const wiper = clampf(num(p, 'pos', 0.5), 0, 1), frac = log ? (Math.pow(10, 2 * wiper) - 1) / 99 : wiper;
       this.r = [];
-      for (let g = 0; g < 2; g++) { this.r.push([rr * f + rEnd, 3 * g, 3 * g + 2], [rr * (1 - f) + rEnd, 3 * g + 2, 3 * g + 1]); }
+      for (let gang = 0; gang < 2; gang++) { this.r.push([rr * frac + rEnd, 3 * gang, 3 * gang + 2], [rr * (1 - frac) + rEnd, 3 * gang + 2, 3 * gang + 1]); }
     } else {
       // bridge_sensor: exc+, exc-, out+, out-
-      const r = num(p, 'r_bridge', 350), delta = (num(p, 'sens', 2) * num(p, 'x', 0) + num(p, 'zero', 0)) * 1e-3;
-      this.r = [[r * (1 - delta), 0, 2], [r * (1 + delta), 2, 1], [r * (1 + delta), 0, 3], [r * (1 - delta), 3, 1]];
+      const rBridge = num(p, 'r_bridge', 350), delta = (num(p, 'sens', 2) * num(p, 'x', 0) + num(p, 'zero', 0)) * 1e-3;
+      this.r = [[rBridge * (1 - delta), 0, 2], [rBridge * (1 + delta), 2, 1], [rBridge * (1 + delta), 0, 3], [rBridge * (1 - delta), 3, 1]];
     }
   }
-  stampA(c: Ctx) { if (!this.open) for (const [r, a, b] of this.r) stG(c, this.n[a], this.n[b], 1 / r); }
+  stampA(c: Ctx) { if (!this.open) for (const [res, nodeA, nodeB] of this.r) stG(c, this.n[nodeA], this.n[nodeB], 1 / res); }
   accept(c: Ctx) {
     if (this.open) return;
     const out = this.n.map(() => 0);
-    for (const [r, a, b] of this.r) { const i = (nv(c, this.n[a]) - nv(c, this.n[b])) / r; out[a] += i; out[b] -= i; }
+    for (const [res, nodeA, nodeB] of this.r) { const i = (nv(c, this.n[nodeA]) - nv(c, this.n[nodeB])) / res; out[nodeA] += i; out[nodeB] -= i; }
     this.pinI = out;
   }
 }
@@ -339,29 +339,29 @@ class Timer556 extends Dev {
   init(): string[] {
     this.loadDiags = [];
     if (badPins(this)) return [];
-    const p = this.part, nm = names(p), i = (s: string) => nm.indexOf(s);
-    const side = (k: string) => [i('GND'), i(`TRIG${k}`), i(`OUT${k}`), i(`RST${k}`), i(`CTRL${k}`), i(`THR${k}`), i(`DIS${k}`), i('VCC')];
+    const part = this.part, pinNames = names(part), pinOf = (s: string) => pinNames.indexOf(s);
+    const side = (half: string) => [pinOf('GND'), pinOf(`TRIG${half}`), pinOf(`OUT${half}`), pinOf(`RST${half}`), pinOf(`CTRL${half}`), pinOf(`THR${half}`), pinOf(`DIS${half}`), pinOf('VCC')];
     this.map = [side('1'), side('2')];
     const prev = this.a && this.b ? [this.a.save(), this.b.save()] : null;
-    const mk = (m: number[]) => new CORE.timer555({ ...p, type: 'timer555', variant: undefined, pins: m.map(k => p.pins[k]), p: { ...(p.p ?? {}) } } as BscPart, m.map(k => this.n[k]));
+    const mk = (pinIdx: number[]) => new CORE.timer555({ ...part, type: 'timer555', variant: undefined, pins: pinIdx.map(k => part.pins[k]), p: { ...(part.p ?? {}) } } as BscPart, pinIdx.map(k => this.n[k]));
     this.a = mk(this.map[0]); this.b = mk(this.map[1]);
-    const errs = [...this.a.init(), ...this.b.init()].map(e => e.replace(/^[^:]*:/, `${this.id}:`));
+    const errs = [...this.a.init(), ...this.b.init()].map(msg => msg.replace(/^[^:]*:/, `${this.id}:`));
     if (prev) { this.a.restore(prev[0]); this.b.restore(prev[1]); }
     return [...new Set(errs)];
   }
-  each(f: (d: Dev) => void) { if (this.a && this.b) { f(this.a); f(this.b); } }
+  each(visit: (d: Dev) => void) { if (this.a && this.b) { visit(this.a); visit(this.b); } }
   stampA(c: Ctx) { this.each(d => d.stampA(c)); }
   stampZ(c: Ctx) { this.each(d => d.stampZ(c)); }
   stampNL(c: Ctx) { this.each(d => d.stampNL(c)); }
-  update(c: Ctx) { let m = 0; this.each(d => { m = Math.max(m, d.update(c)); }); return m; }
+  update(c: Ctx) { let delta = 0; this.each(d => { delta = Math.max(delta, d.update(c)); }); return delta; }
   event(c: Ctx) { return !!this.a && !!this.b && (this.a.event(c) || this.b.event(c)); }
   run(c: Ctx, dc: boolean) {
     if (!this.a || !this.b) return;
-    let ch = false;
-    this.each(d => { d.changed = false; if (dc) d.dcAccept(c); else d.accept(c); if (d.changed) ch = true; d.changed = false; if (d.matrixChanged) { d.matrixChanged = false; this.matrixChanged = true; } });
-    if (ch) this.changed = true;
+    let changed = false;
+    this.each(d => { d.changed = false; if (dc) d.dcAccept(c); else d.accept(c); if (d.changed) changed = true; d.changed = false; if (d.matrixChanged) { d.matrixChanged = false; this.matrixChanged = true; } });
+    if (changed) this.changed = true;
     const out = this.n.map(() => 0);
-    [this.a, this.b].forEach((d, s) => d.pinI.forEach((v, k) => { out[this.map[s][k]] += v; }));
+    [this.a, this.b].forEach((sub, half) => sub.pinI.forEach((current, pin) => { out[this.map[half][pin]] += current; }));
     this.pinI = out;
   }
   accept(c: Ctx) { this.run(c, false); }
@@ -444,10 +444,10 @@ class Digipot extends Dev {
   constructor(part: BscPart, n: number[]) { super(part, n); this.spec = SPECS.digipot; }
   setup() {
     if (badPins(this)) return;
-    const p = this.part, v = p.variant ?? 'updown', nm = names(p), i = (s: string) => nm.indexOf(s);
+    const part = this.part, variant = part.variant ?? 'updown', pinNames = names(part), pinOf = (s: string) => pinNames.indexOf(s);
     // Digipot::update: the code slider moves the wiper; another key rebuilds with the wiper kept
-    const rest = JSON.stringify([p.variant ?? null, Object.entries(p.p ?? {}).filter(([k]) => k !== 'code').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]);
-    const code = num(p, 'code', 50);
+    const rest = JSON.stringify([part.variant ?? null, Object.entries(part.p ?? {}).filter(([key]) => key !== 'code').sort(([ka], [kb]) => (ka < kb ? -1 : ka > kb ? 1 : 0))]);
+    const code = num(part, 'code', 50);
     if (this.built && rest === this.rest) {
       if (code !== this.codeParam) { this.codeParam = code; this.code = clampf(code, 0, this.steps - 1); }
       this.matrixChanged = true;
@@ -455,14 +455,14 @@ class Digipot extends Dev {
     }
     const prev = this.built ? this.save() : null;
     this.rest = rest;
-    if (v === 'spi') { this.pins = [i('P0A'), i('P0W'), i('P0B')]; this.ctl = [i('nCS'), i('SCK'), i('SDI_SDO')]; this.vss = i('VSS'); this.vdd = i('VDD'); this.mode = 1; }
-    else if (v === 'i2c') { this.pins = [i('W'), i('W'), i('B')]; this.ctl = [i('SCL'), i('SDA')]; this.vss = i('VSS'); this.vdd = i('VDD'); this.mode = 2; }
-    else { this.pins = [i('VH'), i('VW'), i('VL')]; this.ctl = [i('nINC'), i('U_nD'), i('nCS')]; this.vss = i('VSS'); this.vdd = i('VCC'); this.mode = 0; }
-    this.steps = num(p, 'steps', v === 'spi' ? 129 : v === 'i2c' ? 128 : 100);
+    if (variant === 'spi') { this.pins = [pinOf('P0A'), pinOf('P0W'), pinOf('P0B')]; this.ctl = [pinOf('nCS'), pinOf('SCK'), pinOf('SDI_SDO')]; this.vss = pinOf('VSS'); this.vdd = pinOf('VDD'); this.mode = 1; }
+    else if (variant === 'i2c') { this.pins = [pinOf('W'), pinOf('W'), pinOf('B')]; this.ctl = [pinOf('SCL'), pinOf('SDA')]; this.vss = pinOf('VSS'); this.vdd = pinOf('VDD'); this.mode = 2; }
+    else { this.pins = [pinOf('VH'), pinOf('VW'), pinOf('VL')]; this.ctl = [pinOf('nINC'), pinOf('U_nD'), pinOf('nCS')]; this.vss = pinOf('VSS'); this.vdd = pinOf('VCC'); this.mode = 0; }
+    this.steps = num(part, 'steps', variant === 'spi' ? 129 : variant === 'i2c' ? 128 : 100);
     // MCP4017: fixed address 0101111; SDA pulls low through about 100 ohm (VOL 0.4 V at 3 mA)
-    this.i2c = v === 'i2c' ? [new I2cTarget(clampf(rround(num(p, 'addr', 47)), 0, 127)), new Contact(this.n[i('SDA')], this.n[i('VSS')], 100, 1e9, 20e-9, false)] : null;
+    this.i2c = variant === 'i2c' ? [new I2cTarget(clampf(rround(num(part, 'addr', 47)), 0, 127)), new Contact(this.n[pinOf('SDA')], this.n[pinOf('VSS')], 100, 1e9, 20e-9, false)] : null;
     this.perStep = this.i2c !== null;
-    this.r = num(p, 'r', 10e3); this.rw = num(p, 'r_w', 75);
+    this.r = num(part, 'r', 10e3); this.rw = num(part, 'r_w', 75);
     this.code = clampf(code, 0, this.steps - 1); this.codeParam = code;
     this.lv = 0; this.shift = 0; this.nbits = 0;
     if (prev) this.restore(prev);
@@ -470,13 +470,13 @@ class Digipot extends Dev {
   }
   f() { return this.code / (this.steps - 1); }
   read(c: Ctx) {
-    const g = nv(c, this.n[this.vss]), th = 0.5 * (nv(c, this.n[this.vdd]) - g);
-    let b = 0;
-    this.ctl.forEach((pin, k) => { if (nv(c, this.n[pin]) - g > th) b |= 1 << k; });
-    return b;
+    const vss = nv(c, this.n[this.vss]), half = 0.5 * (nv(c, this.n[this.vdd]) - vss);
+    let bits = 0;
+    this.ctl.forEach((pin, bit) => { if (nv(c, this.n[pin]) - vss > half) bits |= 1 << bit; });
+    return bits;
   }
   /** (H - W, W - L); the wiper resistance is in series with W */
-  rs(): [number, number] { const f = this.f(); return [this.r * (1 - f) + this.rw, this.r * f + this.rw]; }
+  rs(): [number, number] { const frac = this.f(); return [this.r * (1 - frac) + this.rw, this.r * frac + this.rw]; }
   stampA(c: Ctx) {
     if (this.open) return;
     const [rh, rl] = this.rs();
@@ -488,38 +488,38 @@ class Digipot extends Dev {
   event(c: Ctx) { return !this.open && !c.dc && this.ctl.length > 0 && this.read(c) !== this.lv; }
   accept(c: Ctx) {
     if (this.open) return;
-    const ch = this.step(c);
-    if (ch) { this.changed = true; this.matrixChanged = true; }
+    const changed = this.step(c);
+    if (changed) { this.changed = true; this.matrixChanged = true; }
     this.pinsAt(c);
   }
   step(c: Ctx): boolean {
     if (!this.ctl.length) return false;
-    const b = this.read(c), prev = this.lv;
-    this.lv = b;
+    const bits = this.read(c), prev = this.lv;
+    this.lv = bits;
     if (this.i2c) {
       // I2C: SCL bit 0, SDA bit 1; a write sets the wiper (7 bits, MCP4017), a read returns it
-      const [tg, sw] = this.i2c, scl = (b & 1) === 1, sda = ((b >> 1) & 1) === 1;
-      if (c.dc) { tg.setLevels(scl, sda); return sw.accept(c.t); }
-      const old = this.code, mask = this.steps > 128 ? 0xff : 0x7f;
-      const w = tg.step(scl, sda, (rround(this.code) & 0xff) & mask);
-      if (w !== null) this.code = clampf(w & mask, 0, this.steps - 1);
-      let ch = this.code !== old;
-      if (tg.low !== sw.closed()) { sw.go(c.t, tg.low, 0); ch = true; }
-      return sw.accept(c.t) || ch;
+      const [target, sdaSwitch] = this.i2c, scl = (bits & 1) === 1, sda = ((bits >> 1) & 1) === 1;
+      if (c.dc) { target.setLevels(scl, sda); return sdaSwitch.accept(c.t); }
+      const prevCode = this.code, mask = this.steps > 128 ? 0xff : 0x7f;
+      const written = target.step(scl, sda, (rround(this.code) & 0xff) & mask);
+      if (written !== null) this.code = clampf(written & mask, 0, this.steps - 1);
+      let changed = this.code !== prevCode;
+      if (target.low !== sdaSwitch.closed()) { sdaSwitch.go(c.t, target.low, 0); changed = true; }
+      return sdaSwitch.accept(c.t) || changed;
     }
-    if (c.dc || b === prev) return false;
-    const fell = (k: number) => ((prev >> k) & 1) === 1 && ((b >> k) & 1) === 0;
-    const rose = (k: number) => ((prev >> k) & 1) === 0 && ((b >> k) & 1) === 1;
-    const old = this.code;
+    if (c.dc || bits === prev) return false;
+    const fell = (bit: number) => ((prev >> bit) & 1) === 1 && ((bits >> bit) & 1) === 0;
+    const rose = (bit: number) => ((prev >> bit) & 1) === 0 && ((bits >> bit) & 1) === 1;
+    const prevCode = this.code;
     if (this.mode === 0) {
       // X9C: nINC falling while nCS low moves the wiper (U/nD high = up)
-      if (fell(0) && ((b >> 2) & 1) === 0) { const up = ((b >> 1) & 1) === 1; this.code = clampf(this.code + (up ? 1 : -1), 0, this.steps - 1); }
+      if (fell(0) && ((bits >> 2) & 1) === 0) { const up = ((bits >> 1) & 1) === 1; this.code = clampf(this.code + (up ? 1 : -1), 0, this.steps - 1); }
     } else {
       // MCP41x1: 16-bit command on SCK rising while nCS low; 0000 00 dddddddddd = write wiper 0
       if (rose(0)) { this.shift = 0; this.nbits = 0; }
       if (fell(0)) { this.shift = 0; this.nbits = 0; }
-      if ((b & 1) === 0 && rose(1)) {
-        this.shift = ((this.shift << 1) | ((b >> 2) & 1)) >>> 0;
+      if ((bits & 1) === 0 && rose(1)) {
+        this.shift = ((this.shift << 1) | ((bits >> 2) & 1)) >>> 0;
         this.nbits += 1;
         if (this.nbits === 16) {
           if (this.shift >>> 10 === 0) this.code = clampf(this.shift & 0x3ff, 0, this.steps - 1);
@@ -527,11 +527,11 @@ class Digipot extends Dev {
         }
       }
     }
-    return this.code !== old;
+    return this.code !== prevCode;
   }
   pinsAt(c: Ctx) {
-    const out = this.n.map(() => 0), [rh, rl] = this.rs(), X = (k: number) => nv(c, this.n[k]);
-    const ih = this.mode !== 2 ? (X(this.pins[0]) - X(this.pins[1])) / rh : 0, il = (X(this.pins[1]) - X(this.pins[2])) / rl;
+    const out = this.n.map(() => 0), [rh, rl] = this.rs(), voltAt = (pin: number) => nv(c, this.n[pin]);
+    const ih = this.mode !== 2 ? (voltAt(this.pins[0]) - voltAt(this.pins[1])) / rh : 0, il = (voltAt(this.pins[1]) - voltAt(this.pins[2])) / rl;
     out[this.pins[0]] += ih; out[this.pins[1]] += il - ih; out[this.pins[2]] -= il;
     if (this.i2c) { const i = this.i2c[1].current(c); out[this.ctl[1]] += i; out[this.vss] -= i; }
     this.pinI = out;

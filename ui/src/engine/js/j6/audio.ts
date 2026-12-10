@@ -22,32 +22,32 @@ export class Coil {
   br = -1; q1 = 0; q2 = 0; c1 = 0;
   constructor(public a: number, public b: number, public r: number, public l: number) {}
   stampA(c: Ctx) {
-    const br = this.br;
-    at(c, row(this.a), br, 1); at(c, row(this.b), br, -1); at(c, br, row(this.a), 1); at(c, br, row(this.b), -1);
+    const branch = this.br;
+    at(c, row(this.a), branch, 1); at(c, row(this.b), branch, -1); at(c, branch, row(this.a), 1); at(c, branch, row(this.b), -1);
     // tiny series resistance keeps an ideal coil well posed at DC
-    at(c, br, br, -(Math.max(this.r, 1e-6) + ag0(c) * this.l));
+    at(c, branch, branch, -(Math.max(this.r, 1e-6) + ag0(c) * this.l));
   }
   stampZ(c: Ctx) { c.z[this.br] += qhist(c, this.q1, this.q2, this.c1); }
   i(c: Ctx) { return c.x[this.br]; }
   accept(c: Ctx) {
-    const f = this.l * c.x[this.br];
-    if (c.dc) { this.q1 = f; this.q2 = f; this.c1 = 0; return; }
-    this.c1 = ag0(c) * f + qhist(c, this.q1, this.q2, this.c1); this.q2 = this.q1; this.q1 = f;
+    const flux = this.l * c.x[this.br];
+    if (c.dc) { this.q1 = flux; this.q2 = flux; this.c1 = 0; return; }
+    this.c1 = ag0(c) * flux + qhist(c, this.q1, this.q2, this.c1); this.q2 = this.q1; this.q1 = flux;
   }
-  rec(c: Ctx, o: LteRec) { const f = this.l * c.x[this.br]; recState(c, o, c.dc ? this.q1 : f, ag0(c) * f + qhist(c, this.q1, this.q2, this.c1), true); }
+  rec(c: Ctx, lteRec: LteRec) { const flux = this.l * c.x[this.br]; recState(c, lteRec, c.dc ? this.q1 : flux, ag0(c) * flux + qhist(c, this.q1, this.q2, this.c1), true); }
   save() { return [this.q1, this.q2, this.c1]; }
-  restore(s: number[]) { [this.q1, this.q2, this.c1] = s; }
+  restore(saved: number[]) { [this.q1, this.q2, this.c1] = saved; }
 }
 
 /** active_iv: (current a -> b, its derivative) of an active buzzer at v and time t */
-function activeIv(v: number, req: number, vmin: number, f0: number, t: number): [number, number] {
-  const s = sigmoid((v - vmin) / 0.05);
-  const ds = s * (1 - s) / 0.05;
-  const rip = 1 + 0.02 * Math.sin(2 * Math.PI * f0 * t);
-  const vp = Math.max(v, 0);
-  const i = vp / req * s * rip + 1e-9 * v;
-  const di = (v > 0 ? (s + vp * ds) / req * rip : 0) + 1e-9;
-  return [i, di];
+function activeIv(voltage: number, rEquivalent: number, vMin: number, f0: number, time: number): [number, number] {
+  const on = sigmoid((voltage - vMin) / 0.05);
+  const dOn = on * (1 - on) / 0.05;
+  const ripple = 1 + 0.02 * Math.sin(2 * Math.PI * f0 * time);
+  const vPos = Math.max(voltage, 0);
+  const current = vPos / rEquivalent * on * ripple + 1e-9 * voltage;
+  const dCurrent = (voltage > 0 ? (on + vPos * dOn) / rEquivalent * ripple : 0) + 1e-9;
+  return [current, dCurrent];
 }
 
 type Kind = 'parallel' | 'bvd' | 'active';
@@ -64,67 +64,67 @@ class Transducer extends Dev {
   setup() {
     // a value set while running builds the network again: the flux histories stay (the Rust engine keeps the integration
     // states in its own slots across the rebuild)
-    const old = [this.coil?.save(), this.lm?.save()];
+    const saved = [this.coil?.save(), this.lm?.save()];
     this.build();
-    if (old[0] && this.coil) this.coil.restore(old[0]);
-    if (old[1] && this.lm) this.lm.restore(old[1]);
+    if (saved[0] && this.coil) this.coil.restore(saved[0]);
+    if (saved[1] && this.lm) this.lm.restore(saved[1]);
   }
   private build() {
-    const p = this.part, [a, b] = this.n;
+    const part = this.part, [nodeA, nodeB] = this.n;
     this.loadDiags = [];
-    if (p.type === 'speaker') {
-      const z = num(p, 'z', 8), re = num(p, 're', 0.8 * z), fs = num(p, 'fs', 150), qms = num(p, 'qms', 3), qes = num(p, 'qes', 0.8);
+    if (part.type === 'speaker') {
+      const z = num(part, 'z', 8), re = num(part, 're', 0.8 * z), fs = num(part, 'fs', 150), qms = num(part, 'qms', 3), qes = num(part, 'qes', 0.8);
       const res = re * qms / qes, lces = res / (2 * Math.PI * fs * qms), cmes = qms / (2 * Math.PI * fs * res);
       this.kind = 'parallel'; this.rm = res; this.cmv = cmes; this.f0 = fs;
-      this.pRated = num(p, 'p_rated', 1); this.pRef = this.pRated;
+      this.pRated = num(part, 'p_rated', 1); this.pRef = this.pRated;
       this.nInternal = 1; this.nBranch = 2;
-      this.coil = new Coil(a, 0, re, num(p, 'le', 0.1e-3)); this.lm = new Coil(0, b, 0, lces);
+      this.coil = new Coil(nodeA, 0, re, num(part, 'le', 0.1e-3)); this.lm = new Coil(0, nodeB, 0, lces);
       return;
     }
-    const v = p.variant;
-    if (v !== undefined && !BUZ_VARIANTS.includes(v)) {
-      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (${p.type}) variant ${v} is unknown. Allowed values: ${BUZ_VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${BUZ_VARIANTS.join(', ')}.` }];
+    const variant = part.variant;
+    if (variant !== undefined && !BUZ_VARIANTS.includes(variant)) {
+      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (${part.type}) variant ${variant} is unknown. Allowed values: ${BUZ_VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${BUZ_VARIANTS.join(', ')}.` }];
       this.ok = false; this.open = true; return;
     }
-    const piezoLike = v === 'piezo' || v === 'active_piezo';
-    const f0 = num(p, 'f0', piezoLike ? 4000 : 2700), q = num(p, 'q', 8), w0 = 2 * Math.PI * f0;
-    const vr = num(p, 'v_rated', 5), ir = num(p, 'i_rated', 30e-3);
+    const piezoLike = variant === 'piezo' || variant === 'active_piezo';
+    const f0 = num(part, 'f0', piezoLike ? 4000 : 2700), q = num(part, 'q', 8), w0 = 2 * Math.PI * f0;
+    const vr = num(part, 'v_rated', 5), ir = num(part, 'i_rated', 30e-3);
     this.f0 = f0; this.pRated = Infinity;
-    if (v === 'piezo') {
-      const c = num(p, 'c', 20e-9), cm = c / 5, lm = 1 / (w0 * w0 * cm), rm = w0 * lm / q;
+    if (variant === 'piezo') {
+      const c = num(part, 'c', 20e-9), cm = c / 5, lm = 1 / (w0 * w0 * cm), rm = w0 * lm / q;
       this.kind = 'bvd'; this.c0v = c; this.cmv = cm; this.nInternal = 1; this.nBranch = 1;
-      this.coil = new Coil(a, 0, rm, lm);
+      this.coil = new Coil(nodeA, 0, rm, lm);
       this.pRef = vr * vr / (2 * rm);
-    } else if (v === 'active' || v === 'active_piezo') {
-      this.kind = 'active'; this.req = vr / ir; this.vmin = num(p, 'v_min', 3);
+    } else if (variant === 'active' || variant === 'active_piezo') {
+      this.kind = 'active'; this.req = vr / ir; this.vmin = num(part, 'v_min', 3);
       this.nl = true; this.iter = true; this.rust = true;
       this.pRef = vr * ir;
     } else {
-      const r = num(p, 'r', 16), rm = r, lm = rm / (w0 * q), cm = q / (w0 * rm);
+      const r = num(part, 'r', 16), rm = r, lm = rm / (w0 * q), cm = q / (w0 * rm);
       this.kind = 'parallel'; this.rm = rm; this.cmv = cm; this.nInternal = 1; this.nBranch = 2;
-      this.coil = new Coil(a, 0, r, num(p, 'l', 1.5e-3)); this.lm = new Coil(0, b, 0, lm);
+      this.coil = new Coil(nodeA, 0, r, num(part, 'l', 1.5e-3)); this.lm = new Coil(0, nodeB, 0, lm);
       this.pRef = 0.5 * ir * ir * rm;
     }
   }
   /** the branch rows and the internal node exist only after setup (the engine numbers them), so the elements get them here */
   private wire() {
-    const m = this.internal[0], b = this.n[1], a = this.n[0];
+    const mid = this.internal[0], nodeB = this.n[1], nodeA = this.n[0];
     if (this.kind === 'parallel') {
-      this.coil!.b = m; this.coil!.br = this.br; this.lm!.a = m; this.lm!.br = this.br + 1;
-      if (!this.cm) this.cm = new Cap2(m, b);
+      this.coil!.b = mid; this.coil!.br = this.br; this.lm!.a = mid; this.lm!.br = this.br + 1;
+      if (!this.cm) this.cm = new Cap2(mid, nodeB);
     } else if (this.kind === 'bvd') {
-      this.coil!.b = m; this.coil!.br = this.br;
-      if (!this.c0) this.c0 = new Cap2(a, b);
-      if (!this.cm) this.cm = new Cap2(m, b);
+      this.coil!.b = mid; this.coil!.br = this.br;
+      if (!this.c0) this.c0 = new Cap2(nodeA, nodeB);
+      if (!this.cm) this.cm = new Cap2(mid, nodeB);
     }
   }
   stampA(c: Ctx) {
     if (!this.ok) return;
     this.wire();
-    const m = this.internal[0], b = this.n[1];
+    const mid = this.internal[0], nodeB = this.n[1];
     if (this.kind === 'parallel') {
       this.coil!.stampA(c);
-      stG(c, m, b, 1 / this.rm);
+      stG(c, mid, nodeB, 1 / this.rm);
       this.lm!.stampA(c);
       this.cm!.stampA(c, this.cmv);
     } else if (this.kind === 'bvd') {
@@ -140,27 +140,27 @@ class Transducer extends Dev {
   }
   stampNL(c: Ctx) {
     if (!this.ok || this.kind !== 'active') return;
-    const [a, b] = this.n, v = nv(c, a) - nv(c, b);
-    const [i, g] = activeIv(v, this.req, this.vmin, this.f0, c.t);
-    stG(c, a, b, g);
-    stI(c, a, b, i - g * v);
+    const [nodeA, nodeB] = this.n, voltage = nv(c, nodeA) - nv(c, nodeB);
+    const [current, conductance] = activeIv(voltage, this.req, this.vmin, this.f0, c.t);
+    stG(c, nodeA, nodeB, conductance);
+    stI(c, nodeA, nodeB, current - conductance * voltage);
   }
   /** powers: (power into the motional part, total current a -> b) at the solution */
   powers(c: Ctx): [number, number] {
-    const [a, b] = this.n;
+    const [nodeA, nodeB] = this.n;
     if (this.kind === 'parallel') {
-      const i = this.coil!.i(c);
+      const current = this.coil!.i(c);
       // speaker: real input power, magnetic buzzer: motional power
-      const v = Number.isFinite(this.pRated) ? nv(c, a) - nv(c, b) : nv(c, this.internal[0]) - nv(c, b);
-      return [v * i, i];
+      const voltage = Number.isFinite(this.pRated) ? nv(c, nodeA) - nv(c, nodeB) : nv(c, this.internal[0]) - nv(c, nodeB);
+      return [voltage * current, current];
     }
     if (this.kind === 'bvd') {
       const im = this.coil!.i(c);
       return [im * im * this.coil!.r, im + this.c0!.current()];
     }
-    const v = nv(c, a) - nv(c, b);
-    const [i] = activeIv(v, this.req, this.vmin, this.f0, this.tAcc);
-    return [v * i, i];
+    const voltage = nv(c, nodeA) - nv(c, nodeB);
+    const [current] = activeIv(voltage, this.req, this.vmin, this.f0, this.tAcc);
+    return [voltage * current, current];
   }
   accept(c: Ctx) {
     if (!this.ok) return;
@@ -170,12 +170,12 @@ class Transducer extends Dev {
     if (this.kind === 'parallel') { this.coil!.accept(c); this.lm!.accept(c); this.cm!.accept(c, this.cmv); }
     else if (this.kind === 'bvd') { this.c0!.accept(c, this.c0v); this.coil!.accept(c); this.cm!.accept(c, this.cmv); }
     this.tAcc = c.t;
-    const [pw, i] = this.powers(c);
-    this.pinI[0] = i; this.pinI[1] = -i;
+    const [power, current] = this.powers(c);
+    this.pinI[0] = current; this.pinI[1] = -current;
     if (c.dc) return;
     // Meter::add: an exponential average of the power, tau 20 ms
-    const h = Math.max(c.t - this.mt, 0);
-    this.mp += (1 - Math.exp(-h / 20e-3)) * (pw - this.mp);
+    const elapsed = Math.max(c.t - this.mt, 0);
+    this.mp += (1 - Math.exp(-elapsed / 20e-3)) * (power - this.mp);
     this.mt = c.t;
     if (!this.warned && this.mp > this.pRated) {
       this.warned = true;
@@ -193,10 +193,10 @@ class Transducer extends Dev {
     if (!this.ok) return null;
     return Number.isFinite(this.pRated) ? { p: this.mp, spl: this.spl() } : { spl: this.spl(), f: this.f0 };
   }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
+  takeDiags() { const diags = this.diags; this.diags = []; return diags; }
   /** Transducer save / restore: the meter and the warning (the power meter averages from its last point, not from t = 0) */
   save() { return [this.mp, this.mt, this.warned ? 1 : 0]; }
-  restore(s: any) { if (Array.isArray(s) && s.length >= 3) { this.mp = s[0]; this.mt = s[1]; this.tAcc = s[1]; this.warned = s[2] !== 0; } }
+  restore(saved: any) { if (Array.isArray(saved) && saved.length >= 3) { this.mp = saved[0]; this.mt = saved[1]; this.tAcc = saved[1]; this.warned = saved[2] !== 0; } }
 }
 
 export const DEVICES: Record<string, DevCtor> = { buzzer: Transducer, speaker: Transducer };

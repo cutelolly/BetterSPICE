@@ -20,9 +20,9 @@ export const PT_VARIANTS = ['2pin', '3pin'];
 export const HALL_VARIANTS = ['switch', 'latch', 'omni', 'linear'];
 
 /** common.rs fmt: a parameter value in a message */
-export function rfmt(x: number): string {
-  if (x === 0 || (Math.abs(x) >= 1e-3 && Math.abs(x) < 1e6)) return String(Math.round(x * 1e9) / 1e9);
-  return x.toExponential().replace('e+', 'e');
+export function rfmt(value: number): string {
+  if (value === 0 || (Math.abs(value) >= 1e-3 && Math.abs(value) < 1e6)) return String(Math.round(value * 1e9) / 1e9);
+  return value.toExponential().replace('e+', 'e');
 }
 
 /** sensors.rs Photodiode */
@@ -31,20 +31,20 @@ class Photodiode extends Dev {
   nl = true; iter = true; rust = true;
   d!: CLed; cj!: Cap2; cj0 = 70e-12; sLux = 5e-8; lux = 100; link: OptLink | null = null; ok = true;
   setup() {
-    const p = this.part;
-    this.lux = num(p, 'lux', 100);
+    const part = this.part;
+    this.lux = num(part, 'lux', 100);
     if (this.d) return;
-    if (p.variant !== undefined && !PD_VARIANTS.includes(p.variant)) { this.ok = false; this.loadDiags = [variantErr(p, PD_VARIANTS)]; return; }
-    this.link = OptLink.from(p, this.n);
-    this.d = new CLed(this.n[0], this.n[1], num(p, 'i_dark', 2e-9), 1);
+    if (part.variant !== undefined && !PD_VARIANTS.includes(part.variant)) { this.ok = false; this.loadDiags = [variantErr(part, PD_VARIANTS)]; return; }
+    this.link = OptLink.from(part, this.n);
+    this.d = new CLed(this.n[0], this.n[1], num(part, 'i_dark', 2e-9), 1);
     this.cj = new Cap2(this.n[0], this.n[1]);
-    this.cj0 = num(p, 'cj0', 70e-12); this.sLux = num(p, 's_lux', 5e-8);
+    this.cj0 = num(part, 'cj0', 70e-12); this.sLux = num(part, 's_lux', 5e-8);
   }
   iph() { return this.sLux * this.lux; }
   iphLink(c: Ctx): [number, number, number] {
     if (!this.link) return [0, 0, 0];
-    const v = this.link.v(c), [i, g] = this.link.iv(v);
-    return [this.sLux * this.link.gain * i, this.sLux * this.link.gain * g, v];
+    const voltage = this.link.v(c), [current, conductance] = this.link.iv(voltage);
+    return [this.sLux * this.link.gain * current, this.sLux * this.link.gain * conductance, voltage];
   }
   stampA(c: Ctx) { if (this.ok) this.cj.stampA(c, this.cj0); }
   stampZ(c: Ctx) {
@@ -57,9 +57,9 @@ class Photodiode extends Dev {
     if (!this.ok) return;
     this.d.stamp(c);
     if (this.link) {
-      const [i, g, v] = this.iphLink(c);
-      vccs(c, this.n[0], this.n[1], this.link.a, this.link.k, -g);
-      stI(c, this.n[0], this.n[1], -(i - g * v));
+      const [current, conductance, voltage] = this.iphLink(c);
+      vccs(c, this.n[0], this.n[1], this.link.a, this.link.k, -conductance);
+      stI(c, this.n[0], this.n[1], -(current - conductance * voltage));
     }
   }
   limitLoad(c: Ctx) { return this.ok ? this.d.limit(c) : false; }
@@ -67,15 +67,15 @@ class Photodiode extends Dev {
   accept(c: Ctx) {
     if (!this.ok) return;
     this.cj.accept(c, this.cj0);
-    const i = this.d.current(c) + this.cj.current() - this.iph() - this.iphLink(c)[0];
-    this.pinI = this.n.map(() => 0); this.pinI[0] = i; this.pinI[1] = -i;
+    const current = this.d.current(c) + this.cj.current() - this.iph() - this.iphLink(c)[0];
+    this.pinI = this.n.map(() => 0); this.pinI[0] = current; this.pinI[1] = -current;
     this.ex = { lux: this.lux + (this.link ? this.link.gain * this.link.iv(this.link.v(c))[0] : 0), i_ph: this.iph() + this.iphLink(c)[0] };
   }
   ex: Record<string, number> = {};
   lte(c: Ctx, o: LteRec) { if (this.ok) this.cj.rec(c, o, this.cj0); }
   extra() { return this.ok ? this.ex : null; }
   snap() { return this.ok ? this.d.vd : 0; }
-  unsnap(s: any) { if (this.ok) this.d.vd = s; }
+  unsnap(saved: any) { if (this.ok) this.d.vd = saved; }
 }
 
 /** sensors.rs Phototr (2pin: an internal base) */
@@ -84,24 +84,24 @@ class Phototr extends Dev {
   nl = true; iter = true; rust = true;
   q!: Npn; sLux = 1e-6; bf = 500; iDark = 1e-7; tr = 15e-6; lux = new Lag(100); want: number | null = null; tAcc = 0; link: OptLink | null = null; own = 2; ok = true;
   setup() {
-    const p = this.part;
-    if (this.q) { this.want = num(p, 'lux', 100); return; }
-    if (p.variant !== undefined && !PT_VARIANTS.includes(p.variant)) { this.ok = false; this.loadDiags = [variantErr(p, PT_VARIANTS)]; return; }
-    this.link = OptLink.from(p, this.n);
-    this.own = this.n.length - Math.trunc(num(p, 'link_nets', 0));
+    const part = this.part;
+    if (this.q) { this.want = num(part, 'lux', 100); return; }
+    if (part.variant !== undefined && !PT_VARIANTS.includes(part.variant)) { this.ok = false; this.loadDiags = [variantErr(part, PT_VARIANTS)]; return; }
+    this.link = OptLink.from(part, this.n);
+    this.own = this.n.length - Math.trunc(num(part, 'link_nets', 0));
     this.nInternal = this.own > 2 ? 0 : 1;
-    this.bf = num(p, 'bf', 500);
+    this.bf = num(part, 'bf', 500);
     this.q = new Npn(this.n[0], -1, this.n[1], 1e-14, this.bf, 1);
     this.q.gbe = 1e-9;
-    this.sLux = num(p, 's_lux', 1e-6); this.iDark = num(p, 'i_dark', 1e-7); this.tr = num(p, 'tr', 15e-6);
-    this.lux = new Lag(num(p, 'lux', 100));
+    this.sLux = num(part, 's_lux', 1e-6); this.iDark = num(part, 'i_dark', 1e-7); this.tr = num(part, 'tr', 15e-6);
+    this.lux = new Lag(num(part, 'lux', 100));
   }
   b() { return this.own > 2 ? this.n[2] : this.internal[0]; }
-  ib(t: number) { return (this.sLux * this.lux.value(t) + this.iDark) / this.bf; }
+  ib(time: number) { return (this.sLux * this.lux.value(time) + this.iDark) / this.bf; }
   ibLink(c: Ctx): [number, number, number] {
     if (!this.link) return [0, 0, 0];
-    const v = this.link.v(c), [i, g] = this.link.iv(v), k = this.sLux * this.link.gain / this.bf;
-    return [k * i, k * g, v];
+    const voltage = this.link.v(c), [current, conductance] = this.link.iv(voltage), gain = this.sLux * this.link.gain / this.bf;
+    return [gain * current, gain * conductance, voltage];
   }
   stampZ(c: Ctx) { if (this.ok) stI(c, this.n[0], this.b(), this.ib(c.t)); }
   stampNL(c: Ctx) {
@@ -109,9 +109,9 @@ class Phototr extends Dev {
     this.q.b = this.b();
     this.q.stamp(c);
     if (this.link) {
-      const [i, g, v] = this.ibLink(c);
-      vccs(c, this.n[0], this.b(), this.link.a, this.link.k, g);
-      stI(c, this.n[0], this.b(), i - g * v);
+      const [current, conductance, voltage] = this.ibLink(c);
+      vccs(c, this.n[0], this.b(), this.link.a, this.link.k, conductance);
+      stI(c, this.n[0], this.b(), current - conductance * voltage);
     }
   }
   limitLoad(c: Ctx) { if (!this.ok) return false; this.q.b = this.b(); return this.q.limit(c); }
@@ -120,23 +120,23 @@ class Phototr extends Dev {
     if (!this.ok) return;
     this.tAcc = c.t;
     if (this.want !== null) {
-      const l = this.want; this.want = null;
-      if (c.dc) this.lux.settle(l); else this.lux.set(c.t, l, this.tr / 2.2);
+      const luxWanted = this.want; this.want = null;
+      if (c.dc) this.lux.settle(luxWanted); else this.lux.set(c.t, luxWanted, this.tr / 2.2);
       this.changed = true;
     }
     this.q.b = this.b();
-    const [ic, ib] = this.q.currents(c), ip = this.ib(this.tAcc) + this.ibLink(c)[0];
+    const [iCollector, iBase] = this.q.currents(c), iPhoto = this.ib(this.tAcc) + this.ibLink(c)[0];
     this.pinI = this.n.map(() => 0);
-    this.pinI[0] = ic + ip; this.pinI[1] = -(ic + ib);
-    if (this.pinI.length > 2) this.pinI[2] = ib - ip;
-    this.icNow = ic;
+    this.pinI[0] = iCollector + iPhoto; this.pinI[1] = -(iCollector + iBase);
+    if (this.pinI.length > 2) this.pinI[2] = iBase - iPhoto;
+    this.icNow = iCollector;
   }
   icNow = 0;
   extra() { return this.ok ? { lux: this.lux.to, ic: this.icNow } : null; }
   save() { return this.ok ? [this.lux.from, this.lux.to, this.lux.t0, this.lux.tau] : null; }
-  restore(s: any) { if (this.ok && Array.isArray(s) && s.length === 4) [this.lux.from, this.lux.to, this.lux.t0, this.lux.tau] = s; }
+  restore(saved: any) { if (this.ok && Array.isArray(saved) && saved.length === 4) [this.lux.from, this.lux.to, this.lux.t0, this.lux.tau] = saved; }
   snap() { return this.ok ? [this.q.vbe, this.q.vbc, this.save(), this.want] : null; }
-  unsnap(s: any) { if (this.ok && s) { this.q.vbe = s[0]; this.q.vbc = s[1]; this.restore(s[2]); this.want = s[3]; } }
+  unsnap(snapshot: any) { if (this.ok && snapshot) { this.q.vbe = snapshot[0]; this.q.vbc = snapshot[1]; this.restore(snapshot[2]); this.want = snapshot[3]; } }
 }
 
 /** sensors.rs Ldr */
@@ -158,19 +158,19 @@ class Ldr extends Dev {
   accept(c: Ctx) {
     this.tAcc = c.t;
     if (this.want !== null) {
-      const l = this.want; this.want = null;
-      this.lux = l;
-      const target = Math.log(this.rOf(l));
+      const luxWanted = this.want; this.want = null;
+      this.lux = luxWanted;
+      const target = Math.log(this.rOf(luxWanted));
       if (c.dc) this.lnr.settle(target);
       else this.lnr.set(c.t, target, target > this.lnr.value(c.t) ? this.tFall : this.tRise);
       this.changed = true;
     }
-    const i = (nv(c, this.n[0]) - nv(c, this.n[1])) * Math.exp(-this.lnr.value(this.tAcc));
-    this.pinI = [i, -i];
+    const current = (nv(c, this.n[0]) - nv(c, this.n[1])) * Math.exp(-this.lnr.value(this.tAcc));
+    this.pinI = [current, -current];
   }
   extra() { return { lux: this.lux, r: Math.exp(this.lnr.value(this.tAcc)) }; }
   snap() { return [this.lnr.clone(), this.lux, this.want, this.tAcc]; }
-  unsnap(s: any) { this.lnr = s[0].clone(); this.lux = s[1]; this.want = s[2]; this.tAcc = s[3]; }
+  unsnap(snapshot: any) { this.lnr = snapshot[0].clone(); this.lux = snapshot[1]; this.want = snapshot[2]; this.tAcc = snapshot[3]; }
 }
 
 type HallKind = 'switch' | 'latch' | 'omni' | 'linear';
@@ -198,59 +198,59 @@ class Hall extends Dev {
     this.on = this.nextState(false);
     this.outEdge = new Edge(this.on ? 1 : 0, 1e-7);
   }
-  nextState(on: boolean) { const b = this.kind === 'omni' ? Math.abs(this.b) : this.b; return b >= this.bop ? true : b <= this.brp ? false : on; }
+  nextState(previous: boolean) { const field = this.kind === 'omni' ? Math.abs(this.b) : this.b; return field >= this.bop ? true : field <= this.brp ? false : previous; }
   stampA(c: Ctx) {
     if (!this.ok) return;
-    const [v, g, o] = this.n;
-    if (this.kind === 'linear') { const gg = 1 / 100; stG(c, o, v, gg * this.k); stG(c, o, g, gg * (1 - this.k)); }
+    const [vcc, gnd, out] = this.n;
+    if (this.kind === 'linear') { const gg = 1 / 100; stG(c, out, vcc, gg * this.k); stG(c, out, gnd, gg * (1 - this.k)); }
     else {
-      const s = this.outEdge.value(c.t);
-      stG(c, o, g, s / 25 + 1e-9);
-      if (!this.od) stG(c, o, v, (1 - s) / 50 + 1e-9);
+      const blend = this.outEdge.value(c.t);
+      stG(c, out, gnd, blend / 25 + 1e-9);
+      if (!this.od) stG(c, out, vcc, (1 - blend) / 50 + 1e-9);
     }
   }
   stampNL(c: Ctx) {
     if (!this.ok) return;
-    const [vc, g] = this.n, v = nv(c, vc) - nv(c, g), th = Math.tanh(v / 0.2), gs = this.icc * (1 - th * th) / 0.2;
-    stG(c, vc, g, gs); stI(c, vc, g, this.icc * th - gs * v);
+    const [vcc, gnd] = this.n, voltage = nv(c, vcc) - nv(c, gnd), tanhV = Math.tanh(voltage / 0.2), conductance = this.icc * (1 - tanhV * tanhV) / 0.2;
+    stG(c, vcc, gnd, conductance); stI(c, vcc, gnd, this.icc * tanhV - conductance * voltage);
   }
   accept(c: Ctx) {
     if (!this.ok) return;
-    const [vc, g, o] = this.n;
+    const [vcc, gnd, out] = this.n;
     if (this.kind === 'linear') {
-      const vcc = Math.max(nv(c, vc) - nv(c, g), 0.5);
-      const k = Math.min(Math.max(Math.min(Math.max(0.5 + this.sens * 1e-3 * this.b / 5, 0.2 / vcc), 1 - 0.2 / vcc), 0), 1);
-      if (Math.abs(k - this.k) > 1e-9) { this.k = k; this.changed = true; }
+      const vccLevel = Math.max(nv(c, vcc) - nv(c, gnd), 0.5);
+      const kOut = Math.min(Math.max(Math.min(Math.max(0.5 + this.sens * 1e-3 * this.b / 5, 0.2 / vccLevel), 1 - 0.2 / vccLevel), 0), 1);
+      if (Math.abs(kOut - this.k) > 1e-9) { this.k = kOut; this.changed = true; }
     } else if (this.want) {
       this.want = false;
-      const on = this.nextState(this.on);
-      if (on !== this.on) {
-        this.on = on;
-        const v = on ? 1 : 0;
-        if (c.dc) this.outEdge = new Edge(v, 1e-7); else this.outEdge.go(c.t, v);
+      const onNow = this.nextState(this.on);
+      if (onNow !== this.on) {
+        this.on = onNow;
+        const level = onNow ? 1 : 0;
+        if (c.dc) this.outEdge = new Edge(level, 1e-7); else this.outEdge.go(c.t, level);
         this.changed = true;
       }
     }
     // the pin currents of the solution, the output conductances at the edge's target (sensors.rs pin_currents)
-    const is = this.icc * Math.tanh((nv(c, vc) - nv(c, g)) / 0.2);
-    let glo: number, ghi: number;
-    if (this.kind === 'linear') { glo = 0.01 * (1 - this.k); ghi = 0.01 * this.k; }
-    else { const s = this.outEdge.target; glo = s / 25 + 1e-9; ghi = this.od ? 0 : (1 - s) / 50 + 1e-9; }
-    const il = (nv(c, o) - nv(c, g)) * glo, ih = (nv(c, o) - nv(c, vc)) * ghi;
-    this.pinI = [-ih + is, -il - is, il + ih];
+    const iSupply = this.icc * Math.tanh((nv(c, vcc) - nv(c, gnd)) / 0.2);
+    let gLow: number, gHigh: number;
+    if (this.kind === 'linear') { gLow = 0.01 * (1 - this.k); gHigh = 0.01 * this.k; }
+    else { const blend = this.outEdge.target; gLow = blend / 25 + 1e-9; gHigh = this.od ? 0 : (1 - blend) / 50 + 1e-9; }
+    const iLow = (nv(c, out) - nv(c, gnd)) * gLow, iHigh = (nv(c, out) - nv(c, vcc)) * gHigh;
+    this.pinI = [-iHigh + iSupply, -iLow - iSupply, iLow + iHigh];
   }
-  nextBreakpoint(t: number) { return this.ok ? this.outEdge.nextBreakpoint(t) : Infinity; }
+  nextBreakpoint(time: number) { return this.ok ? this.outEdge.nextBreakpoint(time) : Infinity; }
   extra() { return this.ok ? { b: this.b, state: this.on ? 1 : 0 } : null; }
   save() { return this.ok ? [this.on ? 1 : 0, this.k, this.outEdge.from, this.outEdge.target, this.outEdge.t0] : null; }
-  restore(s: any) { if (this.ok && Array.isArray(s) && s.length >= 5) { this.on = s[0] !== 0; this.k = s[1]; this.outEdge.from = s[2]; this.outEdge.target = s[3]; this.outEdge.t0 = s[4]; } }
+  restore(saved: any) { if (this.ok && Array.isArray(saved) && saved.length >= 5) { this.on = saved[0] !== 0; this.k = saved[1]; this.outEdge.from = saved[2]; this.outEdge.target = saved[3]; this.outEdge.t0 = saved[4]; } }
   snap() { return this.ok ? [this.save(), this.want] : null; }
-  unsnap(s: any) { if (this.ok && s) { this.restore(s[0]); this.want = s[1]; } }
+  unsnap(snapshot: any) { if (this.ok && snapshot) { this.restore(snapshot[0]); this.want = snapshot[1]; } }
 }
 
 export const DEVICES: Record<string, DevCtor> = { photodiode: Photodiode, phototr: Phototr, ldr: Ldr, hall: Hall };
 export const DISCRETE: string[] = ['phototr', 'ldr', 'hall'];
 /** sensors.rs dc_info: every pin in one group */
 export function dcGroups(part: BscPart): number[][] | null {
-  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, i) => i)] : null;
+  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, pin) => pin)] : null;
 }
 void has;

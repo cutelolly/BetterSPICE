@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { bareUnit, eng, engNum, parseEng, TS } from './format';
 import { parseValue } from '@/editor/inline';
 import { showToast } from '@/state/ui';
-import { tr, trf } from '@/i18n/tr';
+import { trf } from '@/i18n/tr';
 
 interface Props {
   value: string; unit?: string; onChange: (v: string) => void; class?: string; label: string; id?: string; width?: number;

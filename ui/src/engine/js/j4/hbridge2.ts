@@ -19,17 +19,17 @@ import { num, eng, Contact, CLed } from './common-d';
 
 type Wd = { code: string; message: string; fix: string; severity: 'warning'; time: number };
 /** common.rs rating */
-function rating(id: string, what: string, value: number, unit: string, key: string, limit: number, t: number): Wd {
-  return { code: 'W_RATING', message: `${id} ${what} ${eng(value, unit)} exceeds ${key} = ${eng(limit, unit)}.`, fix: `Reduce the ${what} of ${id} or pick a part with a higher ${key}.`, severity: 'warning', time: t };
+function rating(partId: string, quantity: string, actual: number, unit: string, limitKey: string, limitValue: number, time: number): Wd {
+  return { code: 'W_RATING', message: `${partId} ${quantity} ${eng(actual, unit)} exceeds ${limitKey} = ${eng(limitValue, unit)}.`, fix: `Reduce the ${quantity} of ${partId} or pick a part with a higher ${limitKey}.`, severity: 'warning', time: time };
 }
 /** power2.rs supply: i0 tanh(V / 0.3) from a to b */
-function supply(c: Ctx, a: number, b: number, i0: number) {
-  const v = nv(c, a) - nv(c, b), th = Math.tanh(v / 0.3), g = i0 * (1 - th * th) / 0.3;
-  stG(c, a, b, g); stI(c, a, b, i0 * th - g * v);
+function supply(ctx: Ctx, fromNode: number, toNode: number, nominalCurrent: number) {
+  const voltage = nv(ctx, fromNode) - nv(ctx, toNode), tanhV = Math.tanh(voltage / 0.3), conductance = nominalCurrent * (1 - tanhV * tanhV) / 0.3;
+  stG(ctx, fromNode, toNode, conductance); stI(ctx, fromNode, toNode, nominalCurrent * tanhV - conductance * voltage);
 }
-const supplyI = (c: Ctx, a: number, b: number, i0: number) => i0 * Math.tanh((nv(c, a) - nv(c, b)) / 0.3);
+const supplyI = (ctx: Ctx, fromNode: number, toNode: number, nominalCurrent: number) => nominalCurrent * Math.tanh((nv(ctx, fromNode) - nv(ctx, toNode)) / 0.3);
 /** num.rs smax: the smooth max with corner width w */
-const smax = (a: number, b: number, w: number) => { const d = a - b; return 0.5 * (a + b + Math.sqrt(d * d + w * w)); };
+const smax = (first: number, second: number, width: number) => { const diff = first - second; return 0.5 * (first + second + Math.sqrt(diff * diff + width * width)); };
 
 /** tables.rs pin names */
 const PINS: Record<string, string[]> = {
@@ -39,13 +39,13 @@ const PINS: Record<string, string[]> = {
 };
 const HB_VARIANTS = ['in_in', 'pwm_dir'];
 const SD_VARIANTS = ['a4988', 'drv8825'];
-const openDiag = (type: string, v: string | undefined, id: string, n: number) => [{ code: 'E_MODEL', message: `The JS live engine has no model for ${type} variant ${v} with ${n} pins (${id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' as const }];
+const openDiag = (partType: string, variant: string | undefined, partId: string, pinCount: number) => [{ code: 'E_MODEL', message: `The JS live engine has no model for ${partType} variant ${variant} with ${pinCount} pins (${partId}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' as const }];
 
 /** common.rs WithLeaks: 1 nS from each listed pin to the reference pin */
 class Leaks {
-  pins: number[]; constructor(public nodes: number[], pins: number[], public to: number) { this.pins = pins; }
-  stamp(c: Ctx) { for (const k of this.pins) stG(c, this.nodes[k], this.nodes[this.to], 1e-9); }
-  add(c: Ctx, out: number[]) { for (const k of this.pins) { const i = (nv(c, this.nodes[k]) - nv(c, this.nodes[this.to])) * 1e-9; out[k] += i; out[this.to] -= i; } }
+  pins: number[]; constructor(public nodes: number[], pinIndexes: number[], public to: number) { this.pins = pinIndexes; }
+  stamp(ctx: Ctx) { for (const pinIndex of this.pins) stG(ctx, this.nodes[pinIndex], this.nodes[this.to], 1e-9); }
+  add(ctx: Ctx, pinCurrents: number[]) { for (const pinIndex of this.pins) { const leakCurrent = (nv(ctx, this.nodes[pinIndex]) - nv(ctx, this.nodes[this.to])) * 1e-9; pinCurrents[pinIndex] += leakCurrent; pinCurrents[this.to] -= leakCurrent; } }
 }
 
 /** DRV8833 overcurrent retry time (tOCR) */
@@ -59,155 +59,155 @@ class Hbridge2 extends Dev {
   lv = 0; deadtime = 2e-7; tAcc = 0; ilim = 2; ocp = [-Infinity, -Infinity]; ocpOn = [false, false]; warned = false;
   diags: Wd[] = [];
   setup() {
-    const p = this.part, v = p.variant ?? 'in_in';
+    const part = this.part, variant = part.variant ?? 'in_in';
     // a value set rebuilds the part (power2.rs Hbridge2 has no update and no save: live.rs set_param builds it anew)
-    this.ok = HB_VARIANTS.includes(v) && this.n.length === PINS[v].length;
-    if (!this.ok) { this.open = true; this.loadDiags = openDiag('hbridge2', p.variant, this.id, this.n.length); return; }
-    this.pwmDir = v === 'pwm_dir';
-    const names = PINS[v], i = (s: string) => names.indexOf(s), n = this.n;
-    const ron = 0.5 * num(p, 'ron', 0.36);
-    let outs: number[];
+    this.ok = HB_VARIANTS.includes(variant) && this.n.length === PINS[variant].length;
+    if (!this.ok) { this.open = true; this.loadDiags = openDiag('hbridge2', part.variant, this.id, this.n.length); return; }
+    this.pwmDir = variant === 'pwm_dir';
+    const pinNames = PINS[variant], pinIndex = (pinName: string) => pinNames.indexOf(pinName), nodes = this.n;
+    const ronValue = 0.5 * num(part, 'ron', 0.36);
+    let outputPins: number[];
     if (this.pwmDir) {
-      outs = [i('AO1'), i('AO2'), i('BO1'), i('BO2')];
-      this.ins = [i('AIN1'), i('AIN2'), i('PWMA'), i('BIN1'), i('BIN2'), i('PWMB'), i('STBY')];
-      this.vm = i('VM'); this.gnd = i('GND'); this.ctlRef = i('VCC');
-      this.leaks = new Leaks(n, ['AIN1', 'AIN2', 'PWMA', 'BIN1', 'BIN2', 'PWMB', 'STBY', 'VCC'].map(i), this.gnd);
+      outputPins = [pinIndex('AO1'), pinIndex('AO2'), pinIndex('BO1'), pinIndex('BO2')];
+      this.ins = [pinIndex('AIN1'), pinIndex('AIN2'), pinIndex('PWMA'), pinIndex('BIN1'), pinIndex('BIN2'), pinIndex('PWMB'), pinIndex('STBY')];
+      this.vm = pinIndex('VM'); this.gnd = pinIndex('GND'); this.ctlRef = pinIndex('VCC');
+      this.leaks = new Leaks(nodes, ['AIN1', 'AIN2', 'PWMA', 'BIN1', 'BIN2', 'PWMB', 'STBY', 'VCC'].map(pinIndex), this.gnd);
     } else {
-      outs = [i('AOUT1'), i('AOUT2'), i('BOUT1'), i('BOUT2')];
-      this.ins = [i('AIN1'), i('AIN2'), i('BIN1'), i('BIN2'), i('nSLEEP')];
-      this.vm = i('VM'); this.gnd = i('GND'); this.ctlRef = -1;
-      this.leaks = new Leaks(n, ['AIN1', 'AIN2', 'BIN1', 'BIN2', 'nSLEEP'].map(i), this.gnd);
+      outputPins = [pinIndex('AOUT1'), pinIndex('AOUT2'), pinIndex('BOUT1'), pinIndex('BOUT2')];
+      this.ins = [pinIndex('AIN1'), pinIndex('AIN2'), pinIndex('BIN1'), pinIndex('BIN2'), pinIndex('nSLEEP')];
+      this.vm = pinIndex('VM'); this.gnd = pinIndex('GND'); this.ctlRef = -1;
+      this.leaks = new Leaks(nodes, ['AIN1', 'AIN2', 'BIN1', 'BIN2', 'nSLEEP'].map(pinIndex), this.gnd);
     }
-    const vmN = n[this.vm], gN = n[this.gnd];
-    this.halves = outs.map(o => ({ pin: o, hi: new Contact(n[o], vmN, ron, 1e8, 20e-9, false), lo: new Contact(n[o], gN, ron, 1e8, 20e-9, false), dh: new CLed(n[o], vmN, 1e-12, 1.3), dl: new CLed(gN, n[o], 1e-12, 1.3) }));
-    this.lv = 0; this.deadtime = num(p, 'deadtime', 2e-7); this.tAcc = 0; this.ilim = num(p, 'ilim', 2);
+    const vmNode = nodes[this.vm], gndNode = nodes[this.gnd];
+    this.halves = outputPins.map(outputPin => ({ pin: outputPin, hi: new Contact(nodes[outputPin], vmNode, ronValue, 1e8, 20e-9, false), lo: new Contact(nodes[outputPin], gndNode, ronValue, 1e8, 20e-9, false), dh: new CLed(nodes[outputPin], vmNode, 1e-12, 1.3), dl: new CLed(gndNode, nodes[outputPin], 1e-12, 1.3) }));
+    this.lv = 0; this.deadtime = num(part, 'deadtime', 2e-7); this.tAcc = 0; this.ilim = num(part, 'ilim', 2);
     this.ocp = [-Infinity, -Infinity]; this.ocpOn = [false, false]; this.warned = false; this.diags = [];
   }
   /** Contact::current_at: the current a -> b at the solution and time t */
-  static iAt(ct: Contact, c: Ctx, t: number) { return (nv(c, ct.a) - nv(c, ct.b)) * ct.gAt(t); }
+  static iAt(contact: Contact, ctx: Ctx, time: number) { return (nv(ctx, contact.a) - nv(ctx, contact.b)) * contact.gAt(time); }
   /** the largest switch current of bridge ch at time t */
-  swI(c: Ctx, t: number, ch: number) {
-    let m = 0;
-    for (const h of this.halves.slice(2 * ch, 2 * ch + 2)) m = Math.max(m, Math.max(Math.abs(Hbridge2.iAt(h.hi, c, t)), Math.abs(Hbridge2.iAt(h.lo, c, t))));
-    return m;
+  swI(ctx: Ctx, time: number, bridge: number) {
+    let maxCurrent = 0;
+    for (const half of this.halves.slice(2 * bridge, 2 * bridge + 2)) maxCurrent = Math.max(maxCurrent, Math.max(Math.abs(Hbridge2.iAt(half.hi, ctx, time)), Math.abs(Hbridge2.iAt(half.lo, ctx, time))));
+    return maxCurrent;
   }
-  read(c: Ctx) {
-    const g = nv(c, this.n[this.gnd]), th = this.ctlRef < 0 ? 1.4 : 0.5 * (nv(c, this.n[this.ctlRef]) - g);
-    let b = 0;
-    this.ins.forEach((p, k) => { if (nv(c, this.n[p]) - g > th) b |= 1 << k; });
-    return b;
+  read(ctx: Ctx) {
+    const gndVolt = nv(ctx, this.n[this.gnd]), threshold = this.ctlRef < 0 ? 1.4 : 0.5 * (nv(ctx, this.n[this.ctlRef]) - gndVolt);
+    let mask = 0;
+    this.ins.forEach((pin, bitIndex) => { if (nv(ctx, this.n[pin]) - gndVolt > threshold) mask |= 1 << bitIndex; });
+    return mask;
   }
   /** per half: [high on, low on] */
-  states(b: number): [boolean, boolean][] {
-    const bit = (k: number) => (b >> k & 1) === 1;
-    const s: [boolean, boolean][] = [[false, false], [false, false], [false, false], [false, false]];
-    const off: [boolean, boolean] = [false, false], hi: [boolean, boolean] = [true, false], lo: [boolean, boolean] = [false, true];
+  states(mask: number): [boolean, boolean][] {
+    const bit = (bitIndex: number) => (mask >> bitIndex & 1) === 1;
+    const halfStates: [boolean, boolean][] = [[false, false], [false, false], [false, false], [false, false]];
+    const bothOff: [boolean, boolean] = [false, false], highOn: [boolean, boolean] = [true, false], lowOn: [boolean, boolean] = [false, true];
     if (this.pwmDir) {
-      if (!bit(6)) return s; // standby
-      for (const [ch, base] of [[0, 0], [1, 3]]) {
-        const in1 = bit(base), in2 = bit(base + 1), pwm = bit(base + 2);
-        let o: [[boolean, boolean], [boolean, boolean]];
-        if (in1 && in2) o = [lo, lo];
-        else if (!pwm && (in1 || in2)) o = [lo, lo];
-        else if (in1 && !in2 && pwm) o = [hi, lo];
-        else if (!in1 && in2 && pwm) o = [lo, hi];
-        else o = [off, off];
-        s[2 * ch] = o[0]; s[2 * ch + 1] = o[1];
+      if (!bit(6)) return halfStates; // standby
+      for (const [bridge, bitBase] of [[0, 0], [1, 3]]) {
+        const in1 = bit(bitBase), in2 = bit(bitBase + 1), pwm = bit(bitBase + 2);
+        let pair: [[boolean, boolean], [boolean, boolean]];
+        if (in1 && in2) pair = [lowOn, lowOn];
+        else if (!pwm && (in1 || in2)) pair = [lowOn, lowOn];
+        else if (in1 && !in2 && pwm) pair = [highOn, lowOn];
+        else if (!in1 && in2 && pwm) pair = [lowOn, highOn];
+        else pair = [bothOff, bothOff];
+        halfStates[2 * bridge] = pair[0]; halfStates[2 * bridge + 1] = pair[1];
       }
     } else {
-      if (!bit(4)) return s; // nSLEEP low
-      for (let ch = 0; ch < 2; ch++) {
-        const in1 = bit(2 * ch), in2 = bit(2 * ch + 1);
-        const o = !in1 && !in2 ? [off, off] : in1 && !in2 ? [hi, lo] : !in1 && in2 ? [lo, hi] : [lo, lo];
-        s[2 * ch] = o[0]; s[2 * ch + 1] = o[1];
+      if (!bit(4)) return halfStates; // nSLEEP low
+      for (let bridge = 0; bridge < 2; bridge++) {
+        const in1 = bit(2 * bridge), in2 = bit(2 * bridge + 1);
+        const pair = !in1 && !in2 ? [bothOff, bothOff] : in1 && !in2 ? [highOn, lowOn] : !in1 && in2 ? [lowOn, highOn] : [lowOn, lowOn];
+        halfStates[2 * bridge] = pair[0]; halfStates[2 * bridge + 1] = pair[1];
       }
     }
-    return s;
+    return halfStates;
   }
-  stampA(c: Ctx) {
+  stampA(ctx: Ctx) {
     if (!this.ok) return;
-    for (const h of this.halves) { h.hi.stamp(c); h.lo.stamp(c); }
-    this.leaks.stamp(c);
+    for (const half of this.halves) { half.hi.stamp(ctx); half.lo.stamp(ctx); }
+    this.leaks.stamp(ctx);
   }
-  stampNL(c: Ctx) {
+  stampNL(ctx: Ctx) {
     if (!this.ok) return;
-    for (const h of this.halves) { h.dh.stamp(c); h.dl.stamp(c); }
-    supply(c, this.n[this.vm], this.n[this.gnd], 1e-3);
+    for (const half of this.halves) { half.dh.stamp(ctx); half.dl.stamp(ctx); }
+    supply(ctx, this.n[this.vm], this.n[this.gnd], 1e-3);
   }
-  limitLoad(c: Ctx, _pred: boolean) {
-    let lim = false;
-    for (const h of this.halves) { if (h.dh.limit(c)) lim = true; if (h.dl.limit(c)) lim = true; }
-    return lim;
+  limitLoad(ctx: Ctx, _pred: boolean) {
+    let limited = false;
+    for (const half of this.halves) { if (half.dh.limit(ctx)) limited = true; if (half.dl.limit(ctx)) limited = true; }
+    return limited;
   }
-  converged(c: Ctx) { return this.halves.every(h => h.dh.converged(c) && h.dl.converged(c)); }
-  event(c: Ctx) {
-    if (!this.ok || c.dc) return false;
-    if (this.read(c) !== this.lv) return true;
-    for (let ch = 0; ch < 2; ch++) if (!this.ocpOn[ch] && this.swI(c, c.t, ch) > this.ilim) return true;
+  converged(ctx: Ctx) { return this.halves.every(half => half.dh.converged(ctx) && half.dl.converged(ctx)); }
+  event(ctx: Ctx) {
+    if (!this.ok || ctx.dc) return false;
+    if (this.read(ctx) !== this.lv) return true;
+    for (let bridge = 0; bridge < 2; bridge++) if (!this.ocpOn[bridge] && this.swI(ctx, ctx.t, bridge) > this.ilim) return true;
     return false;
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     if (!this.ok) { this.pinI = this.n.map(() => 0); return; }
-    const t = c.t, dc = !!c.dc;
-    this.tAcc = t;
-    const b = this.read(c);
-    let ch = false, redo = b !== this.lv || dc;
-    if (!dc) {
-      for (let k = 0; k < 2; k++) {
-        if (this.ocpOn[k] && t >= this.ocp[k] - 1e-12) { this.ocpOn[k] = false; redo = true; } // retry
-        else if (!this.ocpOn[k]) {
-          const i = this.swI(c, t, k);
-          if (i > this.ilim) {
-            this.ocpOn[k] = true; this.ocp[k] = t + OCP_RETRY; redo = true;
-            if (!this.warned) { this.warned = true; this.diags.push(rating(this.id, 'output current (overcurrent shutdown)', i, 'A', 'ilim', this.ilim, t)); }
+    const time = ctx.t, isDc = !!ctx.dc;
+    this.tAcc = time;
+    const mask = this.read(ctx);
+    let changed = false, redo = mask !== this.lv || isDc;
+    if (!isDc) {
+      for (let bridge = 0; bridge < 2; bridge++) {
+        if (this.ocpOn[bridge] && time >= this.ocp[bridge] - 1e-12) { this.ocpOn[bridge] = false; redo = true; } // retry
+        else if (!this.ocpOn[bridge]) {
+          const switchCurrent = this.swI(ctx, time, bridge);
+          if (switchCurrent > this.ilim) {
+            this.ocpOn[bridge] = true; this.ocp[bridge] = time + OCP_RETRY; redo = true;
+            if (!this.warned) { this.warned = true; this.diags.push(rating(this.id, 'output current (overcurrent shutdown)', switchCurrent, 'A', 'ilim', this.ilim, time)); }
           }
         }
       }
     }
     if (redo) {
-      this.lv = b;
-      const st = this.states(b);
-      for (let k = 0; k < 2; k++) if (this.ocpOn[k]) { st[2 * k] = [false, false]; st[2 * k + 1] = [false, false]; }
-      this.halves.forEach((h, k) => {
-        for (const [ct, on] of [[h.hi, st[k][0]], [h.lo, st[k][1]]] as [Contact, boolean][]) {
-          if (dc) { if (ct.closed() !== on) ch = true; ct.setNow(on); }
+      this.lv = mask;
+      const halfStates = this.states(mask);
+      for (let bridge = 0; bridge < 2; bridge++) if (this.ocpOn[bridge]) { halfStates[2 * bridge] = [false, false]; halfStates[2 * bridge + 1] = [false, false]; }
+      this.halves.forEach((half, bridge) => {
+        for (const [contact, turnOn] of [[half.hi, halfStates[bridge][0]], [half.lo, halfStates[bridge][1]]] as [Contact, boolean][]) {
+          if (isDc) { if (contact.closed() !== turnOn) changed = true; contact.setNow(turnOn); }
           // opening first, closing after the dead time
-          else if (ct.closed() !== on) { ct.go(on ? t + this.deadtime : t, on, 0); ch = true; }
+          else if (contact.closed() !== turnOn) { contact.go(turnOn ? time + this.deadtime : time, turnOn, 0); changed = true; }
         }
       });
     }
-    for (const h of this.halves) { if (h.hi.accept(t)) ch = true; if (h.lo.accept(t)) ch = true; }
-    if (ch) this.changed = true;
-    this.pins(c);
+    for (const half of this.halves) { if (half.hi.accept(time)) changed = true; if (half.lo.accept(time)) changed = true; }
+    if (changed) this.changed = true;
+    this.pins(ctx);
   }
-  pins(c: Ctx) {
-    const out = this.n.map(() => 0);
-    for (const h of this.halves) {
-      const ih = h.hi.current(c) + h.dh.current(c), il = h.lo.current(c) - h.dl.current(c);
-      out[h.pin] += ih + il; out[this.vm] -= ih; out[this.gnd] -= il;
+  pins(ctx: Ctx) {
+    const pinCurrents = this.n.map(() => 0);
+    for (const half of this.halves) {
+      const highCurrent = half.hi.current(ctx) + half.dh.current(ctx), lowCurrent = half.lo.current(ctx) - half.dl.current(ctx);
+      pinCurrents[half.pin] += highCurrent + lowCurrent; pinCurrents[this.vm] -= highCurrent; pinCurrents[this.gnd] -= lowCurrent;
     }
-    const iq = supplyI(c, this.n[this.vm], this.n[this.gnd], 1e-3);
-    out[this.vm] += iq; out[this.gnd] -= iq;
-    this.leaks.add(c, out);
-    this.pinI = out;
-    this.ia = [0, 1].map(k => { const h = this.halves[2 * k]; return -(h.hi.current(c) + h.dh.current(c) + h.lo.current(c) - h.dl.current(c)); });
+    const quiescentCurrent = supplyI(ctx, this.n[this.vm], this.n[this.gnd], 1e-3);
+    pinCurrents[this.vm] += quiescentCurrent; pinCurrents[this.gnd] -= quiescentCurrent;
+    this.leaks.add(ctx, pinCurrents);
+    this.pinI = pinCurrents;
+    this.ia = [0, 1].map(bridge => { const half = this.halves[2 * bridge]; return -(half.hi.current(ctx) + half.dh.current(ctx) + half.lo.current(ctx) - half.dl.current(ctx)); });
   }
   ia = [0, 0];
-  nextBreakpoint(t: number) {
-    let b = Infinity;
-    for (const h of this.halves) b = Math.min(b, h.hi.nextBreakpoint(t), h.lo.nextBreakpoint(t));
-    for (let k = 0; k < 2; k++) if (this.ocpOn[k] && this.ocp[k] > t) b = Math.min(b, this.ocp[k]);
-    return b;
+  nextBreakpoint(time: number) {
+    let next = Infinity;
+    for (const half of this.halves) next = Math.min(next, half.hi.nextBreakpoint(time), half.lo.nextBreakpoint(time));
+    for (let bridge = 0; bridge < 2; bridge++) if (this.ocpOn[bridge] && this.ocp[bridge] > time) next = Math.min(next, this.ocp[bridge]);
+    return next;
   }
   /** the discrete state, for the operating point's settling rounds only (JsEngine operatingPoint compares the saves of
    *  the discrete parts, engine.rs op_from the Rust saves): power2.rs Hbridge2 has no save, so an edit builds it anew
    *  (restore takes nothing) */
-  save() { return this.ok ? [this.lv, ...this.halves.flatMap(h => [h.hi.finalTarget(), h.lo.finalTarget()]), +this.ocpOn[0], +this.ocpOn[1]] : null; }
+  save() { return this.ok ? [this.lv, ...this.halves.flatMap(half => [half.hi.finalTarget(), half.lo.finalTarget()]), +this.ocpOn[0], +this.ocpOn[1]] : null; }
   restore(_s: any) {}
   /** a turned-down step goes back to the diodes' load points before it (the switches change only at accept) */
-  snap() { return this.halves.map(h => [h.dh.vd, h.dl.vd]); }
-  unsnap(s: any) { this.halves.forEach((h, k) => { [h.dh.vd, h.dl.vd] = s[k]; }); }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
+  snap() { return this.halves.map(half => [half.dh.vd, half.dl.vd]); }
+  unsnap(state: any) { this.halves.forEach((half, index) => { [half.dh.vd, half.dl.vd] = state[index]; }); }
+  takeDiags() { const pending = this.diags; this.diags = []; return pending; }
   extra() { return this.ok ? { i_a: this.ia[0], i_b: this.ia[1] } : null; }
 }
 
@@ -217,39 +217,39 @@ interface StepP { ia: number; ib: number; en: number }
 const W = 0.1, knee = (x: number) => 0.5 * (x + Math.sqrt(x * x + W * W));
 /** power2.rs step_i. Nodes 1A, 1B, 2A, 2B, VMOT, GND: the winding currents forced to the targets within the VMOT
  *  compliance, the body diodes clamping at +-(VMOT + 0.7 V), a common-mode reference to the rails, VMOT the power */
-function stepI(p: StepP, v: ArrayLike<number>, i: FdOut) {
-  const vm = Math.max(v[4] - v[5], 0.1);
-  let pw = 0;
-  for (const [k, it] of [[0, p.ia], [2, p.ib]]) {
-    const vw = v[k] - v[k + 1];
-    const cp = knee(vw - vm - 0.7), cn = knee(-vw - vm - 0.7);
-    const iw = p.en * it - (cp - cn) / 0.5 - 1e-4 * vw;
-    i[k] = -iw; i[k + 1] = iw;
-    pw += vw * iw;
-    const icm = 0.1 * (0.5 * (v[k] + v[k + 1]) - 0.5 * (v[4] + v[5]));
-    i[k] += 0.5 * icm; i[k + 1] += 0.5 * icm; i[4] -= 0.5 * icm; i[5] -= 0.5 * icm;
+function stepI(params: StepP, voltages: ArrayLike<number>, currents: FdOut) {
+  const vmVolt = Math.max(voltages[4] - voltages[5], 0.1);
+  let power = 0;
+  for (const [pinIndex, targetCurrent] of [[0, params.ia], [2, params.ib]]) {
+    const windingVolt = voltages[pinIndex] - voltages[pinIndex + 1];
+    const clampPos = knee(windingVolt - vmVolt - 0.7), clampNeg = knee(-windingVolt - vmVolt - 0.7);
+    const windingCurrent = params.en * targetCurrent - (clampPos - clampNeg) / 0.5 - 1e-4 * windingVolt;
+    currents[pinIndex] = -windingCurrent; currents[pinIndex + 1] = windingCurrent;
+    power += windingVolt * windingCurrent;
+    const commonModeCurrent = 0.1 * (0.5 * (voltages[pinIndex] + voltages[pinIndex + 1]) - 0.5 * (voltages[4] + voltages[5]));
+    currents[pinIndex] += 0.5 * commonModeCurrent; currents[pinIndex + 1] += 0.5 * commonModeCurrent; currents[4] -= 0.5 * commonModeCurrent; currents[5] -= 0.5 * commonModeCurrent;
   }
-  const isup = smax(pw, 0, 1e-6) / vm;
-  i[4] += isup;
-  i[5] = -i[4] - (i[0] + i[1] + i[2] + i[3]);
+  const supplyCurrent = smax(power, 0, 1e-6) / vmVolt;
+  currents[4] += supplyCurrent;
+  currents[5] = -currents[4] - (currents[0] + currents[1] + currents[2] + currents[3]);
 }
 /** power2.rs step_sw_i: the chopper form, each bridge drives its winding with drive (+1 / -1: +-VMOT, 0: slow decay) behind
  *  2 ron */
-function stepSwI(drive: number[], ron: number, en: number, v: ArrayLike<number>, i: FdOut) {
-  const vm = Math.max(v[4] - v[5], 0.1);
-  let pw = 0;
-  for (const [k, d] of [[0, drive[0]], [2, drive[1]]]) {
-    const vw = v[k] - v[k + 1];
-    const cp = knee(vw - vm - 0.7), cn = knee(-vw - vm - 0.7);
-    const iw = en * (d * vm - vw) / (2 * ron) - (cp - cn) / 0.5 - 1e-4 * vw;
-    i[k] = -iw; i[k + 1] = iw;
-    pw += vw * iw;
-    const icm = 0.1 * (0.5 * (v[k] + v[k + 1]) - 0.5 * (v[4] + v[5]));
-    i[k] += 0.5 * icm; i[k + 1] += 0.5 * icm; i[4] -= 0.5 * icm; i[5] -= 0.5 * icm;
+function stepSwI(driveLevels: number[], ron: number, enable: number, voltages: ArrayLike<number>, currents: FdOut) {
+  const vmVolt = Math.max(voltages[4] - voltages[5], 0.1);
+  let power = 0;
+  for (const [pinIndex, driveSign] of [[0, driveLevels[0]], [2, driveLevels[1]]]) {
+    const windingVolt = voltages[pinIndex] - voltages[pinIndex + 1];
+    const clampPos = knee(windingVolt - vmVolt - 0.7), clampNeg = knee(-windingVolt - vmVolt - 0.7);
+    const windingCurrent = enable * (driveSign * vmVolt - windingVolt) / (2 * ron) - (clampPos - clampNeg) / 0.5 - 1e-4 * windingVolt;
+    currents[pinIndex] = -windingCurrent; currents[pinIndex + 1] = windingCurrent;
+    power += windingVolt * windingCurrent;
+    const commonModeCurrent = 0.1 * (0.5 * (voltages[pinIndex] + voltages[pinIndex + 1]) - 0.5 * (voltages[4] + voltages[5]));
+    currents[pinIndex] += 0.5 * commonModeCurrent; currents[pinIndex + 1] += 0.5 * commonModeCurrent; currents[4] -= 0.5 * commonModeCurrent; currents[5] -= 0.5 * commonModeCurrent;
   }
-  const isup = smax(pw, 0, 1e-6) / vm;
-  i[4] += isup;
-  i[5] = -i[4] - (i[0] + i[1] + i[2] + i[3]);
+  const supplyCurrent = smax(power, 0, 1e-6) / vmVolt;
+  currents[4] += supplyCurrent;
+  currents[5] = -currents[4] - (currents[0] + currents[1] + currents[2] + currents[3]);
 }
 // pin bits: EN, MS1, MS2, MS3, RST, SLP, STEP, DIR
 const S_EN = 0, S_RST = 4, S_SLP = 5, S_STEP = 6, S_DIR = 7;
@@ -262,133 +262,133 @@ class Stepdrv extends Dev {
   a4988 = true; rsense = 0.1; ilimP = 1; ilim = 1; lv = 0; pos = 0; en = 0; ea = new Edge(0, 20e-6); eb = new Edge(0, 20e-6); tAcc = 0;
   leaks!: Leaks; fdN: number[] = []; fv: number[] = [0, 0, 0, 0, 0, 0]; fi = new Float64Array(6);
   setup() {
-    const p = this.part, v = p.variant;
-    this.ok = (v === undefined || v === null || SD_VARIANTS.includes(v)) && this.n.length === 16;
-    if (!this.ok) { this.open = true; this.loadDiags = openDiag('stepdrv', v, this.id, this.n.length); return; }
+    const part = this.part, variant = part.variant;
+    this.ok = (variant === undefined || variant === null || SD_VARIANTS.includes(variant)) && this.n.length === 16;
+    if (!this.ok) { this.open = true; this.loadDiags = openDiag('stepdrv', variant, this.id, this.n.length); return; }
     // a value set rebuilds the part (power2.rs Stepdrv has no update and no save)
-    this.a4988 = v !== 'drv8825';
-    this.ripple = num(p, 'ripple', 0) > 0.5; this.tran = false; this.ron = num(p, 'ron', 0.32); this.toff = num(p, 'toff', 20e-6);
+    this.a4988 = variant !== 'drv8825';
+    this.ripple = num(part, 'ripple', 0) > 0.5; this.tran = false; this.ron = num(part, 'ron', 0.32); this.toff = num(part, 'toff', 20e-6);
     this.drive = [0, 0]; this.offUntil = [0, 0]; this.tOnp = [0, 0];
-    this.rsense = num(p, 'rsense', 0.1); this.ilimP = num(p, 'ilim', 1); this.ilim = this.ilimP; this.lv = 0; this.pos = 0; this.en = 0;
+    this.rsense = num(part, 'rsense', 0.1); this.ilimP = num(part, 'ilim', 1); this.ilim = this.ilimP; this.lv = 0; this.pos = 0; this.en = 0;
     this.ea = new Edge(0, this.toff); this.eb = new Edge(0, this.toff); this.tAcc = 0;
-    this.fdN = FD_PINS.map(k => this.n[k]);
-    const names = PINS.stepdrv;
-    this.leaks = new Leaks(this.n, ['EN', 'MS1', 'MS2', 'MS3', 'RST', 'SLP', 'STEP', 'DIR', 'VREF', '1A', '1B', '2A', '2B'].map(s => names.indexOf(s)), 9);
+    this.fdN = FD_PINS.map(pin => this.n[pin]);
+    const pinNames = PINS.stepdrv;
+    this.leaks = new Leaks(this.n, ['EN', 'MS1', 'MS2', 'MS3', 'RST', 'SLP', 'STEP', 'DIR', 'VREF', '1A', '1B', '2A', '2B'].map(pinName => pinNames.indexOf(pinName)), 9);
   }
-  read(c: Ctx) {
-    const g = nv(c, this.n[9]), th = 0.5 * (nv(c, this.n[14]) - g);
-    let b = 0;
-    for (let k = 0; k < 8; k++) if (nv(c, this.n[k]) - g > th) b |= 1 << k;
-    return b;
+  read(ctx: Ctx) {
+    const gndVolt = nv(ctx, this.n[9]), threshold = 0.5 * (nv(ctx, this.n[14]) - gndVolt);
+    let mask = 0;
+    for (let bitIndex = 0; bitIndex < 8; bitIndex++) if (nv(ctx, this.n[bitIndex]) - gndVolt > threshold) mask |= 1 << bitIndex;
+    return mask;
   }
-  micro(b: number) {
-    const ms = (b >> 1) & 7; // MS1 bit 0, MS2 bit 1, MS3 bit 2
-    if (this.a4988) return ms === 0 ? 1 : ms === 1 ? 2 : ms === 2 ? 4 : ms === 3 ? 8 : 16;
-    return ms === 0 ? 1 : ms === 1 ? 2 : ms === 2 ? 4 : ms === 3 ? 8 : ms === 4 ? 16 : 32;
+  micro(mask: number) {
+    const microBits = (mask >> 1) & 7; // MS1 bit 0, MS2 bit 1, MS3 bit 2
+    if (this.a4988) return microBits === 0 ? 1 : microBits === 1 ? 2 : microBits === 2 ? 4 : microBits === 3 ? 8 : 16;
+    return microBits === 0 ? 1 : microBits === 1 ? 2 : microBits === 2 ? 4 : microBits === 3 ? 8 : microBits === 4 ? 16 : 32;
   }
-  targets(b: number, t: number, dc: boolean) {
+  targets(mask: number, time: number, isDc: boolean) {
     // position counted in 1/32 steps, electrical angle 45 deg + pos 90 deg / 32
-    const th = Math.PI / 4 + this.pos * (Math.PI / 2) / 32;
-    const enabled = (b >> S_EN & 1) === 0 && (b >> S_SLP & 1) === 1 && (b >> S_RST & 1) === 1;
-    const ta = this.ilim * Math.cos(th), tb = this.ilim * Math.sin(th);
+    const electricalAngle = Math.PI / 4 + this.pos * (Math.PI / 2) / 32;
+    const isEnabled = (mask >> S_EN & 1) === 0 && (mask >> S_SLP & 1) === 1 && (mask >> S_RST & 1) === 1;
+    const targetA = this.ilim * Math.cos(electricalAngle), targetB = this.ilim * Math.sin(electricalAngle);
     // the chopper moves the phase currents over about toff, not instantly
-    for (const [k, v] of [[0, ta], [1, tb]]) {
-      const e = k === 0 ? this.ea : this.eb;
-      if (dc) { const n = new Edge(v, e.tr); if (k === 0) this.ea = n; else this.eb = n; }
-      else if (e.target !== v) e.go(t, v);
+    for (const [phaseIndex, target] of [[0, targetA], [1, targetB]]) {
+      const edge = phaseIndex === 0 ? this.ea : this.eb;
+      if (isDc) { const newEdge = new Edge(target, edge.tr); if (phaseIndex === 0) this.ea = newEdge; else this.eb = newEdge; }
+      else if (edge.target !== target) edge.go(time, target);
     }
-    this.en = enabled ? 1 : 0;
+    this.en = isEnabled ? 1 : 0;
   }
-  pvAt(t: number): StepP { return { ia: this.ea.value(t), ib: this.eb.value(t), en: this.en }; }
-  volts(c: Ctx) { const v = this.fv; for (let k = 0; k < 6; k++) v[k] = nv(c, this.fdN[k]); return v; }
+  pvAt(time: number): StepP { return { ia: this.ea.value(time), ib: this.eb.value(time), en: this.en }; }
+  volts(ctx: Ctx) { const voltages = this.fv; for (let index = 0; index < 6; index++) voltages[index] = nv(ctx, this.fdN[index]); return voltages; }
   /** the winding currents (out of xA) of the chopper form at the solution */
-  iwSw(c: Ctx): [number, number] {
-    const v = this.volts(c).slice(), i = [0, 0, 0, 0, 0, 0];
-    stepSwI(this.drive, this.ron, this.en, v, i);
-    return [-i[0] + 0.5 * 0.1 * (0.5 * (v[0] + v[1]) - 0.5 * (v[4] + v[5])), -i[2] + 0.5 * 0.1 * (0.5 * (v[2] + v[3]) - 0.5 * (v[4] + v[5]))];
+  iwSw(ctx: Ctx): [number, number] {
+    const voltages = this.volts(ctx).slice(), currents = [0, 0, 0, 0, 0, 0];
+    stepSwI(this.drive, this.ron, this.en, voltages, currents);
+    return [-currents[0] + 0.5 * 0.1 * (0.5 * (voltages[0] + voltages[1]) - 0.5 * (voltages[4] + voltages[5])), -currents[2] + 0.5 * 0.1 * (0.5 * (voltages[2] + voltages[3]) - 0.5 * (voltages[4] + voltages[5]))];
   }
   targetsNow() { return [this.ea.target, this.eb.target]; }
-  chop(c: Ctx, t: number) {
-    const iw = this.iwSw(c), tg = this.targetsNow();
-    let ch = false;
-    for (let k = 0; k < 2; k++) {
-      const want = Math.abs(tg[k]) < 1e-6 ? 0 : Math.sign(tg[k]);
-      if (this.drive[k] !== 0) {
+  chop(ctx: Ctx, time: number) {
+    const windingCurrents = this.iwSw(ctx), targets = this.targetsNow();
+    let changed = false;
+    for (let phaseIndex = 0; phaseIndex < 2; phaseIndex++) {
+      const direction = Math.abs(targets[phaseIndex]) < 1e-6 ? 0 : Math.sign(targets[phaseIndex]);
+      if (this.drive[phaseIndex] !== 0) {
         // on: off-time once the current reaches the target (after 1 us blanking), or the target changed sign
-        if (want !== this.drive[k] || (t > this.tOnp[k] + 1e-6 && iw[k] * want >= Math.abs(tg[k]))) { this.drive[k] = 0; this.offUntil[k] = t + this.toff; ch = true; }
-      } else if (want !== 0 && t >= this.offUntil[k] - 1e-12 && iw[k] * want < Math.abs(tg[k])) { this.drive[k] = want; this.tOnp[k] = t; ch = true; }
+        if (direction !== this.drive[phaseIndex] || (time > this.tOnp[phaseIndex] + 1e-6 && windingCurrents[phaseIndex] * direction >= Math.abs(targets[phaseIndex]))) { this.drive[phaseIndex] = 0; this.offUntil[phaseIndex] = time + this.toff; changed = true; }
+      } else if (direction !== 0 && time >= this.offUntil[phaseIndex] - 1e-12 && windingCurrents[phaseIndex] * direction < Math.abs(targets[phaseIndex])) { this.drive[phaseIndex] = direction; this.tOnp[phaseIndex] = time; changed = true; }
     }
-    return ch;
+    return changed;
   }
-  stampA(c: Ctx) { if (this.ok) this.leaks.stamp(c); }
-  stampNL(c: Ctx) {
+  stampA(ctx: Ctx) { if (this.ok) this.leaks.stamp(ctx); }
+  stampNL(ctx: Ctx) {
     if (!this.ok) return;
-    const v = this.volts(c);
-    if (this.ripple && !c.dc) { const d = this.drive, r = this.ron, en = this.en; fdStamp(c, this.fdN, v, (x, o) => stepSwI(d, r, en, x, o)); }
-    else { const p = this.pvAt(c.t); fdStamp(c, this.fdN, v, (x, o) => stepI(p, x, o)); }
-    supply(c, this.n[14], this.n[9], 5e-3);
+    const voltages = this.volts(ctx);
+    if (this.ripple && !ctx.dc) { const driveLevels = this.drive, ronValue = this.ron, enable = this.en; fdStamp(ctx, this.fdN, voltages, (nodeVoltages, currents) => stepSwI(driveLevels, ronValue, enable, nodeVoltages, currents)); }
+    else { const params = this.pvAt(ctx.t); fdStamp(ctx, this.fdN, voltages, (nodeVoltages, currents) => stepI(params, nodeVoltages, currents)); }
+    supply(ctx, this.n[14], this.n[9], 5e-3);
   }
-  nextBreakpoint(t: number) {
-    let b = Math.min(this.ea.nextBreakpoint(t), this.eb.nextBreakpoint(t));
-    if (this.ripple) for (let k = 0; k < 2; k++) for (const x of [this.offUntil[k], this.tOnp[k] + 1e-6]) if (x > t + 1e-15) b = Math.min(b, x);
-    return b;
+  nextBreakpoint(time: number) {
+    let next = Math.min(this.ea.nextBreakpoint(time), this.eb.nextBreakpoint(time));
+    if (this.ripple) for (let phaseIndex = 0; phaseIndex < 2; phaseIndex++) for (const eventTime of [this.offUntil[phaseIndex], this.tOnp[phaseIndex] + 1e-6]) if (eventTime > time + 1e-15) next = Math.min(next, eventTime);
+    return next;
   }
-  event(c: Ctx) {
-    if (!this.ok || c.dc) return false;
-    if (this.read(c) !== this.lv) return true;
+  event(ctx: Ctx) {
+    if (!this.ok || ctx.dc) return false;
+    if (this.read(ctx) !== this.lv) return true;
     if (this.ripple) {
-      const iw = this.iwSw(c), tg = this.targetsNow();
-      for (let k = 0; k < 2; k++) if (this.drive[k] !== 0 && c.t > this.tOnp[k] + 1e-6 && iw[k] * this.drive[k] >= Math.abs(tg[k]) * 1.001) return true;
+      const windingCurrents = this.iwSw(ctx), targets = this.targetsNow();
+      for (let phaseIndex = 0; phaseIndex < 2; phaseIndex++) if (this.drive[phaseIndex] !== 0 && ctx.t > this.tOnp[phaseIndex] + 1e-6 && windingCurrents[phaseIndex] * this.drive[phaseIndex] >= Math.abs(targets[phaseIndex]) * 1.001) return true;
     }
     return false;
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     if (!this.ok) { this.pinI = this.n.map(() => 0); return; }
-    const t = c.t, dc = !!c.dc, sig0 = dc ? JSON.stringify(this.save()) : '';
-    this.tAcc = t;
-    const b = this.read(c);
+    const time = ctx.t, isDc = !!ctx.dc, stateSignature = isDc ? JSON.stringify(this.save()) : '';
+    this.tAcc = time;
+    const mask = this.read(ctx);
     // VREF sets the current limit when wired (pin above 50 mV)
-    const vref = nv(c, this.n[15]) - nv(c, this.n[9]);
-    this.ilim = vref > 0.05 ? vref / ((this.a4988 ? 8 : 5) * this.rsense) : this.ilimP;
-    const prev = this.lv;
-    let ch = b !== prev || dc;
-    if (b !== prev && !dc) {
-      const rise = (b >> S_STEP & 1) === 1 && (prev >> S_STEP & 1) === 0;
-      if (rise && (b >> S_RST & 1) === 1) { const d = 32 / this.micro(b); this.pos += (b >> S_DIR & 1) === 1 ? d : -d; }
-      if ((b >> S_RST & 1) === 0) this.pos = 0;
+    const vrefVolt = nv(ctx, this.n[15]) - nv(ctx, this.n[9]);
+    this.ilim = vrefVolt > 0.05 ? vrefVolt / ((this.a4988 ? 8 : 5) * this.rsense) : this.ilimP;
+    const prevMask = this.lv;
+    let changed = mask !== prevMask || isDc;
+    if (mask !== prevMask && !isDc) {
+      const stepRise = (mask >> S_STEP & 1) === 1 && (prevMask >> S_STEP & 1) === 0;
+      if (stepRise && (mask >> S_RST & 1) === 1) { const stepDelta = 32 / this.micro(mask); this.pos += (mask >> S_DIR & 1) === 1 ? stepDelta : -stepDelta; }
+      if ((mask >> S_RST & 1) === 0) this.pos = 0;
     }
-    this.lv = b;
-    this.targets(b, t, dc);
+    this.lv = mask;
+    this.targets(mask, time, isDc);
     if (this.ripple) {
-      if (dc) { this.drive = [0, 0]; this.offUntil = [t, t]; }
+      if (isDc) { this.drive = [0, 0]; this.offUntil = [time, time]; }
       else {
         // the chopper switches the target instantly (no averaged slew)
         this.ea = new Edge(this.ea.target, this.ea.tr); this.eb = new Edge(this.eb.target, this.eb.tr);
         // first transient point: start from the averaged op state, phases on
-        if (!this.tran) { this.tran = true; this.offUntil = [t, t]; }
-        if (this.chop(c, t)) ch = true;
+        if (!this.tran) { this.tran = true; this.offUntil = [time, time]; }
+        if (this.chop(ctx, time)) changed = true;
       }
     }
     // at the DC point Stepdrv::accept reports a change on every round: engine.rs op_from re-solves with the same state
     // (no part of these circuits has a save, so no cycle is seen). The same solution comes from one round less here,
     // where a round with an unchanged discrete state would be taken as a cycle (W_DC_CYCLE)
-    if (dc) ch = JSON.stringify(this.save()) !== sig0;
-    if (ch) this.changed = true;
-    this.pins(c);
+    if (isDc) changed = JSON.stringify(this.save()) !== stateSignature;
+    if (changed) this.changed = true;
+    this.pins(ctx);
   }
   /** the discrete state, for the operating point's settling rounds only (power2.rs Stepdrv has no save: an edit builds
    *  it anew, restore takes nothing) */
   save() { return this.ok ? [this.lv, this.pos, this.ea.target, this.eb.target, this.en, this.ilim, ...this.drive] : null; }
   restore(_s: any) {}
-  pins(c: Ctx) {
-    const out = this.n.map(() => 0), v = this.volts(c).slice(), i = [0, 0, 0, 0, 0, 0];
-    if (this.ripple && this.tran) stepSwI(this.drive, this.ron, this.en, v, i);
-    else stepI(this.pvAt(this.tAcc), v, i);
-    FD_PINS.forEach((pin, k) => { out[pin] += i[k]; });
-    const iq = supplyI(c, this.n[14], this.n[9], 5e-3);
-    out[14] += iq; out[9] -= iq;
-    this.leaks.add(c, out);
-    this.pinI = out;
+  pins(ctx: Ctx) {
+    const pinCurrents = this.n.map(() => 0), voltages = this.volts(ctx).slice(), currents = [0, 0, 0, 0, 0, 0];
+    if (this.ripple && this.tran) stepSwI(this.drive, this.ron, this.en, voltages, currents);
+    else stepI(this.pvAt(this.tAcc), voltages, currents);
+    FD_PINS.forEach((pin, index) => { pinCurrents[pin] += currents[index]; });
+    const quiescentCurrent = supplyI(ctx, this.n[14], this.n[9], 5e-3);
+    pinCurrents[14] += quiescentCurrent; pinCurrents[9] -= quiescentCurrent;
+    this.leaks.add(ctx, pinCurrents);
+    this.pinI = pinCurrents;
   }
   extra() { return this.ok ? { step: this.pos / 32 } : null; }
 }
@@ -397,5 +397,5 @@ export const DEVICES: Record<string, DevCtor> = { hbridge2: Hbridge2, stepdrv: S
 export const DISCRETE = ['hbridge2', 'stepdrv'];
 /** power2.rs dc_info: every pin in one group */
 export function dcGroups(part: BscPart): number[][] | null {
-  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, i) => i)] : null;
+  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, index) => index)] : null;
 }

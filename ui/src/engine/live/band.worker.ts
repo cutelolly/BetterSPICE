@@ -6,21 +6,21 @@ import { BandCore, type BandEngine, type ToBand } from './bandCore';
 import { WasmEngine, loadWasmModule } from '../wasm';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
-let mod: any = null;
-const core = new BandCore((m, tr) => scope.postMessage(m, tr), () => { const w = new WasmEngine(mod); w.lazy = true; return w as unknown as BandEngine; });
+let wasmModule: any = null;
+const core = new BandCore((message, transfer) => scope.postMessage(message, transfer), () => { const workerEngine = new WasmEngine(wasmModule); workerEngine.lazy = true; return workerEngine as unknown as BandEngine; });
 
 type Msg = ToBand | { t: 'init' } | { t: 'plan'; req: number; doc: string };
 
-scope.onmessage = async (e: MessageEvent<Msg>) => {
-  const m = e.data;
-  if (m.t === 'init') {
-    try { mod = await loadWasmModule(); scope.postMessage({ t: 'ready', ok: true }); } catch (err) { scope.postMessage({ t: 'ready', ok: false, error: err instanceof Error ? err.message : String(err) }); }
+scope.onmessage = async (event: MessageEvent<Msg>) => {
+  const message = event.data;
+  if (message.t === 'init') {
+    try { wasmModule = await loadWasmModule(); scope.postMessage({ t: 'ready', ok: true }); } catch (error) { scope.postMessage({ t: 'ready', ok: false, error: error instanceof Error ? error.message : String(error) }); }
     return;
   }
-  if (m.t === 'plan') {
+  if (message.t === 'plan') {
     // bs_engine::tolerance::tol_parts: the parts with a tolerance (p.tol, or 1 % / 10 % / 20 % for R / C / L)
-    try { scope.postMessage({ t: 'plan', req: m.req, parts: mod.tolParts(m.doc), error: null }); } catch (err) { scope.postMessage({ t: 'plan', req: m.req, parts: null, error: err instanceof Error ? err.message : String(err) }); }
+    try { scope.postMessage({ t: 'plan', req: message.req, parts: wasmModule.tolParts(message.doc), error: null }); } catch (error) { scope.postMessage({ t: 'plan', req: message.req, parts: null, error: error instanceof Error ? error.message : String(error) }); }
     return;
   }
-  try { core.handle(m); } catch (err) { console.error('band worker:', err); }
+  try { core.handle(message); } catch (error) { console.error('band worker:', error); }
 };

@@ -34,138 +34,138 @@ export interface Topology {
 
 export function buildTopology(doc: BscDoc): Topology {
   useDocSymbols(doc);
-  const parent = new Map<string, string>();
-  const add = (k: string) => { if (!parent.has(k)) parent.set(k, k); };
-  const find = (k: string): string => {
-    let r = k;
-    while (parent.get(r) !== r) r = parent.get(r)!;
-    let c = k;
-    while (parent.get(c) !== r) { const n = parent.get(c)!; parent.set(c, r); c = n; }
-    return r;
+  const parentByPoint = new Map<string, string>();
+  const ensurePoint = (pointKey: string) => { if (!parentByPoint.has(pointKey)) parentByPoint.set(pointKey, pointKey); };
+  const findRoot = (pointKey: string): string => {
+    let root = pointKey;
+    while (parentByPoint.get(root) !== root) root = parentByPoint.get(root)!;
+    let compressed = pointKey;
+    while (parentByPoint.get(compressed) !== root) { const next = parentByPoint.get(compressed)!; parentByPoint.set(compressed, root); compressed = next; }
+    return root;
   };
-  const uni = (a: string, b: string) => { add(a); add(b); const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb); };
+  const unionPoints = (first: string, second: string) => { ensurePoint(first); ensurePoint(second); const firstRoot = findRoot(first), secondRoot = findRoot(second); if (firstRoot !== secondRoot) parentByPoint.set(firstRoot, secondRoot); };
   const degree = new Map<string, number>();
-  const inc = (k: string) => degree.set(k, (degree.get(k) || 0) + 1);
+  const incrementDegree = (pointKey: string) => degree.set(pointKey, (degree.get(pointKey) || 0) + 1);
 
-  const wk: [string, string][] = [];
-  for (const w of doc.wires) {
-    const a = pkey(w[0], w[1]), b = pkey(w[2], w[3]);
-    wk.push([a, b]);
-    uni(a, b); inc(a); inc(b);
+  const wireEndpoints: [string, string][] = [];
+  for (const wire of doc.wires) {
+    const startKey = pkey(wire[0], wire[1]), endKey = pkey(wire[2], wire[3]);
+    wireEndpoints.push([startKey, endKey]);
+    unionPoints(startKey, endKey); incrementDegree(startKey); incrementDegree(endKey);
   }
-  let gk: string | null = null;
-  for (const p of doc.parts) {
-    for (const pin of p.pins) { const k = pkey(pin[0], pin[1]); add(k); inc(k); }
-    if (p.type === 'gnd' && p.pins.length && !gndDomain(p.p)) {
-      const k = pkey(p.pins[0][0], p.pins[0][1]);
-      if (gk) uni(gk, k); else gk = k;
+  let groundKey: string | null = null;
+  for (const part of doc.parts) {
+    for (const pin of part.pins) { const pointKey = pkey(pin[0], pin[1]); ensurePoint(pointKey); incrementDegree(pointKey); }
+    if (part.type === 'gnd' && part.pins.length && !gndDomain(part.p)) {
+      const pointKey = pkey(part.pins[0][0], part.pins[0][1]);
+      if (groundKey) unionPoints(groundKey, pointKey); else groundKey = pointKey;
     }
   }
   // a part bypassed as a short is a wire from its first pin to its second (editor/bypass.ts, the engine's take_bypassed):
   // one net, and an edge of the spanning forest so the wire currents on both sides add up through it
-  const shorts: [string, string][] = [];
-  for (const p of doc.parts) {
-    if (bypassOf(p) !== 'short' || p.pins.length !== 2 || p.type === 'gnd') continue;
-    const a = pkey(p.pins[0][0], p.pins[0][1]), b = pkey(p.pins[1][0], p.pins[1][1]);
-    uni(a, b); shorts.push([a, b]);
+  const shortedPairs: [string, string][] = [];
+  for (const part of doc.parts) {
+    if (bypassOf(part) !== 'short' || part.pins.length !== 2 || part.type === 'gnd') continue;
+    const firstKey = pkey(part.pins[0][0], part.pins[0][1]), secondKey = pkey(part.pins[1][0], part.pins[1][1]);
+    unionPoints(firstKey, secondKey); shortedPairs.push([firstKey, secondKey]);
   }
   // custom symbols: extra package pins tied to a device pin (several GND pins, exposed pad) are the same net
-  for (const p of doc.parts) {
-    if (typeof (p as any).symbol !== 'string') continue;
-    for (const [q, k] of auxPinPoints(p as any)) { const a = pkey(q[0], q[1]); add(a); inc(a); if (p.pins[k]) uni(a, pkey(p.pins[k][0], p.pins[k][1])); }
+  for (const part of doc.parts) {
+    if (typeof (part as any).symbol !== 'string') continue;
+    for (const [auxPoint, pinIndex] of auxPinPoints(part as any)) { const pointKey = pkey(auxPoint[0], auxPoint[1]); ensurePoint(pointKey); incrementDegree(pointKey); if (part.pins[pinIndex]) unionPoints(pointKey, pkey(part.pins[pinIndex][0], part.pins[pinIndex][1])); }
   }
   // names join nets: local labels, global labels, power flags and sheet ports share one namespace per sheet
-  const byName = new Map<string, string>();
-  const named = (name: string, at: Pt) => {
-    const k = pkey(at[0], at[1]); add(k); inc(k);
-    const prev = byName.get(name);
-    if (prev) uni(prev, k); else byName.set(name, k);
+  const pointByNetName = new Map<string, string>();
+  const joinNamedNet = (name: string, at: Pt) => {
+    const pointKey = pkey(at[0], at[1]); ensurePoint(pointKey); incrementDegree(pointKey);
+    const previous = pointByNetName.get(name);
+    if (previous) unionPoints(previous, pointKey); else pointByNetName.set(name, pointKey);
     // a label, global or port named 0 or GND (any case) is the main ground, as in the engine (hier.rs label_keys,
     // SPICE's node 0 / gnd): the WASM engine grounded such a net while this one left it floating
-    if (/^(gnd|0)$/i.test(name.trim())) { if (gk) uni(gk, k); else gk = k; }
-    return k;
+    if (/^(gnd|0)$/i.test(name.trim())) { if (groundKey) unionPoints(groundKey, pointKey); else groundKey = pointKey; }
+    return pointKey;
   };
   // vector labels (D[0..7]) name buses, not nets
-  for (const l of doc.labels) if (!isBusName(l.name)) named(l.name, l.at);
-  for (const g of doc.globals || []) named(g.name, g.at);
-  for (const p of doc.ports || []) named(p.name, p.at);
-  for (const pw of doc.power || []) {
-    const k = named(pw.net, pw.at);
-    if (isGroundPower(pw)) { if (gk) uni(gk, k); else gk = k; }
+  for (const label of doc.labels) if (!isBusName(label.name)) joinNamedNet(label.name, label.at);
+  for (const globalLabel of doc.globals || []) joinNamedNet(globalLabel.name, globalLabel.at);
+  for (const port of doc.ports || []) joinNamedNet(port.name, port.at);
+  for (const powerFlag of doc.power || []) {
+    const pointKey = joinNamedNet(powerFlag.net, powerFlag.at);
+    if (isGroundPower(powerFlag)) { if (groundKey) unionPoints(groundKey, pointKey); else groundKey = pointKey; }
   }
   // isolated grounds: a named ground symbol joins the net of that name (its pin is already counted, so no degree)
-  for (const p of doc.parts) {
-    const d = p.type === 'gnd' && p.pins.length ? gndDomain(p.p) : '';
-    if (!d) continue;
-    const k = pkey(p.pins[0][0], p.pins[0][1]);
-    const prev = byName.get(d);
-    if (prev) uni(prev, k); else byName.set(d, k);
+  for (const part of doc.parts) {
+    const domainName = part.type === 'gnd' && part.pins.length ? gndDomain(part.p) : '';
+    if (!domainName) continue;
+    const pointKey = pkey(part.pins[0][0], part.pins[0][1]);
+    const previous = pointByNetName.get(domainName);
+    if (previous) unionPoints(previous, pointKey); else pointByNetName.set(domainName, pointKey);
   }
   // sheet pins are connection points of the parent sheet (the engine joins them to the child ports when flattening)
-  for (const sh of doc.sheets || []) for (const sp of sh.pins || []) { const at = sheetPinAt(sh, sp); const k = pkey(at[0], at[1]); add(k); inc(k); }
+  for (const sheet of doc.sheets || []) for (const sheetPin of sheet.pins || []) { const at = sheetPinAt(sheet, sheetPin); const pointKey = pkey(at[0], at[1]); ensurePoint(pointKey); incrementDegree(pointKey); }
 
-  const idx = new Map<string, number>();
-  let n = 0;
-  if (gk) idx.set(find(gk), n++);
+  const netIndexByRoot = new Map<string, number>();
+  let netCount = 0;
+  if (groundKey) netIndexByRoot.set(findRoot(groundKey), netCount++);
   const netOf = new Map<string, number>();
-  for (const k of parent.keys()) {
-    const r = find(k);
-    let id = idx.get(r);
-    if (id === undefined) { id = n++; idx.set(r, id); }
-    netOf.set(k, id);
+  for (const pointKey of parentByPoint.keys()) {
+    const root = findRoot(pointKey);
+    let netId = netIndexByRoot.get(root);
+    if (netId === undefined) { netId = netCount++; netIndexByRoot.set(root, netId); }
+    netOf.set(pointKey, netId);
   }
-  if (!gk && n === 0) n = 1;
+  if (!groundKey && netCount === 0) netCount = 1;
 
-  const pinNets = doc.parts.map(p => p.pins.map(pin => netOf.get(pkey(pin[0], pin[1]))!));
-  const wireNet = wk.map(([a]) => netOf.get(a)!);
-  const netMembers: string[][] = Array.from({ length: n }, () => []);
-  doc.parts.forEach((p, i) => p.pins.forEach((_, j) => {
-    const nn = pinNets[i][j];
-    if (p.type !== 'gnd' && netMembers[nn].length < 6) netMembers[nn].push(p.pins.length > 1 ? `${p.id} pin ${j + 1}` : p.id);
+  const pinNets = doc.parts.map(part => part.pins.map(pin => netOf.get(pkey(pin[0], pin[1]))!));
+  const wireNet = wireEndpoints.map(([startKey]) => netOf.get(startKey)!);
+  const netMembers: string[][] = Array.from({ length: netCount }, () => []);
+  doc.parts.forEach((part, partIndex) => part.pins.forEach((_, pinIndex) => {
+    const netId = pinNets[partIndex][pinIndex];
+    if (part.type !== 'gnd' && netMembers[netId].length < 6) netMembers[netId].push(part.pins.length > 1 ? `${part.id} pin ${pinIndex + 1}` : part.id);
   }));
   const netNames = new Map<number, string>();
-  for (const l of doc.labels) if (!isBusName(l.name)) netNames.set(netOf.get(pkey(l.at[0], l.at[1]))!, l.name);
-  for (const g of doc.globals || []) netNames.set(netOf.get(pkey(g.at[0], g.at[1]))!, g.name);
-  for (const p of doc.ports || []) netNames.set(netOf.get(pkey(p.at[0], p.at[1]))!, p.name);
-  for (const pw of doc.power || []) netNames.set(netOf.get(pkey(pw.at[0], pw.at[1]))!, pw.net);
-  for (const p of doc.parts) { const d = p.type === 'gnd' && p.pins.length ? gndDomain(p.p) : ''; if (d) netNames.set(netOf.get(pkey(p.pins[0][0], p.pins[0][1]))!, d); }
+  for (const label of doc.labels) if (!isBusName(label.name)) netNames.set(netOf.get(pkey(label.at[0], label.at[1]))!, label.name);
+  for (const globalLabel of doc.globals || []) netNames.set(netOf.get(pkey(globalLabel.at[0], globalLabel.at[1]))!, globalLabel.name);
+  for (const port of doc.ports || []) netNames.set(netOf.get(pkey(port.at[0], port.at[1]))!, port.name);
+  for (const powerFlag of doc.power || []) netNames.set(netOf.get(pkey(powerFlag.at[0], powerFlag.at[1]))!, powerFlag.net);
+  for (const part of doc.parts) { const domainName = part.type === 'gnd' && part.pins.length ? gndDomain(part.p) : ''; if (domainName) netNames.set(netOf.get(pkey(part.pins[0][0], part.pins[0][1]))!, domainName); }
 
   const junctions: Pt[] = [];
-  for (const [k, d] of degree) if (d >= 3) junctions.push(k.split(',').map(Number) as Pt);
+  for (const [pointKey, connectionCount] of degree) if (connectionCount >= 3) junctions.push(pointKey.split(',').map(Number) as Pt);
 
   const openPins: Topology['openPins'] = [];
-  doc.parts.forEach(p => {
-    if (p.type === 'gnd') return;
-    p.pins.forEach((pin, j) => {
-      if ((degree.get(pkey(pin[0], pin[1])) || 0) <= 1) openPins.push({ part: p.id, pin: j, at: [pin[0], pin[1]] });
+  doc.parts.forEach(part => {
+    if (part.type === 'gnd') return;
+    part.pins.forEach((pin, pinIndex) => {
+      if ((degree.get(pkey(pin[0], pin[1])) || 0) <= 1) openPins.push({ part: part.id, pin: pinIndex, at: [pin[0], pin[1]] });
     });
   });
 
   // spanning forest over wires (BFS), stored leaves first
-  const adj = new Map<string, { w: number; o: string }[]>();
-  const link = (k: string, w: number, o: string) => { let l = adj.get(k); if (!l) adj.set(k, l = []); l.push({ w, o }); };
-  wk.forEach(([a, b], i) => { if (a !== b) { link(a, i, b); link(b, i, a); } });
+  const adjacency = new Map<string, { w: number; o: string }[]>();
+  const addAdjacency = (pointKey: string, wireIndex: number, otherKey: string) => { let edges = adjacency.get(pointKey); if (!edges) adjacency.set(pointKey, edges = []); edges.push({ w: wireIndex, o: otherKey }); };
+  wireEndpoints.forEach(([startKey, endKey], wireIndex) => { if (startKey !== endKey) { addAdjacency(startKey, wireIndex, endKey); addAdjacency(endKey, wireIndex, startKey); } });
   // shorted parts: edges with no wire (-1), so the tree passes the current across them
-  for (const [a, b] of shorts) if (a !== b) { link(a, -1, b); link(b, -1, a); }
-  const seen = new Set<string>();
-  const order: TreeEdge[] = [];
-  for (const start of adj.keys()) {
-    if (seen.has(start)) continue;
-    seen.add(start);
-    const q = [start];
-    for (let qi = 0; qi < q.length; qi++) {
-      const k = q[qi];
-      for (const e of adj.get(k)!) {
-        if (seen.has(e.o)) continue;
-        seen.add(e.o);
-        order.push({ child: e.o, parent: k, wire: e.w, aIsParent: e.w >= 0 && wk[e.w][0] === k });
-        q.push(e.o);
+  for (const [firstKey, secondKey] of shortedPairs) if (firstKey !== secondKey) { addAdjacency(firstKey, -1, secondKey); addAdjacency(secondKey, -1, firstKey); }
+  const visited = new Set<string>();
+  const treeEdges: TreeEdge[] = [];
+  for (const startPoint of adjacency.keys()) {
+    if (visited.has(startPoint)) continue;
+    visited.add(startPoint);
+    const queue = [startPoint];
+    for (let queueIndex = 0; queueIndex < queue.length; queueIndex++) {
+      const pointKey = queue[queueIndex];
+      for (const edge of adjacency.get(pointKey)!) {
+        if (visited.has(edge.o)) continue;
+        visited.add(edge.o);
+        treeEdges.push({ child: edge.o, parent: pointKey, wire: edge.w, aIsParent: edge.w >= 0 && wireEndpoints[edge.w][0] === pointKey });
+        queue.push(edge.o);
       }
     }
   }
-  order.reverse();
+  treeEdges.reverse();
 
-  return { netOf, nNets: n, hasGround: !!gk, pinNets, wireNet, junctions, openPins, degree, tree: order, netMembers, netNames };
+  return { netOf, nNets: netCount, hasGround: !!groundKey, pinNets, wireNet, junctions, openPins, degree, tree: treeEdges, netMembers, netNames };
 }
 
 /** Wire currents (positive = flowing from wire end a to end b) from pin currents, tree method. */
@@ -174,48 +174,48 @@ export function buildTopology(doc: BscDoc): Topology {
 interface WirePlan { doc: BscDoc; nPts: number; ptIndex: Map<string, number>; pinPt: Int32Array; partStart: Int32Array; child: Int32Array; parent: Int32Array; wire: Int32Array; sign: Float64Array; inj: Float64Array }
 const plans = new WeakMap<Topology, WirePlan>();
 function wirePlan(doc: BscDoc, topo: Topology): WirePlan {
-  const c = plans.get(topo);
-  if (c && c.doc === doc) return c;
+  const cached = plans.get(topo);
+  if (cached && cached.doc === doc) return cached;
   const ptIndex = new Map<string, number>();
-  const idx = (k: string) => { let i = ptIndex.get(k); if (i === undefined) { i = ptIndex.size; ptIndex.set(k, i); } return i; };
+  const pointIndex = (pointKey: string) => { let index = ptIndex.get(pointKey); if (index === undefined) { index = ptIndex.size; ptIndex.set(pointKey, index); } return index; };
   const partStart = new Int32Array(doc.parts.length + 1);
-  for (let i = 0; i < doc.parts.length; i++) partStart[i + 1] = partStart[i] + doc.parts[i].pins.length;
+  for (let partIndex = 0; partIndex < doc.parts.length; partIndex++) partStart[partIndex + 1] = partStart[partIndex] + doc.parts[partIndex].pins.length;
   const pinPt = new Int32Array(partStart[doc.parts.length]);
-  doc.parts.forEach((p, i) => p.pins.forEach((pin, j) => { pinPt[partStart[i] + j] = idx(pkey(pin[0], pin[1])); }));
-  const n = topo.tree.length;
-  const child = new Int32Array(n), parent = new Int32Array(n), wire = new Int32Array(n), sign = new Float64Array(n);
-  topo.tree.forEach((e, k) => { child[k] = idx(e.child); parent[k] = idx(e.parent); wire[k] = e.wire; sign[k] = e.aIsParent ? -1 : 1; });
+  doc.parts.forEach((part, partIndex) => part.pins.forEach((pin, pinIndex) => { pinPt[partStart[partIndex] + pinIndex] = pointIndex(pkey(pin[0], pin[1])); }));
+  const edgeCount = topo.tree.length;
+  const child = new Int32Array(edgeCount), parent = new Int32Array(edgeCount), wire = new Int32Array(edgeCount), sign = new Float64Array(edgeCount);
+  topo.tree.forEach((treeEdge, edgeIndex) => { child[edgeIndex] = pointIndex(treeEdge.child); parent[edgeIndex] = pointIndex(treeEdge.parent); wire[edgeIndex] = treeEdge.wire; sign[edgeIndex] = treeEdge.aIsParent ? -1 : 1; });
   const plan: WirePlan = { doc, nPts: ptIndex.size, ptIndex, pinPt, partStart, child, parent, wire, sign, inj: new Float64Array(ptIndex.size) };
   plans.set(topo, plan);
   return plan;
 }
 
 export function wireCurrents(doc: BscDoc, topo: Topology, pinI: ArrayLike<number>[], out?: Float64Array, extra?: Map<string, number>): Float64Array {
-  const res = out && out.length === doc.wires.length ? out : new Float64Array(doc.wires.length);
-  res.fill(0);
-  const P = wirePlan(doc, topo);
-  const inj = P.inj;
-  inj.fill(0);
-  const np = Math.min(doc.parts.length, pinI.length);
-  for (let i = 0; i < np; i++) {
-    const pi = pinI[i];
-    if (!pi) continue;
-    const a = P.partStart[i], m = P.partStart[i + 1] - a;
-    for (let j = 0; j < m; j++) { const c = pi[j]; if (c) inj[P.pinPt[a + j]] -= c; }
+  const wireCurrentValues = out && out.length === doc.wires.length ? out : new Float64Array(doc.wires.length);
+  wireCurrentValues.fill(0);
+  const plan = wirePlan(doc, topo);
+  const injected = plan.inj;
+  injected.fill(0);
+  const simulatedPartCount = Math.min(doc.parts.length, pinI.length);
+  for (let partIndex = 0; partIndex < simulatedPartCount; partIndex++) {
+    const pinCurrents = pinI[partIndex];
+    if (!pinCurrents) continue;
+    const firstPin = plan.partStart[partIndex], pinCount = plan.partStart[partIndex + 1] - firstPin;
+    for (let pinIndex = 0; pinIndex < pinCount; pinIndex++) { const pinCurrent = pinCurrents[pinIndex]; if (pinCurrent) injected[plan.pinPt[firstPin + pinIndex]] -= pinCurrent; }
   }
   // extra: current INTO something else at a point (sheet pins), like a pin current
-  if (extra) for (const [k, c] of extra) { const i = P.ptIndex.get(k); if (i !== undefined) inj[i] -= c; }
-  const n = P.child.length;
-  for (let k = 0; k < n; k++) {
-    const s = inj[P.child[k]];
-    if (P.wire[k] >= 0) res[P.wire[k]] = P.sign[k] * s;
-    inj[P.parent[k]] += s;
+  if (extra) for (const [pointKey, current] of extra) { const pointIndex = plan.ptIndex.get(pointKey); if (pointIndex !== undefined) injected[pointIndex] -= current; }
+  const edgeCount = plan.child.length;
+  for (let edgeIndex = 0; edgeIndex < edgeCount; edgeIndex++) {
+    const currentAtChild = injected[plan.child[edgeIndex]];
+    if (plan.wire[edgeIndex] >= 0) wireCurrentValues[plan.wire[edgeIndex]] = plan.sign[edgeIndex] * currentAtChild;
+    injected[plan.parent[edgeIndex]] += currentAtChild;
   }
-  return res;
+  return wireCurrentValues;
 }
 
 export function describeNet(topo: Topology, net: number): string {
   const name = topo.netNames.get(net);
-  const mem = topo.netMembers[net] || [];
-  return `Net ${name ? name : 'N' + net}${mem.length ? ' (' + mem.join(', ') + ')' : ''}`;
+  const members = topo.netMembers[net] || [];
+  return `Net ${name ? name : 'N' + net}${members.length ? ' (' + members.join(', ') + ')' : ''}`;
 }

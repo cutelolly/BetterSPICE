@@ -32,7 +32,7 @@ export function wireSeriesOpen(r: WResult): CalcOpen {
 }
 /** the fault run: the fuse carries the fault current, is still closed at 0.6 of the calculator's opening time, open at 1.4 of it and before the insulation limit */
 export function faultOpen(r: WResult): CalcOpen {
-  const W = r.W, stop = Math.max(5 * r.tFuse, 1e-3), I = r.W.If, tIns = Math.min(r.tIns, stop * 0.999);
+  const stop = Math.max(5 * r.tFuse, 1e-3), I = r.W.If, tIns = Math.min(r.tIns, stop * 0.999);
   return {
     view: 'split',
     analysis: { kind: 'tran', args: { stop: p6(stop), maxStep: p6(r.tFuse / 200) } },

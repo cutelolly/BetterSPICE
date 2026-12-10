@@ -17,15 +17,15 @@ const VARIANTS = ['transistor', 'transistor_b', 'darlington', 'triac', 'triac_zc
 const pinCount = (v: string | undefined) => (v === 'transistor_b' ? 5 : v === 'logic' ? 6 : 4);
 
 /** opto.rs iph: the photocurrent into the base and its derivative in the filter node (per V) */
-function iph(ctr: number, ctrExp: number, ifTest: number, iceo: number, vf: number, k: number, scale: number): [number, number] {
+function iph(ctr: number, ctrExp: number, ifTest: number, iceo: number, vNode: number, kFactor: number, scale: number): [number, number] {
   // linear through zero (no kink at the dark operating point)
-  const i = vf * 1e-3;
-  let g = ctr, dg = 0;
+  const iLed = vNode * 1e-3;
+  let ctrEff = ctr, dCtrEff = 0;
   if (ctrExp !== 0) {
-    const a = Math.max(Math.abs(i), 1e-9 * ifTest), r = Math.pow(a / ifTest, ctrExp);
-    g = ctr * r; dg = ctr * ctrExp * r / a * Math.sign(i);
+    const absI = Math.max(Math.abs(iLed), 1e-9 * ifTest), ratio = Math.pow(absI / ifTest, ctrExp);
+    ctrEff = ctr * ratio; dCtrEff = ctr * ctrExp * ratio / absI * Math.sign(iLed);
   }
-  return [(g * i * k + iceo) * scale, (g + dg * i) * k * scale * 1e-3];
+  return [(ctrEff * iLed * kFactor + iceo) * scale, (ctrEff + dCtrEff * iLed) * kFactor * scale * 1e-3];
 }
 
 interface Bjt { kind: 'bjt'; q1: Npn; q2: Npn | null; k: number; scale: number; c: number; b: number; bOwn: boolean }
@@ -41,48 +41,48 @@ class Opto extends Dev {
   out!: Bjt | Tri | Logic; warned = false;
   diags: Wd[] = [];
   setup() {
-    const p = this.part, v = p.variant, n = this.n;
+    const part = this.part, variant = part.variant, nets = this.n;
     this.loadDiags = [];
-    if (v !== undefined && !VARIANTS.includes(v)) { this.loadDiags = [variantErr(this.id, 'opto', v, VARIANTS)]; this.ok = false; this.open = true; return; }
-    if (n.length !== pinCount(v)) { this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for opto variant ${v ?? 'transistor'} with ${n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }]; this.ok = false; this.open = true; return; }
+    if (variant !== undefined && !VARIANTS.includes(variant)) { this.loadDiags = [variantErr(this.id, 'opto', variant, VARIANTS)]; this.ok = false; this.open = true; return; }
+    if (nets.length !== pinCount(variant)) { this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for opto variant ${variant ?? 'transistor'} with ${nets.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }]; this.ok = false; this.open = true; return; }
     // Opto::update: a slot's blocked or a reflective sensor's reflect changes in place
-    if (this.built && this.ok && this.variant === v && this.out.kind === 'bjt' && (v === 'slot' || v === 'reflective')) {
-      this.out.k = v === 'slot' ? 1 - num(p, 'blocked', 0) : num(p, 'reflect', 1);
+    if (this.built && this.ok && this.variant === variant && this.out.kind === 'bjt' && (variant === 'slot' || variant === 'reflective')) {
+      this.out.k = variant === 'slot' ? 1 - num(part, 'blocked', 0) : num(part, 'reflect', 1);
       return;
     }
     const prev = this.built && this.ok ? this.save() : null;
-    this.ok = true; this.variant = v;
-    this.ifTest = num(p, 'if_test', 10e-3);
-    const vf = num(p, 'vf', 1.2);
-    this.led = led(n[0], n[1], vf, this.ifTest, 2);
+    this.ok = true; this.variant = variant;
+    this.ifTest = num(part, 'if_test', 10e-3);
+    const vForward = num(part, 'vf', 1.2);
+    this.led = led(nets[0], nets[1], vForward, this.ifTest, 2);
     // a rebuilt part keeps the charge of its LED capacitance and filter (the integration goes on from them)
-    const cjs = this.built ? this.cj.s : null;
-    this.cj = new Cap2(n[0], n[1]);
-    if (cjs) this.cj.s = cjs;
-    const darl = v === 'darlington';
-    const ctrDef = darl ? 5 : v === 'slot' ? 0.2 : v === 'reflective' ? 0.05 : 1;
-    const tr = num(p, 'tr', darl ? 60e-6 : 4e-6), bf = num(p, 'bf', 300);
+    const cjSaved = this.built ? this.cj.s : null;
+    this.cj = new Cap2(nets[0], nets[1]);
+    if (cjSaved) this.cj.s = cjSaved;
+    const darlington = variant === 'darlington';
+    const ctrDefault = darlington ? 5 : variant === 'slot' ? 0.2 : variant === 'reflective' ? 0.05 : 1;
+    const tr = num(part, 'tr', darlington ? 60e-6 : 4e-6), bf = num(part, 'bf', 300);
     this.tau = tr / 2.2;
-    this.ctr = num(p, 'ctr', ctrDef); this.ctrExp = num(p, 'ctr_exp', 0); this.iceo = num(p, 'iceo', 1e-8); this.bvceo = num(p, 'bvceo', 70);
+    this.ctr = num(part, 'ctr', ctrDefault); this.ctrExp = num(part, 'ctr_exp', 0); this.iceo = num(part, 'iceo', 1e-8); this.bvceo = num(part, 'bvceo', 70);
     this.nInternal = 1;
-    if (v === 'triac' || v === 'triac_zc') {
-      const vtm = num(p, 'vtm', 1.8), zc = v === 'triac_zc' ? num(p, 'vinh', 20) : null, ift = num(p, 'ift', 10e-3);
-      const cmd = new LedCmd(led(n[0], n[1], vf, this.ifTest, 2), ift, 0.5 * ift, 0, 0);
+    if (variant === 'triac' || variant === 'triac_zc') {
+      const vtm = num(part, 'vtm', 1.8), zc = variant === 'triac_zc' ? num(part, 'vinh', 20) : null, ift = num(part, 'ift', 10e-3);
+      const cmd = new LedCmd(led(nets[0], nets[1], vForward, this.ifTest, 2), ift, 0.5 * ift, 0, 0);
       // on-state: 0.85 vtm knee + resistance so that v(100 mA) = vtm
-      this.out = { kind: 'triac', tr: new Triac(n[3], n[2], 0.15 * vtm / 0.1, 1e9, 0.85 * vtm, num(p, 'ih', 1e-4), zc), cmd };
-    } else if (v === 'logic') {
-      const sw = new Triac(n[3], n[4], 10, 1e9, 0.4, Infinity, null);
+      this.out = { kind: 'triac', tr: new Triac(nets[3], nets[2], 0.15 * vtm / 0.1, 1e9, 0.85 * vtm, num(part, 'ih', 1e-4), zc), cmd };
+    } else if (variant === 'logic') {
+      const sw = new Triac(nets[3], nets[4], 10, 1e9, 0.4, Infinity, null);
       sw.unidirectional = true;
-      this.out = { kind: 'logic', sw, vcc: n[2], gnd: n[4], en: n[5], on: false, pend: null, tp: num(p, 'tp', 50e-9), ifTh: num(p, 'if_th', 5e-3) };
+      this.out = { kind: 'logic', sw, vcc: nets[2], gnd: nets[4], en: nets[5], on: false, pend: null, tp: num(part, 'tp', 50e-9), ifTh: num(part, 'if_th', 5e-3) };
     } else {
-      const c = n[2], e = n[3], bOwn = v === 'transistor_b';
-      const k = v === 'slot' ? 1 - num(p, 'blocked', 0) : v === 'reflective' ? num(p, 'reflect', 1) : 1;
-      const q1 = new Npn(c, bOwn ? n[4] : 0, e, 1e-14, bf, 1); q1.gbe = 1e-9;
+      const c = nets[2], emitter = nets[3], bOwn = variant === 'transistor_b';
+      const k = variant === 'slot' ? 1 - num(part, 'blocked', 0) : variant === 'reflective' ? num(part, 'reflect', 1) : 1;
+      const q1 = new Npn(c, bOwn ? nets[4] : 0, emitter, 1e-14, bf, 1); q1.gbe = 1e-9;
       let q2: Npn | null = null;
-      if (darl) { q2 = new Npn(c, 0, e, 1e-14, bf, 1); q2.gbe = 1e-9; }
+      if (darlington) { q2 = new Npn(c, 0, emitter, 1e-14, bf, 1); q2.gbe = 1e-9; }
       // the internal nodes in opto.rs setup order: the filter node, the base (unless it is a pin), the darlington emitter
-      this.nInternal = 1 + (bOwn ? 0 : 1) + (darl ? 1 : 0);
-      this.out = { kind: 'bjt', q1, q2, k, scale: darl ? 1 / (bf * (bf + 1)) : 1 / bf, c, b: bOwn ? n[4] : 0, bOwn };
+      this.nInternal = 1 + (bOwn ? 0 : 1) + (darlington ? 1 : 0);
+      this.out = { kind: 'bjt', q1, q2, k, scale: darlington ? 1 / (bf * (bf + 1)) : 1 / bf, c, b: bOwn ? nets[4] : 0, bOwn };
     }
     // the LED capacitance's and the filter's charges, the discrete decisions and the pin currents are the solution's
     // (engine.rs load_states_at_solution; xs is the stamp context's x)
@@ -97,12 +97,12 @@ class Opto extends Dev {
   get f() { return this.internal[0]; }
   wire() {
     if (this.wired || !this.internal.length) return;
-    const o = this.out;
-    if (o.kind === 'bjt') {
-      let k = 1;
-      if (!o.bOwn) { o.b = this.internal[k++]; }
-      o.q1.b = o.b;
-      if (o.q2) { const e1 = this.internal[k++]; o.q1.e = e1; o.q2.b = e1; }
+    const output = this.out;
+    if (output.kind === 'bjt') {
+      let idx = 1;
+      if (!output.bOwn) { output.b = this.internal[idx++]; }
+      output.q1.b = output.b;
+      if (output.q2) { const darlingtonBase = this.internal[idx++]; output.q1.e = darlingtonBase; output.q2.b = darlingtonBase; }
     }
     this.wired = true;
   }
@@ -110,9 +110,9 @@ class Opto extends Dev {
     if (!this.ok) return;
     this.wire();
     this.cj.stampA(c, 30e-12);
-    const f = this.f;
+    const fNode = this.f;
     // row f: v + tau dv/dt - 1000 (id + gd (vak - vd)) = 0, the integration part here
-    at(c, f - 1, f - 1, 1 + this.filt.k(c) * this.tau);
+    at(c, fNode - 1, fNode - 1, 1 + this.filt.k(c) * this.tau);
     if (this.out.kind === 'logic') stG(c, this.out.en, this.out.vcc, 1e-4);
   }
   stampZ(c: Ctx) {
@@ -124,37 +124,37 @@ class Opto extends Dev {
     if (!this.ok) return;
     this.wire();
     this.xs = c.x;
-    const d = this.led, f = this.f;
-    d.stamp(c);
-    const vd = d.vd, id = d.id, gd = d.gd;
-    at(c, f - 1, d.a - 1, -1000 * gd);
-    at(c, f - 1, d.k - 1, 1000 * gd);
-    c.z[f - 1] += 1000 * (id - gd * vd);
-    const vf = c.x[f - 1], o = this.out;
-    if (o.kind === 'bjt') {
-      o.q1.stamp(c);
-      o.q2?.stamp(c);
+    const led = this.led, fNode = this.f;
+    led.stamp(c);
+    const vd = led.vd, id = led.id, gd = led.gd;
+    at(c, fNode - 1, led.a - 1, -1000 * gd);
+    at(c, fNode - 1, led.k - 1, 1000 * gd);
+    c.z[fNode - 1] += 1000 * (id - gd * vd);
+    const filterVoltage = c.x[fNode - 1], output = this.out;
+    if (output.kind === 'bjt') {
+      output.q1.stamp(c);
+      output.q2?.stamp(c);
       // photocurrent c -> b inside the part
-      const [ip, dip] = iph(this.ctr, this.ctrExp, this.ifTest, this.iceo, vf, o.k, o.scale);
-      at(c, o.c - 1, f - 1, dip);
-      at(c, o.b - 1, f - 1, -dip);
-      if (o.c > 0) c.z[o.c - 1] -= ip - dip * vf;
-      if (o.b > 0) c.z[o.b - 1] += ip - dip * vf;
-    } else if (o.kind === 'triac') o.tr.stamp(c);
+      const [photoCurrent, dPhotoCurrent] = iph(this.ctr, this.ctrExp, this.ifTest, this.iceo, filterVoltage, output.k, output.scale);
+      at(c, output.c - 1, fNode - 1, dPhotoCurrent);
+      at(c, output.b - 1, fNode - 1, -dPhotoCurrent);
+      if (output.c > 0) c.z[output.c - 1] -= photoCurrent - dPhotoCurrent * filterVoltage;
+      if (output.b > 0) c.z[output.b - 1] += photoCurrent - dPhotoCurrent * filterVoltage;
+    } else if (output.kind === 'triac') output.tr.stamp(c);
     else {
-      o.sw.stamp(c);
+      output.sw.stamp(c);
       // 7 mA supply current, smooth at low voltage
-      const v = nv(c, o.vcc) - nv(c, o.gnd), th = Math.tanh(v / 0.5), i = 7e-3 * th, g = 7e-3 * (1 - th * th) / 0.5;
-      stG(c, o.vcc, o.gnd, g); stI(c, o.vcc, o.gnd, i - g * v);
+      const voltage = nv(c, output.vcc) - nv(c, output.gnd), tanhV = Math.tanh(voltage / 0.5), current = 7e-3 * tanhV, conductance = 7e-3 * (1 - tanhV * tanhV) / 0.5;
+      stG(c, output.vcc, output.gnd, conductance); stI(c, output.vcc, output.gnd, current - conductance * voltage);
     }
   }
   limitLoad(c: Ctx, _pred: boolean) {
     if (!this.ok) return false;
     this.wire();
-    let l = this.led.limit(c);
-    const o = this.out;
-    if (o.kind === 'bjt') { if (o.q1.limit(c)) l = true; if (o.q2 && o.q2.limit(c)) l = true; }
-    return l;
+    let limited = this.led.limit(c);
+    const output = this.out;
+    if (output.kind === 'bjt') { if (output.q1.limit(c)) limited = true; if (output.q2 && output.q2.limit(c)) limited = true; }
+    return limited;
   }
   converged(c: Ctx) {
     if (!this.ok) return true;
@@ -165,107 +165,107 @@ class Opto extends Dev {
   iF(c: Ctx) { return c.x[this.f - 1] * 1e-3; }
   event(c: Ctx) {
     if (!this.ok || c.dc) return false;
-    const o = this.out;
-    if (o.kind === 'triac') return o.cmd.event(c) || o.tr.event(c, c.t, o.cmd.cmd);
-    if (o.kind === 'logic') {
-      const want = this.iF(c) >= o.ifTh && nv(c, o.en) - nv(c, o.gnd) > 2;
-      return o.pend ? want !== o.pend[1] : want !== o.on;
+    const output = this.out;
+    if (output.kind === 'triac') return output.cmd.event(c) || output.tr.event(c, c.t, output.cmd.cmd);
+    if (output.kind === 'logic') {
+      const want = this.iF(c) >= output.ifTh && nv(c, output.en) - nv(c, output.gnd) > 2;
+      return output.pend ? want !== output.pend[1] : want !== output.on;
     }
     return false;
   }
   accept(cl: Ctx) {
     if (!this.ok) return;
-    const c = solCtx(cl, this.xs), t = c.t, dc = !!c.dc, o = this.out;
-    let ch = false;
-    if (o.kind === 'bjt') {
-      const eNode = o.q2 ? o.q2.e : o.q1.e, vce = nv(c, o.c) - nv(c, eNode);
-      if (!this.warned && vce > this.bvceo) { this.warned = true; this.diags.push(rating(this.id, 'collector-emitter voltage', vce, 'V', 'bvceo', this.bvceo, t)); }
-    } else if (o.kind === 'triac') {
-      if (o.cmd.accept(c, t, dc)) ch = true;
-      if (o.tr.accept(c, t, o.cmd.cmd, dc)) ch = true;
+    const sol = solCtx(cl, this.xs), time = sol.t, dcOp = !!sol.dc, output = this.out;
+    let changed = false;
+    if (output.kind === 'bjt') {
+      const emitterNode = output.q2 ? output.q2.e : output.q1.e, vce = nv(sol, output.c) - nv(sol, emitterNode);
+      if (!this.warned && vce > this.bvceo) { this.warned = true; this.diags.push(rating(this.id, 'collector-emitter voltage', vce, 'V', 'bvceo', this.bvceo, time)); }
+    } else if (output.kind === 'triac') {
+      if (output.cmd.accept(sol, time, dcOp)) changed = true;
+      if (output.tr.accept(sol, time, output.cmd.cmd, dcOp)) changed = true;
     } else {
-      const want = this.iF(c) >= o.ifTh && nv(c, o.en) - nv(c, o.gnd) > 2;
-      if (dc) { if (want !== o.on) { o.on = want; ch = true; } o.pend = null; }
-      else if (o.pend ? want !== o.pend[1] : want !== o.on) { o.pend = want === o.on ? null : [t + o.tp, want]; ch = true; }
-      if (o.pend) { const [tp, v] = o.pend; if (t >= tp - 1e-15 - tp * 1e-13) { o.on = v; o.pend = null; ch = true; } }
-      if (o.sw.accept(c, t, o.on, dc)) ch = true;
+      const want = this.iF(sol) >= output.ifTh && nv(sol, output.en) - nv(sol, output.gnd) > 2;
+      if (dcOp) { if (want !== output.on) { output.on = want; changed = true; } output.pend = null; }
+      else if (output.pend ? want !== output.pend[1] : want !== output.on) { output.pend = want === output.on ? null : [time + output.tp, want]; changed = true; }
+      if (output.pend) { const [pendTime, pendState] = output.pend; if (time >= pendTime - 1e-15 - pendTime * 1e-13) { output.on = pendState; output.pend = null; changed = true; } }
+      if (output.sw.accept(sol, time, output.on, dcOp)) changed = true;
     }
     this.cj.accept(cl, 30e-12);
-    const vf = cl.x[this.f - 1];
-    if (dc) { this.filt.v = vf; this.filt.i = 0; } else this.filt.accept(cl, this.tau * vf, this.tau * this.filt.v, vf);
-    if (ch) this.changed = true;
-    this.pins(c);
+    const filterVoltage = cl.x[this.f - 1];
+    if (dcOp) { this.filt.v = filterVoltage; this.filt.i = 0; } else this.filt.accept(cl, this.tau * filterVoltage, this.tau * this.filt.v, filterVoltage);
+    if (changed) this.changed = true;
+    this.pins(sol);
   }
   lte(c: Ctx, o: LteRec) {
     if (!this.ok) return;
     this.cj.rec(c, o, 30e-12);
-    const vf = c.x[this.f - 1];
-    this.filt.rec(c, o, this.tau * vf, this.tau * this.filt.v);
+    const filterVoltage = c.x[this.f - 1];
+    this.filt.rec(c, o, this.tau * filterVoltage, this.tau * this.filt.v);
   }
-  nextBreakpoint(t: number) {
+  nextBreakpoint(time: number) {
     if (!this.ok) return Infinity;
-    const o = this.out;
-    if (o.kind === 'triac') return Math.min(o.tr.nextBreakpoint(t), o.cmd.nextBreakpoint(t));
-    if (o.kind === 'logic') return Math.min(o.pend && o.pend[0] > t ? o.pend[0] : Infinity, o.sw.nextBreakpoint(t));
+    const output = this.out;
+    if (output.kind === 'triac') return Math.min(output.tr.nextBreakpoint(time), output.cmd.nextBreakpoint(time));
+    if (output.kind === 'logic') return Math.min(output.pend && output.pend[0] > time ? output.pend[0] : Infinity, output.sw.nextBreakpoint(time));
     return Infinity;
   }
   ic = 0; xs: Float64Array | null = null;
   pins(c: Ctx) {
-    const out = this.n.map(() => 0), o = this.out;
-    const il = this.led.current(c) + this.cj.current();
-    out[0] = il; out[1] = -il;
-    if (o.kind === 'bjt') {
-      const [ip] = iph(this.ctr, this.ctrExp, this.ifTest, this.iceo, c.x[this.f - 1], o.k, o.scale);
-      const [ic1, ib1] = o.q1.currents(c);
-      let ic: number, ie: number;
-      if (o.q2) { const [ic2, ib2] = o.q2.currents(c); ic = ic1 + ic2 + ip; ie = -(ic2 + ib2); }
-      else { ic = ic1 + ip; ie = -(ic1 + ib1); }
-      out[2] = ic; out[3] = ie;
+    const pinCurrents = this.n.map(() => 0), output = this.out;
+    const iLed = this.led.current(c) + this.cj.current();
+    pinCurrents[0] = iLed; pinCurrents[1] = -iLed;
+    if (output.kind === 'bjt') {
+      const [iPhoto] = iph(this.ctr, this.ctrExp, this.ifTest, this.iceo, c.x[this.f - 1], output.k, output.scale);
+      const [iC1, iB1] = output.q1.currents(c);
+      let iC: number, iE: number;
+      if (output.q2) { const [iC2, iB2] = output.q2.currents(c); iC = iC1 + iC2 + iPhoto; iE = -(iC2 + iB2); }
+      else { iC = iC1 + iPhoto; iE = -(iC1 + iB1); }
+      pinCurrents[2] = iC; pinCurrents[3] = iE;
       // base pin: the external base current ib1 - ip
-      if (out.length > 4) { out[4] = ib1 - ip; out[3] = -(ic1 + ib1); }
-      this.ic = ic1 + (o.q2 ? o.q2.currents(c)[0] : 0) + ip;
-    } else if (o.kind === 'triac') { const i = o.tr.current(c); out[3] = i; out[2] = -i; }
+      if (pinCurrents.length > 4) { pinCurrents[4] = iB1 - iPhoto; pinCurrents[3] = -(iC1 + iB1); }
+      this.ic = iC1 + (output.q2 ? output.q2.currents(c)[0] : 0) + iPhoto;
+    } else if (output.kind === 'triac') { const iOut = output.tr.current(c); pinCurrents[3] = iOut; pinCurrents[2] = -iOut; }
     else {
-      const i = o.sw.current(c), ipu = (nv(c, o.en) - nv(c, o.vcc)) * 1e-4, is = 7e-3 * Math.tanh((nv(c, o.vcc) - nv(c, o.gnd)) / 0.5);
-      out[3] = i; out[4] = -i - is; out[5] = ipu; out[2] = is - ipu;
+      const iOut = output.sw.current(c), iPullUp = (nv(c, output.en) - nv(c, output.vcc)) * 1e-4, iSupply = 7e-3 * Math.tanh((nv(c, output.vcc) - nv(c, output.gnd)) / 0.5);
+      pinCurrents[3] = iOut; pinCurrents[4] = -iOut - iSupply; pinCurrents[5] = iPullUp; pinCurrents[2] = iSupply - iPullUp;
     }
-    this.pinI = out;
+    this.pinI = pinCurrents;
     this.ifNow = this.iF(c);
   }
   ifNow = 0;
   /** a turned-down step goes back to the junctions' load points before it */
   snap() {
     if (!this.ok) return null;
-    const o = this.out;
-    return o.kind === 'bjt' ? [this.led.vd, o.q1.vbe, o.q1.vbc, o.q2?.vbe ?? 0, o.q2?.vbc ?? 0] : [this.led.vd];
+    const output = this.out;
+    return output.kind === 'bjt' ? [this.led.vd, output.q1.vbe, output.q1.vbc, output.q2?.vbe ?? 0, output.q2?.vbc ?? 0] : [this.led.vd];
   }
-  unsnap(s: any) {
-    if (!this.ok || !s) return;
-    this.led.vd = s[0];
-    const o = this.out;
-    if (o.kind === 'bjt') { o.q1.vbe = s[1]; o.q1.vbc = s[2]; if (o.q2) { o.q2.vbe = s[3]; o.q2.vbc = s[4]; } }
+  unsnap(snapshot: any) {
+    if (!this.ok || !snapshot) return;
+    this.led.vd = snapshot[0];
+    const output = this.out;
+    if (output.kind === 'bjt') { output.q1.vbe = snapshot[1]; output.q1.vbc = snapshot[2]; if (output.q2) { output.q2.vbe = snapshot[3]; output.q2.vbc = snapshot[4]; } }
   }
   /** triac / logic outputs latch: they are kept across a topology edit */
   save() {
     if (!this.ok) return null;
-    const v = [this.warned ? 1 : 0], o = this.out;
-    if (o.kind === 'triac') { o.tr.saveInto(v); o.cmd.saveInto(v); }
-    else if (o.kind === 'logic') { o.sw.saveInto(v); v.push(o.on ? 1 : 0, o.pend ? o.pend[0] : -1, o.pend && o.pend[1] ? 1 : 0); }
-    return v;
+    const saved = [this.warned ? 1 : 0], output = this.out;
+    if (output.kind === 'triac') { output.tr.saveInto(saved); output.cmd.saveInto(saved); }
+    else if (output.kind === 'logic') { output.sw.saveInto(saved); saved.push(output.on ? 1 : 0, output.pend ? output.pend[0] : -1, output.pend && output.pend[1] ? 1 : 0); }
+    return saved;
   }
-  restore(s: any) {
-    if (!this.ok || !Array.isArray(s) || !s.length) return;
-    this.warned = s[0] !== 0;
-    const o = this.out;
-    if (o.kind === 'triac' && s.length >= 8) { o.tr.restoreFrom(s, 1); o.cmd.restoreFrom(s, 4); }
-    else if (o.kind === 'logic' && s.length >= 7) { o.sw.restoreFrom(s, 1); o.on = s[4] !== 0; o.pend = s[5] >= 0 ? [s[5], s[6] !== 0] : null; }
+  restore(saved: any) {
+    if (!this.ok || !Array.isArray(saved) || !saved.length) return;
+    this.warned = saved[0] !== 0;
+    const output = this.out;
+    if (output.kind === 'triac' && saved.length >= 8) { output.tr.restoreFrom(saved, 1); output.cmd.restoreFrom(saved, 4); }
+    else if (output.kind === 'logic' && saved.length >= 7) { output.sw.restoreFrom(saved, 1); output.on = saved[4] !== 0; output.pend = saved[5] >= 0 ? [saved[5], saved[6] !== 0] : null; }
   }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
+  takeDiags() { const diags = this.diags; this.diags = []; return diags; }
   extra(): Record<string, number> | null {
     if (!this.ok) return null;
-    const o = this.out;
-    if (o.kind === 'bjt') return { if: this.ifNow, ic: this.ic };
-    return { if: this.ifNow, state: (o.kind === 'triac' ? o.tr.on() : o.on) ? 1 : 0 };
+    const output = this.out;
+    if (output.kind === 'bjt') return { if: this.ifNow, ic: this.ic };
+    return { if: this.ifNow, state: (output.kind === 'triac' ? output.tr.on() : output.on) ? 1 : 0 };
   }
 }
 

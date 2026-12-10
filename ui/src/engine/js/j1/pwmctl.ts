@@ -19,17 +19,17 @@ type Mode = 'vmode' | 'cmode' | 'hyst' | 'cot' | 'pfc' | 'llc' | 'qr' | 'led';
 const VIN = 0, GND = 1;
 
 /** common.rs ramp2 (ctrl.rs knee): the C1 soft ramp without a tail below 0 */
-const knee = (x: number, w: number): [number, number] => (x <= 0 ? [0, 0] : x < w ? [x * x / (2 * w), x / w] : [x - 0.5 * w, 1]);
+const knee = (value: number, width: number): [number, number] => (value <= 0 ? [0, 0] : value < width ? [value * value / (2 * width), value / width] : [value - 0.5 * width, 1]);
 /** ctrl.rs hyst: a comparator with hysteresis, the new state from the present one */
-const hyst = (v: number, th: number, hys: number, prev: boolean) => (prev ? v > th - 0.5 * hys : v > th + 0.5 * hys);
+const hyst = (voltage: number, threshold: number, hysteresis: number, previousState: boolean) => (previousState ? voltage > threshold - 0.5 * hysteresis : voltage > threshold + 0.5 * hysteresis);
 /** num.rs smin: the smooth minimum with corner width w */
-const smin = (a: number, b: number, w: number) => { const d = a - b; return 0.5 * (a + b - Math.sqrt(d * d + w * w)); };
+const smin = (first: number, second: number, width: number) => { const difference = first - second; return 0.5 * (first + second - Math.sqrt(difference * difference + width * width)); };
 /** ctrl_pwm.rs ea_i: the COMP block (COMP, FB, GND), the current into the part */
-function eaI(gm: number, go: number, vref: number, v: ArrayLike<number>, i: { [k: number]: number }) {
-  const vc = v[0] - v[2], vfb = v[1] - v[2];
-  const [hi] = knee(vc - 5, 1e-3), [lo] = knee(0.1 - vc, 1e-3);
-  const ic = -gm * (vref - vfb) + go * vc + 0.05 * (hi - lo);
-  i[0] = ic; i[1] = 0; i[2] = -ic;
+function eaI(transconductance: number, outputConductance: number, referenceVoltage: number, terminalVoltages: ArrayLike<number>, terminalCurrents: { [k: number]: number }) {
+  const compVoltage = terminalVoltages[0] - terminalVoltages[2], feedbackVoltage = terminalVoltages[1] - terminalVoltages[2];
+  const [highClamp] = knee(compVoltage - 5, 1e-3), [lowClamp] = knee(0.1 - compVoltage, 1e-3);
+  const compCurrent = -transconductance * (referenceVoltage - feedbackVoltage) + outputConductance * compVoltage + 0.05 * (highClamp - lowClamp);
+  terminalCurrents[0] = compCurrent; terminalCurrents[1] = 0; terminalCurrents[2] = -compCurrent;
 }
 
 /** ctrl.rs Out: a gate / logic output, a Norton drive (common.rs Drive) between two supply nodes whose weight follows a
@@ -38,28 +38,28 @@ class Out {
   e: Edge;
   /** its duty and period, for the readouts (ctrl.rs Out.duty) */
   duty = new DutyMeter();
-  constructor(public o: number, public h: number, public l: number, public pin: number, public hpin: number, public lpin: number, public rs: number, public rk: number, tr: number, public vclamp: number) { this.e = new Edge(0, tr); }
-  gw(c: Ctx, t: number): [number, number] {
-    const w = this.e.value(t), g = w / this.rs + (1 - w) / this.rk, span = nv(c, this.h) - nv(c, this.l);
-    const wc = Number.isFinite(this.vclamp) && span > this.vclamp ? w * this.vclamp / span : w;
-    return [g, Math.min(Math.max(wc, 0), 1)];
+  constructor(public o: number, public h: number, public l: number, public pin: number, public hpin: number, public lpin: number, public rs: number, public rk: number, riseTime: number, public vclamp: number) { this.e = new Edge(0, riseTime); }
+  gw(ctx: Ctx, time: number): [number, number] {
+    const highSideWeight = this.e.value(time), conductance = highSideWeight / this.rs + (1 - highSideWeight) / this.rk, supplySpan = nv(ctx, this.h) - nv(ctx, this.l);
+    const clampedWeight = Number.isFinite(this.vclamp) && supplySpan > this.vclamp ? highSideWeight * this.vclamp / supplySpan : highSideWeight;
+    return [conductance, Math.min(Math.max(clampedWeight, 0), 1)];
   }
   /** Drive::load(g, w, 0): i = g (vo - w vh - (1 - w) vl), rows o +i, h -w i, l -(1 - w) i */
-  stamp(c: Ctx) {
-    const [g, w] = this.gw(c, c.t), nd = [this.o, this.h, this.l], jrow = [g, -g * w, -g * (1 - w)], wr = [1, -w, -(1 - w)];
-    for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) if (nd[r] > 0 && nd[k] > 0) at(c, nd[r] - 1, nd[k] - 1, wr[r] * jrow[k]);
+  stamp(ctx: Ctx) {
+    const [conductance, highSideWeight] = this.gw(ctx, ctx.t), driveNodes = [this.o, this.h, this.l], jacobianRow = [conductance, -conductance * highSideWeight, -conductance * (1 - highSideWeight)], terminalWeights = [1, -highSideWeight, -(1 - highSideWeight)];
+    for (let row = 0; row < 3; row++) for (let column = 0; column < 3; column++) if (driveNodes[row] > 0 && driveNodes[column] > 0) at(ctx, driveNodes[row] - 1, driveNodes[column] - 1, terminalWeights[row] * jacobianRow[column]);
   }
-  currents(c: Ctx, t: number, out: number[]) {
-    const [g, w] = this.gw(c, t), i = g * (nv(c, this.o) - w * nv(c, this.h) - (1 - w) * nv(c, this.l));
-    out[this.pin] += i; out[this.hpin] += -w * i; out[this.lpin] += -(1 - w) * i;
+  currents(ctx: Ctx, time: number, pinCurrents: number[]) {
+    const [conductance, highSideWeight] = this.gw(ctx, time), outputCurrent = conductance * (nv(ctx, this.o) - highSideWeight * nv(ctx, this.h) - (1 - highSideWeight) * nv(ctx, this.l));
+    pinCurrents[this.pin] += outputCurrent; pinCurrents[this.hpin] += -highSideWeight * outputCurrent; pinCurrents[this.lpin] += -(1 - highSideWeight) * outputCurrent;
   }
   high() { return this.e.target > 0.5; }
   /** to `on` after `delay` (nothing when already heading there) */
-  set(t: number, on: boolean, delay: number, dc: boolean): boolean {
-    const v = on ? 1 : 0;
-    if (dc) { const ch = this.e.target !== v || this.e.from !== v; const e = new Edge(v, this.e.tr); e.tr = this.e.tr; this.e = e; this.duty.reset(on); return ch; }
-    if (this.e.target === v) return false;
-    this.e.goDelayed(t, delay, v);
+  set(time: number, on: boolean, delay: number, dc: boolean): boolean {
+    const target = on ? 1 : 0;
+    if (dc) { const changed = this.e.target !== target || this.e.from !== target; const newEdge = new Edge(target, this.e.tr); newEdge.tr = this.e.tr; this.e = newEdge; this.duty.reset(on); return changed; }
+    if (this.e.target === target) return false;
+    this.e.goDelayed(time, delay, target);
     this.duty.watch(this.e, false);
     return true;
   }
@@ -77,267 +77,267 @@ class PwmCtl extends Dev {
   run = false; uv = false; enOn = false; on = false; tStart = 0; tTick = 0; tNext = Infinity; tOn = -1; tOff = -1; tAcc = 0; cycles = 0;
   built = false;
   setup() {
-    const p = this.part, led = p.type === 'ledctl';
-    const prev = this.built ? this.save() : null;
-    const v = p.variant ?? (led ? 'buck_cc' : 'vmode');
-    this.ok = led ? LED_VARIANTS.includes(v) && this.n.length === 5 : PWM_VARIANTS.includes(v) && (this.n.length === 9 || this.n.length === 13);
+    const part = this.part, isLed = part.type === 'ledctl';
+    const previousState = this.built ? this.save() : null;
+    const variant = part.variant ?? (isLed ? 'buck_cc' : 'vmode');
+    this.ok = isLed ? LED_VARIANTS.includes(variant) && this.n.length === 5 : PWM_VARIANTS.includes(variant) && (this.n.length === 9 || this.n.length === 13);
     if (!this.ok) {
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ${p.type} variant ${v} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ${part.type} variant ${variant} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       this.open = true; return;
     }
-    let gate: number, extra: number[], sync: boolean;
-    if (led) { this.mode = 'led'; this.fb = -1; this.comp = -1; this.cs = 2; gate = 3; this.rt = -1; this.en = 4; extra = []; sync = false; }
+    let gatePin: number, extraPins: number[], synchronous: boolean;
+    if (isLed) { this.mode = 'led'; this.fb = -1; this.comp = -1; this.cs = 2; gatePin = 3; this.rt = -1; this.en = 4; extraPins = []; synchronous = false; }
     else {
-      this.mode = ({ vmode: 'vmode', cmode: 'cmode', hyst: 'hyst', cot: 'cot', pfc_tm: 'pfc', llc: 'llc' } as Record<string, Mode>)[v] ?? 'qr';
-      const i = (s: string) => P_PWM.indexOf(s);
-      this.fb = i('FB'); this.comp = i('COMP'); this.cs = i('CS'); gate = i('GATE'); this.rt = i('RT'); this.en = i('EN'); extra = [i('SS')]; sync = this.n.length >= 13;
+      this.mode = ({ vmode: 'vmode', cmode: 'cmode', hyst: 'hyst', cot: 'cot', pfc_tm: 'pfc', llc: 'llc' } as Record<string, Mode>)[variant] ?? 'qr';
+      const pinIndex = (pinName: string) => P_PWM.indexOf(pinName);
+      this.fb = pinIndex('FB'); this.comp = pinIndex('COMP'); this.cs = pinIndex('CS'); gatePin = pinIndex('GATE'); this.rt = pinIndex('RT'); this.en = pinIndex('EN'); extraPins = [pinIndex('SS')]; synchronous = this.n.length >= 13;
     }
-    const m = this.mode, fsw = num(p, 'fsw', m === 'led' ? 1e5 : 2e5), gd = num(p, 'gate_drive', 1), rs = 10 / gd, vclamp = num(p, 'vclamp', 15), n = this.n;
-    const out = (pin: number, h: number, l: number, vc: number) => new Out(n[pin], n[h], n[l], pin, h, l, rs, 0.7 * rs, 10e-9, vc);
-    this.gate = out(gate, VIN, GND, vclamp);
-    this.hs = sync ? [out(11, 10, 9, Infinity), out(12, VIN, GND, vclamp)] : null;
+    const mode = this.mode, switchingFrequency = num(part, 'fsw', mode === 'led' ? 1e5 : 2e5), gateDrive = num(part, 'gate_drive', 1), pullUpResistance = 10 / gateDrive, clampVoltage = num(part, 'vclamp', 15), pinNodes = this.n;
+    const makeOutput = (pinIndex: number, highPin: number, lowPin: number, outputClamp: number) => new Out(pinNodes[pinIndex], pinNodes[highPin], pinNodes[lowPin], pinIndex, highPin, lowPin, pullUpResistance, 0.7 * pullUpResistance, 10e-9, outputClamp);
+    this.gate = makeOutput(gatePin, VIN, GND, clampVoltage);
+    this.hs = synchronous ? [makeOutput(11, 10, 9, Infinity), makeOutput(12, VIN, GND, clampVoltage)] : null;
     this.pulls = [];
-    for (const k of [this.fb, this.cs, this.rt, ...extra]) if (k >= 0) this.pulls.push([k, GND, 1 / (k === this.fb ? 1e8 : 1e7)]);
+    for (const pullPin of [this.fb, this.cs, this.rt, ...extraPins]) if (pullPin >= 0) this.pulls.push([pullPin, GND, 1 / (pullPin === this.fb ? 1e8 : 1e7)]);
     if (this.en >= 0) this.pulls.push([this.en, VIN, 1 / 1e6]);
-    this.gm = num(p, 'ea_gm', 1e-3); this.go = this.gm / num(p, 'ea_gain', 1e4);
+    this.gm = num(part, 'ea_gm', 1e-3); this.go = this.gm / num(part, 'ea_gain', 1e4);
     this.fd = new JFdLim([[0, 2]], 1);
-    const uvOn = num(p, 'uvlo_on', 4.5);
-    this.vref = num(p, 'vref', m === 'pfc' ? 2.5 : 0.8); this.tPer = 1 / fsw;
-    this.dmax = num(p, 'dmax', m === 'led' ? 0.95 : 0.9); this.dmin = num(p, 'dmin', 0); this.slope = num(p, 'slope', 0);
-    this.csGain = num(p, 'cs_gain', 3); this.csLimit = num(p, 'cs_limit', 1); this.vcs = num(p, 'vcs', 0.2);
-    this.ssTime = num(p, 'ss_time', m === 'led' ? 0 : 1e-3); this.uvOn = uvOn; this.uvOff = num(p, 'uvlo_off', Math.max(uvOn - 0.5, 0));
-    this.dt = num(p, 'deadtime', 5e-8); this.ton = num(p, 'ton', m === 'pfc' ? 10e-6 : 1e-6); this.blank = num(p, 'blanking', 1e-7);
-    this.vramp = num(p, 'vramp', 2); this.vhys = num(p, 'vhys', 0.01); this.fmin = num(p, 'fmin', 0.5 * fsw); this.fmax = num(p, 'fmax', 2 * fsw);
-    this.zcdTh = num(p, 'zcd_th', 0.05); this.toffMin = num(p, 'toff_min', 2e-7); this.tRestart = num(p, 't_restart', 50e-6); this.iq = num(p, 'iq', 2e-3);
+    const uvloOn = num(part, 'uvlo_on', 4.5);
+    this.vref = num(part, 'vref', mode === 'pfc' ? 2.5 : 0.8); this.tPer = 1 / switchingFrequency;
+    this.dmax = num(part, 'dmax', mode === 'led' ? 0.95 : 0.9); this.dmin = num(part, 'dmin', 0); this.slope = num(part, 'slope', 0);
+    this.csGain = num(part, 'cs_gain', 3); this.csLimit = num(part, 'cs_limit', 1); this.vcs = num(part, 'vcs', 0.2);
+    this.ssTime = num(part, 'ss_time', mode === 'led' ? 0 : 1e-3); this.uvOn = uvloOn; this.uvOff = num(part, 'uvlo_off', Math.max(uvloOn - 0.5, 0));
+    this.dt = num(part, 'deadtime', 5e-8); this.ton = num(part, 'ton', mode === 'pfc' ? 10e-6 : 1e-6); this.blank = num(part, 'blanking', 1e-7);
+    this.vramp = num(part, 'vramp', 2); this.vhys = num(part, 'vhys', 0.01); this.fmin = num(part, 'fmin', 0.5 * switchingFrequency); this.fmax = num(part, 'fmax', 2 * switchingFrequency);
+    this.zcdTh = num(part, 'zcd_th', 0.05); this.toffMin = num(part, 'toff_min', 2e-7); this.tRestart = num(part, 't_restart', 50e-6); this.iq = num(part, 'iq', 2e-3);
     this.run = false; this.uv = false; this.enOn = false; this.on = false; this.tStart = 0; this.tTick = 0; this.tNext = Infinity; this.tOn = -1; this.tOff = -1; this.tAcc = 0; this.cycles = 0;
-    if (prev) this.restore(prev);
+    if (previousState) this.restore(previousState);
     this.built = true;
   }
-  v(c: Ctx, k: number) { return k < 0 ? 0 : nv(c, this.n[k]) - nv(c, this.n[GND]); }
-  vrefAt(t: number) { return !this.run ? 0 : this.ssTime <= 0 ? this.vref : this.vref * Math.min(Math.max((t - this.tStart) / this.ssTime, 0), 1); }
-  enabled(c: Ctx): [boolean, boolean] {
-    const vin = this.v(c, VIN), uv = this.uv ? vin > this.uvOff : vin > this.uvOn;
-    return [uv, this.en < 0 || hyst(this.v(c, this.en), 1.2, 0.1, this.enOn)];
+  v(ctx: Ctx, pinIndex: number) { return pinIndex < 0 ? 0 : nv(ctx, this.n[pinIndex]) - nv(ctx, this.n[GND]); }
+  vrefAt(time: number) { return !this.run ? 0 : this.ssTime <= 0 ? this.vref : this.vref * Math.min(Math.max((time - this.tStart) / this.ssTime, 0), 1); }
+  enabled(ctx: Ctx): [boolean, boolean] {
+    const inputVoltage = this.v(ctx, VIN), uvloOk = this.uv ? inputVoltage > this.uvOff : inputVoltage > this.uvOn;
+    return [uvloOk, this.en < 0 || hyst(this.v(ctx, this.en), 1.2, 0.1, this.enOn)];
   }
-  dcmd(c: Ctx) { return (this.v(c, this.comp) - 0.5) / this.vramp; }
-  csTh(c: Ctx, t: number) { return this.mode === 'led' ? this.vcs : smin((this.v(c, this.comp) - 1.4) / this.csGain, this.csLimit, 1e-3) - this.slope * Math.max(t - this.tTick, 0); }
-  llcPeriod(c: Ctx) { const k = Math.min(Math.max(this.dcmd(c), 0), 1); return 1 / (this.fmax - (this.fmax - this.fmin) * k); }
+  dcmd(ctx: Ctx) { return (this.v(ctx, this.comp) - 0.5) / this.vramp; }
+  csTh(ctx: Ctx, time: number) { return this.mode === 'led' ? this.vcs : smin((this.v(ctx, this.comp) - 1.4) / this.csGain, this.csLimit, 1e-3) - this.slope * Math.max(time - this.tTick, 0); }
+  llcPeriod(ctx: Ctx) { const normalizedCommand = Math.min(Math.max(this.dcmd(ctx), 0), 1); return 1 / (this.fmax - (this.fmax - this.fmin) * normalizedCommand); }
   /** the comparator-driven transition at (x, t): the new state, or null */
-  comparator(c: Ctx, t: number): boolean | null {
+  comparator(ctx: Ctx, time: number): boolean | null {
     if (!this.run) return null;
-    const blanked = t < this.tOn + this.blank;
+    const blanked = time < this.tOn + this.blank;
     if (this.on) {
-      const cs = this.v(c, this.cs);
-      let off = false;
+      const currentSenseVoltage = this.v(ctx, this.cs);
+      let shouldTurnOff = false;
       switch (this.mode) {
-        case 'vmode': off = (t - this.tTick) / this.tPer >= this.dcmd(c) || (!blanked && cs > this.csLimit); break;
-        case 'cmode': case 'led': case 'qr': off = !blanked && cs > this.csTh(c, t); break;
-        case 'hyst': off = this.v(c, this.fb) > this.vrefAt(t) + 0.5 * this.vhys; break;
-        case 'pfc': off = !blanked && cs > this.csLimit; break;
-        default: off = false;
+        case 'vmode': shouldTurnOff = (time - this.tTick) / this.tPer >= this.dcmd(ctx) || (!blanked && currentSenseVoltage > this.csLimit); break;
+        case 'cmode': case 'led': case 'qr': shouldTurnOff = !blanked && currentSenseVoltage > this.csTh(ctx, time); break;
+        case 'hyst': shouldTurnOff = this.v(ctx, this.fb) > this.vrefAt(time) + 0.5 * this.vhys; break;
+        case 'pfc': shouldTurnOff = !blanked && currentSenseVoltage > this.csLimit; break;
+        default: shouldTurnOff = false;
       }
-      return off ? false : null;
+      return shouldTurnOff ? false : null;
     }
-    if (t < this.tOff + this.toffMin) return null;
-    let on = false;
+    if (time < this.tOff + this.toffMin) return null;
+    let shouldTurnOn = false;
     switch (this.mode) {
-      case 'hyst': on = this.v(c, this.fb) < this.vrefAt(t) - 0.5 * this.vhys; break;
-      case 'cot': on = this.v(c, this.fb) < this.vrefAt(t); break;
-      case 'pfc': case 'qr': on = this.v(c, this.rt) < this.zcdTh && t >= this.tOn + 1 / this.fmax; break;
-      default: on = false;
+      case 'hyst': shouldTurnOn = this.v(ctx, this.fb) < this.vrefAt(time) - 0.5 * this.vhys; break;
+      case 'cot': shouldTurnOn = this.v(ctx, this.fb) < this.vrefAt(time); break;
+      case 'pfc': case 'qr': shouldTurnOn = this.v(ctx, this.rt) < this.zcdTh && time >= this.tOn + 1 / this.fmax; break;
+      default: shouldTurnOn = false;
     }
-    return on ? true : null;
+    return shouldTurnOn ? true : null;
   }
-  switch(t: number, on: boolean, dc: boolean) {
+  switch(time: number, on: boolean, dc: boolean) {
     if (on === this.on && !dc) return false;
     this.on = on;
-    if (on) { this.tOn = t; this.cycles++; } else this.tOff = t;
-    let ch = this.gate.set(t, on, 0, dc);
+    if (on) { this.tOn = time; this.cycles++; } else this.tOff = time;
+    let changed = this.gate.set(time, on, 0, dc);
     if (this.hs) {
-      const [ho, lo] = this.hs;
-      if (on) { if (lo.set(t, false, 0, dc)) ch = true; if (ho.set(t, true, dc ? 0 : this.dt, dc)) ch = true; }
-      else { if (ho.set(t, false, 0, dc)) ch = true; if (lo.set(t, this.run, dc ? 0 : this.dt, dc)) ch = true; } // synchronous rectifier / LLC low side
+      const [highOutput, lowOutput] = this.hs;
+      if (on) { if (lowOutput.set(time, false, 0, dc)) changed = true; if (highOutput.set(time, true, dc ? 0 : this.dt, dc)) changed = true; }
+      else { if (highOutput.set(time, false, 0, dc)) changed = true; if (lowOutput.set(time, this.run, dc ? 0 : this.dt, dc)) changed = true; } // synchronous rectifier / LLC low side
     }
-    return ch;
+    return changed;
   }
   /** the time-driven transitions at an accepted t (ticks, max duty, on-time ends) */
-  timed(c: Ctx, t: number) {
-    const eps = 1e-15 + 1e-12 * Math.abs(t);
-    let ch = false;
+  timed(ctx: Ctx, time: number) {
+    const epsilon = 1e-15 + 1e-12 * Math.abs(time);
+    let changed = false;
     switch (this.mode) {
       case 'vmode': case 'cmode': case 'led':
-        if (t >= this.tNext - eps) {
+        if (time >= this.tNext - epsilon) {
           this.tTick = this.tNext; this.tNext = this.tTick + this.tPer;
-          const go = this.mode === 'vmode' ? this.dcmd(c) > Math.max(this.dmin, 1e-3) : this.mode === 'cmode' ? this.v(c, this.comp) > 1.45 : true;
-          if (this.switch(t, go, false)) ch = true;
-        } else if (this.on && t >= this.tTick + this.dmax * this.tPer - eps) { if (this.switch(t, false, false)) ch = true; }
+          const shouldStart = this.mode === 'vmode' ? this.dcmd(ctx) > Math.max(this.dmin, 1e-3) : this.mode === 'cmode' ? this.v(ctx, this.comp) > 1.45 : true;
+          if (this.switch(time, shouldStart, false)) changed = true;
+        } else if (this.on && time >= this.tTick + this.dmax * this.tPer - epsilon) { if (this.switch(time, false, false)) changed = true; }
         break;
-      case 'cot': if (this.on && t >= this.tOn + this.ton - eps && this.switch(t, false, false)) ch = true; break;
+      case 'cot': if (this.on && time >= this.tOn + this.ton - epsilon && this.switch(time, false, false)) changed = true; break;
       case 'pfc': {
-        const ton = this.ton * Math.min(Math.max(this.dcmd(c), 0), 1);
-        if (this.on && t >= this.tOn + Math.max(ton, this.blank) - eps) { if (this.switch(t, false, false)) ch = true; }
-        else if (!this.on && t >= this.tOff + this.tRestart - eps && this.dcmd(c) > 0) { if (this.switch(t, true, false)) ch = true; }
+        const onTime = this.ton * Math.min(Math.max(this.dcmd(ctx), 0), 1);
+        if (this.on && time >= this.tOn + Math.max(onTime, this.blank) - epsilon) { if (this.switch(time, false, false)) changed = true; }
+        else if (!this.on && time >= this.tOff + this.tRestart - epsilon && this.dcmd(ctx) > 0) { if (this.switch(time, true, false)) changed = true; }
         break;
       }
       case 'qr':
-        if (this.on && t >= this.tOn + this.dmax / this.fmin - eps) { if (this.switch(t, false, false)) ch = true; }
-        else if (!this.on && t >= this.tOff + this.tRestart - eps) { if (this.switch(t, true, false)) ch = true; }
+        if (this.on && time >= this.tOn + this.dmax / this.fmin - epsilon) { if (this.switch(time, false, false)) changed = true; }
+        else if (!this.on && time >= this.tOff + this.tRestart - epsilon) { if (this.switch(time, true, false)) changed = true; }
         break;
       case 'llc':
-        if (t >= this.tNext - eps) {
-          const half = 0.5 * this.llcPeriod(c);
-          this.tTick = this.tNext; this.tNext = this.tTick + half;
-          const on = !this.on;
-          if (this.switch(t, on, false)) ch = true;
+        if (time >= this.tNext - epsilon) {
+          const halfPeriod = 0.5 * this.llcPeriod(ctx);
+          this.tTick = this.tNext; this.tNext = this.tTick + halfPeriod;
+          const nextOn = !this.on;
+          if (this.switch(time, nextOn, false)) changed = true;
           // complementary half-bridge: both phases with dead time
           if (this.hs) {
-            const [ho, lo] = this.hs, d = this.dt;
-            if (ho.set(t, on, on ? d : 0, false)) ch = true;
-            if (lo.set(t, !on, on ? 0 : d, false)) ch = true;
+            const [highOutput, lowOutput] = this.hs, deadTime = this.dt;
+            if (highOutput.set(time, nextOn, nextOn ? deadTime : 0, false)) changed = true;
+            if (lowOutput.set(time, !nextOn, nextOn ? 0 : deadTime, false)) changed = true;
           }
         }
         break;
       default: break;
     }
-    return ch;
+    return changed;
   }
-  stop(t: number, dc: boolean) {
+  stop(time: number, dc: boolean) {
     this.tNext = Infinity;
-    let ch = this.switch(t, false, dc);
-    if (this.hs) { const [ho, lo] = this.hs; if (ho.set(t, false, 0, dc)) ch = true; if (lo.set(t, false, 0, dc)) ch = true; }
-    return ch;
+    let changed = this.switch(time, false, dc);
+    if (this.hs) { const [highOutput, lowOutput] = this.hs; if (highOutput.set(time, false, 0, dc)) changed = true; if (lowOutput.set(time, false, 0, dc)) changed = true; }
+    return changed;
   }
-  stampA(c: Ctx) {
+  stampA(ctx: Ctx) {
     if (!this.ok) return;
-    for (const [a, b, g] of this.pulls) stG(c, this.n[a], this.n[b], g);
+    for (const [pinIndex, groundIndex, conductance] of this.pulls) stG(ctx, this.n[pinIndex], this.n[groundIndex], conductance);
   }
   /** common.rs FdLim: the COMP block's linearisation point, COMP - GND moved at most 1 V per iteration (noncon when it is) */
-  fdPoint(c: Ctx) {
-    const nd = [this.n[this.comp], this.n[this.fb], this.n[GND]], v = this.fdV;
-    for (let k = 0; k < 3; k++) v[k] = nv(c, nd[k]);
-    this.fd.apply(v);
+  fdPoint(ctx: Ctx) {
+    const terminalNodes = [this.n[this.comp], this.n[this.fb], this.n[GND]], terminalVoltages = this.fdV;
+    for (let terminalIndex = 0; terminalIndex < 3; terminalIndex++) terminalVoltages[terminalIndex] = nv(ctx, terminalNodes[terminalIndex]);
+    this.fd.apply(terminalVoltages);
     return this.fd.limited;
   }
-  limitLoad(c: Ctx, _pred: boolean) {
+  limitLoad(ctx: Ctx, _pred: boolean) {
     if (!this.ok || this.comp < 0) return false;
-    const lim = this.fdPoint(c);
+    const limited = this.fdPoint(ctx);
     this.fdFresh = true;
-    return lim;
+    return limited;
   }
-  stampNL(c: Ctx) {
+  stampNL(ctx: Ctx) {
     if (!this.ok) return;
-    this.gate.stamp(c);
-    if (this.hs) { this.hs[0].stamp(c); this.hs[1].stamp(c); }
+    this.gate.stamp(ctx);
+    if (this.hs) { this.hs[0].stamp(ctx); this.hs[1].stamp(ctx); }
     if (this.comp >= 0) {
       // the iterations without a limiting pass first (the DC solve's first) limit here
-      if (!this.fdFresh) this.fdPoint(c);
+      if (!this.fdFresh) this.fdPoint(ctx);
       this.fdFresh = false;
       // the operating point is the start-up state: soft start not begun, reference at 0
-      const vr = c.dc ? 0 : this.vrefAt(c.t), gm = this.gm, go = this.go;
-      fdStamp(c, [this.n[this.comp], this.n[this.fb], this.n[GND]], this.fdV, (v, i) => eaI(gm, go, vr, v, i));
+      const referenceVoltage = ctx.dc ? 0 : this.vrefAt(ctx.t), transconductance = this.gm, outputConductance = this.go;
+      fdStamp(ctx, [this.n[this.comp], this.n[this.fb], this.n[GND]], this.fdV, (terminalVoltages, terminalCurrents) => eaI(transconductance, outputConductance, referenceVoltage, terminalVoltages, terminalCurrents));
     }
     // ctrl.rs supply: the quiescent current, smooth at low voltage
-    const a = this.n[VIN], b = this.n[GND], v = nv(c, a) - nv(c, b), th = Math.tanh(v / 0.3), gg = this.iq * (1 - th * th) / 0.3;
-    stG(c, a, b, gg); stI(c, a, b, this.iq * th - gg * v);
+    const vinNode = this.n[VIN], groundNode = this.n[GND], inputVoltage = nv(ctx, vinNode) - nv(ctx, groundNode), tanhSupply = Math.tanh(inputVoltage / 0.3), supplyConductance = this.iq * (1 - tanhSupply * tanhSupply) / 0.3;
+    stG(ctx, vinNode, groundNode, supplyConductance); stI(ctx, vinNode, groundNode, this.iq * tanhSupply - supplyConductance * inputVoltage);
   }
-  event(c: Ctx) {
-    if (!this.ok || c.dc) return false;
-    const [uv, en] = this.enabled(c);
-    return uv !== this.uv || en !== this.enOn || this.comparator(c, c.t) !== null;
+  event(ctx: Ctx) {
+    if (!this.ok || ctx.dc) return false;
+    const [uvloOk, enabled] = this.enabled(ctx);
+    return uvloOk !== this.uv || enabled !== this.enOn || this.comparator(ctx, ctx.t) !== null;
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     if (!this.ok) return;
-    const t = c.t, dc = !!c.dc;
-    this.tAcc = t;
-    const [uv, en] = this.enabled(c);
-    let ch = false;
-    if (uv !== this.uv || en !== this.enOn || dc) {
-      this.uv = uv; this.enOn = en;
-      const run = uv && en;
-      if (run !== this.run || dc) {
-        this.run = run;
+    const time = ctx.t, dc = !!ctx.dc;
+    this.tAcc = time;
+    const [uvloOk, enabled] = this.enabled(ctx);
+    let changed = false;
+    if (uvloOk !== this.uv || enabled !== this.enOn || dc) {
+      this.uv = uvloOk; this.enOn = enabled;
+      const running = uvloOk && enabled;
+      if (running !== this.run || dc) {
+        this.run = running;
         // the operating point is the switch-off state at t = 0: start-up (soft start) happens in the transient
-        if (run) { this.tStart = t; this.tNext = t; this.tOn = -1; this.tOff = -1; } else this.stop(t, dc);
-        ch = true;
+        if (running) { this.tStart = time; this.tNext = time; this.tOn = -1; this.tOff = -1; } else this.stop(time, dc);
+        changed = true;
       }
     }
     if (dc) {
       // the operating point is the off state of the switch (GATE low)
-      if (this.switch(t, false, true)) ch = true;
+      if (this.switch(time, false, true)) changed = true;
       if (this.run && (this.mode === 'hyst' || this.mode === 'cot' || this.mode === 'pfc' || this.mode === 'qr')) this.tNext = Infinity;
     } else if (this.run) {
-      if (this.timed(c, t)) ch = true;
-      const s = this.comparator(c, t);
-      if (s !== null && this.switch(t, s, false)) ch = true;
+      if (this.timed(ctx, time)) changed = true;
+      const nextState = this.comparator(ctx, time);
+      if (nextState !== null && this.switch(time, nextState, false)) changed = true;
     }
-    if (ch) this.changed = true;
-    this.pins(c);
+    if (changed) this.changed = true;
+    this.pins(ctx);
   }
-  nextBreakpoint(t: number) {
-    let b = this.gate.e.nextBreakpoint(t);
-    if (this.hs) b = Math.min(b, this.hs[0].e.nextBreakpoint(t), this.hs[1].e.nextBreakpoint(t));
-    if (!this.run) return b;
-    const cnd = (x: number) => { if (x > t + 1e-15) b = Math.min(b, x); };
-    if (Number.isFinite(this.tNext)) cnd(this.tNext);
-    if (this.ssTime > 0) cnd(this.tStart + this.ssTime);
+  nextBreakpoint(time: number) {
+    let breakpoint = this.gate.e.nextBreakpoint(time);
+    if (this.hs) breakpoint = Math.min(breakpoint, this.hs[0].e.nextBreakpoint(time), this.hs[1].e.nextBreakpoint(time));
+    if (!this.run) return breakpoint;
+    const includeDeadline = (deadline: number) => { if (deadline > time + 1e-15) breakpoint = Math.min(breakpoint, deadline); };
+    if (Number.isFinite(this.tNext)) includeDeadline(this.tNext);
+    if (this.ssTime > 0) includeDeadline(this.tStart + this.ssTime);
     if (this.on) {
-      cnd(this.tOn + this.blank);
-      if (this.mode === 'vmode' || this.mode === 'cmode' || this.mode === 'led') cnd(this.tTick + this.dmax * this.tPer);
-      else if (this.mode === 'cot') cnd(this.tOn + this.ton);
-      else if (this.mode === 'qr') cnd(this.tOn + this.dmax / this.fmin);
+      includeDeadline(this.tOn + this.blank);
+      if (this.mode === 'vmode' || this.mode === 'cmode' || this.mode === 'led') includeDeadline(this.tTick + this.dmax * this.tPer);
+      else if (this.mode === 'cot') includeDeadline(this.tOn + this.ton);
+      else if (this.mode === 'qr') includeDeadline(this.tOn + this.dmax / this.fmin);
     } else {
-      cnd(this.tOff + this.toffMin);
-      if (this.mode === 'pfc' || this.mode === 'qr') { cnd(this.tOff + this.tRestart); cnd(this.tOn + 1 / this.fmax); }
+      includeDeadline(this.tOff + this.toffMin);
+      if (this.mode === 'pfc' || this.mode === 'qr') { includeDeadline(this.tOff + this.tRestart); includeDeadline(this.tOn + 1 / this.fmax); }
     }
-    return b;
+    return breakpoint;
   }
   // the pfc on-time depends on COMP: sample it at least 20 times per on-time
   maxStep() { return this.mode === 'pfc' && this.on ? this.ton / 20 : Infinity; }
-  pins(c: Ctx) {
-    const out = this.n.map(() => 0);
-    this.gate.currents(c, this.tAcc, out);
-    if (this.hs) { this.hs[0].currents(c, this.tAcc, out); this.hs[1].currents(c, this.tAcc, out); }
-    for (const [a, b, g] of this.pulls) { const i = (nv(c, this.n[a]) - nv(c, this.n[b])) * g; out[a] += i; out[b] -= i; }
+  pins(ctx: Ctx) {
+    const pinCurrents = this.n.map(() => 0);
+    this.gate.currents(ctx, this.tAcc, pinCurrents);
+    if (this.hs) { this.hs[0].currents(ctx, this.tAcc, pinCurrents); this.hs[1].currents(ctx, this.tAcc, pinCurrents); }
+    for (const [pinIndex, groundIndex, conductance] of this.pulls) { const current = (nv(ctx, this.n[pinIndex]) - nv(ctx, this.n[groundIndex])) * conductance; pinCurrents[pinIndex] += current; pinCurrents[groundIndex] -= current; }
     if (this.comp >= 0) {
-      const i = [0, 0, 0];
-      eaI(this.gm, this.go, this.vrefAt(this.tAcc), [nv(c, this.n[this.comp]), nv(c, this.n[this.fb]), nv(c, this.n[GND])], i);
-      out[this.comp] += i[0]; out[GND] += i[2];
+      const errorAmplifierCurrents = [0, 0, 0];
+      eaI(this.gm, this.go, this.vrefAt(this.tAcc), [nv(ctx, this.n[this.comp]), nv(ctx, this.n[this.fb]), nv(ctx, this.n[GND])], errorAmplifierCurrents);
+      pinCurrents[this.comp] += errorAmplifierCurrents[0]; pinCurrents[GND] += errorAmplifierCurrents[2];
     }
-    const iq = this.iq * Math.tanh((nv(c, this.n[VIN]) - nv(c, this.n[GND])) / 0.3);
-    out[VIN] += iq; out[GND] -= iq;
-    this.pinI = out;
+    const quiescentCurrent = this.iq * Math.tanh((nv(ctx, this.n[VIN]) - nv(ctx, this.n[GND])) / 0.3);
+    pinCurrents[VIN] += quiescentCurrent; pinCurrents[GND] -= quiescentCurrent;
+    this.pinI = pinCurrents;
   }
   extra(): Record<string, number> | null {
     if (!this.ok) return null;
-    const o: Record<string, number> = { on: +this.on, vref: this.vrefAt(this.tAcc), cycles: this.cycles };
+    const readouts: Record<string, number> = { on: +this.on, vref: this.vrefAt(this.tAcc), cycles: this.cycles };
     // the gate's duty and period (and the synchronous HO / LO pair's), under the pin names (ctrl_pwm.rs readouts)
-    this.gate.duty.put(this.tAcc, 'GATE', o);
-    if (this.hs) { this.hs[0].duty.put(this.tAcc, 'HO', o); this.hs[1].duty.put(this.tAcc, 'LO', o); }
-    return o;
+    this.gate.duty.put(this.tAcc, 'GATE', readouts);
+    if (this.hs) { this.hs[0].duty.put(this.tAcc, 'HO', readouts); this.hs[1].duty.put(this.tAcc, 'LO', readouts); }
+    return readouts;
   }
   // a topology edit must not restart the converter (soft start, cycle timing, gate level)
   save() {
     if (!this.ok) return null;
-    const v = [+this.run, +this.uv, +this.enOn, +this.on, this.tStart, this.tTick, this.tNext, this.tOn, this.tOff, this.cycles];
-    for (const o of [this.gate, ...(this.hs ?? [])]) v.push(o.e.from, o.e.target, o.e.t0);
-    return v;
+    const stateValues = [+this.run, +this.uv, +this.enOn, +this.on, this.tStart, this.tTick, this.tNext, this.tOn, this.tOff, this.cycles];
+    for (const output of [this.gate, ...(this.hs ?? [])]) stateValues.push(output.e.from, output.e.target, output.e.t0);
+    return stateValues;
   }
-  restore(s: any) {
-    if (!this.ok || !Array.isArray(s) || s.length < 13) return;
-    this.run = s[0] !== 0; this.uv = s[1] !== 0; this.enOn = s[2] !== 0; this.on = s[3] !== 0;
-    [this.tStart, this.tTick, this.tNext, this.tOn, this.tOff, this.cycles] = s.slice(4, 10);
-    const set = (o: Out, k: number) => { o.e.from = s[k]; o.e.target = s[k + 1]; o.e.t0 = s[k + 2]; };
-    set(this.gate, 10);
-    if (this.hs && s.length >= 19) { set(this.hs[0], 13); set(this.hs[1], 16); }
+  restore(state: any) {
+    if (!this.ok || !Array.isArray(state) || state.length < 13) return;
+    this.run = state[0] !== 0; this.uv = state[1] !== 0; this.enOn = state[2] !== 0; this.on = state[3] !== 0;
+    [this.tStart, this.tTick, this.tNext, this.tOn, this.tOff, this.cycles] = state.slice(4, 10);
+    const restoreEdge = (output: Out, offset: number) => { output.e.from = state[offset]; output.e.target = state[offset + 1]; output.e.t0 = state[offset + 2]; };
+    restoreEdge(this.gate, 10);
+    if (this.hs && state.length >= 19) { restoreEdge(this.hs[0], 13); restoreEdge(this.hs[1], 16); }
   }
   // a turned-down step keeps the limiter as the solve left it (the Rust FdLim is not part of the step's state)
   snap() { return null; }
-  unsnap(_s: any) {}
+  unsnap(_snapshot: any) {}
 }
 
 export const DEVICES: Record<string, DevCtor> = { pwmctl: PwmCtl, ledctl: PwmCtl };
 export const DISCRETE = ['pwmctl', 'ledctl'];
 /** ctrl.rs dc_info: every pin tied to the ground pin through the model */
 export function dcGroups(part: BscPart): number[][] | null {
-  return part.type === 'pwmctl' || part.type === 'ledctl' ? [Array.from({ length: part.pins.length }, (_, i) => i)] : null;
+  return part.type === 'pwmctl' || part.type === 'ledctl' ? [Array.from({ length: part.pins.length }, (_, pinIndex) => pinIndex)] : null;
 }

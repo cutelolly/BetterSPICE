@@ -187,13 +187,13 @@ def we_family(path):
     return b.replace('WE-', '').replace(' ', '_')
 
 
-def we_L(tok):
+def parse_wurth_inductance(tok):
     """nominal L from the name token: 4.7u (LTspice) or 4u7 / 0u22 / 1u (PSpice)"""
-    t = tok.lower()
-    m = re.match(r'^(\d+)([unm])(\d+)$', t)
-    if m:
-        return float(f'{m.group(1)}.{m.group(3)}') * {'u': 1e-6, 'n': 1e-9, 'm': 1e-3}[m.group(2)]
-    return num(t)
+    lowered_token = tok.lower()
+    name_match = re.match(r'^(\d+)([unm])(\d+)$', lowered_token)
+    if name_match:
+        return float(f'{name_match.group(1)}.{name_match.group(3)}') * {'u': 1e-6, 'n': 1e-9, 'm': 1e-3}[name_match.group(2)]
+    return num(lowered_token)
 
 
 def wurth_parse(e, F):
@@ -202,7 +202,7 @@ def wurth_parse(e, F):
         return None
     toks = e['mpn'].split('_')
     ltok = toks[-1]
-    L = we_L(ltok)
+    L = parse_wurth_inductance(ltok)
     order = next((t for t in reversed(toks[:-1]) if re.match(r'^\d{6,}[A-Z]*$', t)), None)
     if order is None or not L:
         return None

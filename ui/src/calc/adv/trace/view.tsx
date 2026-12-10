@@ -2,8 +2,8 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { AdvViewProps } from '../../types';
 import { AdvShell, Card, Group, F3, F2, Num, Tiles, Checks, Spec, Warn, Note, Table, Legend, Plot, Btn, Acts, HeadPills, StateWord, Choice, type Tile } from '../kit';
-import { eng, pct, clamp } from '../plot';
-import { MIL, RHO, MU0, skinDepth, kAdi, bisect, n3, mm, um, degC, mil } from '../pcbphys';
+import { eng, pct } from '../plot';
+import { RHO, MU0, skinDepth, kAdi, bisect, n3, mm, um, degC, mil } from '../pcbphys';
 import { Pic, VerifyTable, toCheck, stOf, type VRow } from '../pcbui';
 import { trSolve, trChecks, trWarn, trRise, trThk, trMods, racRatio, widthFor2, type TrResult } from './model';
 import { trXs } from './pic';

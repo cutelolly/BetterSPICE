@@ -34,7 +34,7 @@ export function circuitContext(): string {
   const selected = new Set(C.selection.peek());
   const parts = d.parts.slice(0, 100).map(p => {
     const params = Object.entries(p.p ?? {})
-      .filter(([key, value]) => !/^(?:pinmap|equiv|symbol|shape|points|lib|file)$/i.test(key))
+      .filter(([key]) => !/^(?:pinmap|equiv|symbol|shape|points|lib|file)$/i.test(key))
       .slice(0, 16)
       .flatMap(([key, value]) => {
         const v = scalar(value);

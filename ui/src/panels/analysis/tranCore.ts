@@ -93,6 +93,38 @@ export function findPinSeries<T>(d: BscDoc, r: string, get: (name: string) => T 
   return own.length === part.pins.length ? get(own[pr.k]) ?? null : null;
 }
 
+/** 一个探针可能对应的全部引擎系列名（用于工具层别名与兼容大小写）。
+ *  普通信号只有一个名称；多引脚电流探针展开符号引脚名、大小写和从 1 开始的引脚编号；
+ *  pin 0 还保留引擎的 `I(part.` 前缀系列；差分电压探针不返回单端名称。 */
+export function probeEngineNames(p: BscProbe, d: BscDoc, map: NetMap | null): string[] {
+  // 差分探针的值是 V(at)-V(ref)，不能把两个单端网络名分别指向差分波形。
+  if (p.kind === 'vd') return [];
+  const { a, b } = probeSeries(p, d, map);
+  const names = new Set<string>();
+  for (const ref of [a, b]) {
+    if (!ref || ref === 'gnd') continue;
+    const pin = pinRef(ref);
+    if (pin) {
+      for (const name of pinSeriesNames(d, ref)) names.add(name);
+      continue;
+    }
+    if (ref.endsWith('.') && /^I\(.+\.$/.test(ref)) {
+      names.add(ref);
+      const part = d.parts.find(q => q.id === ref.slice(2, -1));
+      if (part) {
+        const firstName = pinNames(part.type, part.variant, part.p)[0]?.replace(/−/g, '-');
+        if (firstName && firstName !== '1') {
+          for (const name of [firstName, firstName.toUpperCase(), firstName.toLowerCase()]) names.add(`I(${part.id}.${name})`);
+        }
+        names.add(`I(${part.id}.1)`);
+      }
+      continue;
+    }
+    names.add(ref);
+  }
+  return [...names];
+}
+
 /** The series names to ask the engine for so a probe set can be read (a pin reference asks for each name it may have). */
 export function requestNames(probes: BscProbe[], d: BscDoc, map: NetMap | null): string[] {
   const names: string[] = [];

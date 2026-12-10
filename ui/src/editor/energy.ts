@@ -305,11 +305,11 @@ export class EnergyMeter {
   private ciPrev = NaN;
   /** run time and wall time of the first frame since the last reset: the average is a plain mean until its window has filled */
   private t0 = NaN; private wall0 = NaN;
-  private ePrevTotal = NaN; private tPrev = NaN;
+  private ePrevTotal = NaN;
   private haveCheck = false;
 
   reset() {
-    this.frames = 0; this.t = NaN; this.t0 = NaN; this.wall0 = NaN; this.wall = NaN; this.wallW = NaN; this.ePrevTotal = NaN; this.tPrev = NaN; this.ciPrev = NaN; this.haveCheck = false;
+    this.frames = 0; this.t = NaN; this.t0 = NaN; this.wall0 = NaN; this.wall = NaN; this.wallW = NaN; this.ePrevTotal = NaN; this.ciPrev = NaN; this.haveCheck = false;
     this.wireRef = this.partRef = this.lossRef = 0;
     for (const a of [this.pI, this.pA, this.p1, this.lossI, this.lossA, this.loss1, this.stI, this.stA, this.st1, this.eI, this.eA, this.e1, this.ePeak, this.wI, this.wA, this.w1, this.mI, this.mA, this.m1]) a.fill(0);
     this.ciA = this.ci1 = this.deA = this.de1 = 0;
@@ -444,7 +444,7 @@ export class EnergyMeter {
       if (this.haveCheck) { this.de1 += alpha * (de - this.de1); this.deA += alpha * (this.de1 - this.deA); } else this.de1 = this.deA = de;
       this.haveCheck = true;
     }
-    this.ePrevTotal = eTotal; this.tPrev = f.t;
+    this.ePrevTotal = eTotal;
     this.t = f.t;
     if (this.frames === 0 || !Number.isNaN(dt)) this.frames++; // a repeat of the last moment is not a new frame
   }

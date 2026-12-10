@@ -41,15 +41,16 @@ export function carryViewSettings(from: BscDoc, to: BscDoc, analysisKind = true)
   const parts = (to.parts ?? []).map(p => { const q = carryPart(byId.get(p.id), p); if (q !== p) changed = true; return q; });
   let sheets = to.sheets;
   if (to.sheets?.length && from.sheets?.length) {
-    const fs = new Map(from.sheets.map(s => [s.id, s]));
-    const ns = to.sheets.map(s => {
-      const f = fs.get(s.id);
-      const fd = f?.doc && typeof f.doc === 'object' ? (f.doc as BscDoc) : null, td = s.doc && typeof s.doc === 'object' ? (s.doc as BscDoc) : null;
-      if (!fd || !td) return s;
-      const d = carryViewSettings(fd, td);
-      return d === td ? s : { ...s, doc: d };
+    const sheetById = new Map(from.sheets.map(sheet => [sheet.id, sheet]));
+    const updatedSheets = to.sheets.map(sheet => {
+      const sourceSheet = sheetById.get(sheet.id);
+      const sourceDocument = sourceSheet?.doc && typeof sourceSheet.doc === 'object' ? (sourceSheet.doc as BscDoc) : null;
+      const targetDocument = sheet.doc && typeof sheet.doc === 'object' ? (sheet.doc as BscDoc) : null;
+      if (!sourceDocument || !targetDocument) return sheet;
+      const carriedDocument = carryViewSettings(sourceDocument, targetDocument);
+      return carriedDocument === targetDocument ? sheet : { ...sheet, doc: carriedDocument };
     });
-    if (ns.some((s, i) => s !== to.sheets![i])) { sheets = ns; changed = true; }
+    if (updatedSheets.some((sheet, index) => sheet !== to.sheets![index])) { sheets = updatedSheets; changed = true; }
   }
   return changed ? { ...to, parts, ...(sheets ? { sheets } : {}) } : to;
 }

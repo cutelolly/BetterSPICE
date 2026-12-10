@@ -13,7 +13,6 @@ import { editSubcircuit, netOfPt, setProbeQuantity, setProbeTag, setProbeScope }
 import { eng, engNum } from '@/shell/format';
 import { engineValue } from '@/engine/format';
 import { potSplit } from '@/engine/pot';
-import { EngInput } from '@/shell/EngInput';
 import { Sym } from '@/panels/library/symbols';
 import { paramDefs, partTypeName, TYPE_SYM, basicDefs, type ParamDef } from './params';
 import { openModelDialog, advancedDefs, hasVendorModel } from '@/panels/model/ModelDialog';
@@ -370,7 +369,7 @@ function ProbeQuantity({ probe }: { probe: BscProbe }) {
     <div class="insp-check insp-side">
       <span class="sp-seg" role="group" aria-label={tr(name)}>
         <span class="sp-seg-l">{tr(label)}</span>
-        {opts.map(([v, t, tip, off]) => <button key={v} aria-pressed={cur === v} title={tr(t)} aria-label={trf('{name}: {option}', { name: tr(name), option: tr(t) })} class={off ? 'dim' : ''} onClick={() => on(v)}>{tr(t)}</button>)}
+        {opts.map(([v, t, _tip, off]) => <button key={v} aria-pressed={cur === v} title={tr(t)} aria-label={trf('{name}: {option}', { name: tr(name), option: tr(t) })} class={off ? 'dim' : ''} onClick={() => on(v)}>{tr(t)}</button>)}
       </span>
     </div>
   );

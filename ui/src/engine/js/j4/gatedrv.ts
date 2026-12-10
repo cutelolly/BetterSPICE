@@ -25,56 +25,56 @@ class GateDrv extends Dev {
   lv: boolean[] = []; uv = false; uvb = false;
   vth = 1.65; vhys = 0.8; uvOn = 4.5; uvOff = 4.2; vbOn = 4.2; tpd = 20e-9; dt = 0; interlock = false; iq = 1e-4; tAcc = 0;
   setup() {
-    const p = this.part, v = p.variant ?? 'low', n = this.n;
+    const part = this.part, variantName = part.variant ?? 'low', pins = this.n;
     this.loadDiags = [];
-    if (!VARIANTS.includes(v)) {
-      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (gatedrv) variant ${v} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.` }];
+    if (!VARIANTS.includes(variantName)) {
+      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (gatedrv) variant ${variantName} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.` }];
       this.ok = false; this.open = true; return;
     }
-    const sixIso = v === 'isolated' && n.length === 6;
+    const sixIso = variantName === 'isolated' && pins.length === 6;
     // the isolated driver runs on the high_boot pin roles (6 pins) or the low ones (the older 4-pin form)
-    const names = sixIso ? P_HB : v === 'isolated' ? P_LOW : v === 'high_boot' ? P_HB : v === 'half_bridge' ? P_HALF : P_LOW;
-    if (n.length !== names.length) {
-      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (gatedrv ${v}) needs ${names.length} pins, has ${n.length}.`, fix: `Wire ${this.id} with pins ${names.join(', ')}.` }];
+    const names = sixIso ? P_HB : variantName === 'isolated' ? P_LOW : variantName === 'high_boot' ? P_HB : variantName === 'half_bridge' ? P_HALF : P_LOW;
+    if (pins.length !== names.length) {
+      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (gatedrv ${variantName}) needs ${names.length} pins, has ${pins.length}.`, fix: `Wire ${this.id} with pins ${names.join(', ')}.` }];
       this.ok = false; this.open = true; return;
     }
     this.ok = true;
-    const i = (s: string) => names.indexOf(s);
-    const gnd = i('GND'), vdd = i('VDD'), rs = 10 / num(p, 'src_a', 2), rk = 10 / num(p, 'snk_a', 3), tr = 5e-9;
-    const out = (pin: number, h: number, l: number) => new Out(n[pin], n[h], n[l], pin, h, l, rs, rk, tr, Infinity);
+    const idx = (s: string) => names.indexOf(s);
+    const gnd = idx('GND'), vdd = idx('VDD'), rs = 10 / num(part, 'src_a', 2), rk = 10 / num(part, 'snk_a', 3), tr = 5e-9;
+    const out = (outPin: number, hiPin: number, loPin: number) => new Out(pins[outPin], pins[hiPin], pins[loPin], outPin, hiPin, loPin, rs, rk, tr, Infinity);
     this.gnd = gnd; this.vdd = vdd; this.outs = []; this.ins = []; this.vbhs = null;
-    if (names.length === 4) { this.ins.push(i('IN')); this.outs.push([out(i('OUT'), vdd, gnd), 0, false]); }
-    else if (names.length === 6) { this.ins.push(i('IN')); this.outs.push([out(i('HO'), i('VB'), i('HS')), 0, true]); this.vbhs = [i('VB'), i('HS')]; }
+    if (names.length === 4) { this.ins.push(idx('IN')); this.outs.push([out(idx('OUT'), vdd, gnd), 0, false]); }
+    else if (names.length === 6) { this.ins.push(idx('IN')); this.outs.push([out(idx('HO'), idx('VB'), idx('HS')), 0, true]); this.vbhs = [idx('VB'), idx('HS')]; }
     else {
-      this.ins.push(i('HIN'), i('LIN'));
-      this.outs.push([out(i('HO'), i('VB'), i('HS')), 0, true], [out(i('LO'), vdd, gnd), 1, false]);
-      this.vbhs = [i('VB'), i('HS')];
+      this.ins.push(idx('HIN'), idx('LIN'));
+      this.outs.push([out(idx('HO'), idx('VB'), idx('HS')), 0, true], [out(idx('LO'), vdd, gnd), 1, false]);
+      this.vbhs = [idx('VB'), idx('HS')];
     }
     this.pulls = this.ins.slice();
     // bootstrap diode VDD -> VB (an exponential junction, about 0.8 V at 1 A)
-    this.boot = this.vbhs && !sixIso && num(p, 'boot_diode', 1) > 0.5 ? new CLed(n[vdd], n[this.vbhs[0]], 1e-9, 1.5) : null;
-    const uvOn = num(p, 'vdd_uvlo', 4.5);
+    this.boot = this.vbhs && !sixIso && num(part, 'boot_diode', 1) > 0.5 ? new CLed(pins[vdd], pins[this.vbhs[0]], 1e-9, 1.5) : null;
+    const uvloOn = num(part, 'vdd_uvlo', 4.5);
     this.lv = this.ins.map(() => false); this.uv = false; this.uvb = false;
-    this.vth = num(p, 'vth', 1.65); this.vhys = num(p, 'vhys', 0.8); this.uvOn = uvOn; this.uvOff = uvOn - num(p, 'vdd_hys', 0.3);
-    this.vbOn = num(p, 'vb_uvlo', 4.2); this.tpd = num(p, 'tpd', 20e-9); this.dt = num(p, 'deadtime', 0);
-    this.interlock = num(p, 'interlock', 0) > 0.5; this.iq = num(p, 'iq', 0.1e-3); this.tAcc = 0;
+    this.vth = num(part, 'vth', 1.65); this.vhys = num(part, 'vhys', 0.8); this.uvOn = uvloOn; this.uvOff = uvloOn - num(part, 'vdd_hys', 0.3);
+    this.vbOn = num(part, 'vb_uvlo', 4.2); this.tpd = num(part, 'tpd', 20e-9); this.dt = num(part, 'deadtime', 0);
+    this.interlock = num(part, 'interlock', 0) > 0.5; this.iq = num(part, 'iq', 0.1e-3); this.tAcc = 0;
     // the barrier of the 6-pin isolated form, datasheet class of isolated gate drivers (UCC5350, Si823x, ADuM4135): R_IO
     // above 1e12 ohm, C_IO about 1 pF
-    this.bar = sixIso ? [gnd, i('HS'), Math.max(num(p, 'r_iso', 1e12), 1e-3), Math.max(num(p, 'c_iso', 1e-12), 0)] : null;
-    this.barC = this.bar && this.bar[3] > 0 ? new Cap2(n[this.bar[0]], n[this.bar[1]]) : null;
+    this.bar = sixIso ? [gnd, idx('HS'), Math.max(num(part, 'r_iso', 1e12), 1e-3), Math.max(num(part, 'c_iso', 1e-12), 0)] : null;
+    this.barC = this.bar && this.bar[3] > 0 ? new Cap2(pins[this.bar[0]], pins[this.bar[1]]) : null;
   }
-  v(c: Ctx, a: number, b: number) { return nv(c, this.n[a]) - nv(c, this.n[b]); }
+  v(c: Ctx, nodeA: number, nodeB: number) { return nv(c, this.n[nodeA]) - nv(c, this.n[nodeB]); }
   read(c: Ctx): [boolean[], boolean, boolean] {
-    const lv = this.ins.map((k, j) => hyst(this.v(c, k, this.gnd), this.vth, this.vhys, this.lv[j]));
-    const vd = this.v(c, this.vdd, this.gnd), uv = this.uv ? vd > this.uvOff : vd > this.uvOn;
-    let uvb = true;
-    if (this.vbhs) { const x = this.v(c, this.vbhs[0], this.vbhs[1]); uvb = this.uvb ? x > this.vbOn - 0.3 : x > this.vbOn; }
-    return [lv, uv, uvb];
+    const levels = this.ins.map((pin, index) => hyst(this.v(c, pin, this.gnd), this.vth, this.vhys, this.lv[index]));
+    const vSupply = this.v(c, this.vdd, this.gnd), underVolt = this.uv ? vSupply > this.uvOff : vSupply > this.uvOn;
+    let underVoltBoot = true;
+    if (this.vbhs) { const vBoot = this.v(c, this.vbhs[0], this.vbhs[1]); underVoltBoot = this.uvb ? vBoot > this.vbOn - 0.3 : vBoot > this.vbOn; }
+    return [levels, underVolt, underVoltBoot];
   }
   stampA(c: Ctx) {
     if (!this.ok) return;
-    for (const [o] of this.outs) o.stamp(c);
-    for (const k of this.pulls) stG(c, this.n[k], this.n[this.gnd], 1e-6);
+    for (const [out] of this.outs) out.stamp(c);
+    for (const pin of this.pulls) stG(c, this.n[pin], this.n[this.gnd], 1e-6);
     if (this.bar) { stG(c, this.n[this.bar[0]], this.n[this.bar[1]], 1 / this.bar[2]); if (this.barC) this.barC.stampA(c, this.bar[3]); }
   }
   stampZ(c: Ctx) { if (this.ok && this.barC) this.barC.stampZ(c, this.bar![3]); }
@@ -95,32 +95,32 @@ class GateDrv extends Dev {
     if (!this.ok) return;
     this.tAcc = c.t;
     if (this.barC) this.barC.accept(c, this.bar![3]);
-    const [lv, uv, uvb] = this.read(c), dc = !!c.dc;
-    const changed = lv.some((x, k) => x !== this.lv[k]) || uv !== this.uv || uvb !== this.uvb;
+    const [levels, underVolt, underVoltBoot] = this.read(c), dc = !!c.dc;
+    const changed = levels.some((now, index) => now !== this.lv[index]) || underVolt !== this.uv || underVoltBoot !== this.uvb;
     if (changed || dc) {
-      this.lv = lv; this.uv = uv; this.uvb = uvb;
-      const both = this.lv.length === 2 && this.lv[0] && this.lv[1];
+      this.lv = levels; this.uv = underVolt; this.uvb = underVoltBoot;
+      const bothHigh = this.lv.length === 2 && this.lv[0] && this.lv[1];
       let ch = false;
-      for (const [o, k, high] of this.outs) {
-        const on = this.lv[k] && this.uv && (!high || this.uvb) && !(this.interlock && both);
-        const delay = this.tpd + (on ? this.dt : 0);
-        if (o.set(c.t, on, delay, dc)) ch = true;
+      for (const [out, outIndex, highSide] of this.outs) {
+        const isOn = this.lv[outIndex] && this.uv && (!highSide || this.uvb) && !(this.interlock && bothHigh);
+        const delay = this.tpd + (isOn ? this.dt : 0);
+        if (out.set(c.t, isOn, delay, dc)) ch = true;
       }
       if (ch || (dc && changed)) this.changed = true;
     }
     this.pins(c);
   }
   lte(c: Ctx, o: LteRec) { if (this.ok && this.barC) this.barC.rec(c, o, this.bar![3]); }
-  nextBreakpoint(t: number) { let b = Infinity; for (const [o] of this.outs) b = Math.min(b, o.e.nextBreakpoint(t)); return b; }
+  nextBreakpoint(t: number) { let earliest = Infinity; for (const [out] of this.outs) earliest = Math.min(earliest, out.e.nextBreakpoint(t)); return earliest; }
   pins(c: Ctx) {
     const out = this.n.map(() => 0);
-    for (const [o] of this.outs) o.currents(c, this.tAcc, out);
-    for (const k of this.pulls) { const i = this.v(c, k, this.gnd) * 1e-6; out[k] += i; out[this.gnd] -= i; }
-    if (this.bar) { const [a, b, r] = this.bar, i = this.v(c, a, b) / r + (this.barC ? this.barC.current() : 0); out[a] += i; out[b] -= i; }
+    for (const [outDrive] of this.outs) outDrive.currents(c, this.tAcc, out);
+    for (const pin of this.pulls) { const iPull = this.v(c, pin, this.gnd) * 1e-6; out[pin] += iPull; out[this.gnd] -= iPull; }
+    if (this.bar) { const [nodeA, nodeB, rIso] = this.bar, i = this.v(c, nodeA, nodeB) / rIso + (this.barC ? this.barC.current() : 0); out[nodeA] += i; out[nodeB] -= i; }
     if (this.boot && this.vbhs) { const i = this.boot.current(c); out[this.vdd] += i; out[this.vbhs[0]] -= i; }
     const iq = supplyI(c, this.n[this.vdd], this.n[this.gnd], this.iq);
     out[this.vdd] += iq; out[this.gnd] -= iq;
-    if (this.vbhs) { const [vb, hs] = this.vbhs, i = supplyI(c, this.n[vb], this.n[hs], 0.5 * this.iq); out[vb] += i; out[hs] -= i; }
+    if (this.vbhs) { const [vbPin, hsPin] = this.vbhs, i = supplyI(c, this.n[vbPin], this.n[hsPin], 0.5 * this.iq); out[vbPin] += i; out[hsPin] -= i; }
     this.pinI = out;
   }
   /** a turned-down step goes back to the bootstrap diode's load point before it (the outputs change only at accept) */
@@ -128,14 +128,14 @@ class GateDrv extends Dev {
   unsnap(s: any) { if (this.boot) this.boot.vd = s; }
   extra(): Record<string, number> | null {
     if (!this.ok) return null;
-    const o: Record<string, number> = {};
-    this.outs.forEach(([x], k) => { o[`out${k + 1}`] = x.e.value(this.tAcc); });
-    o.uvlo_ok = +(this.uv && this.uvb);
+    const readouts: Record<string, number> = {};
+    this.outs.forEach(([out], index) => { readouts[`out${index + 1}`] = out.e.value(this.tAcc); });
+    readouts.uvlo_ok = +(this.uv && this.uvb);
     // the duty and period of each output, under its symbol pin's name (OUT; HO on high_boot; HO and LO on half_bridge; OUT
     // on the isolated driver, which runs on the high_boot roles): ctrl.rs readouts
-    const pins = this.outs.length === 2 ? ['HO', 'LO'] : this.outs[0][2] && !this.bar ? ['HO'] : ['OUT'];
-    this.outs.forEach(([x], k) => x.duty.put(this.tAcc, pins[k], o));
-    return o;
+    const legend = this.outs.length === 2 ? ['HO', 'LO'] : this.outs[0][2] && !this.bar ? ['HO'] : ['OUT'];
+    this.outs.forEach(([out], index) => out.duty.put(this.tAcc, legend[index], readouts));
+    return readouts;
   }
 }
 
@@ -143,5 +143,5 @@ export const DEVICES: Record<string, DevCtor> = { gatedrv: GateDrv };
 export const DISCRETE = ['gatedrv'];
 /** ctrl.rs dc_info: every pin tied to the ground pin through the model */
 export function dcGroups(part: BscPart): number[][] | null {
-  return part.type === 'gatedrv' ? [Array.from({ length: part.pins.length }, (_, i) => i)] : null;
+  return part.type === 'gatedrv' ? [Array.from({ length: part.pins.length }, (_, pin) => pin)] : null;
 }

@@ -3,7 +3,7 @@
 import { isPrimary, tagMembers } from '../engine/probepair';
 import { probePin, probeBypass, probeUnit, isQtyProbe } from '../engine/probe';
 import { probeName } from '../engine/probeName';
-import { effect, signal } from '@preact/signals';
+import { effect } from '@preact/signals';
 import type { BscDoc, BscPart, BscProbe, Diag, Pt } from '../engine/types';
 import { pkey, sheetPinAt, gndDomain } from '../engine/types';
 import { eng, TS } from '../engine/format';
@@ -39,7 +39,7 @@ import { Minimap } from './minimap';
 import { SchematicGL } from './gl';
 import { DotLayer, fillDyn, type DotSegs } from './dotsgl';
 import { FrameDamage } from './damage';
-import { showProbeMenu, showPartMenu, pinCurrentProbe, showNetMenu, showCanvasMenu, showGraphicMenu, editGraphicText, closeMenu, openModelDialog, probeOnce, probeOnce as placeProbe, existingProbe, netProbe, toggleSwitch, editPartValue, renameProbeInline, MENU_STYLE, showSheetMenu, editSubcircuit, sheetOpener } from './menu';
+import { showProbeMenu, showPartMenu, pinCurrentProbe, showNetMenu, showCanvasMenu, showGraphicMenu, editGraphicText, closeMenu, openModelDialog, probeOnce as placeProbe, existingProbe, netProbe, toggleSwitch, editPartValue, renameProbeInline, MENU_STYLE, showSheetMenu, editSubcircuit, sheetOpener } from './menu';
 import { showModulePins } from '../panels/modules/state';
 import { fusePop } from './fuseState';
 import { netName, netShortName, prettyNetText } from './netname';
@@ -159,7 +159,6 @@ type Drag =
   /** dragging a probe's value tag to where it should sit (saved as probe.tag, grid units from the probed point) */
   | { kind: 'tag'; label: string; sx: number; sy: number; anchor: Pt; r0: Rect; moved: boolean };
 
-/** Draft-part hotkeys (docs/ARCHITECTURE.md "Draft parts"): key -> [type, type with Shift]. */
 /** Static-layer overscan in css px (pan without re-rendering), lowest zoom (whole 5,000-part sheets fit),
  *  and the level-of-detail thresholds in screen px per grid unit. */
 const OVERSCAN = 256;
@@ -172,11 +171,6 @@ const FIT_MAX_ZOOM = 1.3;
 const LOD_BOX_PX = 5;
 /** below: net label text is skipped (the tag outline stays) */
 const LOD_TEXT_PX = 7;
-
-const KEY_TYPES: Record<string, [string, string?]> = {
-  r: ['res'], c: ['cap'], l: ['ind'], d: ['diode', 'led'], q: ['npn', 'pnp'], m: ['nmos', 'pmos'], j: ['njf'], u: ['opamp'],
-  k: ['relay', 'relay_latch'], s: ['switch'], v: ['vdc'], a: ['vsin'], i: ['idc'], b: ['reg'], x: ['subckt'], g: ['gnd'],
-};
 
 /** The shared view (C.view) was set by an earlier canvas, and the fit request it answered. */
 let viewKept = false, fitSeen = -1;
@@ -767,6 +761,8 @@ export class Editor {
     if (!pv) this.drawOverPower(ctx, doc, geo, now, visible);
     // overlays
     this.drawOverlays(doc, geo);
+    // 高亮脉冲和闪动属于每帧变化的覆盖物，不能放进缓存静态层。
+    this.drawTransientOverlays(geo, now);
 
     // AI cursor (screen space)
     const ai = C.aiCursor.peek();
@@ -1036,7 +1032,6 @@ export class Editor {
     ctx.setTransform(d * s, 0, 0, d * s, d * this.ox, d * this.oy);
     ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
     const vx0 = gx0 - 40, vy0 = gy0 - 40, vx1 = gx1 + 40, vy1 = gy1 + 40;
-    const visible = (r: Rect) => r[2] >= vx0 && r[0] <= vx1 && r[3] >= vy0 && r[1] <= vy1;
     const sel = new Set(ex ? [] : C.selection.peek());
     const lw = 1 / s;
 
@@ -1232,6 +1227,8 @@ export class Editor {
     // diagnostics, highlights, flash
     // the engines name the flattened hierarchy's parts ("S1/R1"): mapped onto the sheet being viewed
     if (!ex || ex.diagnostics) this.drawDiags(viewDiags(S.diags.peek(), C.root.peek(), C.sheetPath.peek()), geo, now);
+    // 导出没有后续动态帧：把当前高亮/闪动直接绘制到导出的静态画面。
+    if (ex) this.drawTransientOverlays(geo, now);
 
     // pinned notes
     this.drawNotes(mainGeo);
@@ -1296,7 +1293,6 @@ export class Editor {
     };
     doc.probes.forEach((p, j) => {
       const col = colour(p, j);
-      const unit = probeUnit(p, doc);
       // a voltage and a current probe that share a pair are one probe: the first carries the tag, which reads what its tag choice says
       const prim = isPrimary(doc.probes, p);
       const showV = p.value === true && prim;
@@ -1523,19 +1519,46 @@ export class Editor {
       if (u) tag(u, diagTag(dg), col, dg); // one tag per diagnostic, in words, placed clear of symbols and labels
     }
     const hl = C.highlights.peek();
-    if (hl) {
+    // 代码标签参与诊断避让并随静态层缓存；脉冲框和圆点由 drawTransientOverlays 每帧绘制。
+    if (hl?.code) {
       const a = 0.6 + 0.4 * Math.sin(now / 160);
-      ctx.globalAlpha = a; ctx.strokeStyle = T.accent; ctx.lineWidth = 3;
-      for (const id of hl.parts) { const g = geo.byId.get(id); if (g) { const r = g.hit; ctx.strokeRect(r[0] - 9, r[1] - 9, r[2] - r[0] + 18, r[3] - r[1] + 18); } }
-      for (const pt of hl.points) { ctx.beginPath(); ctx.arc(pt[0] * G, pt[1] * G, 12, 0, 6.2832); ctx.stroke(); }
+      ctx.globalAlpha = a;
+      const g = hl.parts.map(id => geo.byId.get(id)).find(Boolean);
+      if (g) tag(g.box, hl.code, T.accent, null);
       ctx.globalAlpha = 1;
-      if (hl.code) { const g = hl.parts.map(id => geo.byId.get(id)).find(Boolean); if (g) tag(g.box, hl.code, T.accent, null); }
     }
-    const fl = C.flash.peek();
-    if (fl) {
-      const k = Math.max(0, Math.min(1, (fl.until - now) / 1600));
-      ctx.globalAlpha = k; ctx.strokeStyle = T.accent; ctx.lineWidth = 2.5;
-      for (const id of fl.ids) { const g = geo.byId.get(id); if (g) { const r = g.hit; ctx.strokeRect(r[0] - 8, r[1] - 8, r[2] - r[0] + 16, r[3] - r[1] + 16); } }
+  }
+
+  /** 每帧变化的高亮脉冲与操作闪动；调用时画布处于世界坐标变换。 */
+  drawTransientOverlays(geo: Geometry, now: number) {
+    const ctx = this.ctx, T = this.theme;
+    const hl = C.highlights.peek();
+    if (hl) {
+      const alpha = 0.6 + 0.4 * Math.sin(now / 160);
+      ctx.globalAlpha = alpha; ctx.strokeStyle = T.accent; ctx.lineWidth = 3;
+      for (const id of hl.parts) {
+        const g = geo.byId.get(id);
+        if (g) {
+          const r = g.hit;
+          ctx.strokeRect(r[0] - 9, r[1] - 9, r[2] - r[0] + 18, r[3] - r[1] + 18);
+        }
+      }
+      for (const point of hl.points) {
+        ctx.beginPath(); ctx.arc(point[0] * G, point[1] * G, 12, 0, 6.2832); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    const flash = C.flash.peek();
+    if (flash) {
+      const alpha = Math.max(0, Math.min(1, (flash.until - now) / 1600));
+      ctx.globalAlpha = alpha; ctx.strokeStyle = T.accent; ctx.lineWidth = 2.5;
+      for (const id of flash.ids) {
+        const g = geo.byId.get(id);
+        if (g) {
+          const r = g.hit;
+          ctx.strokeRect(r[0] - 8, r[1] - 8, r[2] - r[0] + 16, r[3] - r[1] + 16);
+        }
+      }
       ctx.globalAlpha = 1;
     }
   }
@@ -1687,7 +1710,7 @@ export class Editor {
   /** Energy view: flow bands on the wires (width on a log scale of the power they carry, dashes moving the way the power
    *  goes), and per part the power it gives or takes, a heat wash on what dissipates and a fill level on capacitors and
    *  inductors. Reads the meter (state/energy.ts), which runs on the live frame. */
-  drawEnergy(ctx: CanvasRenderingContext2D, doc: BscDoc, geo: Geometry, visible: (r: Rect) => boolean, vx0: number, vx1: number, vy0: number, vy1: number) {
+  drawEnergy(ctx: CanvasRenderingContext2D, doc: BscDoc, geo: Geometry, _visible: (r: Rect) => boolean, vx0: number, vx1: number, vy0: number, vy1: number) {
     const m = energyMeter, plan = m.plan;
     if (!plan || plan.doc !== doc || m.frames === 0) return;
     const T = this.theme, s = this.scale, avg = energyAverage.peek(), still = reducedMotion.peek();

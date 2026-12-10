@@ -24,196 +24,196 @@ export class ScriptError extends Error {
 // 'istr' is the text of a backtick string up to a "${" (the block follows), 'iend' its text after the last block
 type Tok = { t: 'num' | 'str' | 'istr' | 'iend' | 'id' | 'p' | 'eof'; v: string; line: number; col: number; float?: boolean; radix?: number; raw?: string };
 
-const isDigit = (c: string | undefined) => c !== undefined && c >= '0' && c <= '9';
-const isAlpha = (c: string | undefined) => c !== undefined && /[A-Za-z]/.test(c);
-const isWs = (c: string) => /\s/u.test(c);
+const isDigit = (character: string | undefined) => character !== undefined && character >= '0' && character <= '9';
+const isAlpha = (character: string | undefined) => character !== undefined && /[A-Za-z]/.test(character);
+const isWs = (character: string) => /\s/u.test(character);
 
-function lex(src: string): Tok[] {
-  const out: Tok[] = [];
+function lex(source: string): Tok[] {
+  const tokens: Tok[] = [];
   // col is the column of the next character; Rhai's position of the last character read is col - 1 - lag, where lag
   // counts the characters Rhai's tokenizer read on this line without advancing its position (the "$" of a "\${")
-  let i = 0, line = 1, col = 1, lag = 0;
-  const adv = (n: number) => { for (let k = 0; k < n; k++) { if (src[i] === '\n') { line++; col = 1; lag = 0; } else col++; i++; } };
+  let position = 0, line = 1, col = 1, lag = 0;
+  const advance = (count: number) => { for (let offset = 0; offset < count; offset++) { if (source[position] === '\n') { line++; col = 1; lag = 0; } else col++; position++; } };
   /** the braces open around the lexer: 'T' the brace of a backtick string's "${", 'B' any other */
-  const braces: string[] = [];
+  const braceKinds: string[] = [];
   /** tokenizer.rs parse_string_literal from just after the opening character (or after the "}" of an interpolation):
    *  escapes (not in a verbatim string), a doubled terminator for one, line continuation in a "..." string, "${"
    *  interpolation in a backtick string; Rhai's error texts and positions */
-  const strLit = (term: string, verbatim: boolean, cont: boolean, interp: boolean): { s: string; interpolated: boolean; first: [number, number] | null; open: boolean } => {
-    const start: [number, number] = [line, col - 1 - lag];
-    let s = '', esc = '', first: [number, number] | null = null, skipUntil = 0;
+  const strLit = (terminator: string, verbatim: boolean, allowContinuation: boolean, interpolationEnabled: boolean): { s: string; interpolated: boolean; first: [number, number] | null; open: boolean } => {
+    const startPosition: [number, number] = [line, col - 1 - lag];
+    let text = '', escape = '', firstPosition: [number, number] | null = null, skipUntilColumn = 0;
     for (;;) {
-      if (i >= src.length) {
-        if (verbatim || (cont && esc)) return { s, interpolated: false, first, open: true };
-        throw new ScriptError('Open string is not terminated', start[0], start[1]);
+      if (position >= source.length) {
+        if (verbatim || (allowContinuation && escape)) return { s: text, interpolated: false, first: firstPosition, open: true };
+        throw new ScriptError('Open string is not terminated', startPosition[0], startPosition[1]);
       }
       // Rhai's position after reading this character: its own column
-      let here: [number, number] = [line, col - lag];
-      let ch = src[i]; adv(1);
-      if (interp && !esc) {
-        if (ch === '$' && src[i] === '{') return { s, interpolated: true, first, open: false };
+      let currentPosition: [number, number] = [line, col - lag];
+      let character = source[position]; advance(1);
+      if (interpolationEnabled && !escape) {
+        if (character === '$' && source[position] === '{') return { s: text, interpolated: true, first: firstPosition, open: false };
         // "\${" is a "$" (Rhai reads that "$" without advancing its position), "\$" before anything else stays "\$"
-        if (ch === '\\' && src[i] === '$' && src[i + 1] === '{') { i++; col++; lag++; ch = '$'; }
+        if (character === '\\' && source[position] === '$' && source[position + 1] === '{') { position++; col++; lag++; character = '$'; }
       }
-      if (ch === term && !esc) {
-        if (src[i] !== term) return { s, interpolated: false, first, open: false };
-        here = [line, col - lag]; adv(1);
+      if (character === terminator && !escape) {
+        if (source[position] !== terminator) return { s: text, interpolated: false, first: firstPosition, open: false };
+        currentPosition = [line, col - lag]; advance(1);
       }
-      if (!first) first = here;
-      if (ch === '\r' && src[i] === '\n') continue;
-      if (esc) {
-        if (ch === 'r') { esc = ''; s += '\r'; continue; }
-        if (ch === 'n') { esc = ''; s += '\n'; continue; }
-        if (ch === '\\') { esc = ''; s += '\\'; continue; }
-        if (ch === 't') { esc = ''; s += '\t'; continue; }
-        if (ch === 'x' || ch === 'u' || ch === 'U') {
-          let seq = esc + ch, v = 0;
-          esc = '';
-          for (let k = 0, n = ch === 'x' ? 2 : ch === 'u' ? 4 : 8; k < n; k++) {
-            if (i >= src.length) throw new ScriptError(`Invalid escape sequence: '${seq}'`, here[0], here[1]);
-            here = [line, col - lag];
-            const h = src[i]; adv(1); seq += h;
-            if (!/^[0-9a-fA-F]$/.test(h)) throw new ScriptError(`Invalid escape sequence: '${seq}'`, here[0], here[1]);
-            v = v * 16 + parseInt(h, 16);
+      if (!firstPosition) firstPosition = currentPosition;
+      if (character === '\r' && source[position] === '\n') continue;
+      if (escape) {
+        if (character === 'r') { escape = ''; text += '\r'; continue; }
+        if (character === 'n') { escape = ''; text += '\n'; continue; }
+        if (character === '\\') { escape = ''; text += '\\'; continue; }
+        if (character === 't') { escape = ''; text += '\t'; continue; }
+        if (character === 'x' || character === 'u' || character === 'U') {
+          let escapeSequence = escape + character, codePoint = 0;
+          escape = '';
+          for (let digitIndex = 0, digitCount = character === 'x' ? 2 : character === 'u' ? 4 : 8; digitIndex < digitCount; digitIndex++) {
+            if (position >= source.length) throw new ScriptError(`Invalid escape sequence: '${escapeSequence}'`, currentPosition[0], currentPosition[1]);
+            currentPosition = [line, col - lag];
+            const hexCharacter = source[position]; advance(1); escapeSequence += hexCharacter;
+            if (!/^[0-9a-fA-F]$/.test(hexCharacter)) throw new ScriptError(`Invalid escape sequence: '${escapeSequence}'`, currentPosition[0], currentPosition[1]);
+            codePoint = codePoint * 16 + parseInt(hexCharacter, 16);
           }
-          if (v > 0x10ffff || (v >= 0xd800 && v <= 0xdfff)) throw new ScriptError(`Invalid escape sequence: '${seq}'`, here[0], here[1]);
-          s += String.fromCodePoint(v);
+          if (codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) throw new ScriptError(`Invalid escape sequence: '${escapeSequence}'`, currentPosition[0], currentPosition[1]);
+          text += String.fromCodePoint(codePoint);
           continue;
         }
-      } else if (ch === '\\' && !verbatim) { esc = '\\'; continue; }
-      if (ch === '\n') {
-        if (verbatim) { s += '\n'; continue; }
-        if (cont && esc) { esc = ''; skipUntil = start[1] + 1; continue; }
-        throw new ScriptError('Open string is not terminated', start[0], start[1]);
+      } else if (character === '\\' && !verbatim) { escape = '\\'; continue; }
+      if (character === '\n') {
+        if (verbatim) { text += '\n'; continue; }
+        if (allowContinuation && escape) { escape = ''; skipUntilColumn = startPosition[1] + 1; continue; }
+        throw new ScriptError('Open string is not terminated', startPosition[0], startPosition[1]);
       }
-      if (esc) {
-        if (ch === term) { esc = ''; s += term; continue; }
-        throw new ScriptError(`Invalid escape sequence: '${esc + ch}'`, here[0], here[1]);
+      if (escape) {
+        if (character === terminator) { escape = ''; text += terminator; continue; }
+        throw new ScriptError(`Invalid escape sequence: '${escape + character}'`, currentPosition[0], currentPosition[1]);
       }
-      if (isWs(ch) && here[1] < skipUntil) continue;
-      s += ch; skipUntil = 0;
+      if (isWs(character) && currentPosition[1] < skipUntilColumn) continue;
+      text += character; skipUntilColumn = 0;
     }
   };
   /** a backtick string's text from here: 'istr' when a "${" follows (its "{" is the next token), else 'iend' / 'str' */
-  const tplText = (L: number, C: number, kind: 'str' | 'iend') => {
-    const r = strLit('`', true, false, true);
-    const at = kind === 'str' ? [L, C] : (r.first ?? [0, 0]);
+  const tplText = (startLine: number, startColumn: number, textKind: 'str' | 'iend') => {
+    const result = strLit('`', true, false, true);
+    const tokenPosition = textKind === 'str' ? [startLine, startColumn] : (result.first ?? [0, 0]);
     // tokenizer.rs TokenIterator: a verbatim string that meets the end of the script is not terminated
-    if (r.open) throw new ScriptError('Open string is not terminated', at[0], at[1]);
-    if (r.interpolated) {
-      out.push({ t: 'istr', v: r.s, line: at[0], col: at[1] });
-      out.push({ t: 'p', v: '{', line, col: col - lag });
-      adv(1); braces.push('T');
-    } else out.push({ t: kind, v: r.s, line: at[0], col: at[1] });
+    if (result.open) throw new ScriptError('Open string is not terminated', tokenPosition[0], tokenPosition[1]);
+    if (result.interpolated) {
+      tokens.push({ t: 'istr', v: result.s, line: tokenPosition[0], col: tokenPosition[1] });
+      tokens.push({ t: 'p', v: '{', line, col: col - lag });
+      advance(1); braceKinds.push('T');
+    } else tokens.push({ t: textKind, v: result.s, line: tokenPosition[0], col: tokenPosition[1] });
   };
   const P3 = ['..=', '<<=', '>>=', '**='], P2 = ['==', '!=', '<=', '>=', '&&', '||', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<', '>>', '..', '#{', '=>', '::', '**'];
-  while (i < src.length) {
-    const c = src[i];
-    if (c === ' ' || c === '\t' || c === '\r' || c === '\n') { adv(1); continue; }
-    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') adv(1); continue; }
-    if (c === '/' && src[i + 1] === '*') {
+  while (position < source.length) {
+    const currentCharacter = source[position];
+    if (currentCharacter === ' ' || currentCharacter === '\t' || currentCharacter === '\r' || currentCharacter === '\n') { advance(1); continue; }
+    if (currentCharacter === '/' && source[position + 1] === '/') { while (position < source.length && source[position] !== '\n') advance(1); continue; }
+    if (currentCharacter === '/' && source[position + 1] === '*') {
       // tokenizer.rs scan_block_comment: block comments nest; one open at the end of the script ends there
-      adv(2);
-      for (let level = 1; i < src.length && level > 0;) {
-        if (src[i] === '/' && src[i + 1] === '*') { adv(2); level++; } else if (src[i] === '*' && src[i + 1] === '/') { adv(2); level--; } else adv(1);
+      advance(2);
+      for (let commentDepth = 1; position < source.length && commentDepth > 0;) {
+        if (source[position] === '/' && source[position + 1] === '*') { advance(2); commentDepth++; } else if (source[position] === '*' && source[position + 1] === '/') { advance(2); commentDepth--; } else advance(1);
       }
       continue;
     }
-    const L = line, C = col - lag;
-    if (isDigit(c)) {
+    const tokenLine = line, tokenColumn = col - lag;
+    if (isDigit(currentCharacter)) {
       // tokenizer.rs: digits and _ separators, a period followed by a digit (or by a symbol: "5." is 5.0, but not "1..5"
       // nor "1.max"), an exponent with digits or a sign after e, 0x / 0o / 0b integers
-      let j = i, s = '', float = false, hasE = false, radix = 10;
-      const r = /^0[xXoObB]/.exec(src.slice(i, i + 2));
-      if (r) {
-        radix = { x: 16, o: 8, b: 2 }[src[i + 1].toLowerCase() as 'x' | 'o' | 'b'];
-        const ok = radix === 16 ? /[0-9a-fA-F]/ : radix === 8 ? /[0-7]/ : /[01]/;
-        j = i + 2;
-        while (j < src.length && (src[j] === '_' || ok.test(src[j]))) { if (src[j] !== '_') s += src[j]; j++; }
-        if (!s) throw new ScriptError(`malformed number '${src.slice(i, j)}'`, L, C);
+      let numberEnd = position, numberText = '', isFloat = false, hasExponent = false, radix = 10;
+      const prefixMatch = /^0[xXoObB]/.exec(source.slice(position, position + 2));
+      if (prefixMatch) {
+        radix = { x: 16, o: 8, b: 2 }[source[position + 1].toLowerCase() as 'x' | 'o' | 'b'];
+        const validDigit = radix === 16 ? /[0-9a-fA-F]/ : radix === 8 ? /[0-7]/ : /[01]/;
+        numberEnd = position + 2;
+        while (numberEnd < source.length && (source[numberEnd] === '_' || validDigit.test(source[numberEnd]))) { if (source[numberEnd] !== '_') numberText += source[numberEnd]; numberEnd++; }
+        if (!numberText) throw new ScriptError(`malformed number '${source.slice(position, numberEnd)}'`, tokenLine, tokenColumn);
       } else {
-        while (j < src.length) {
-          const ch = src[j];
-          if (ch === '_') { j++; continue; }
-          if (isDigit(ch)) { s += ch; j++; continue; }
-          if (ch === '.' && !float) {
-            const nx = src[j + 1];
-            if (isDigit(nx)) { s += '.'; j++; float = true; continue; }
-            if (nx === undefined || nx === '_' || nx === '.' || isAlpha(nx)) break;
+        while (numberEnd < source.length) {
+          const digitCharacter = source[numberEnd];
+          if (digitCharacter === '_') { numberEnd++; continue; }
+          if (isDigit(digitCharacter)) { numberText += digitCharacter; numberEnd++; continue; }
+          if (digitCharacter === '.' && !isFloat) {
+            const nextCharacter = source[numberEnd + 1];
+            if (isDigit(nextCharacter)) { numberText += '.'; numberEnd++; isFloat = true; continue; }
+            if (nextCharacter === undefined || nextCharacter === '_' || nextCharacter === '.' || isAlpha(nextCharacter)) break;
             // a symbol (or the end) after the period: a float
-            s += '.0'; j++; float = true; break;
+            numberText += '.0'; numberEnd++; isFloat = true; break;
           }
-          if ((ch === 'e' || ch === 'E') && !hasE) {
-            const nx = src[j + 1];
-            if (isDigit(nx)) { s += 'e'; j++; hasE = true; float = true; continue; }
-            if ((nx === '+' || nx === '-') && isDigit(src[j + 2])) { s += 'e' + nx; j += 2; hasE = true; float = true; continue; }
+          if ((digitCharacter === 'e' || digitCharacter === 'E') && !hasExponent) {
+            const nextCharacter = source[numberEnd + 1];
+            if (isDigit(nextCharacter)) { numberText += 'e'; numberEnd++; hasExponent = true; isFloat = true; continue; }
+            if ((nextCharacter === '+' || nextCharacter === '-') && isDigit(source[numberEnd + 2])) { numberText += 'e' + nextCharacter; numberEnd += 2; hasExponent = true; isFloat = true; continue; }
             break;
           }
           break;
         }
       }
-      out.push({ t: 'num', v: s, line: L, col: C, float, radix, raw: src.slice(i, j) }); adv(j - i); continue;
+      tokens.push({ t: 'num', v: numberText, line: tokenLine, col: tokenColumn, float: isFloat, radix, raw: source.slice(position, numberEnd) }); advance(numberEnd - position); continue;
     }
-    if (/[A-Za-z_]/.test(c)) { const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))!; out.push({ t: 'id', v: m[0], line: L, col: C }); adv(m[0].length); continue; }
-    if (c === '"') {
-      adv(1);
-      const r = strLit('"', false, true, false);
-      if (r.open) throw new ScriptError('Open string is not terminated', L, C);
-      out.push({ t: 'str', v: r.s, line: L, col: C }); continue;
+    if (/[A-Za-z_]/.test(currentCharacter)) { const identifierMatch = /^[A-Za-z_][A-Za-z0-9_]*/.exec(source.slice(position))!; tokens.push({ t: 'id', v: identifierMatch[0], line: tokenLine, col: tokenColumn }); advance(identifierMatch[0].length); continue; }
+    if (currentCharacter === '"') {
+      advance(1);
+      const prefixMatch = strLit('"', false, true, false);
+      if (prefixMatch.open) throw new ScriptError('Open string is not terminated', tokenLine, tokenColumn);
+      tokens.push({ t: 'str', v: prefixMatch.s, line: tokenLine, col: tokenColumn }); continue;
     }
-    if (c === '`') {
-      adv(1);
+    if (currentCharacter === '`') {
+      advance(1);
       // tokenizer.rs: a backtick at the end of its line starts the text on the next line
-      if (src[i] === '\r') { adv(1); if (src[i] === '\n') adv(1); else { line++; col = 1; lag = 0; } }
-      else if (src[i] === '\n') adv(1);
-      tplText(L, C, 'str'); continue;
+      if (source[position] === '\r') { advance(1); if (source[position] === '\n') advance(1); else { line++; col = 1; lag = 0; } }
+      else if (source[position] === '\n') advance(1);
+      tplText(tokenLine, tokenColumn, 'str'); continue;
     }
-    if (c === '#' && (src[i + 1] === '"' || src[i + 1] === '#')) {
+    if (currentCharacter === '#' && (source[position + 1] === '"' || source[position + 1] === '#')) {
       // tokenizer.rs parse_raw_string_literal: #"..."#, ##"..."## ..., no escapes, may span lines
-      let h = 0;
-      while (src[i] === '#') { adv(1); h++; }
-      if (src[i] !== '"') { if (i >= src.length) throw new ScriptError('Open string is not terminated', L, C); throw new ScriptError(`Unexpected '${src[i]}'`, L, C); }
-      adv(1);
-      const close = '"' + '#'.repeat(h), end = src.indexOf(close, i);
-      if (end < 0) throw new ScriptError('Open string is not terminated', L, C);
-      out.push({ t: 'str', v: src.slice(i, end), line: L, col: C }); adv(end + close.length - i); continue;
+      let hashCount = 0;
+      while (source[position] === '#') { advance(1); hashCount++; }
+      if (source[position] !== '"') { if (position >= source.length) throw new ScriptError('Open string is not terminated', tokenLine, tokenColumn); throw new ScriptError(`Unexpected '${source[position]}'`, tokenLine, tokenColumn); }
+      advance(1);
+      const closingDelimiter = '"' + '#'.repeat(hashCount), rawEnd = source.indexOf(closingDelimiter, position);
+      if (rawEnd < 0) throw new ScriptError('Open string is not terminated', tokenLine, tokenColumn);
+      tokens.push({ t: 'str', v: source.slice(position, rawEnd), line: tokenLine, col: tokenColumn }); advance(rawEnd + closingDelimiter.length - position); continue;
     }
-    if (c === '}' && braces.length) {
-      const b = braces.pop();
-      out.push({ t: 'p', v: '}', line: L, col: C }); adv(1);
-      if (b === 'T') tplText(0, 0, 'iend');
+    if (currentCharacter === '}' && braceKinds.length) {
+      const braceKind = braceKinds.pop();
+      tokens.push({ t: 'p', v: '}', line: tokenLine, col: tokenColumn }); advance(1);
+      if (braceKind === 'T') tplText(0, 0, 'iend');
       continue;
     }
-    const p3 = P3.find(p => src.startsWith(p, i)), p2 = P2.find(p => src.startsWith(p, i));
-    const p = p3 || p2 || c;
-    if (!p3 && !p2 && !'+-*/%<>=!(){}[],;.:?&|^'.includes(c)) throw new ScriptError(`unexpected character '${c}'`, L, C);
-    if (p === '{' || p === '#{') braces.push('B');
-    out.push({ t: 'p', v: p, line: L, col: C }); adv(p.length);
+    const threeCharOperator = P3.find(punctuator => source.startsWith(punctuator, position)), twoCharOperator = P2.find(punctuator => source.startsWith(punctuator, position));
+    const punctuator = threeCharOperator || twoCharOperator || currentCharacter;
+    if (!threeCharOperator && !twoCharOperator && !'+-*/%<>=!(){}[],;.:?&|^'.includes(currentCharacter)) throw new ScriptError(`unexpected character '${currentCharacter}'`, tokenLine, tokenColumn);
+    if (punctuator === '{' || punctuator === '#{') braceKinds.push('B');
+    tokens.push({ t: 'p', v: punctuator, line: tokenLine, col: tokenColumn }); advance(punctuator.length);
   }
-  out.push({ t: 'eof', v: '', line, col: col - lag });
-  return out;
+  tokens.push({ t: 'eof', v: '', line, col: col - lag });
+  return tokens;
 }
 
 const I64_MIN = -(1n << 63n), I64_MAX = (1n << 63n) - 1n;
 /** the value of a number token ("-" in front for a negated literal): an i64 as a bigint, else an f64 */
-function numLit(t: Tok, neg: boolean): bigint | number {
-  if (t.radix && t.radix !== 10) {
-    const u = BigInt((t.radix === 16 ? '0x' : t.radix === 8 ? '0o' : '0b') + t.v);
-    if (u >= 1n << 64n) throw new ScriptError(`malformed number '${t.v}'`, t.line, t.col);
+function numLit(token: Tok, negate: boolean): bigint | number {
+  if (token.radix && token.radix !== 10) {
+    const unsignedValue = BigInt((token.radix === 16 ? '0x' : token.radix === 8 ? '0o' : '0b') + token.v);
+    if (unsignedValue >= 1n << 64n) throw new ScriptError(`malformed number '${token.v}'`, token.line, token.col);
     // tokenizer.rs: parsed as u64, taken as an i64
-    const v = BigInt.asIntN(64, u);
-    return neg ? checkedNeg(v, t) : v;
+    const value = BigInt.asIntN(64, unsignedValue);
+    return negate ? checkedNeg(value, token) : value;
   }
-  const s = (neg ? '-' : '') + t.v;
-  if (!t.float) {
-    const v = BigInt(s);
-    if (v >= I64_MIN && v <= I64_MAX) return v;
+  const literalText = (negate ? '-' : '') + token.v;
+  if (!token.float) {
+    const value = BigInt(literalText);
+    if (value >= I64_MIN && value <= I64_MAX) return value;
   }
-  return Number(s);
+  return Number(literalText);
 }
-function checkedNeg(v: bigint, n: { line: number; col: number }): bigint {
-  if (v === I64_MIN) throw new ScriptError(`Negation overflow: -${v}`, n.line, n.col);
-  return -v;
+function checkedNeg(value: bigint, location: { line: number; col: number }): bigint {
+  if (value === I64_MIN) throw new ScriptError(`Negation overflow: -${value}`, location.line, location.col);
+  return -value;
 }
 
 type Node = { k: string; line: number; col: number; [x: string]: any };
@@ -233,204 +233,204 @@ class Parser {
     if (!this.is(v)) { const t = this.cur; throw new ScriptError(`expected '${v}' but found ${t.t === 'eof' ? 'end of script' : `'${t.v}'`}`, t.line, t.col); }
     return this.toks[this.i++];
   }
-  node(k: string, t: Tok, extra: Record<string, any>): Node { return { k, line: t.line, col: t.col, ...extra }; }
+  node(kind: string, token: Tok, extra: Record<string, any>): Node { return { k: kind, line: token.line, col: token.col, ...extra }; }
 
   program(): { fns: Record<string, Node>; body: Node[] } {
-    const fns: Record<string, Node> = {}, body: Node[] = [];
+    const functions: Record<string, Node> = {}, statements: Node[] = [];
     while (this.cur.t !== 'eof') {
       if (this.is('fn') || (this.is('private') && this.peek().v === 'fn')) {
         this.eat('private');
-        const t = this.expect('fn');
-        const name = this.ident();
+        const fnToken = this.expect('fn');
+        const functionName = this.ident();
         this.expect('(');
-        const params: string[] = [];
-        while (!this.is(')')) { params.push(this.ident()); if (!this.eat(',')) break; }
+        const parameterNames: string[] = [];
+        while (!this.is(')')) { parameterNames.push(this.ident()); if (!this.eat(',')) break; }
         this.expect(')');
-        const outer = this.vars;
-        this.vars = [new Map(params.map(q => [q, false]))];
-        try { fns[name] = this.node('fn', t, { name, params, body: this.block() }); } finally { this.vars = outer; }
-        this.fnNames.add(name);
+        const outerScopes = this.vars;
+        this.vars = [new Map(parameterNames.map(parameterName => [parameterName, false]))];
+        try { functions[functionName] = this.node('fn', fnToken, { name: functionName, params: parameterNames, body: this.block() }); } finally { this.vars = outerScopes; }
+        this.fnNames.add(functionName);
         continue;
       }
-      const st = this.stmt();
-      if (st.k === 'nop') continue;
-      body.push(st);
+      const statement = this.stmt();
+      if (statement.k === 'nop') continue;
+      statements.push(statement);
       // parser.rs parse_global_level: a statement that is not self-terminated needs a ";" before the next one
       if ((this.cur as Tok).t === 'eof') break;
-      if (this.is(';')) { if (!selfTerminated(st)) this.i++; continue; }
-      if (!selfTerminated(st)) throw new ScriptError("Expecting ';' to terminate this statement", this.cur.line, this.cur.col);
+      if (this.is(';')) { if (!selfTerminated(statement)) this.i++; continue; }
+      if (!selfTerminated(statement)) throw new ScriptError("Expecting ';' to terminate this statement", this.cur.line, this.cur.col);
     }
-    return { fns, body };
+    return { fns: functions, body: statements };
   }
   ident(): string {
-    const t = this.cur;
-    if (t.t !== 'id') throw new ScriptError(`expected a name but found '${t.v || 'end of script'}'`, t.line, t.col);
-    this.i++; return t.v;
+    const token = this.cur;
+    if (token.t !== 'id') throw new ScriptError(`expected a name but found '${token.v || 'end of script'}'`, token.line, token.col);
+    this.i++; return token.v;
   }
   block(): Node {
-    const t = this.expect('{');
-    const body: Node[] = [];
+    const openToken = this.expect('{');
+    const statements: Node[] = [];
     this.vars.push(new Map());
     try {
       // parser.rs parse_block: statements, each one not self-terminated followed by ";" or the closing "}"
       for (;;) {
         if (this.is('}')) break;
         if (this.cur.t === 'eof') throw new ScriptError("Expecting '}' to terminate this block", this.cur.line, this.cur.col);
-        const st = this.stmt();
-        if (st.k === 'nop') continue;
-        body.push(st);
+        const statement = this.stmt();
+        if (statement.k === 'nop') continue;
+        statements.push(statement);
         if (this.is('}')) break;
         if (this.eat(';')) continue;
-        if (!selfTerminated(st)) throw new ScriptError("Expecting ';' to terminate this statement", this.cur.line, this.cur.col);
+        if (!selfTerminated(statement)) throw new ScriptError("Expecting ';' to terminate this statement", this.cur.line, this.cur.col);
       }
     } finally { this.vars.pop(); }
     this.expect('}');
-    return this.node('block', t, { body });
+    return this.node('block', openToken, { body: statements });
   }
   stmt(): Node {
-    const t = this.cur;
-    if (this.eat(';')) return this.node('nop', t, {});
+    const startToken = this.cur;
+    if (this.eat(';')) return this.node('nop', startToken, {});
     if (this.is('let') || this.is('const')) {
       this.i++;
-      const name = this.ident();
-      const init = this.eat('=') ? this.expr() : null;
-      this.vars[this.vars.length - 1].set(name, t.v === 'const');
-      return this.node('let', t, { name, init });
+      const variableName = this.ident();
+      const initializer = this.eat('=') ? this.expr() : null;
+      this.vars[this.vars.length - 1].set(variableName, startToken.v === 'const');
+      return this.node('let', startToken, { name: variableName, init: initializer });
     }
     if (this.is('if')) return this.ifNode();
-    if (this.eat('while')) { const cond = this.expr(); return this.node('while', t, { cond, body: this.block() }); }
-    if (this.eat('loop')) return this.node('while', t, { cond: null, body: this.block() });
+    if (this.eat('while')) { const cond = this.expr(); return this.node('while', startToken, { cond, body: this.block() }); }
+    if (this.eat('loop')) return this.node('while', startToken, { cond: null, body: this.block() });
     if (this.eat('for')) {
-      const v = this.ident(); this.expect('in');
-      const it = this.expr();
-      this.vars.push(new Map([[v, false]]));
-      try { return this.node('for', t, { v, it, body: this.block() }); } finally { this.vars.pop(); }
+      const value = this.ident(); this.expect('in');
+      const iterable = this.expr();
+      this.vars.push(new Map([[value, false]]));
+      try { return this.node('for', startToken, { v: value, it: iterable, body: this.block() }); } finally { this.vars.pop(); }
     }
-    if (this.eat('return')) { const e = this.is(';') || this.is('}') || this.cur.t === 'eof' ? null : this.expr(); return this.node('return', t, { e }); }
-    if (this.eat('break')) return this.node('break', t, {});
-    if (this.eat('continue')) return this.node('continue', t, {});
+    if (this.eat('return')) { const expression = this.is(';') || this.is('}') || this.cur.t === 'eof' ? null : this.expr(); return this.node('return', startToken, { e: expression }); }
+    if (this.eat('break')) return this.node('break', startToken, {});
+    if (this.eat('continue')) return this.node('continue', startToken, {});
     if (this.is('{')) return this.block();
-    const e = this.expr();
+    const expression = this.expr();
     if (['=', '+=', '-=', '*=', '/=', '%=', '**=', '&=', '|=', '^=', '<<=', '>>='].includes(this.cur.v) && this.cur.t === 'p') {
-      const ot = this.cur, op = ot.v; this.i++;
-      if (!['id', 'member', 'index'].includes(e.k)) throw new ScriptError('cannot assign to this expression', e.line, e.col);
+      const operatorToken = this.cur, operator = operatorToken.v; this.i++;
+      if (!['id', 'member', 'index'].includes(expression.k)) throw new ScriptError('cannot assign to this expression', expression.line, expression.col);
       // parser.rs: assigning to a constant is refused when the code loads
-      if (e.k === 'id') {
-        const f = [...this.vars].reverse().find(m => m.has(e.name));
-        if (f?.get(e.name)) throw new ScriptError(`Cannot assign to constant ${e.name}`, e.line, e.col);
+      if (expression.k === 'id') {
+        const constantScope = [...this.vars].reverse().find(m => m.has(expression.name));
+        if (constantScope?.get(expression.name)) throw new ScriptError(`Cannot assign to constant ${expression.name}`, expression.line, expression.col);
       }
-      const v = this.expr();
+      const value = this.expr();
       // an op= error is reported at its operator (Rhai's op-assignment position)
-      return this.node('assign', t, { target: e, op, v, opLine: ot.line, opCol: ot.col });
+      return this.node('assign', startToken, { target: expression, op: operator, v: value, opLine: operatorToken.line, opCol: operatorToken.col });
     }
-    return this.node('expr', t, { e });
+    return this.node('expr', startToken, { e: expression });
   }
   ifNode(): Node {
-    const t = this.expect('if');
-    const cond = this.expr();
-    const then = this.block();
-    let els: Node | null = null;
-    if (this.eat('else')) els = this.is('if') ? this.ifNode() : this.block();
-    return this.node('if', t, { cond, then, els });
+    const ifToken = this.expect('if');
+    const condition = this.expr();
+    const thenBranch = this.block();
+    let elseBranch: Node | null = null;
+    if (this.eat('else')) elseBranch = this.is('if') ? this.ifNode() : this.block();
+    return this.node('if', ifToken, { cond: condition, then: thenBranch, els: elseBranch });
   }
   expr(): Node { return this.binary(0); }
   // Rhai's precedence (tokenizer.rs precedence): || | ^ lowest, then && &, == !=, comparisons, ranges, + -, * / %, ** (binds
   // to the right) and the shifts highest
   static PREC: Record<string, number> = { '||': 1, '|': 1, '^': 1, '&&': 2, '&': 2, '==': 3, '!=': 3, '<': 4, '>': 4, '<=': 4, '>=': 4, '..': 5, '..=': 5, '+': 6, '-': 6, '*': 7, '/': 7, '%': 7, '**': 7.5, '<<': 8, '>>': 8 };
-  binary(min: number): Node {
-    let l = this.unary();
+  binary(minimumPrecedence: number): Node {
+    let left = this.unary();
     for (;;) {
-      const t = this.cur;
-      const p = t.t === 'p' ? Parser.PREC[t.v] : undefined;
-      if (p === undefined || p <= min) return l;
+      const operatorToken = this.cur;
+      const precedence = operatorToken.t === 'p' ? Parser.PREC[operatorToken.v] : undefined;
+      if (precedence === undefined || precedence <= minimumPrecedence) return left;
       this.i++;
-      const r = this.binary(t.v === '**' ? p - 0.01 : p);
-      l = this.node('bin', t, { op: t.v, l, r });
+      const right = this.binary(operatorToken.v === '**' ? precedence - 0.01 : precedence);
+      left = this.node('bin', operatorToken, { op: operatorToken.v, l: left, r: right });
     }
   }
   unary(): Node {
-    const t = this.cur;
+    const token = this.cur;
     // tokenizer.rs: a "-" right before a digit where an expression starts is part of the number (-9223372036854775808 is
     // an i64, -2 ** 2 is 4)
-    const nx = this.peek();
-    if (t.t === 'p' && t.v === '-' && nx.t === 'num' && nx.line === t.line && nx.col === t.col + 1) {
+    const nextToken = this.peek();
+    if (token.t === 'p' && token.v === '-' && nextToken.t === 'num' && nextToken.line === token.line && nextToken.col === token.col + 1) {
       // tokenizer.rs reads a negated number as decimal: "-0x10" is "Invalid number: 'x10'"
-      if (nx.radix && nx.radix !== 10) throw new ScriptError(`Invalid number: '${(nx.raw ?? '').slice(1)}'`, t.line, t.col);
+      if (nextToken.radix && nextToken.radix !== 10) throw new ScriptError(`Invalid number: '${(nextToken.raw ?? '').slice(1)}'`, token.line, token.col);
       this.i += 2;
-      return this.postfix(this.node('lit', t, { v: numLit(nx, true) }));
+      return this.postfix(this.node('lit', token, { v: numLit(nextToken, true) }));
     }
-    if (t.t === 'p' && (t.v === '-' || t.v === '!' || t.v === '+')) { this.i++; return this.node('un', t, { op: t.v, e: this.unary() }); }
+    if (token.t === 'p' && (token.v === '-' || token.v === '!' || token.v === '+')) { this.i++; return this.node('un', token, { op: token.v, e: this.unary() }); }
     return this.postfix(this.primary());
   }
-  postfix(e: Node): Node {
+  postfix(expression: Node): Node {
     for (;;) {
-      const t = this.cur;
+      const token = this.cur;
       if (this.eat('.')) {
-        const nt = this.cur;
+        const nameToken = this.cur;
         const name = this.ident();
-        if (this.is('(')) { e = this.node('call', nt, { name, args: [e, ...this.args()] }); continue; } // method call: x.abs(), placed at its name
+        if (this.is('(')) { expression = this.node('call', nameToken, { name, args: [expression, ...this.args()] }); continue; } // method call: x.abs(), placed at its name
         // a property is placed at its name (Rhai's Expr::Property position)
-        e = this.node('member', nt, { o: e, name });
-      } else if (this.eat('[')) { const idx = this.expr(); this.expect(']'); e = this.node('index', t, { o: e, idx }); }
-      else return e;
+        expression = this.node('member', nameToken, { o: expression, name });
+      } else if (this.eat('[')) { const indexExpression = this.expr(); this.expect(']'); expression = this.node('index', token, { o: expression, idx: indexExpression }); }
+      else return expression;
     }
   }
   args(): Node[] {
     this.expect('(');
-    const a: Node[] = [];
-    while (!this.is(')')) { a.push(this.expr()); if (!this.eat(',')) break; }
+    const argumentNodes: Node[] = [];
+    while (!this.is(')')) { argumentNodes.push(this.expr()); if (!this.eat(',')) break; }
     this.expect(')');
-    return a;
+    return argumentNodes;
   }
   primary(): Node {
-    const t = this.cur;
-    if (t.t === 'num') { this.i++; return this.node('lit', t, { v: numLit(t, false) }); }
-    if (t.t === 'str') { this.i++; return this.node('lit', t, { v: t.v }); }
-    if (t.t === 'istr') {
+    const token = this.cur;
+    if (token.t === 'num') { this.i++; return this.node('lit', token, { v: numLit(token, false) }); }
+    if (token.t === 'str') { this.i++; return this.node('lit', token, { v: token.v }); }
+    if (token.t === 'istr') {
       // parser.rs: an interpolated string is its texts and the values of its "${ ... }" blocks
       this.i++;
-      const segs: (string | Node)[] = t.v ? [t.v] : [];
+      const segments: (string | Node)[] = token.v ? [token.v] : [];
       for (;;) {
-        segs.push(this.node('blockx', this.cur, { b: this.block() }));
-        const n = this.cur;
-        if (n.t !== 'istr' && n.t !== 'iend') throw new ScriptError(`unexpected '${n.v}'`, n.line, n.col);
+        segments.push(this.node('blockx', this.cur, { b: this.block() }));
+        const endToken = this.cur;
+        if (endToken.t !== 'istr' && endToken.t !== 'iend') throw new ScriptError(`unexpected '${endToken.v}'`, endToken.line, endToken.col);
         this.i++;
-        if (n.v) segs.push(n.v);
-        if (n.t === 'iend') break;
+        if (endToken.v) segments.push(endToken.v);
+        if (endToken.t === 'iend') break;
       }
-      return this.node('interp', t, { segs });
+      return this.node('interp', token, { segs: segments });
     }
-    if (this.is('(') && this.peek().t === 'p' && this.peek().v === ')') { this.i += 2; return this.node('lit', t, { v: undefined }); }
-    if (this.eat('(')) { const e = this.expr(); this.expect(')'); return e; }
-    if (this.eat('[')) { const items: Node[] = []; while (!this.is(']')) { items.push(this.expr()); if (!this.eat(',')) break; } this.expect(']'); return this.node('arr', t, { items }); }
+    if (this.is('(') && this.peek().t === 'p' && this.peek().v === ')') { this.i += 2; return this.node('lit', token, { v: undefined }); }
+    if (this.eat('(')) { const expression = this.expr(); this.expect(')'); return expression; }
+    if (this.eat('[')) { const items: Node[] = []; while (!this.is(']')) { items.push(this.expr()); if (!this.eat(',')) break; } this.expect(']'); return this.node('arr', token, { items }); }
     if (this.eat('#{')) {
-      const ent: [string, Node][] = [];
+      const entries: [string, Node][] = [];
       while (!this.is('}')) {
-        const kt = this.cur; const key = kt.t === 'str' ? (this.i++, kt.v) : this.ident();
-        this.expect(':'); ent.push([key, this.expr()]);
+        const keyToken = this.cur; const mapKey = keyToken.t === 'str' ? (this.i++, keyToken.v) : this.ident();
+        this.expect(':'); entries.push([mapKey, this.expr()]);
         if (!this.eat(',')) break;
       }
       this.expect('}');
-      return this.node('map', t, { ent });
+      return this.node('map', token, { ent: entries });
     }
     if (this.is('if')) return this.ifNode();
     // a statement block as an expression: its last statement's value
-    if (this.is('{')) return this.node('blockx', t, { b: this.block() });
-    if (t.t === 'id') {
+    if (this.is('{')) return this.node('blockx', token, { b: this.block() });
+    if (token.t === 'id') {
       this.i++;
-      if (t.v === 'true' || t.v === 'false') return this.node('lit', t, { v: t.v === 'true' });
-      if (this.is('(')) return this.node('call', t, { name: t.v, args: this.args() });
+      if (token.v === 'true' || token.v === 'false') return this.node('lit', token, { v: token.v === 'true' });
+      if (this.is('(')) return this.node('call', token, { name: token.v, args: this.args() });
       // ctrl.rs compiles with strict variables: a variable that no let, parameter or loop defines in scope is an error
       // when the code loads (parser.rs PERR::VariableUndefined)
-      if (!this.fnNames.has(t.v) && !this.vars.some(f => f.has(t.v))) throw new ScriptError(`Undefined variable: ${t.v}`, t.line, t.col);
-      return this.node('id', t, { name: t.v });
+      if (!this.fnNames.has(token.v) && !this.vars.some(f => f.has(token.v))) throw new ScriptError(`Undefined variable: ${token.v}`, token.line, token.col);
+      return this.node('id', token, { name: token.v });
     }
-    throw new ScriptError(t.t === 'eof' ? 'Script is incomplete' : `Unexpected '${t.v}'`, t.line, t.col);
+    throw new ScriptError(token.t === 'eof' ? 'Script is incomplete' : `Unexpected '${token.v}'`, token.line, token.col);
   }
 }
 
 /** ast/stmt.rs is_self_terminated: if, switch, while / loop, for and a block need no ";" after them */
-const selfTerminated = (n: Node) => n.k === 'if' || n.k === 'while' || n.k === 'for' || n.k === 'block';
+const selfTerminated = (node: Node) => node.k === 'if' || node.k === 'while' || node.k === 'for' || node.k === 'block';
 
 class Brk {}
 class Cont {}
@@ -455,11 +455,11 @@ export class Script {
   /** ctrl.rs turns Rhai's fast operators off for code that can reach "**" (reaches_pow_operator); built-in operators
    *  evaluated fast report their errors without a position */
   fastOps: boolean;
-  constructor(src: string, host: ScriptHost) {
-    const p = new Parser(lex(src)).program();
-    this.fns = p.fns; this.body = p.body;
+  constructor(source: string, host: ScriptHost) {
+    const parsedProgram = new Parser(lex(source)).program();
+    this.fns = parsedProgram.fns; this.body = parsedProgram.body;
     this.host = host;
-    this.fastOps = !(src.includes('**') || src.includes('eval'));
+    this.fastOps = !(source.includes('**') || source.includes('eval'));
   }
   has(name: string) { return !!this.fns[name]; }
   /** Call a script function. Throws ScriptError. */
@@ -467,14 +467,14 @@ export class Script {
     this.ops = 0;
     return this.invoke(name, args, null);
   }
-  private notFound(name: string, args: any[], at: Node | null): ScriptError {
-    return new ScriptError(`Function not found: ${name} (${args.map(sigType).join(', ')})`, at?.line ?? 0, at?.col ?? 0);
+  private notFound(name: string, args: any[], callSite: Node | null): ScriptError {
+    return new ScriptError(`Function not found: ${name} (${args.map(sigType).join(', ')})`, callSite?.line ?? 0, callSite?.col ?? 0);
   }
   private invoke(name: string, args: any[], at: Node | null): any {
-    const f = this.fns[name];
-    if (f && args.length === f.params.length) {
-      const scope: Record<string, any>[] = [Object.fromEntries(f.params.map((p: string, i: number) => [p, args[i]]))];
-      try { return this.exec(f.body, scope); } catch (e) {
+    const functionDef = this.fns[name];
+    if (functionDef && args.length === functionDef.params.length) {
+      const scope: Record<string, any>[] = [Object.fromEntries(functionDef.params.map((parameterName: string, parameterIndex: number) => [parameterName, args[parameterIndex]]))];
+      try { return this.exec(functionDef.body, scope); } catch (e) {
         if (e instanceof Ret) return e.v;
         // func/script.rs: an error inside a function called from the script is wrapped (ErrorInFunctionCall) and placed
         // at the call; the operation budget passes straight through
@@ -485,11 +485,11 @@ in call to function '${name}'`, at.line, at.col);
         throw e;
       }
     }
-    const b = this.host.builtins[name];
-    if (b) {
+    const builtin = this.host.builtins[name];
+    if (builtin) {
       try {
-        const r = b(...args);
-        if (r !== NO_FN) return r;
+        const result = builtin(...args);
+        if (result !== NO_FN) return result;
       } catch (e) {
         if (e === NO_FN) { /* the next candidate */ }
         else if (e instanceof ScriptError) throw e;
@@ -497,190 +497,190 @@ in call to function '${name}'`, at.line, at.col);
         else throw new ScriptError(e instanceof Error ? e.message : String(e), at?.line ?? 0, at?.col ?? 0);
       }
     }
-    let r: any;
-    try { r = stdCall(name, args); } catch (e) { if (e instanceof ArithErr) throw new ScriptError(e.msg, at?.line ?? 0, at?.col ?? 0); throw e; }
-    if (r !== NO_FN) return r;
+    let result: any;
+    try { result = stdCall(name, args); } catch (e) { if (e instanceof ArithErr) throw new ScriptError(e.msg, at?.line ?? 0, at?.col ?? 0); throw e; }
+    if (result !== NO_FN) return result;
     // Rhai's own array and string methods (x.len(), list.push(v), ...): the examples' bit-bang scripts use them (D49: the
     // WS2812 chain and both stepper drives halted with E_SCRIPT at their first step)
-    const o = args[0];
-    if (Array.isArray(o) || typeof o === 'string') {
-      const k = (i: bigint) => { const n = Number(i); return n < 0 ? o.length + n : n; };
+    const receiver = args[0];
+    if (Array.isArray(receiver) || typeof receiver === 'string') {
+      const k = (offsetValue: bigint) => { const numericOffset = Number(offsetValue); return numericOffset < 0 ? receiver.length + numericOffset : numericOffset; };
       switch (name) {
-        case 'len': if (args.length === 1) return BigInt(o.length); break;
-        case 'is_empty': if (args.length === 1) return o.length === 0; break;
-        case 'contains': if (args.length === 2) return Array.isArray(o) ? o.some(x => eq(x, args[1])) : typeof args[1] === 'string' && o.includes(args[1]); break;
+        case 'len': if (args.length === 1) return BigInt(receiver.length); break;
+        case 'is_empty': if (args.length === 1) return receiver.length === 0; break;
+        case 'contains': if (args.length === 2) return Array.isArray(receiver) ? receiver.some(x => eq(x, args[1])) : typeof args[1] === 'string' && receiver.includes(args[1]); break;
       }
-      if (Array.isArray(o)) {
+      if (Array.isArray(receiver)) {
         switch (name) {
-          case 'push': if (args.length === 2) { o.push(args[1]); return undefined; } break;
-          case 'pop': if (args.length === 1) return o.length ? o.pop() : undefined; break;
-          case 'shift': if (args.length === 1) return o.length ? o.shift() : undefined; break;
-          case 'clear': if (args.length === 1) { o.length = 0; return undefined; } break;
-          case 'insert': if (args.length === 3 && typeof args[1] === 'bigint') { o.splice(Math.max(0, Math.min(o.length, k(args[1]))), 0, args[2]); return undefined; } break;
-          case 'remove': if (args.length === 2 && typeof args[1] === 'bigint') { const i = k(args[1]); return i >= 0 && i < o.length ? o.splice(i, 1)[0] : undefined; } break;
-          case 'truncate': if (args.length === 2 && typeof args[1] === 'bigint') { o.length = Math.max(0, Math.min(o.length, Number(args[1]))); return undefined; } break;
+          case 'push': if (args.length === 2) { receiver.push(args[1]); return undefined; } break;
+          case 'pop': if (args.length === 1) return receiver.length ? receiver.pop() : undefined; break;
+          case 'shift': if (args.length === 1) return receiver.length ? receiver.shift() : undefined; break;
+          case 'clear': if (args.length === 1) { receiver.length = 0; return undefined; } break;
+          case 'insert': if (args.length === 3 && typeof args[1] === 'bigint') { receiver.splice(Math.max(0, Math.min(receiver.length, k(args[1]))), 0, args[2]); return undefined; } break;
+          case 'remove': if (args.length === 2 && typeof args[1] === 'bigint') { const removeIndex = k(args[1]); return removeIndex >= 0 && removeIndex < receiver.length ? receiver.splice(removeIndex, 1)[0] : undefined; } break;
+          case 'truncate': if (args.length === 2 && typeof args[1] === 'bigint') { receiver.length = Math.max(0, Math.min(receiver.length, Number(args[1]))); return undefined; } break;
         }
       }
     }
     throw this.notFound(name, args, at);
   }
-  private tick(n: Node) {
-    if (++this.ops > this.host.budget) throw new ScriptError(`exceeded ${this.host.budget.toLocaleString('en-US').replace(/,/g, ' ')} operations`, n.line, n.col);
+  private tick(node: Node) {
+    if (++this.ops > this.host.budget) throw new ScriptError(`exceeded ${this.host.budget.toLocaleString('en-US').replace(/,/g, ' ')} operations`, node.line, node.col);
   }
-  private lookup(scope: Record<string, any>[], name: string, n: Node): Record<string, any> {
-    for (let i = scope.length - 1; i >= 0; i--) if (name in scope[i]) return scope[i];
-    throw new ScriptError(`variable '${name}' not found`, n.line, n.col);
+  private lookup(scope: Record<string, any>[], name: string, node: Node): Record<string, any> {
+    for (let scopeIndex = scope.length - 1; scopeIndex >= 0; scopeIndex--) if (name in scope[scopeIndex]) return scope[scopeIndex];
+    throw new ScriptError(`variable '${name}' not found`, node.line, node.col);
   }
-  private exec(n: Node, scope: Record<string, any>[]): any {
-    this.tick(n);
-    switch (n.k) {
+  private exec(node: Node, scope: Record<string, any>[]): any {
+    this.tick(node);
+    switch (node.k) {
       case 'block': {
         scope.push({});
         // a block's value is its last statement's (a function's result without return, with or without a ";")
-        try { let v: any; for (const s of n.body) v = this.exec(s, scope); return v; } finally { scope.pop(); }
+        try { let value: any; for (const statement of node.body) value = this.exec(statement, scope); return value; } finally { scope.pop(); }
       }
       case 'nop': return undefined;
-      case 'let': scope[scope.length - 1][n.name] = n.init ? this.eval(n.init, scope) : undefined; return undefined;
-      case 'expr': return this.eval(n.e, scope);
-      case 'if': return this.eval(n, scope);
+      case 'let': scope[scope.length - 1][node.name] = node.init ? this.eval(node.init, scope) : undefined; return undefined;
+      case 'expr': return this.eval(node.e, scope);
+      case 'if': return this.eval(node, scope);
       case 'while': {
         for (;;) {
-          if (n.cond && !this.truthy(this.eval(n.cond, scope), n.cond)) break;
-          try { this.exec(n.body, scope); } catch (e) { if (e instanceof Brk) break; if (e instanceof Cont) continue; throw e; }
+          if (node.cond && !this.truthy(this.eval(node.cond, scope), node.cond)) break;
+          try { this.exec(node.body, scope); } catch (e) { if (e instanceof Brk) break; if (e instanceof Cont) continue; throw e; }
         }
         return undefined;
       }
       case 'for': {
-        const it = this.eval(n.it, scope);
-        const run = (x: any) => {
-          scope.push({ [n.v]: x });
-          try { this.exec(n.body, scope); } catch (e) { if (e instanceof Brk) return false; if (!(e instanceof Cont)) throw e; } finally { scope.pop(); }
+        const iterable = this.eval(node.it, scope);
+        const run = (value: any) => {
+          scope.push({ [node.v]: value });
+          try { this.exec(node.body, scope); } catch (e) { if (e instanceof Brk) return false; if (!(e instanceof Cont)) throw e; } finally { scope.pop(); }
           return true;
         };
-        if (Array.isArray(it)) { for (const x of it.slice()) if (!run(x)) break; }
-        else if (it && it.__range) {
+        if (Array.isArray(iterable)) { for (const loopValue of iterable.slice()) if (!run(loopValue)) break; }
+        else if (iterable && iterable.__range) {
           // an i64 range yields i64s (a range of plain numbers from an older builtin yields numbers)
-          const big = typeof it.a === 'bigint';
-          const a = BigInt(it.a), b = BigInt(it.b) + (it.incl ? 1n : 0n);
-          for (let x = a; x < b; x++) if (!run(big ? x : Number(x))) break;
-        } else if (it && it.__step) {
+          const isBigInt = typeof iterable.a === 'bigint';
+          const rangeStart = BigInt(iterable.a), rangeEnd = BigInt(iterable.b) + (iterable.incl ? 1n : 0n);
+          for (let loopValue = rangeStart; loopValue < rangeEnd; loopValue++) if (!run(isBigInt ? loopValue : Number(loopValue))) break;
+        } else if (iterable && iterable.__step) {
           // range(from, to, step): packages/iter_basic.rs StepRange::next, an overflowing step ends it before its value
-          let cur = it.from, dir = it.dir;
+          let currentValue = iterable.from, dir = iterable.dir;
           while (dir !== 0) {
-            const v = cur, nx = stepAdd(cur, it.step);
-            if (nx === null) break;
-            cur = nx;
-            if ((dir > 0 && cur >= it.to) || (dir < 0 && cur <= it.to)) dir = 0;
-            if (!run(v)) break;
+            const value = currentValue, nextValue = stepAdd(currentValue, iterable.step);
+            if (nextValue === null) break;
+            currentValue = nextValue;
+            if ((dir > 0 && currentValue >= iterable.to) || (dir < 0 && currentValue <= iterable.to)) dir = 0;
+            if (!run(value)) break;
           }
-        } else throw new ScriptError('for-loop needs a range or an array', n.it.line, n.it.col);
+        } else throw new ScriptError('for-loop needs a range or an array', node.it.line, node.it.col);
         return undefined;
       }
-      case 'return': throw new Ret(n.e ? this.eval(n.e, scope) : undefined);
+      case 'return': throw new Ret(node.e ? this.eval(node.e, scope) : undefined);
       case 'break': throw new Brk();
       case 'continue': throw new Cont();
       case 'assign': {
-        let v = this.eval(n.v, scope);
-        if (n.op !== '=') v = this.binop(n.op.slice(0, -1), this.eval(n.target, scope), v, { line: n.opLine, col: n.opCol }, true);
-        const t = n.target;
-        if (t.k === 'id') { this.lookup(scope, t.name, t)[t.name] = v; return undefined; }
-        const o = this.eval(t.o, scope);
-        if (t.k === 'member') {
-          if (!o || typeof o !== 'object' || Array.isArray(o) || o.__range || o.__step) throw new ScriptError(`No writable property '${t.name}' - a setter is not registered for type '${typeName(o)}' to handle '${typeName(v)}'`, t.line, t.col);
-          o[t.name] = v; return undefined;
+        let value = this.eval(node.v, scope);
+        if (node.op !== '=') value = this.binop(node.op.slice(0, -1), this.eval(node.target, scope), value, { line: node.opLine, col: node.opCol }, true);
+        const targetNode = node.target;
+        if (targetNode.k === 'id') { this.lookup(scope, targetNode.name, targetNode)[targetNode.name] = value; return undefined; }
+        const receiver = this.eval(targetNode.o, scope);
+        if (targetNode.k === 'member') {
+          if (!receiver || typeof receiver !== 'object' || Array.isArray(receiver) || receiver.__range || receiver.__step) throw new ScriptError(`No writable property '${targetNode.name}' - a setter is not registered for type '${typeName(receiver)}' to handle '${typeName(value)}'`, targetNode.line, targetNode.col);
+          receiver[targetNode.name] = value; return undefined;
         }
-        const idx = this.eval(t.idx, scope);
-        if (Array.isArray(o)) { o[arrayIdx(o, idx, t.idx)] = v;
-        } else if (o && typeof o === 'object' && !o.__range && !o.__step) o[String(idx)] = v;
-        else throw new ScriptError(`cannot index ${typeName(o)}`, t.line, t.col);
+        const indexExpression = this.eval(targetNode.idx, scope);
+        if (Array.isArray(receiver)) { receiver[arrayIdx(receiver, indexExpression, targetNode.idx)] = value;
+        } else if (receiver && typeof receiver === 'object' && !receiver.__range && !receiver.__step) receiver[String(indexExpression)] = value;
+        else throw new ScriptError(`cannot index ${typeName(receiver)}`, targetNode.line, targetNode.col);
         return undefined;
       }
     }
-    throw new ScriptError(`unknown statement ${n.k}`, n.line, n.col);
+    throw new ScriptError(`unknown statement ${node.k}`, node.line, node.col);
   }
-  private truthy(v: any, n: Node): boolean {
-    if (typeof v !== 'boolean') throw new ScriptError(`expected a boolean condition, got ${typeName(v)}`, n.line, n.col);
-    return v;
+  private truthy(value: any, node: Node): boolean {
+    if (typeof value !== 'boolean') throw new ScriptError(`expected a boolean condition, got ${typeName(value)}`, node.line, node.col);
+    return value;
   }
   /** a binary operator as Rhai evaluates it (func/builtin.rs, then the packages' functions) */
-  private binop(op: string, a: any, b: any, n: { line: number; col: number }, assign = false): any {
+  private binop(op: string, left: any, right: any, location: { line: number; col: number }, assign = false): any {
     try {
-      const r = binary(op, a, b);
-      if (r !== NO_FN) return r;
+      const result = binary(op, left, right);
+      if (result !== NO_FN) return result;
     } catch (e) {
       if (e instanceof ArithErr) {
-        const at = assign || !this.fastOps;
-        throw new ScriptError(e.msg, at ? n.line : 0, at ? n.col : 0);
+        const withPosition = assign || !this.fastOps;
+        throw new ScriptError(e.msg, withPosition ? location.line : 0, withPosition ? location.col : 0);
       }
       throw e;
     }
-    throw new ScriptError(`Function not found: ${op} (${sigType(a)}, ${sigType(b)})`, n.line, n.col);
+    throw new ScriptError(`Function not found: ${op} (${sigType(left)}, ${sigType(right)})`, location.line, location.col);
   }
-  private eval(n: Node, scope: Record<string, any>[]): any {
-    this.tick(n);
-    switch (n.k) {
-      case 'lit': return n.v;
-      case 'id': return this.lookup(scope, n.name, n)[n.name];
-      case 'arr': return n.items.map((x: Node) => this.eval(x, scope));
-      case 'map': return Object.fromEntries(n.ent.map(([k, v]: [string, Node]) => [k, this.eval(v, scope)]));
+  private eval(node: Node, scope: Record<string, any>[]): any {
+    this.tick(node);
+    switch (node.k) {
+      case 'lit': return node.v;
+      case 'id': return this.lookup(scope, node.name, node)[node.name];
+      case 'arr': return node.items.map((x: Node) => this.eval(x, scope));
+      case 'map': return Object.fromEntries(node.ent.map(([k, v]: [string, Node]) => [k, this.eval(v, scope)]));
       case 'member': {
-        const o = this.eval(n.o, scope);
-        if ((Array.isArray(o) || typeof o === 'string') && n.name === 'len') return BigInt(o.length);
-        if ((Array.isArray(o) || typeof o === 'string') && n.name === 'is_empty') return o.length === 0;
+        const receiver = this.eval(node.o, scope);
+        if ((Array.isArray(receiver) || typeof receiver === 'string') && node.name === 'len') return BigInt(receiver.length);
+        if ((Array.isArray(receiver) || typeof receiver === 'string') && node.name === 'is_empty') return receiver.length === 0;
         // the getters of Rhai's number packages (x.floor, n.is_even ...)
-        if (typeof o === 'number' || typeof o === 'bigint') {
-          const r = GETTERS.has(n.name) ? stdCall(n.name, [o]) : NO_FN;
-          if (r !== NO_FN) return r;
+        if (typeof receiver === 'number' || typeof receiver === 'bigint') {
+          const result = GETTERS.has(node.name) ? stdCall(node.name, [receiver]) : NO_FN;
+          if (result !== NO_FN) return result;
         }
-        if (!o || typeof o !== 'object' || Array.isArray(o) || o.__range || o.__step) throw new ScriptError(`Unknown property '${n.name}' - a getter is not registered for type '${typeName(o)}'`, n.line, n.col);
+        if (!receiver || typeof receiver !== 'object' || Array.isArray(receiver) || receiver.__range || receiver.__step) throw new ScriptError(`Unknown property '${node.name}' - a getter is not registered for type '${typeName(receiver)}'`, node.line, node.col);
         // a map without the property gives () (Rhai without fail_on_invalid_map_property)
-        return Object.prototype.hasOwnProperty.call(o, n.name) ? o[n.name] : undefined;
+        return Object.prototype.hasOwnProperty.call(receiver, node.name) ? receiver[node.name] : undefined;
       }
       case 'index': {
-        const o = this.eval(n.o, scope), idx = this.eval(n.idx, scope);
-        if (Array.isArray(o)) return o[arrayIdx(o, idx, n.idx)];
-        if (o && typeof o === 'object' && !o.__range && !o.__step) { const key = String(idx); return Object.prototype.hasOwnProperty.call(o, key) ? o[key] : undefined; }
-        throw new ScriptError(`cannot index ${typeName(o)}`, n.line, n.col);
+        const receiver = this.eval(node.o, scope), indexExpression = this.eval(node.idx, scope);
+        if (Array.isArray(receiver)) return receiver[arrayIdx(receiver, indexExpression, node.idx)];
+        if (receiver && typeof receiver === 'object' && !receiver.__range && !receiver.__step) { const propertyKey = String(indexExpression); return Object.prototype.hasOwnProperty.call(receiver, propertyKey) ? receiver[propertyKey] : undefined; }
+        throw new ScriptError(`cannot index ${typeName(receiver)}`, node.line, node.col);
       }
       case 'un': {
-        const v = this.eval(n.e, scope);
-        if (n.op === '!') return !this.truthy(v, n.e);
-        if (typeof v === 'bigint') return n.op === '-' ? checkedNeg(v, n) : v;
-        if (typeof v === 'number') return n.op === '-' ? -v : v;
-        throw new ScriptError(`Function not found: ${n.op} (${sigType(v)})`, n.line, n.col);
+        const value = this.eval(node.e, scope);
+        if (node.op === '!') return !this.truthy(value, node.e);
+        if (typeof value === 'bigint') return node.op === '-' ? checkedNeg(value, node) : value;
+        if (typeof value === 'number') return node.op === '-' ? -value : value;
+        throw new ScriptError(`Function not found: ${node.op} (${sigType(value)})`, node.line, node.col);
       }
       case 'bin': {
-        if (n.op === '&&') return this.truthy(this.eval(n.l, scope), n.l) && this.truthy(this.eval(n.r, scope), n.r);
-        if (n.op === '||') return this.truthy(this.eval(n.l, scope), n.l) || this.truthy(this.eval(n.r, scope), n.r);
-        return this.binop(n.op, this.eval(n.l, scope), this.eval(n.r, scope), n);
+        if (node.op === '&&') return this.truthy(this.eval(node.l, scope), node.l) && this.truthy(this.eval(node.r, scope), node.r);
+        if (node.op === '||') return this.truthy(this.eval(node.l, scope), node.l) || this.truthy(this.eval(node.r, scope), node.r);
+        return this.binop(node.op, this.eval(node.l, scope), this.eval(node.r, scope), node);
       }
-      case 'call': return this.invoke(n.name, n.args.map((a: Node) => this.eval(a, scope)), n);
-      case 'blockx': return this.exec(n.b, scope);
+      case 'call': return this.invoke(node.name, node.args.map((a: Node) => this.eval(a, scope)), node);
+      case 'blockx': return this.exec(node.b, scope);
       case 'interp': {
         // eval/expr.rs InterpolatedString: a string as it is, any other value by its to_string
-        let s = '';
-        for (const x of n.segs) {
-          if (typeof x === 'string') { s += x; continue; }
-          const v = this.eval(x, scope);
-          s += typeof v === 'string' ? v : toStr(v);
+        let text = '';
+        for (const x of node.segs) {
+          if (typeof x === 'string') { text += x; continue; }
+          const value = this.eval(x, scope);
+          text += typeof value === 'string' ? value : toStr(value);
         }
-        return s;
+        return text;
       }
       case 'if': {
-        if (this.truthy(this.eval(n.cond, scope), n.cond)) return this.exec(n.then, scope);
-        return n.els ? (n.els.k === 'if' ? this.eval(n.els, scope) : this.exec(n.els, scope)) : undefined;
+        if (this.truthy(this.eval(node.cond, scope), node.cond)) return this.exec(node.then, scope);
+        return node.els ? (node.els.k === 'if' ? this.eval(node.els, scope) : this.exec(node.els, scope)) : undefined;
       }
     }
-    throw new ScriptError(`unknown expression ${n.k}`, n.line, n.col);
+    throw new ScriptError(`unknown expression ${node.k}`, node.line, node.col);
   }
 }
 
 /** an array position as Rhai takes it (negative from the end), its errors at the index expression */
-function arrayIdx(o: any[], idx: any, at: Node): number {
-  if (typeof idx !== 'bigint') throw new ScriptError(`Data type incorrect: ${typeName(idx)} (expecting i64)`, at.line, at.col);
-  const k = idx < 0n ? BigInt(o.length) + idx : idx;
-  if (k < 0n || k >= BigInt(o.length)) throw new ScriptError(`Array index ${idx} out of bounds: only ${o.length} element${o.length === 1 ? '' : 's'} in array`, at.line, at.col);
-  return Number(k);
+function arrayIdx(array: any[], index: any, location: Node): number {
+  if (typeof index !== 'bigint') throw new ScriptError(`Data type incorrect: ${typeName(index)} (expecting i64)`, location.line, location.col);
+  const normalizedIndex = index < 0n ? BigInt(array.length) + index : index;
+  if (normalizedIndex < 0n || normalizedIndex >= BigInt(array.length)) throw new ScriptError(`Array index ${index} out of bounds: only ${array.length} element${array.length === 1 ? '' : 's'} in array`, location.line, location.col);
+  return Number(normalizedIndex);
 }
 
 // ------------------------------------------------------------------ Rhai's operators on its types
@@ -705,17 +705,17 @@ function fcmp(op: string, x: number, y: number): boolean {
 const isNum = (v: any) => typeof v === 'number' || typeof v === 'bigint';
 const kind = (v: any) => (v === undefined || v === null ? 'unit' : Array.isArray(v) ? 'array' : typeof v === 'object' ? (v.__range ? (v.incl ? 'rangei' : 'range') : 'map') : typeof v);
 /** Rhai's == of two values (arrays and maps element by element, i64 and f64 compared as f64, other mixed types unequal) */
-function eq(a: any, b: any): boolean {
-  if (typeof a === 'bigint' && typeof b === 'bigint') return a === b;
-  if (isNum(a) && isNum(b)) return fcmp('==', Number(a), Number(b));
-  const ka = kind(a), kb = kind(b);
+function eq(left: any, right: any): boolean {
+  if (typeof left === 'bigint' && typeof right === 'bigint') return left === right;
+  if (isNum(left) && isNum(right)) return fcmp('==', Number(left), Number(right));
+  const ka = kind(left), kb = kind(right);
   if (ka !== kb) return false;
   switch (ka) {
     case 'unit': return true;
-    case 'array': return a.length === b.length && a.every((x: any, i: number) => eq(x, b[i]));
-    case 'map': { const k1 = Object.keys(a), k2 = Object.keys(b); return k1.length === k2.length && k1.every(k => Object.prototype.hasOwnProperty.call(b, k) && eq(a[k], b[k])); }
-    case 'range': case 'rangei': return a.a === b.a && a.b === b.b;
-    default: return a === b;
+    case 'array': return left.length === right.length && left.every((item: any, index: number) => eq(item, right[index]));
+    case 'map': { const keysA = Object.keys(left), keysB = Object.keys(right); return keysA.length === keysB.length && keysA.every(mapKey => Object.prototype.hasOwnProperty.call(right, mapKey) && eq(left[mapKey], right[mapKey])); }
+    case 'range': case 'rangei': return left.a === right.a && left.b === right.b;
+    default: return left === right;
   }
 }
 function arith(msg: string): never { throw new ArithErr(msg); }

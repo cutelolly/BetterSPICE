@@ -15,8 +15,8 @@ const PI = Math.PI;
 /** motors.rs shape: the back-EMF shape and its derivative */
 function shape(trap: boolean, x: number): [number, number] {
   if (trap) {
-    const k = 3, s = Math.sin(x), t = Math.tanh(k * s), n = Math.tanh(k);
-    return [t / n, k * (1 - t * t) * Math.cos(x) / n];
+    const steep = 3, sine = Math.sin(x), tanhVal = Math.tanh(steep * sine), tanhNorm = Math.tanh(steep);
+    return [tanhVal / tanhNorm, steep * (1 - tanhVal * tanhVal) * Math.cos(x) / tanhNorm];
   }
   return [Math.sin(x), Math.cos(x)];
 }
@@ -37,17 +37,17 @@ class Bldc extends Dev {
   halls: [Contact, number][] = []; hallBits = 0; hall = false;
   hw = new Hist(); hth = new Hist(); hl = [new Hist(), new Hist(), new Hist()];
   setup() {
-    const p = this.part, v = p.variant, n = this.n;
-    if (v !== undefined && !VARIANTS.includes(v)) {
+    const p = this.part, variant = p.variant, nodes = this.n;
+    if (variant !== undefined && !VARIANTS.includes(variant)) {
       this.ok = false; this.open = true; this.nInternal = 0; this.nBranch = 0;
-      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (bldc) variant ${v} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.`, severity: 'error' }];
+      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (bldc) variant ${variant} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.`, severity: 'error' }];
       return;
     }
-    const hall = v === 'hall';
-    this.ok = n.length === (hall ? 8 : 3);
+    const hallVariant = variant === 'hall';
+    this.ok = nodes.length === (hallVariant ? 8 : 3);
     if (!this.ok) {
       this.open = true; this.nInternal = 0; this.nBranch = 0;
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for bldc variant ${v} with ${n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for bldc variant ${variant} with ${nodes.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       return;
     }
     // Bldc::update: a value set while running changes only the load torque
@@ -59,8 +59,8 @@ class Bldc extends Dev {
     // line-to-line peak of the shape (sqrt 3 for a sine, 2 tanh(3 sqrt 3 / 2) / tanh 3 for the trapezoid)
     this.trap = (str(p, 'emf') ?? 'trap') === 'trap'; this.tLoad = num(p, 't_load', 0);
     this.ke = 60 / (2 * PI * num(p, 'kv', 1000)) / (this.trap ? 1.9878008365912798 : Math.sqrt(3)); this.pp = num(p, 'poles', 14) / 2;
-    this.hall = hall;
-    this.halls = hall ? [0, 1, 2].map(k => [new Contact(n[3 + k], n[7], 50, 1e9, T_EDGE, false), 3 + k] as [Contact, number]) : [];
+    this.hall = hallVariant;
+    this.halls = hallVariant ? [0, 1, 2].map(k => [new Contact(nodes[3 + k], nodes[7], 50, 1e9, T_EDGE, false), 3 + k] as [Contact, number]) : [];
     this.hallBits = 0;
     this.built = true;
   }
@@ -68,61 +68,61 @@ class Bldc extends Dev {
   get thn() { return this.internal[1]; }
   get star() { return this.internal[2]; }
   bits(c: Ctx) {
-    const te = this.pp * nv(c, this.thn);
-    let b = 0;
-    for (let k = 0; k < 3; k++) if (Math.sin(te - k * 2 * PI / 3) > 0) b |= 1 << k;
-    return b;
+    const elecAngle = this.pp * nv(c, this.thn);
+    let bits = 0;
+    for (let k = 0; k < 3; k++) if (Math.sin(elecAngle - k * 2 * PI / 3) > 0) bits |= 1 << k;
+    return bits;
   }
   stampNL(c: Ctx) {
     if (!this.ok) return;
-    const rw = row(this.wn), rt = row(this.thn), om = nv(c, this.wn), th = nv(c, this.thn), locked = !!c.dc;
+    const rw = row(this.wn), rt = row(this.thn), omega = nv(c, this.wn), theta = nv(c, this.thn), atRest = !!c.dc;
     // the rotor: J dw/dt + b w (held at rest at the DC point), dth/dt = w
-    if (locked) at(c, rw, rw, 1);
+    if (atRest) at(c, rw, rw, 1);
     else {
-      const q = this.j * om, a0 = ag0(c);
+      const flux = this.j * omega, a0 = ag0(c);
       at(c, rw, rw, this.b + a0 * this.j);
-      c.z[rw] -= this.hw.cq(c, q) - a0 * q;
+      c.z[rw] -= this.hw.cq(c, flux) - a0 * flux;
     }
     if (c.dc) at(c, rt, rt, 1);
     else {
       const a0 = ag0(c);
       at(c, rt, rt, a0); at(c, rt, rw, -1);
-      c.z[rt] -= this.hth.cq(c, th) - a0 * th;
+      c.z[rt] -= this.hth.cq(c, theta) - a0 * theta;
     }
-    let tTh = 0, t0 = 0;
+    let torqueTh = 0, torque = 0;
     for (let k = 0; k < 3; k++) {
-      const br = this.br + k, ra = row(this.n[k]), rs = row(this.star);
+      const branch = this.br + k, rowA = row(this.n[k]), rowStar = row(this.star);
       // the winding (common.rs Coil): V(a) - V(star) - r i - L di/dt
-      at(c, ra, br, 1); at(c, rs, br, -1); at(c, br, ra, 1); at(c, br, rs, -1);
-      const i = c.x[br], f0 = this.l * i, a0 = c.dc ? 0 : ag0(c);
-      at(c, br, br, -(Math.max(this.r, 1e-6) + a0 * this.l));
-      if (!c.dc) c.z[br] += this.hl[k].cq(c, f0) - a0 * f0;
-      if (locked) continue;
-      const x = this.pp * th - k * 2 * PI / 3, [f, df] = shape(this.trap, x);
+      at(c, rowA, branch, 1); at(c, rowStar, branch, -1); at(c, branch, rowA, 1); at(c, branch, rowStar, -1);
+      const phaseI = c.x[branch], flux0 = this.l * phaseI, a0 = c.dc ? 0 : ag0(c);
+      at(c, branch, branch, -(Math.max(this.r, 1e-6) + a0 * this.l));
+      if (!c.dc) c.z[branch] += this.hl[k].cq(c, flux0) - a0 * flux0;
+      if (atRest) continue;
+      const ang = this.pp * theta - k * 2 * PI / 3, [emf, emfDot] = shape(this.trap, ang);
       // e = ke w f(x)
-      const e0 = this.ke * om * f, dew = this.ke * f, det = this.ke * om * df * this.pp;
-      at(c, br, rw, -dew); at(c, br, rt, -det);
-      c.z[br] += e0 - dew * om - det * th;
+      const emf0 = this.ke * omega * emf, dEmfDw = this.ke * emf, dEmfDth = this.ke * omega * emfDot * this.pp;
+      at(c, branch, rw, -dEmfDw); at(c, branch, rt, -dEmfDth);
+      c.z[branch] += emf0 - dEmfDw * omega - dEmfDth * theta;
       // the torque ke f i
-      at(c, rw, br, -this.ke * f);
-      t0 += this.ke * f * i;
-      tTh += this.ke * df * this.pp * i;
+      at(c, rw, branch, -this.ke * emf);
+      torque += this.ke * emf * phaseI;
+      torqueTh += this.ke * emfDot * this.pp * phaseI;
     }
-    if (!locked) {
+    if (!atRest) {
       // the angle's part of the torque (the current's is in the matrix)
-      at(c, rw, rt, -tTh);
-      c.z[rw] += t0 - tTh * th - t0;
+      at(c, rw, rt, -torqueTh);
+      c.z[rw] += torque - torqueTh * theta - torque;
       if (this.tLoad !== 0) {
-        const tt = Math.tanh(om / 0.5), tl = this.tLoad * tt, dtl = this.tLoad * (1 - tt * tt) / 0.5;
-        at(c, rw, rw, dtl);
-        c.z[rw] -= tl - dtl * om;
+        const tanhW = Math.tanh(omega / 0.5), loadT = this.tLoad * tanhW, dLoadT = this.tLoad * (1 - tanhW * tanhW) / 0.5;
+        at(c, rw, rw, dLoadT);
+        c.z[rw] -= loadT - dLoadT * omega;
       }
     }
     // motors.rs Bldc::load: the Hall sensors and their supply load the DC point too (only the rotor is held there)
-    for (const [k] of this.halls) k.stamp(c);
+    for (const [sw] of this.halls) sw.stamp(c);
     if (this.hall) {
-      const a = this.n[6], g = this.n[7], v = nv(c, a) - nv(c, g), tt = Math.tanh(v / 0.2), gg = 5e-3 * (1 - tt * tt) / 0.2;
-      stG(c, a, g, gg); stI(c, a, g, 5e-3 * tt - gg * v);
+      const aPin = this.n[6], gPin = this.n[7], volt = nv(c, aPin) - nv(c, gPin), tanhV = Math.tanh(volt / 0.2), conductance = 5e-3 * (1 - tanhV * tanhV) / 0.2;
+      stG(c, aPin, gPin, conductance); stI(c, aPin, gPin, 5e-3 * tanhV - conductance * volt);
     }
   }
   event(c: Ctx) { return this.ok && !c.dc && this.hall && this.bits(c) !== this.hallBits; }
@@ -131,33 +131,33 @@ class Bldc extends Dev {
     this.hw.accept(c, this.j * nv(c, this.wn));
     this.hth.accept(c, nv(c, this.thn));
     for (let k = 0; k < 3; k++) this.hl[k].accept(c, this.l * c.x[this.br + k]);
-    let ch = false;
+    let changed = false;
     if (this.hall) {
-      const b = this.bits(c);
-      if (b !== this.hallBits || c.dc) {
+      const bits = this.bits(c);
+      if (bits !== this.hallBits || c.dc) {
         // Rust reports a change on every accept at the DC point (its op_from then solves the same point again up to 20
         // times, its cycle check skipped when no part has a saved state); here only a real one, so the rounds end at the
         // same point without the JS engine's cycle warning
-        ch = b !== this.hallBits || this.halls.some(([k], q) => k.closed() !== (((b >> q) & 1) === 0));
-        this.hallBits = b;
-        this.halls.forEach(([k], q) => {
+        changed = bits !== this.hallBits || this.halls.some(([sw], idx) => sw.closed() !== (((bits >> idx) & 1) === 0));
+        this.hallBits = bits;
+        this.halls.forEach(([sw], idx) => {
           // open drain: low (closed) when the sensor reads 0
-          const closed = ((b >> q) & 1) === 0;
-          if (c.dc) k.setNow(closed); else if (k.closed() !== closed) k.go(c.t, closed, 0);
+          const closed = ((bits >> idx) & 1) === 0;
+          if (c.dc) sw.setNow(closed); else if (sw.closed() !== closed) sw.go(c.t, closed, 0);
         });
       }
-      for (const [k] of this.halls) if (k.accept(c.t)) ch = true;
+      for (const [sw] of this.halls) if (sw.accept(c.t)) changed = true;
     }
-    if (ch) this.changed = true;
+    if (changed) this.changed = true;
     const out = this.n.map(() => 0);
     for (let k = 0; k < 3; k++) out[k] = c.x[this.br + k];
-    for (const [k, pin] of this.halls) { const i = k.current(c); out[pin] += i; out[7] -= i; }
+    for (const [sw, pin] of this.halls) { const i = sw.current(c); out[pin] += i; out[7] -= i; }
     if (this.hall) { const i = 5e-3 * Math.tanh((nv(c, this.n[6]) - nv(c, this.n[7])) / 0.2); out[6] += i; out[7] -= i; }
     this.pinI = out;
-    const th = nv(c, this.thn);
-    let t = 0;
-    for (let k = 0; k < 3; k++) t += this.ke * shape(this.trap, this.pp * th - k * 2 * PI / 3)[0] * c.x[this.br + k];
-    this.ex = { rpm: nv(c, this.wn) * 60 / (2 * PI), torque: t, angle: th * 180 / PI };
+    const theta = nv(c, this.thn);
+    let torque = 0;
+    for (let k = 0; k < 3; k++) torque += this.ke * shape(this.trap, this.pp * theta - k * 2 * PI / 3)[0] * c.x[this.br + k];
+    this.ex = { rpm: nv(c, this.wn) * 60 / (2 * PI), torque, angle: theta * 180 / PI };
   }
   lte(c: Ctx, o: LteRec) {
     if (!this.ok) return;

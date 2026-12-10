@@ -26,10 +26,10 @@ class Xo extends Dev {
   diags: Wd[] = [];
   setup() {
     const prev = this.built && this.ok ? this.save() : null;
-    const p = this.part, v = p.variant;
+    const part = this.part, variantName = part.variant;
     this.loadDiags = [];
-    if (v !== undefined && !VARIANTS.includes(v)) {
-      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (xo) variant ${v} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.` }];
+    if (variantName !== undefined && !VARIANTS.includes(variantName)) {
+      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (xo) variant ${variantName} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.` }];
       this.ok = false; this.open = true; return;
     }
     if (this.n.length !== 4) {
@@ -37,16 +37,16 @@ class Xo extends Dev {
       this.ok = false; this.open = true; return;
     }
     this.ok = true;
-    this.kind = v === 'tcxo' ? 'tcxo' : v === 'vcxo' ? 'vcxo' : 'square';
-    this.freq = num(p, 'freq', 25e6) * (1 + num(p, 'ppm', 0) * 1e-6);
-    this.vddMin = num(p, 'vdd_min', 1.6); this.idd = num(p, 'idd', 5e-3); this.duty = num(p, 'duty', 0.5); this.rout = num(p, 'rout', 30);
-    this.startup = num(p, 'startup', 2e-3); this.enMode = num(p, 'en_mode', 1) >= 0.5; this.vpp = num(p, 'vpp', 0.8); this.pull = num(p, 'pull', 100);
-    const j = num(p, 'jitter', 0); this.jitter = Number.isNaN(j) ? 0 : Math.max(j, 0);
+    this.kind = variantName === 'tcxo' ? 'tcxo' : variantName === 'vcxo' ? 'vcxo' : 'square';
+    this.freq = num(part, 'freq', 25e6) * (1 + num(part, 'ppm', 0) * 1e-6);
+    this.vddMin = num(part, 'vdd_min', 1.6); this.idd = num(part, 'idd', 5e-3); this.duty = num(part, 'duty', 0.5); this.rout = num(part, 'rout', 30);
+    this.startup = num(part, 'startup', 2e-3); this.enMode = num(part, 'en_mode', 1) >= 0.5; this.vpp = num(part, 'vpp', 0.8); this.pull = num(part, 'pull', 100);
+    const jitterRaw = num(part, 'jitter', 0); this.jitter = Number.isNaN(jitterRaw) ? 0 : Math.max(jitterRaw, 0);
     // FNV-1a style fold over the id's UTF-8 bytes, wrapping
-    let h = 0x9E3779B97F4A7C15n;
-    for (const b of new TextEncoder().encode(this.id)) h = ((h ^ BigInt(b)) * 0x100000001B3n) & M64;
-    this.rng = h;
-    this.edge = new Edge(0, num(p, 'tr', 2e-9));
+    let hash = 0x9E3779B97F4A7C15n;
+    for (const byte of new TextEncoder().encode(this.id)) hash = ((hash ^ BigInt(byte)) * 0x100000001B3n) & M64;
+    this.rng = hash;
+    this.edge = new Edge(0, num(part, 'tr', 2e-9));
     this.on = false; this.tOn = 0; this.running = false; this.tNext = Infinity; this.period = 1 / this.freq; this.phase0 = 0; this.tAcc = 0;
     this.warned = false; this.diags = [];
     // a value set on a built module rebuilds it with its state (Xo has no update: live.rs edit keeps save / restore)
@@ -67,8 +67,8 @@ class Xo extends Dev {
       this.rng = (this.rng * 6364136223846793005n + 1442695040888963407n) & M64;
       return (Number(this.rng >> 11n) + 0.5) / 2 ** 53;
     };
-    const a = u(), b = u();
-    return Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * b);
+    const u1 = u(), u2 = u();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
   }
   freqNow(c: Ctx) {
     if (this.kind !== 'vcxo') return this.freq;
@@ -76,8 +76,8 @@ class Xo extends Dev {
     return this.freq * (1 + this.pull * 1e-6 * (vc - 0.5 * vdd) / (0.5 * vdd));
   }
   nextPeriod(c: Ctx) {
-    const t0 = 1 / this.freqNow(c);
-    return this.jitter > 0 ? Math.max(t0 + this.jitter * this.gauss(), 0.5 * t0) : t0;
+    const nominal = 1 / this.freqNow(c);
+    return this.jitter > 0 ? Math.max(nominal + this.jitter * this.gauss(), 0.5 * nominal) : nominal;
   }
   /** (gout, s, off) of the output at t */
   drive(t: number): [number, number, number] {
@@ -88,11 +88,11 @@ class Xo extends Dev {
   pinG() { return this.kind === 'vcxo' ? 1e-6 : 1e-5; }
   stampA(c: Ctx) {
     if (!this.ok) return;
-    const [, g, o, v] = this.n, [gout, s] = this.drive(c.t);
-    const rows = [o, v, g], w = [1, -s, -(1 - s)], jr = [gout, -gout * s, -gout * (1 - s)];
+    const [, gnd, out, vddNode] = this.n, [gout, s] = this.drive(c.t);
+    const rows = [out, vddNode, gnd], w = [1, -s, -(1 - s)], jr = [gout, -gout * s, -gout * (1 - s)];
     for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) at(c, row(rows[r]), row(rows[k]), w[r] * jr[k]);
     // EN internal pull-up (100 k) to VDD / VC input (1 M) to GND
-    stG(c, this.n[0], this.kind === 'vcxo' ? g : v, this.pinG());
+    stG(c, this.n[0], this.kind === 'vcxo' ? gnd : vddNode, this.pinG());
   }
   stampZ(c: Ctx) {
     if (!this.ok) return;
@@ -104,9 +104,9 @@ class Xo extends Dev {
   stampNL(c: Ctx) {
     if (!this.ok) return;
     // the supply current, smooth at low voltage
-    const a = this.n[3], b = this.n[1], vs = nv(c, a) - nv(c, b), idd = this.on ? this.idd : this.idd * 0.01;
-    const th = Math.tanh(vs / 0.2), gs = idd * (1 - th * th) / 0.2;
-    stG(c, a, b, gs); stI(c, a, b, idd * th - gs * vs);
+    const vddNode = this.n[3], gndNode = this.n[1], vSupply = nv(c, vddNode) - nv(c, gndNode), idd = this.on ? this.idd : this.idd * 0.01;
+    const tanhV = Math.tanh(vSupply / 0.2), gSupply = idd * (1 - tanhV * tanhV) / 0.2;
+    stG(c, vddNode, gndNode, gSupply); stI(c, vddNode, gndNode, idd * tanhV - gSupply * vSupply);
   }
   event(c: Ctx) { return this.ok && !c.dc && this.enabled(c) !== this.on; }
   accept(c: Ctx) {
@@ -127,7 +127,7 @@ class Xo extends Dev {
       if (this.on && t >= this.tNext - eps) {
         if (!this.running) {
           this.running = true; this.phase0 = t; this.period = 1 / this.freqNow(c);
-          const e = new Edge(0, this.edge.tr); e.t0 = -1; this.edge = e;
+          const freshEdge = new Edge(0, this.edge.tr); freshEdge.t0 = -1; this.edge = freshEdge;
         }
         if (this.kind === 'tcxo') this.tNext = Infinity;
         else {
@@ -144,13 +144,13 @@ class Xo extends Dev {
     this.pins(c);
   }
   pins(c: Ctx) {
-    const [, g, o, v] = this.n, [gout, s, off] = this.drive(this.tAcc);
-    const i = gout * (nv(c, o) - s * nv(c, v) - (1 - s) * nv(c, g) - off);
+    const [, gnd, out, vddNode] = this.n, [gout, s, off] = this.drive(this.tAcc);
+    const i = gout * (nv(c, out) - s * nv(c, vddNode) - (1 - s) * nv(c, gnd) - off);
     const idd = (this.on ? this.idd : this.idd * 0.01) * Math.tanh(this.vdd(c) / 0.2);
-    const ip = (nv(c, this.n[0]) - nv(c, this.kind === 'vcxo' ? g : v)) * this.pinG();
-    const out = [ip, -(1 - s) * i - idd, i, -s * i + idd];
-    if (this.kind === 'vcxo') out[1] -= ip; else out[3] -= ip;
-    this.pinI = out;
+    const ip = (nv(c, this.n[0]) - nv(c, this.kind === 'vcxo' ? gnd : vddNode)) * this.pinG();
+    const pinCurrents = [ip, -(1 - s) * i - idd, i, -s * i + idd];
+    if (this.kind === 'vcxo') pinCurrents[1] -= ip; else pinCurrents[3] -= ip;
+    this.pinI = pinCurrents;
   }
   nextBreakpoint(t: number) { return Math.min(this.tNext > t ? this.tNext : Infinity, this.edge.nextBreakpoint(t)); }
   maxStep() { return this.kind === 'tcxo' ? 1 / (40 * this.freq) : Infinity; }
@@ -158,10 +158,10 @@ class Xo extends Dev {
   save() { const e = this.edge; return this.ok ? [this.on ? 1 : 0, this.tOn, this.running ? 1 : 0, this.tNext, this.period, this.phase0, e.from, e.target, e.t0, this.warned ? 1 : 0] : null; }
   restore(s: any) {
     if (!this.ok || !Array.isArray(s) || s.length < 10) return;
-    const [on, tOn, run, tNext, per, ph, from, target, t0, w] = s;
-    this.on = on !== 0; this.tOn = tOn; this.running = run !== 0; this.tNext = tNext; this.period = per; this.phase0 = ph;
-    const e = new Edge(0, this.edge.tr); e.from = from; e.target = target; e.t0 = t0; this.edge = e;
-    this.warned = w !== 0;
+    const [onFlag, tOnSaved, runningFlag, nextBreak, periodSaved, phaseSaved, fromLevel, targetLevel, edgeT0, warnedFlag] = s;
+    this.on = onFlag !== 0; this.tOn = tOnSaved; this.running = runningFlag !== 0; this.tNext = nextBreak; this.period = periodSaved; this.phase0 = phaseSaved;
+    const restoredEdge = new Edge(0, this.edge.tr); restoredEdge.from = fromLevel; restoredEdge.target = targetLevel; restoredEdge.t0 = edgeT0; this.edge = restoredEdge;
+    this.warned = warnedFlag !== 0;
   }
   // the states change only at accept: a turned-down step has nothing of the module to undo
   snap() { return null; }

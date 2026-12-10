@@ -4,7 +4,7 @@
 // multipliers from the digitised charts (NinjaCalc fits): board thickness 24.93 t^-0.755 (t in mil), plane distance
 // 0.00313 d + 0.4045 (d in mil), laminate conductivity -1.421 k + 1.196 (k in BTU/(h ft F)). An area multiplier m becomes
 // a rise multiplier m^(-b) at a fixed width.
-import { MIL, MU0, RHO, CVCU, rhoT, skinDepth, kAdi, bisect, clamp, verdict, eng, pct, n3, mm, um, degC, type ChkRow } from '../pcbphys';
+import { MIL, MU0, RHO, CVCU, rhoT, kAdi, bisect, clamp, verdict, eng, pct, n3, mm, degC, type ChkRow } from '../pcbphys';
 
 export type TrState = Record<string, any>;
 export const trDefaults = (): TrState => ({ tab: 'design', mode: 'size', layer: 'ext', oz: 1, plating: 25e-6, thk: 'min', plane: 'yes', I: 8, n: 1, Iac: 1, fac: 400e3, dT: 20, Ta: 50, Tmax: 105, L: 0.06, w: 2.5e-3, etch: 0.04e-3, tb: 1.6e-3, pd: 0.2e-3, kd: 0.25, wmin: 0.15e-3, Vs: 12, dropMax: 2, Ip: 100, tp: 20e-3, Tlim: 160 });

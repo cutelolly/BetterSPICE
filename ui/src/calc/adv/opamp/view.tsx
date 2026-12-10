@@ -331,7 +331,7 @@ function Picker({ o, r, lib, set, use, place, full }: { o: OpampState; r: OpampR
     filters={filters} table={table} detail={detail} bottomLeft={budgetTop} bottomRight={how} />;
 }
 function Detail({ x, o, use, place, setPlace }: { x: Ranked; o: OpampState; use: (q: OpPart) => void; place: (q: OpPart) => void; setPlace: (on: boolean) => void }) {
-  const q = x.q, b = q.bench, f = q.fig, v = x.pf.v, t = x.pf.tags, mx = o.basis === 'max', span = o.vp - o.vn, over = !!q.rating?.vsmax && q.rating.vsmax < span, r = x.r;
+  const q = x.q, b = q.bench, f = q.fig, v = x.pf.v, mx = o.basis === 'max', span = o.vp - o.vn, over = !!q.rating?.vsmax && q.rating.vsmax < span, r = x.r;
   const T = (s: SrcTag) => <Tag src={s} />, NIC = <Tag src={{ c: 'a', t: 'not in catalog' }} />;
   const rows: { k: string; v: any }[] = [
     { k: 'Supply rating', v: q.rating?.vsmax ? <>{q.rating.vsmax} {tr('V total')}{T(q.rating.src === 'h' ? 'h' : 'd')}{over ? <span class="bad"> {tr('below')} {eng(span, 'V')}</span> : null}</> : NIC },

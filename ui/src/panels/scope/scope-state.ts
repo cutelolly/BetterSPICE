@@ -5,7 +5,7 @@ import { activeScope, scopeCount, scopeOptsAll, optsOf } from './scope-options';
 import { running, traces, scopeFocus, scrubTime } from '@/state/sim';
 import { scope } from '@/shell/adapters';
 import type { TraceRecord } from '@/state/trace-record';
-import { tr, trf } from '@/i18n/tr';
+import { trf } from '@/i18n/tr';
 
 export const scopeCursors = signal(false);
 export const scopeZoom = signal<{ n: number; dir: 1 | -1 }>({ n: 0, dir: 1 });

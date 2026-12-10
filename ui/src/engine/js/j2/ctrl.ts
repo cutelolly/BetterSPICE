@@ -5,7 +5,6 @@
 // (on_comp at the located crossing), on_edge (every input a digital input at vref / 2), dout, dac, log / print, the Q15
 // helpers. Every PWM edge, timer, trigger and sample instant is a breakpoint; comparator and edge crossings are events.
 // Pins: in0..in(N-1), out0..out(M-1), gnd. The mcu with a Rhai program on a pinmap (mcu-gpio.ts McuAlt) runs on it.
-import type { BscPart } from '../../types';
 import { Dev, Edge, nv, stG, stI, type Ctx, type ParamSpec } from '../devices';
 import { Script, ScriptError, NO_FN, toStr, f64ToI64, rustMax, rustMin } from '../rhai';
 import { Thresh } from './dac';
@@ -13,40 +12,40 @@ import { reached, atInstant } from './fsm';
 import { eng } from './mcu-pins';
 
 const MAX_OPS = 100000;
-const pnum = (sp: Record<string, any>, k: string, d: number) => { const v = sp[k]; return v === undefined || v === null || v === '' || !isFinite(Number(v)) ? d : Number(v); };
+const pnum = (params: Record<string, any>, key: string, defaultValue: number) => { const rawValue = params[key]; return rawValue === undefined || rawValue === null || rawValue === '' || !isFinite(Number(rawValue)) ? defaultValue : Number(rawValue); };
 /** ctrl.rs num_of: an f64 or an i64 as f64 (a bool as 0 / 1), NaN for anything else */
-const numOf = (d: unknown) => (typeof d === 'number' ? d : typeof d === 'bigint' ? Number(d) : typeof d === 'boolean' ? (d ? 1 : 0) : NaN);
-const boolOf = (d: unknown) => (typeof d === 'boolean' ? d : numOf(d) > 0.5);
-const isMap = (m: unknown): m is Record<string, unknown> => !!m && typeof m === 'object' && !Array.isArray(m) && !(m as { __range?: boolean }).__range;
-const mapNum = (m: any, k: string) => { if (!isMap(m) || !(k in m)) return null; const x = numOf(m[k]); return Number.isFinite(x) ? x : null; };
+const numOf = (value: unknown) => (typeof value === 'number' ? value : typeof value === 'bigint' ? Number(value) : typeof value === 'boolean' ? (value ? 1 : 0) : NaN);
+const boolOf = (value: unknown) => (typeof value === 'boolean' ? value : numOf(value) > 0.5);
+const isMap = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value) && !(value as { __range?: boolean }).__range;
+const mapNum = (map: any, key: string) => { if (!isMap(map) || !(key in map)) return null; const numberValue = numOf(map[key]); return Number.isFinite(numberValue) ? numberValue : null; };
 /** an i64 parameter of a registered function (ctrl.rs `ch: i64`): any other type finds no function, as in Rhai */
-const int = (v: unknown) => { if (typeof v !== 'bigint') throw NO_FN; return Number(v); };
-const i64 = (v: unknown) => { if (typeof v !== 'bigint') throw NO_FN; return v; };
-const f64 = (v: unknown) => { if (typeof v !== 'number') throw NO_FN; return v; };
+const int = (value: unknown) => { if (typeof value !== 'bigint') throw NO_FN; return Number(value); };
+const i64 = (value: unknown) => { if (typeof value !== 'bigint') throw NO_FN; return value; };
+const f64 = (value: unknown) => { if (typeof value !== 'number') throw NO_FN; return value; };
 /** an f64 or i64 parameter of the functions ctrl.rs registers for both (sqrt, exp, ln, sin, cos) */
-const fi = (v: unknown) => { if (typeof v === 'number') return v; if (typeof v === 'bigint') return Number(v); throw NO_FN; };
+const fi = (value: unknown) => { if (typeof value === 'number') return value; if (typeof value === 'bigint') return Number(value); throw NO_FN; };
 /** Dynamic::to_string of a logged value (Rhai's Display: an f64 with ".0" when whole, arrays and maps with their items' Debug) */
 const rhaiStr = toStr;
 const Q15_ONE = 32768;
-const q15Sat = (x: bigint) => (x < -32768n ? -32768n : x > 32767n ? 32767n : x);
+const q15Sat = (code: bigint) => (code < -32768n ? -32768n : code > 32767n ? 32767n : code);
 const I64_MIN = -(1n << 63n), I64_MAX = (1n << 63n) - 1n;
 /** Rust i64 saturating arithmetic */
-const sat64 = (x: bigint) => (x < I64_MIN ? I64_MIN : x > I64_MAX ? I64_MAX : x);
+const sat64 = (value: bigint) => (value < I64_MIN ? I64_MIN : value > I64_MAX ? I64_MAX : value);
 
 interface PwmCfg { freq: number; duty: number; center: boolean; dt: number }
-const sane = (c: PwmCfg): PwmCfg => ({
-  freq: Number.isFinite(c.freq) && c.freq > 0 ? c.freq : 1,
-  duty: Number.isFinite(c.duty) ? Math.min(Math.max(c.duty, 0), 1) : 0,
-  center: c.center,
-  dt: Number.isFinite(c.dt) ? Math.max(c.dt, 0) : 0,
+const sane = (config: PwmCfg): PwmCfg => ({
+  freq: Number.isFinite(config.freq) && config.freq > 0 ? config.freq : 1,
+  duty: Number.isFinite(config.duty) ? Math.min(Math.max(config.duty, 0), 1) : 0,
+  center: config.center,
+  dt: Number.isFinite(config.dt) ? Math.max(config.dt, 0) : 0,
 });
 /** (rise, fall) of the period starting at `start` (fall = Infinity for 100 %) */
-function windowOf(c: PwmCfg, start: number): [number, number] {
-  const per = 1 / c.freq;
-  if (c.duty <= 0) return [Infinity, Infinity];
-  if (c.duty >= 1) return [start, Infinity];
-  if (c.center) return [start + 0.5 * (1 - c.duty) * per, start + 0.5 * (1 + c.duty) * per];
-  return [start, start + c.duty * per];
+function windowOf(config: PwmCfg, start: number): [number, number] {
+  const period = 1 / config.freq;
+  if (config.duty <= 0) return [Infinity, Infinity];
+  if (config.duty >= 1) return [start, Infinity];
+  if (config.center) return [start + 0.5 * (1 - config.duty) * period, start + 0.5 * (1 + config.duty) * period];
+  return [start, start + config.duty * period];
 }
 type OutMode = { k: 'level' } | { k: 'pwm'; cfg: PwmCfg; start: number; high: boolean; killed: boolean; comp: number | null } | { k: 'comp'; master: number };
 interface OutCh { edge: Edge; mode: OutMode; pending: PwmCfg | null }
@@ -60,14 +59,14 @@ type Cmd = { k: 'pwm'; ch: number; f: number; d: number } | { k: 'timerPwm'; ch:
 type DiagOut = { code: string; message: string; fix: string; severity?: 'error' | 'warning'; time?: number };
 
 /** "pwm0_mid" -> [0, 1] */
-function parseTrigger(s: string): [number, number] | null {
-  if (!s.startsWith('pwm')) return null;
-  const r = s.slice(3), i = r.indexOf('_');
-  if (i < 0) return null;
-  const n = r.slice(0, i), kind = r.slice(i + 1);
-  const at = kind === 'start' || kind === 'rise' ? 0 : kind === 'mid' || kind === 'center' ? 1 : kind === 'end' || kind === 'fall' ? 2 : -1;
-  if (at < 0 || !/^\+?[0-9]+$/.test(n)) return null;
-  return [Number(n), at];
+function parseTrigger(text: string): [number, number] | null {
+  if (!text.startsWith('pwm')) return null;
+  const rest = text.slice(3), separator = rest.indexOf('_');
+  if (separator < 0) return null;
+  const numberText = rest.slice(0, separator), kind = rest.slice(separator + 1);
+  const point = kind === 'start' || kind === 'rise' ? 0 : kind === 'mid' || kind === 'center' ? 1 : kind === 'end' || kind === 'fall' ? 2 : -1;
+  if (point < 0 || !/^\+?[0-9]+$/.test(numberText)) return null;
+  return [Number(numberText), point];
 }
 
 export class CtrlRs extends Dev {
@@ -89,200 +88,200 @@ export class CtrlRs extends Dev {
   timers: Timer[] = [];
   diags: DiagOut[] = [];
   setup() {
-    const sp = this.part.p ?? {};
+    const params = this.part.p ?? {};
     // a value or code edit rebuilds the Rust part with its state carried over (ctrl.rs take_state / give_state: the
     // script state survives, init does not run again)
-    const prev = this.script && this.ok() ? this.save() : null;
+    const previousState = this.script && this.ok() ? this.save() : null;
     this.loadDiags = [];
     this.script = null;
-    this.ni = Math.max(Math.trunc(pnum(sp, 'inputs', 2)), 0); this.no = Math.max(Math.trunc(pnum(sp, 'outputs', 2)), 0);
+    this.ni = Math.max(Math.trunc(pnum(params, 'inputs', 2)), 0); this.no = Math.max(Math.trunc(pnum(params, 'outputs', 2)), 0);
     if (this.n.length < this.ni + this.no + 1) {
       this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (ctrl) has ${this.n.length} pins. With ${this.ni} inputs and ${this.no} outputs it needs ${this.ni + this.no + 1}.`, fix: `Set inputs and outputs of ${this.id} to its pins or re-place it.` }];
       return;
     }
-    const code = typeof sp.code === 'string' ? sp.code : 'fn step(s, t, ain) { }';
-    try { this.script = new Script(code, { builtins: this.builtins(), budget: MAX_OPS }); } catch (e) {
-      const se = e as ScriptError;
-      this.loadDiags = [{ code: 'E_SCRIPT', message: `${this.id} line ${se.line} col ${se.col}: ${se.message}`, fix: `Fix the code of ${this.id} at that position.` }];
+    const code = typeof params.code === 'string' ? params.code : 'fn step(s, t, ain) { }';
+    try { this.script = new Script(code, { builtins: this.builtins(), budget: MAX_OPS }); } catch (error) {
+      const scriptError = error as ScriptError;
+      this.loadDiags = [{ code: 'E_SCRIPT', message: `${this.id} line ${scriptError.line} col ${scriptError.col}: ${scriptError.message}`, fix: `Fix the code of ${this.id} at that position.` }];
       return;
     }
-    const has = (n: string, k: number) => this.script!.fns[n]?.params.length === k;
-    if (!has('step', 3)) { this.loadDiags = [{ code: 'E_SCRIPT', message: `${this.id}: the code has no step(s, t, ain) function.`, fix: `Add fn step(s, t, ain) { ... } to ${this.id}.` }]; return; }
-    this.hasInit = has('init', 1); this.hasOnAdc = has('on_adc', 3); this.hasOnComp = has('on_comp', 3);
-    const tr = Math.max(pnum(sp, 'tr', 1e-8), 1e-12);
-    this.outs = Array.from({ length: this.no }, () => ({ edge: new Edge(0, tr), mode: { k: 'level' }, pending: null }));
-    this.bits = Math.trunc(Math.min(Math.max(pnum(sp, 'bits', 12), 1), 32));
-    this.vref = Math.max(pnum(sp, 'vref', 3.3), 1e-9);
-    this.fs = Math.max(pnum(sp, 'fs', 1e5), 1e-3);
-    this.vhi = pnum(sp, 'vhi', 3.3);
-    this.rout = Math.max(pnum(sp, 'rout', 50), 1e-6);
+    const hasArity = (functionName: string, parameterCount: number) => this.script!.fns[functionName]?.params.length === parameterCount;
+    if (!hasArity('step', 3)) { this.loadDiags = [{ code: 'E_SCRIPT', message: `${this.id}: the code has no step(s, t, ain) function.`, fix: `Add fn step(s, t, ain) { ... } to ${this.id}.` }]; return; }
+    this.hasInit = hasArity('init', 1); this.hasOnAdc = hasArity('on_adc', 3); this.hasOnComp = hasArity('on_comp', 3);
+    const transitionTime = Math.max(pnum(params, 'tr', 1e-8), 1e-12);
+    this.outs = Array.from({ length: this.no }, () => ({ edge: new Edge(0, transitionTime), mode: { k: 'level' }, pending: null }));
+    this.bits = Math.trunc(Math.min(Math.max(pnum(params, 'bits', 12), 1), 32));
+    this.vref = Math.max(pnum(params, 'vref', 3.3), 1e-9);
+    this.fs = Math.max(pnum(params, 'fs', 1e5), 1e-3);
+    this.vhi = pnum(params, 'vhi', 3.3);
+    this.rout = Math.max(pnum(params, 'rout', 50), 1e-6);
     this.state = {}; this.cmds = []; this.logs = []; this.inited = false; this.nextSample = 0; this.diags = []; this.failed = false; this.t = 0;
     this.ainLast = new Array(this.ni).fill(0);
     this.adcs = Array.from({ length: this.ni }, () => ({ bits: this.bits, mode: { k: 'sync' } }));
     this.comps = []; this.timers = [];
-    this.edges = has('on_edge', 3) ? Array.from({ length: this.ni }, () => new Thresh(0.5 * this.vref, 0.02 * this.vref)) : [];
-    if (prev) this.restore(prev);
+    this.edges = hasArity('on_edge', 3) ? Array.from({ length: this.ni }, () => new Thresh(0.5 * this.vref, 0.02 * this.vref)) : [];
+    if (previousState) this.restore(previousState);
   }
   ok() { return !this.loadDiags.length; }
   /** the functions ctrl.rs registers (make_rhai, script_math) with their parameter types; a call whose types do not match
    *  goes on to Rhai's own functions (rhai.ts), as Rhai's search does */
-  builtins(): Record<string, (...a: any[]) => any> {
-    const q = (c: Cmd) => { this.cmds.push(c); };
-    const log = (m: unknown) => { if (this.queued < 20) { this.queued++; this.logs.push({ t: this.t, text: rhaiStr(m) }); } };
-    const f1 = (f: (x: number) => number) => (x: unknown) => f(f64(x));
-    const fi1 = (f: (x: number) => number) => (x: unknown) => f(fi(x));
-    const n = (k: number, a: unknown[]) => { if (a.length !== k) throw NO_FN; };
+  builtins(): Record<string, (...args: any[]) => any> {
+    const queue = (command: Cmd) => { this.cmds.push(command); };
+    const log = (value: unknown) => { if (this.queued < 20) { this.queued++; this.logs.push({ t: this.t, text: rhaiStr(value) }); } };
+    const floatFn = (fn: (x: number) => number) => (value: unknown) => fn(f64(value));
+    const numericFn = (fn: (x: number) => number) => (value: unknown) => fn(fi(value));
+    const checkArity = (count: number, args: unknown[]) => { if (args.length !== count) throw NO_FN; };
     return {
-      pwm: (...a) => { n(3, a); q({ k: 'pwm', ch: int(a[0]), f: numOf(a[1]), d: numOf(a[2]) }); },
-      timer_pwm: (...a) => {
-        if (a.length === 3) { q({ k: 'timerPwm', ch: int(a[0]), cfg: { freq: numOf(a[1]), duty: numOf(a[2]), center: false, dt: 0 }, comp: null, phase: 0 }); return; }
-        n(4, a);
-        const c = int(a[0]), o = a[3];
-        if (!isMap(o)) throw NO_FN;
-        const cfg = { freq: numOf(a[1]), duty: numOf(a[2]), center: 'center_aligned' in o ? boolOf(o.center_aligned) : false, dt: Math.max(mapNum(o, 'deadtime') ?? 0, 0) };
-        const comp = typeof o.complementary === 'bigint' ? Number(o.complementary) : null;
-        q({ k: 'timerPwm', ch: c, cfg, comp, phase: mapNum(o, 'phase') ?? 0 });
+      pwm: (...args) => { checkArity(3, args); queue({ k: 'pwm', ch: int(args[0]), f: numOf(args[1]), d: numOf(args[2]) }); },
+      timer_pwm: (...args) => {
+        if (args.length === 3) { queue({ k: 'timerPwm', ch: int(args[0]), cfg: { freq: numOf(args[1]), duty: numOf(args[2]), center: false, dt: 0 }, comp: null, phase: 0 }); return; }
+        checkArity(4, args);
+        const channel = int(args[0]), options = args[3];
+        if (!isMap(options)) throw NO_FN;
+        const cfg = { freq: numOf(args[1]), duty: numOf(args[2]), center: 'center_aligned' in options ? boolOf(options.center_aligned) : false, dt: Math.max(mapNum(options, 'deadtime') ?? 0, 0) };
+        const comp = typeof options.complementary === 'bigint' ? Number(options.complementary) : null;
+        queue({ k: 'timerPwm', ch: channel, cfg, comp, phase: mapNum(options, 'phase') ?? 0 });
       },
-      pwm_off: (...a) => { n(1, a); q({ k: 'pwmOff', ch: int(a[0]) }); },
-      timer_every: (...a) => { n(2, a); if (typeof a[1] !== 'string') throw NO_FN; q({ k: 'every', p: numOf(a[0]), name: a[1] }); },
-      adc_config: (...a) => { n(2, a); const ch = int(a[0]), o = a[1]; if (!isMap(o)) throw NO_FN; q({ k: 'adc', ch, bits: mapNum(o, 'bits'), fs: mapNum(o, 'fs'), trigger: typeof o.trigger === 'string' ? o.trigger : null }); },
-      comp_config: (...a) => { n(2, a); const ch = int(a[0]), o = a[1]; if (!isMap(o)) throw NO_FN; q({ k: 'comp', ch, ain: typeof o.ain === 'bigint' ? Number(o.ain) : ch, th: mapNum(o, 'threshold') ?? 1, hyst: Math.max(mapNum(o, 'hyst') ?? 0, 0) }); },
-      dout: (...a) => { n(2, a); q({ k: 'dout', ch: int(a[0]), b: boolOf(a[1]) }); },
-      dac: (...a) => { n(2, a); q({ k: 'dac', ch: int(a[0]), v: numOf(a[1]) }); },
+      pwm_off: (...args) => { checkArity(1, args); queue({ k: 'pwmOff', ch: int(args[0]) }); },
+      timer_every: (...args) => { checkArity(2, args); if (typeof args[1] !== 'string') throw NO_FN; queue({ k: 'every', p: numOf(args[0]), name: args[1] }); },
+      adc_config: (...args) => { checkArity(2, args); const channel = int(args[0]), options = args[1]; if (!isMap(options)) throw NO_FN; queue({ k: 'adc', ch: channel, bits: mapNum(options, 'bits'), fs: mapNum(options, 'fs'), trigger: typeof options.trigger === 'string' ? options.trigger : null }); },
+      comp_config: (...args) => { checkArity(2, args); const channel = int(args[0]), options = args[1]; if (!isMap(options)) throw NO_FN; queue({ k: 'comp', ch: channel, ain: typeof options.ain === 'bigint' ? Number(options.ain) : channel, th: mapNum(options, 'threshold') ?? 1, hyst: Math.max(mapNum(options, 'hyst') ?? 0, 0) }); },
+      dout: (...args) => { checkArity(2, args); queue({ k: 'dout', ch: int(args[0]), b: boolOf(args[1]) }); },
+      dac: (...args) => { checkArity(2, args); queue({ k: 'dac', ch: int(args[0]), v: numOf(args[1]) }); },
       // log(x) of an f64 is the registered log10 (found before the Dynamic one), log(x, b) of two f64 the log to base b;
       // anything else is logged as text
-      log: (...a) => {
-        if (a.length === 2) return Math.log(f64(a[0])) / Math.log(f64(a[1]));
-        n(1, a);
-        if (typeof a[0] === 'number') return Math.log10(a[0]);
-        log(a[0]); return undefined;
+      log: (...args) => {
+        if (args.length === 2) return Math.log(f64(args[0])) / Math.log(f64(args[1]));
+        checkArity(1, args);
+        if (typeof args[0] === 'number') return Math.log10(args[0]);
+        log(args[0]); return undefined;
       },
       // print() prints an empty line; debug goes to Rhai's on_debug, which ctrl.rs does not set (no Console line)
-      print: (...a) => { if (a.length === 0) { log(''); return; } n(1, a); log(a[0]); },
-      debug: (...a) => { if (a.length > 1) throw NO_FN; },
-      clamp: (...a) => { n(3, a); const [x, l, h] = [numOf(a[0]), numOf(a[1]), numOf(a[2])]; return x < l ? l : x > h ? h : x; },
-      sat: (...a) => { n(3, a); return rustMin(rustMax(numOf(a[0]), numOf(a[1])), numOf(a[2])); },
+      print: (...args) => { if (args.length === 0) { log(''); return; } checkArity(1, args); log(args[0]); },
+      debug: (...args) => { if (args.length > 1) throw NO_FN; },
+      clamp: (...args) => { checkArity(3, args); const [value, low, high] = [numOf(args[0]), numOf(args[1]), numOf(args[2])]; return value < low ? low : value > high ? high : value; },
+      sat: (...args) => { checkArity(3, args); return rustMin(rustMax(numOf(args[0]), numOf(args[1])), numOf(args[2])); },
       // Q15: i64 codes in -32768..32767, saturating (q15 rounds half away from zero, `as i64` saturates, NaN 0)
-      q15: (...a) => { n(1, a); const r = numOf(a[0]) * Q15_ONE; return q15Sat(f64ToI64(r < 0 ? -Math.round(-r) : Math.round(r))); },
-      q15_to_f: (...a) => { n(1, a); return Number(i64(a[0])) / Q15_ONE; },
-      q15_mul: (...a) => { n(2, a); return q15Sat(sat64(i64(a[0]) * i64(a[1])) >> 15n); },
-      q15_add: (...a) => { n(2, a); return q15Sat(sat64(i64(a[0]) + i64(a[1]))); },
-      q15_sub: (...a) => { n(2, a); return q15Sat(sat64(i64(a[0]) - i64(a[1]))); },
+      q15: (...args) => { checkArity(1, args); const scaled = numOf(args[0]) * Q15_ONE; return q15Sat(f64ToI64(scaled < 0 ? -Math.round(-scaled) : Math.round(scaled))); },
+      q15_to_f: (...args) => { checkArity(1, args); return Number(i64(args[0])) / Q15_ONE; },
+      q15_mul: (...args) => { checkArity(2, args); return q15Sat(sat64(i64(args[0]) * i64(args[1])) >> 15n); },
+      q15_add: (...args) => { checkArity(2, args); return q15Sat(sat64(i64(args[0]) + i64(args[1]))); },
+      q15_sub: (...args) => { checkArity(2, args); return q15Sat(sat64(i64(args[0]) - i64(args[1]))); },
       // min / max of (f64, f64), (i64, f64), (f64, i64): f64::min / max (NaN gives the other); two i64 stay Rhai's (an i64)
-      min: (...a) => { n(2, a); if (typeof a[0] === 'bigint' && typeof a[1] === 'bigint') throw NO_FN; return rustMin(fi(a[0]), fi(a[1])); },
-      max: (...a) => { n(2, a); if (typeof a[0] === 'bigint' && typeof a[1] === 'bigint') throw NO_FN; return rustMax(fi(a[0]), fi(a[1])); },
-      pi: (...a) => { n(0, a); return Math.PI; },
-      sqrt: fi1(Math.sqrt), exp: fi1(Math.exp), ln: fi1(Math.log), sin: fi1(Math.sin), cos: fi1(Math.cos),
-      tan: f1(Math.tan), sinh: f1(Math.sinh), cosh: f1(Math.cosh), tanh: f1(Math.tanh),
-      asin: f1(Math.asin), acos: f1(Math.acos), asinh: f1(Math.asinh), acosh: f1(Math.acosh), atanh: f1(Math.atanh),
-      atan: (...a) => (a.length === 1 ? Math.atan(f64(a[0])) : (n(2, a), Math.atan2(f64(a[0]), f64(a[1])))),
-      hypot: (...a) => { n(2, a); return Math.hypot(f64(a[0]), f64(a[1])); },
+      min: (...args) => { checkArity(2, args); if (typeof args[0] === 'bigint' && typeof args[1] === 'bigint') throw NO_FN; return rustMin(fi(args[0]), fi(args[1])); },
+      max: (...args) => { checkArity(2, args); if (typeof args[0] === 'bigint' && typeof args[1] === 'bigint') throw NO_FN; return rustMax(fi(args[0]), fi(args[1])); },
+      pi: (...args) => { checkArity(0, args); return Math.PI; },
+      sqrt: numericFn(Math.sqrt), exp: numericFn(Math.exp), ln: numericFn(Math.log), sin: numericFn(Math.sin), cos: numericFn(Math.cos),
+      tan: floatFn(Math.tan), sinh: floatFn(Math.sinh), cosh: floatFn(Math.cosh), tanh: floatFn(Math.tanh),
+      asin: floatFn(Math.asin), acos: floatFn(Math.acos), asinh: floatFn(Math.asinh), acosh: floatFn(Math.acosh), atanh: floatFn(Math.atanh),
+      atan: (...args) => (args.length === 1 ? Math.atan(f64(args[0])) : (checkArity(2, args), Math.atan2(f64(args[0]), f64(args[1])))),
+      hypot: (...args) => { checkArity(2, args); return Math.hypot(f64(args[0]), f64(args[1])); },
     };
   }
-  quantize(v: number, bits: number) {
+  quantize(voltage: number, bits: number) {
     const levels = Math.max(Math.pow(2, bits) - 1, 1);
-    const code = Math.round(Math.min(Math.max(v, 0), this.vref) / this.vref * levels);
+    const code = Math.round(Math.min(Math.max(voltage, 0), this.vref) / this.vref * levels);
     return code * this.vref / levels;
   }
-  runErr(e: unknown, what: string, t: number) {
+  runErr(error: unknown, what: string, t: number) {
     this.failed = true;
-    const se = e instanceof ScriptError ? e : new ScriptError(String(e), 0, 0);
-    const d: DiagOut = /^exceeded/.test(se.message)
+    const scriptError = error instanceof ScriptError ? error : new ScriptError(String(error), 0, 0);
+    const diag: DiagOut = /^exceeded/.test(scriptError.message)
       ? { code: 'E_SCRIPT', message: `${this.id}: ${what}() exceeded 100 000 operations at t = ${eng(t, 's')}.`, fix: `Simplify ${what}() in ${this.id} or remove an endless loop.`, severity: 'error', time: t }
-      : { code: 'E_SCRIPT', message: `${se.line ? `${this.id} line ${se.line} col ${se.col}` : this.id}: ${se.message}`, fix: `Fix the code of ${this.id} at that position.`, severity: 'error', time: t };
+      : { code: 'E_SCRIPT', message: `${scriptError.line ? `${this.id} line ${scriptError.line} col ${scriptError.col}` : this.id}: ${scriptError.message}`, fix: `Fix the code of ${this.id} at that position.`, severity: 'error', time: t };
     // a script error stops the run (live.rs advance stops at an error of a part): the engine reports it once
-    this.fatal = { code: d.code, message: d.message, fix: d.fix };
+    this.fatal = { code: diag.code, message: diag.message, fix: diag.fix };
   }
   /** a script function; false after a script error */
   call(name: string, args: any[], t: number): boolean {
     if (this.failed || !this.script) return false;
-    try { this.script.call(name, args); return true; } catch (e) { this.runErr(e, name, t); return false; }
+    try { this.script.call(name, args); return true; } catch (error) { this.runErr(error, name, t); return false; }
   }
   ensureInit(t: number) {
     if (!this.inited) { this.inited = true; if (this.hasInit && !this.call('init', [this.state], t)) return false; }
     return !this.failed;
   }
-  bad(what: string, ch: number, n: number, t: number) {
-    if (this.diags.some(d => d.message.includes(what))) return;
-    this.diags.push({ code: 'E_SCRIPT', message: `${this.id}: ${what} ${ch} does not exist. The block has ${n}.`, fix: `Use ${what} 0 to ${Math.max(n - 1, 0)} or raise the count of ${this.id}.`, severity: 'warning', time: t });
+  bad(what: string, channelNumber: number, channelCount: number, t: number) {
+    if (this.diags.some(diag => diag.message.includes(what))) return;
+    this.diags.push({ code: 'E_SCRIPT', message: `${this.id}: ${what} ${channelNumber} does not exist. The block has ${channelCount}.`, fix: `Use ${what} 0 to ${Math.max(channelCount - 1, 0)} or raise the count of ${this.id}.`, severity: 'warning', time: t });
   }
-  outIdx(ch: number, t: number): number | null {
-    if (ch >= 0 && ch < this.outs.length) return ch;
-    this.bad('output channel', ch, this.outs.length, t);
+  outIdx(channelNumber: number, t: number): number | null {
+    if (channelNumber >= 0 && channelNumber < this.outs.length) return channelNumber;
+    this.bad('output channel', channelNumber, this.outs.length, t);
     return null;
   }
-  setLevel(k: number, v: number, t: number, dc: boolean) {
-    const o = this.outs[k];
-    if (o.edge.target === v) return false;
-    if (dc) o.edge = new Edge(v, o.edge.tr); else o.edge.go(t, v);
+  setLevel(channelIndex: number, level: number, t: number, dc: boolean) {
+    const output = this.outs[channelIndex];
+    if (output.edge.target === level) return false;
+    if (dc) output.edge = new Edge(level, output.edge.tr); else output.edge.go(t, level);
     return true;
   }
   /** the commands the script queued, at time t */
   applyCmds(t: number, dc: boolean): boolean {
-    const cmds = this.cmds; this.cmds = [];
+    const commands = this.cmds; this.cmds = [];
     let changed = false;
-    const vhi = this.vhi;
-    for (const c of cmds) {
-      if (c.k === 'pwm') { const k = this.outIdx(c.ch, t); if (k === null) continue; if (this.startPwm(k, sane({ freq: c.f, duty: c.d, center: false, dt: 0 }), null, 0, t, dc)) changed = true; }
-      else if (c.k === 'timerPwm') {
-        const k = this.outIdx(c.ch, t); if (k === null) continue;
-        let comp: number | null = null;
-        if (c.comp !== null) { const c2 = this.outIdx(c.comp, t); comp = c2 !== null && c2 !== k ? c2 : null; }
-        if (this.startPwm(k, sane(c.cfg), comp, c.phase, t, dc)) changed = true;
-      } else if (c.k === 'pwmOff') {
-        const k = this.outIdx(c.ch, t); if (k === null) continue;
-        const m = this.outs[k].mode;
-        if (m.k === 'pwm') { const high = m.high; this.outs[k].mode = { ...m, high: false, killed: true }; if (high && this.drive(k, false, t)) changed = true; }
-      } else if (c.k === 'dout') { const k = this.outIdx(c.ch, t); if (k === null) continue; this.release(k); if (this.setLevel(k, c.b ? vhi : 0, t, dc)) changed = true; }
-      else if (c.k === 'dac') {
-        const k = this.outIdx(c.ch, t); if (k === null) continue;
-        this.release(k);
-        const v = Number.isFinite(c.v) ? Math.min(Math.max(c.v, 0), Math.max(vhi, 0)) : 0;
-        if (this.setLevel(k, v, t, dc)) changed = true;
-      } else if (c.k === 'every') {
-        if (Number.isFinite(c.p) && c.p > 0) {
-          const tm = this.timers.find(x => x.name === c.name);
-          if (tm) tm.period = c.p; else if (this.timers.length < 16) this.timers.push({ period: c.p, next: t + c.p, name: c.name });
+    const highLevel = this.vhi;
+    for (const command of commands) {
+      if (command.k === 'pwm') { const channelIndex = this.outIdx(command.ch, t); if (channelIndex === null) continue; if (this.startPwm(channelIndex, sane({ freq: command.f, duty: command.d, center: false, dt: 0 }), null, 0, t, dc)) changed = true; }
+      else if (command.k === 'timerPwm') {
+        const channelIndex = this.outIdx(command.ch, t); if (channelIndex === null) continue;
+        let complementaryChannel: number | null = null;
+        if (command.comp !== null) { const compIndex = this.outIdx(command.comp, t); complementaryChannel = compIndex !== null && compIndex !== channelIndex ? compIndex : null; }
+        if (this.startPwm(channelIndex, sane(command.cfg), complementaryChannel, command.phase, t, dc)) changed = true;
+      } else if (command.k === 'pwmOff') {
+        const channelIndex = this.outIdx(command.ch, t); if (channelIndex === null) continue;
+        const mode = this.outs[channelIndex].mode;
+        if (mode.k === 'pwm') { const wasHigh = mode.high; this.outs[channelIndex].mode = { ...mode, high: false, killed: true }; if (wasHigh && this.drive(channelIndex, false, t)) changed = true; }
+      } else if (command.k === 'dout') { const channelIndex = this.outIdx(command.ch, t); if (channelIndex === null) continue; this.release(channelIndex); if (this.setLevel(channelIndex, command.b ? highLevel : 0, t, dc)) changed = true; }
+      else if (command.k === 'dac') {
+        const channelIndex = this.outIdx(command.ch, t); if (channelIndex === null) continue;
+        this.release(channelIndex);
+        const level = Number.isFinite(command.v) ? Math.min(Math.max(command.v, 0), Math.max(highLevel, 0)) : 0;
+        if (this.setLevel(channelIndex, level, t, dc)) changed = true;
+      } else if (command.k === 'every') {
+        if (Number.isFinite(command.p) && command.p > 0) {
+          const timer = this.timers.find(entry => entry.name === command.name);
+          if (timer) timer.period = command.p; else if (this.timers.length < 16) this.timers.push({ period: command.p, next: t + command.p, name: command.name });
         }
-      } else if (c.k === 'adc') {
-        if (c.ch < 0 || c.ch >= this.adcs.length) { this.bad('input channel', c.ch, this.adcs.length, t); continue; }
-        const a = this.adcs[c.ch];
-        if (c.bits !== null) a.bits = Math.trunc(Math.min(Math.max(c.bits, 1), 32));
-        if (c.trigger !== null) {
-          const tr = parseTrigger(c.trigger);
-          if (tr) a.mode = { k: 'trigger', ch: tr[0], at: tr[1], next: Infinity, fired: -Infinity };
+      } else if (command.k === 'adc') {
+        if (command.ch < 0 || command.ch >= this.adcs.length) { this.bad('input channel', command.ch, this.adcs.length, t); continue; }
+        const adc = this.adcs[command.ch];
+        if (command.bits !== null) adc.bits = Math.trunc(Math.min(Math.max(command.bits, 1), 32));
+        if (command.trigger !== null) {
+          const trigger = parseTrigger(command.trigger);
+          if (trigger) adc.mode = { k: 'trigger', ch: trigger[0], at: trigger[1], next: Infinity, fired: -Infinity };
           else {
-            this.diags.push({ code: 'E_SCRIPT', message: `${this.id}: adc_config trigger "${c.trigger}" is unknown. Use "pwmN_start", "pwmN_mid" or "pwmN_end".`, fix: `Fix the trigger of adc_config in ${this.id}.`, severity: 'warning', time: t });
-            a.mode = { k: 'sync' };
+            this.diags.push({ code: 'E_SCRIPT', message: `${this.id}: adc_config trigger "${command.trigger}" is unknown. Use "pwmN_start", "pwmN_mid" or "pwmN_end".`, fix: `Fix the trigger of adc_config in ${this.id}.`, severity: 'warning', time: t });
+            adc.mode = { k: 'sync' };
           }
-        } else if (c.fs !== null && c.fs > 0) a.mode = { k: 'rate', fs: c.fs, next: t + 1 / c.fs };
-        else a.mode = { k: 'sync' };
+        } else if (command.fs !== null && command.fs > 0) adc.mode = { k: 'rate', fs: command.fs, next: t + 1 / command.fs };
+        else adc.mode = { k: 'sync' };
         this.updateTriggers(t);
-      } else if (c.k === 'comp') {
-        if (c.ain < 0 || c.ain >= this.ni) { this.bad('input channel', c.ain, this.ni, t); continue; }
-        const k = Math.max(c.ch, 0), cp: Comp = { ain: c.ain, th: new Thresh(c.th, c.hyst) };
-        if (k < this.comps.length) this.comps[k] = cp;
-        else if (k < 16) { while (this.comps.length < k) this.comps.push({ ain: 0, th: new Thresh(Infinity, 0) }); this.comps.push(cp); }
+      } else if (command.k === 'comp') {
+        if (command.ain < 0 || command.ain >= this.ni) { this.bad('input channel', command.ain, this.ni, t); continue; }
+        const comparatorIndex = Math.max(command.ch, 0), comparator: Comp = { ain: command.ain, th: new Thresh(command.th, command.hyst) };
+        if (comparatorIndex < this.comps.length) this.comps[comparatorIndex] = comparator;
+        else if (comparatorIndex < 16) { while (this.comps.length < comparatorIndex) this.comps.push({ ain: 0, th: new Thresh(Infinity, 0) }); this.comps.push(comparator); }
       }
     }
     return changed;
   }
   /** stop PWM on channel k (and free its complementary slave) */
-  release(k: number) {
-    const m = this.outs[k].mode;
-    if (m.k === 'pwm' && m.comp !== null) this.outs[m.comp].mode = { k: 'level' };
-    this.outs[k].mode = { k: 'level' };
-    this.outs[k].pending = null;
+  release(channelIndex: number) {
+    const mode = this.outs[channelIndex].mode;
+    if (mode.k === 'pwm' && mode.comp !== null) this.outs[mode.comp].mode = { k: 'level' };
+    this.outs[channelIndex].mode = { k: 'level' };
+    this.outs[channelIndex].pending = null;
   }
-  startPwm(k: number, cfg: PwmCfg, comp: number | null, phase: number, t: number, dc: boolean): boolean {
-    const m = this.outs[k].mode;
-    if (m.k === 'pwm' && m.comp === comp) { this.outs[k].pending = cfg; return false; }
-    this.release(k);
-    if (comp !== null) { this.release(comp); this.outs[comp].mode = { k: 'comp', master: k }; }
+  startPwm(channelIndex: number, cfg: PwmCfg, comp: number | null, phase: number, t: number, dc: boolean): boolean {
+    const mode = this.outs[channelIndex].mode;
+    if (mode.k === 'pwm' && mode.comp === comp) { this.outs[channelIndex].pending = cfg; return false; }
+    this.release(channelIndex);
+    if (comp !== null) { this.release(comp); this.outs[comp].mode = { k: 'comp', master: channelIndex }; }
     const start = t + Math.min(Math.max(phase, 0), 1) / cfg.freq;
-    this.outs[k].mode = { k: 'pwm', cfg, start, high: false, killed: false, comp };
+    this.outs[channelIndex].mode = { k: 'pwm', cfg, start, high: false, killed: false, comp };
     if (dc) {
-      this.outs[k].edge = new Edge(0, this.outs[k].edge.tr);
+      this.outs[channelIndex].edge = new Edge(0, this.outs[channelIndex].edge.tr);
       if (comp !== null) this.outs[comp].edge = new Edge(this.vhi, this.outs[comp].edge.tr);
     }
     this.pwmTick(t);
@@ -290,181 +289,181 @@ export class CtrlRs extends Dev {
     return true;
   }
   /** a PWM master (and its complementary output) high or low at t, the rising edges after the dead time */
-  drive(k: number, high: boolean, t: number): boolean {
-    const m = this.outs[k].mode;
-    const dt = m.k === 'pwm' ? m.cfg.dt : 0, comp = m.k === 'pwm' ? m.comp : null;
-    const delay = comp !== null ? dt : 0;
-    if (high) { this.outs[k].edge.goDelayed(t, delay, this.vhi); if (comp !== null) this.outs[comp].edge.go(t, 0); }
-    else { this.outs[k].edge.go(t, 0); if (comp !== null) this.outs[comp].edge.goDelayed(t, delay, this.vhi); }
+  drive(channelIndex: number, high: boolean, t: number): boolean {
+    const mode = this.outs[channelIndex].mode;
+    const deadTime = mode.k === 'pwm' ? mode.cfg.dt : 0, complementary = mode.k === 'pwm' ? mode.comp : null;
+    const delay = complementary !== null ? deadTime : 0;
+    if (high) { this.outs[channelIndex].edge.goDelayed(t, delay, this.vhi); if (complementary !== null) this.outs[complementary].edge.go(t, 0); }
+    else { this.outs[channelIndex].edge.go(t, 0); if (complementary !== null) this.outs[complementary].edge.goDelayed(t, delay, this.vhi); }
     return true;
   }
   /** every PWM channel to time t (period starts, edges, kills) */
   pwmTick(t: number): boolean {
     let changed = false, newPeriod = false;
-    for (let k = 0; k < this.outs.length; k++) {
-      const m = this.outs[k].mode;
-      if (m.k !== 'pwm') continue;
-      let cfg = m.cfg, start = m.start, killed = m.killed;
-      const per = 1 / cfg.freq;
-      if (reached(t, start + per)) {
-        const n = Math.max(Math.floor((t - start) / per + 1e-9), 1);
-        start += n * per;
-        const p = this.outs[k].pending;
-        if (p) { cfg = p; this.outs[k].pending = null; }
+    for (let channelIndex = 0; channelIndex < this.outs.length; channelIndex++) {
+      const mode = this.outs[channelIndex].mode;
+      if (mode.k !== 'pwm') continue;
+      let cfg = mode.cfg, start = mode.start, killed = mode.killed;
+      const period = 1 / cfg.freq;
+      if (reached(t, start + period)) {
+        const periods = Math.max(Math.floor((t - start) / period + 1e-9), 1);
+        start += periods * period;
+        const pending = this.outs[channelIndex].pending;
+        if (pending) { cfg = pending; this.outs[channelIndex].pending = null; }
         killed = false;
         newPeriod = true;
       }
       const [rise, fall] = windowOf(cfg, start);
-      const want = !killed && reached(t, rise) && !(reached(t, fall) && Number.isFinite(fall));
-      this.outs[k].mode = { k: 'pwm', cfg, start, high: want, killed, comp: m.comp };
-      const e = this.outs[k].edge;
-      if (want !== m.high || (newPeriod && want && !e.moving(t) && e.target === 0)) { if (this.drive(k, want, t)) changed = true; }
+      const shouldBeHigh = !killed && reached(t, rise) && !(reached(t, fall) && Number.isFinite(fall));
+      this.outs[channelIndex].mode = { k: 'pwm', cfg, start, high: shouldBeHigh, killed, comp: mode.comp };
+      const edge = this.outs[channelIndex].edge;
+      if (shouldBeHigh !== mode.high || (newPeriod && shouldBeHigh && !edge.moving(t) && edge.target === 0)) { if (this.drive(channelIndex, shouldBeHigh, t)) changed = true; }
     }
     if (newPeriod) this.updateTriggers(t);
     return changed;
   }
   /** the next trigger instant of every PWM-triggered ADC channel (after t) */
   updateTriggers(t: number) {
-    for (const a of this.adcs) {
-      const m = a.mode;
-      if (m.k !== 'trigger') continue;
-      const o = this.outs[m.ch]?.mode;
+    for (const adc of this.adcs) {
+      const mode = adc.mode;
+      if (mode.k !== 'trigger') continue;
+      const output = this.outs[mode.ch]?.mode;
       let next = Infinity;
-      if (o && o.k === 'pwm') {
-        const per = 1 / o.cfg.freq;
-        const pick = (s: number) => {
-          const [r, f0] = windowOf(o.cfg, s), f = Number.isFinite(f0) ? f0 : s + per;
-          if (m.at === 0) return Math.min(r, s + per);
-          if (m.at === 1) return Number.isFinite(r) ? 0.5 * (r + f) : s + 0.5 * per;
-          return Math.min(f, s + per);
+      if (output && output.k === 'pwm') {
+        const period = 1 / output.cfg.freq;
+        const pickInstant = (periodStart: number) => {
+          const [riseTime, fallTime] = windowOf(output.cfg, periodStart), windowEnd = Number.isFinite(fallTime) ? fallTime : periodStart + period;
+          if (mode.at === 0) return Math.min(riseTime, periodStart + period);
+          if (mode.at === 1) return Number.isFinite(riseTime) ? 0.5 * (riseTime + windowEnd) : periodStart + 0.5 * period;
+          return Math.min(windowEnd, periodStart + period);
         };
-        const x = pick(o.start);
-        next = x > m.fired + 1e-15 && (x > t || atInstant(t, x)) ? x : pick(o.start + per);
+        const candidate = pickInstant(output.start);
+        next = candidate > mode.fired + 1e-15 && (candidate > t || atInstant(t, candidate)) ? candidate : pickInstant(output.start + period);
       }
-      a.mode = { ...m, next };
+      adc.mode = { ...mode, next };
     }
   }
-  ain(c: Ctx, k: number) { return nv(c, this.n[k]) - nv(c, this.gnd()); }
+  ain(context: Ctx, inputIndex: number) { return nv(context, this.n[inputIndex]) - nv(context, this.gnd()); }
   gnd() { return this.n[this.ni + this.no]; }
   /** convert input k now and call on_adc */
-  convert(c: Ctx, k: number, t: number, dc: boolean) {
-    const v = this.quantize(this.ain(c, k), this.adcs[k].bits);
-    this.ainLast[k] = v;
-    if (this.hasOnAdc && this.ensureInit(t) && this.call('on_adc', [this.state, BigInt(k), v], t)) return this.applyCmds(t, dc);
+  convert(context: Ctx, inputIndex: number, t: number, dc: boolean) {
+    const quantized = this.quantize(this.ain(context, inputIndex), this.adcs[inputIndex].bits);
+    this.ainLast[inputIndex] = quantized;
+    if (this.hasOnAdc && this.ensureInit(t) && this.call('on_adc', [this.state, BigInt(inputIndex), quantized], t)) return this.applyCmds(t, dc);
     return false;
   }
-  sample(c: Ctx, t: number, dc: boolean) {
+  sample(context: Ctx, t: number, dc: boolean) {
     if (!this.ensureInit(t)) return false;
-    const arr: number[] = [];
-    for (let k = 0; k < this.ni; k++) {
-      if (this.adcs[k].mode.k === 'sync') { const v = this.quantize(this.ain(c, k), this.adcs[k].bits); this.ainLast[k] = v; arr.push(v); }
-      else arr.push(this.ainLast[k]);
+    const samples: number[] = [];
+    for (let inputIndex = 0; inputIndex < this.ni; inputIndex++) {
+      if (this.adcs[inputIndex].mode.k === 'sync') { const quantized = this.quantize(this.ain(context, inputIndex), this.adcs[inputIndex].bits); this.ainLast[inputIndex] = quantized; samples.push(quantized); }
+      else samples.push(this.ainLast[inputIndex]);
     }
-    if (!this.call('step', [this.state, t, arr], t)) return false;
+    if (!this.call('step', [this.state, t, samples], t)) return false;
     return this.applyCmds(t, dc);
   }
   // -------------------------------------------------------------- the device
-  stampA(c: Ctx) {
+  stampA(context: Ctx) {
     if (!this.ok()) return;
-    const g = this.gnd();
-    for (let k = 0; k < this.ni; k++) stG(c, this.n[k], g, 1e-6);
-    for (let j = 0; j < this.no; j++) stG(c, this.n[this.ni + j], g, 1 / this.rout);
+    const groundNet = this.gnd();
+    for (let inputIndex = 0; inputIndex < this.ni; inputIndex++) stG(context, this.n[inputIndex], groundNet, 1e-6);
+    for (let outputIndex = 0; outputIndex < this.no; outputIndex++) stG(context, this.n[this.ni + outputIndex], groundNet, 1 / this.rout);
   }
-  stampZ(c: Ctx) {
+  stampZ(context: Ctx) {
     if (!this.ok()) return;
-    const g = this.gnd();
-    for (let j = 0; j < this.no; j++) { const v = this.outs[j].edge.value(c.t); if (v) stI(c, g, this.n[this.ni + j], v / this.rout); }
+    const groundNet = this.gnd();
+    for (let outputIndex = 0; outputIndex < this.no; outputIndex++) { const outputVoltage = this.outs[outputIndex].edge.value(context.t); if (outputVoltage) stI(context, groundNet, this.n[this.ni + outputIndex], outputVoltage / this.rout); }
   }
-  event(c: Ctx) {
+  event(context: Ctx) {
     if (!this.ok()) return false;
-    for (const cp of this.comps) if (cp.th.want(this.ain(c, cp.ain)) !== cp.th.state) return true;
-    for (let k = 0; k < this.edges.length; k++) if (this.edges[k].want(this.ain(c, k)) !== this.edges[k].state) return true;
+    for (const comparator of this.comps) if (comparator.th.want(this.ain(context, comparator.ain)) !== comparator.th.state) return true;
+    for (let inputIndex = 0; inputIndex < this.edges.length; inputIndex++) if (this.edges[inputIndex].want(this.ain(context, inputIndex)) !== this.edges[inputIndex].state) return true;
     return false;
   }
-  accept(c: Ctx) {
+  accept(context: Ctx) {
     if (!this.ok()) return;
-    const t = c.t, dc = !!c.dc;
+    const t = context.t, dc = !!context.dc;
     this.t = t;
     let changed = this.pwmTick(t);
     // comparators (cycle-by-cycle limits act within this time point)
-    for (let k = 0; k < this.comps.length; k++) {
-      const cp = this.comps[k], v = this.ain(c, cp.ain);
-      if (dc) { cp.th.init(v); continue; }
-      if (cp.th.update(v) && this.hasOnComp && this.ensureInit(t) && this.call('on_comp', [this.state, BigInt(k), cp.th.state], t)) { if (this.applyCmds(t, dc)) changed = true; }
+    for (let comparatorIndex = 0; comparatorIndex < this.comps.length; comparatorIndex++) {
+      const comparator = this.comps[comparatorIndex], inputVoltage = this.ain(context, comparator.ain);
+      if (dc) { comparator.th.init(inputVoltage); continue; }
+      if (comparator.th.update(inputVoltage) && this.hasOnComp && this.ensureInit(t) && this.call('on_comp', [this.state, BigInt(comparatorIndex), comparator.th.state], t)) { if (this.applyCmds(t, dc)) changed = true; }
     }
     // GPIO edges
-    for (let k = 0; k < this.edges.length; k++) {
-      const v = this.ain(c, k);
-      if (dc) { this.edges[k].init(v); continue; }
-      if (this.edges[k].update(v) && this.ensureInit(t) && this.call('on_edge', [this.state, BigInt(k), this.edges[k].state], t)) { if (this.applyCmds(t, dc)) changed = true; }
+    for (let inputIndex = 0; inputIndex < this.edges.length; inputIndex++) {
+      const inputVoltage = this.ain(context, inputIndex);
+      if (dc) { this.edges[inputIndex].init(inputVoltage); continue; }
+      if (this.edges[inputIndex].update(inputVoltage) && this.ensureInit(t) && this.call('on_edge', [this.state, BigInt(inputIndex), this.edges[inputIndex].state], t)) { if (this.applyCmds(t, dc)) changed = true; }
     }
     // periodic timers
-    for (let k = 0; k < this.timers.length; k++) {
-      const tm = this.timers[k];
-      if (!reached(t, tm.next)) continue;
-      const n = Math.max(Math.floor((t - tm.next) / tm.period + 1e-9), 0) + 1;
-      tm.next += n * tm.period;
-      if (this.ensureInit(t) && this.call(tm.name, [this.state, t], t)) { if (this.applyCmds(t, dc)) changed = true; }
+    for (let timerIndex = 0; timerIndex < this.timers.length; timerIndex++) {
+      const timer = this.timers[timerIndex];
+      if (!reached(t, timer.next)) continue;
+      const periods = Math.max(Math.floor((t - timer.next) / timer.period + 1e-9), 0) + 1;
+      timer.next += periods * timer.period;
+      if (this.ensureInit(t) && this.call(timer.name, [this.state, t], t)) { if (this.applyCmds(t, dc)) changed = true; }
     }
     // ADC channels with their own clock or a PWM trigger
-    for (let k = 0; k < this.adcs.length; k++) {
-      const m = this.adcs[k].mode;
-      if (m.k === 'rate' && reached(t, m.next)) {
-        const n = Math.max(Math.floor((t - m.next) * m.fs + 1e-9), 0) + 1;
-        this.adcs[k].mode = { k: 'rate', fs: m.fs, next: m.next + n / m.fs };
-        if (this.convert(c, k, t, dc)) changed = true;
-      } else if (m.k === 'trigger' && reached(t, m.next)) {
-        this.adcs[k].mode = { ...m, next: Infinity, fired: m.next };
-        if (this.convert(c, k, t, dc)) changed = true;
+    for (let channelIndex = 0; channelIndex < this.adcs.length; channelIndex++) {
+      const mode = this.adcs[channelIndex].mode;
+      if (mode.k === 'rate' && reached(t, mode.next)) {
+        const periods = Math.max(Math.floor((t - mode.next) * mode.fs + 1e-9), 0) + 1;
+        this.adcs[channelIndex].mode = { k: 'rate', fs: mode.fs, next: mode.next + periods / mode.fs };
+        if (this.convert(context, channelIndex, t, dc)) changed = true;
+      } else if (mode.k === 'trigger' && reached(t, mode.next)) {
+        this.adcs[channelIndex].mode = { ...mode, next: Infinity, fired: mode.next };
+        if (this.convert(context, channelIndex, t, dc)) changed = true;
         this.updateTriggers(t);
       }
     }
     // the main step at fs
     if (reached(t, this.nextSample)) {
-      if (this.sample(c, t, dc)) changed = true;
+      if (this.sample(context, t, dc)) changed = true;
       this.nextSample = (Math.floor(t * this.fs + 1e-6) + 1) / this.fs;
     }
     if (this.pwmTick(t)) changed = true;
     if (changed) this.changed = true;
-    this.pinCurrents(c);
+    this.pinCurrents(context);
   }
-  pinCurrents(c: Ctx) {
-    const g = nv(c, this.gnd());
-    let ig = 0;
-    for (let k = 0; k < this.ni; k++) { const i = (nv(c, this.n[k]) - g) * 1e-6; this.pinI[k] = i; ig -= i; }
-    for (let k = 0; k < this.no; k++) { const i = (nv(c, this.n[this.ni + k]) - g - this.outs[k].edge.value(this.t)) / this.rout; this.pinI[this.ni + k] = i; ig -= i; }
-    this.pinI[this.ni + this.no] = ig;
+  pinCurrents(context: Ctx) {
+    const groundVoltage = nv(context, this.gnd());
+    let groundCurrent = 0;
+    for (let inputIndex = 0; inputIndex < this.ni; inputIndex++) { const current = (nv(context, this.n[inputIndex]) - groundVoltage) * 1e-6; this.pinI[inputIndex] = current; groundCurrent -= current; }
+    for (let outputIndex = 0; outputIndex < this.no; outputIndex++) { const current = (nv(context, this.n[this.ni + outputIndex]) - groundVoltage - this.outs[outputIndex].edge.value(this.t)) / this.rout; this.pinI[this.ni + outputIndex] = current; groundCurrent -= current; }
+    this.pinI[this.ni + this.no] = groundCurrent;
   }
   nextBreakpoint(t: number) {
     if (!this.ok()) return Infinity;
-    let b = this.nextSample > t ? this.nextSample : this.nextSample + 1 / this.fs;
-    const take = (x: number) => { if (x > t && x < b) b = x; };
-    for (const o of this.outs) {
-      take(o.edge.nextBreakpoint(t));
-      if (o.mode.k === 'pwm') { const [r, f] = windowOf(o.mode.cfg, o.mode.start); take(r); take(f); take(o.mode.start + 1 / o.mode.cfg.freq); }
+    let nextTime = this.nextSample > t ? this.nextSample : this.nextSample + 1 / this.fs;
+    const consider = (candidate: number) => { if (candidate > t && candidate < nextTime) nextTime = candidate; };
+    for (const output of this.outs) {
+      consider(output.edge.nextBreakpoint(t));
+      if (output.mode.k === 'pwm') { const [riseTime, fallTime] = windowOf(output.mode.cfg, output.mode.start); consider(riseTime); consider(fallTime); consider(output.mode.start + 1 / output.mode.cfg.freq); }
     }
-    for (const tm of this.timers) take(tm.next);
-    for (const a of this.adcs) if (a.mode.k !== 'sync') take(a.mode.next);
-    return b;
+    for (const timer of this.timers) consider(timer.next);
+    for (const adc of this.adcs) if (adc.mode.k !== 'sync') consider(adc.mode.next);
+    return nextTime;
   }
   /** Device::digital: outK (the level asked for, above vhi / 2) and adcK (the last code of each input) */
-  digital(out: [string, number, number][]) {
-    for (let k = 0; k < this.outs.length; k++) out.push([k < 16 ? `out${k}` : 'outN', 1, this.outs[k].edge.target > 0.5 * this.vhi ? 1 : 0]);
-    const b = Math.min(this.bits, 32), levels = Math.pow(2, b) - 1;
-    for (let k = 0; k < this.ainLast.length; k++) out.push([k < 16 ? `adc${k}` : 'adcN', b, Math.round(this.ainLast[k] / this.vref * levels)]);
+  digital(samples: [string, number, number][]) {
+    for (let outputIndex = 0; outputIndex < this.outs.length; outputIndex++) samples.push([outputIndex < 16 ? `out${outputIndex}` : 'outN', 1, this.outs[outputIndex].edge.target > 0.5 * this.vhi ? 1 : 0]);
+    const effectiveBits = Math.min(this.bits, 32), levels = Math.pow(2, effectiveBits) - 1;
+    for (let inputIndex = 0; inputIndex < this.ainLast.length; inputIndex++) samples.push([inputIndex < 16 ? `adc${inputIndex}` : 'adcN', effectiveBits, Math.round(this.ainLast[inputIndex] / this.vref * levels)]);
   }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
-  takeLog() { const l = this.logs; this.logs = []; this.queued = 0; return l; }
+  takeDiags() { const diags = this.diags; this.diags = []; return diags; }
+  takeLog() { const logs = this.logs; this.logs = []; this.queued = 0; return logs; }
   /** Live::edit keeps the script state, clocks, timers and PWM channels (ctrl.rs take_state / give_state) */
   save() {
-    return { state: this.state, inited: this.inited, nextSample: this.nextSample, t: this.t, timers: this.timers.map(x => ({ ...x })), comps: this.comps.map(x => ({ ain: x.ain, th: Object.assign(Object.create(Thresh.prototype), x.th) })),
-      outs: this.outs.map(o => ({ edge: o.edge.clone(), mode: o.mode, pending: o.pending })), ainLast: this.ainLast.slice(), adcs: this.adcs.map(a => ({ bits: a.bits, mode: { ...a.mode } })) };
+    return { state: this.state, inited: this.inited, nextSample: this.nextSample, t: this.t, timers: this.timers.map(timer => ({ ...timer })), comps: this.comps.map(comparator => ({ ain: comparator.ain, th: Object.assign(Object.create(Thresh.prototype), comparator.th) })),
+      outs: this.outs.map(output => ({ edge: output.edge.clone(), mode: output.mode, pending: output.pending })), ainLast: this.ainLast.slice(), adcs: this.adcs.map(adc => ({ bits: adc.bits, mode: { ...adc.mode } })) };
   }
-  restore(s: any) {
-    if (!s || typeof s !== 'object' || !('inited' in s) || !this.ok()) return;
-    this.state = s.state; this.inited = s.inited; this.nextSample = s.nextSample; this.t = s.t; this.timers = s.timers.map((x: Timer) => ({ ...x })); this.comps = s.comps;
-    if (s.outs.length === this.outs.length) this.outs.forEach((o, k) => { const e = s.outs[k].edge.clone(); e.tr = o.edge.tr; o.edge = e; o.mode = s.outs[k].mode; o.pending = s.outs[k].pending; });
-    if (s.ainLast.length === this.ainLast.length) { this.ainLast = s.ainLast.slice(); this.adcs = s.adcs.map((a: AdcCh) => ({ bits: a.bits, mode: { ...a.mode } })); }
+  restore(savedState: any) {
+    if (!savedState || typeof savedState !== 'object' || !('inited' in savedState) || !this.ok()) return;
+    this.state = savedState.state; this.inited = savedState.inited; this.nextSample = savedState.nextSample; this.t = savedState.t; this.timers = savedState.timers.map((timer: Timer) => ({ ...timer })); this.comps = savedState.comps;
+    if (savedState.outs.length === this.outs.length) this.outs.forEach((output, outputIndex) => { const edge = savedState.outs[outputIndex].edge.clone(); edge.tr = output.edge.tr; output.edge = edge; output.mode = savedState.outs[outputIndex].mode; output.pending = savedState.outs[outputIndex].pending; });
+    if (savedState.ainLast.length === this.ainLast.length) { this.ainLast = savedState.ainLast.slice(); this.adcs = savedState.adcs.map((adc: AdcCh) => ({ bits: adc.bits, mode: { ...adc.mode } })); }
   }
   // a step the engine turns down leaves the state as it was: it changes in accept only
   snap() { return null; }

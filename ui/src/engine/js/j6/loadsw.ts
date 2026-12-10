@@ -18,21 +18,21 @@ const enum K { Plain, Efuse, Ideal }
 interface LswP { kind: K; gon: number; kIlim: number; ilim: number }
 
 /** power.rs lsw_i: the currents into [VIN, VOUT, ILIM] at turn-on fraction s */
-function lswI(p: LswP, s: number, v: ArrayLike<number>, i: FdOut) {
-  const vin = v[0], vout = v[1], vil = v[2];
-  const w0 = 1e-4;
-  let ip = smax2(p.gon * (s * vin - vout), 0, w0) - smax2(0, 0, w0) + 1e-9 * (vin - vout);
-  if (p.kind === K.Efuse) {
-    i[2] = (vil - 1) / 1e3;
-    const lim = p.kIlim * smax2(1 - vil, 0, 1e-4) / (1e3 * smax2(vil, 1e-3, 1e-4));
-    const w = 1e-3 * Math.max(lim, 1e-6);
-    ip = smin2(ip, lim, w);
-  } else if (p.kind === K.Ideal) {
-    ip *= sigmoid((vin - vout - 0.02) / 0.005);
-    i[2] = 0;
-  } else i[2] = 0;
-  i[0] = ip;
-  i[1] = -ip;
+function lswI(cfg: LswP, blend: number, volts: ArrayLike<number>, cur: FdOut) {
+  const vIn = volts[0], vOut = volts[1], vIlim = volts[2];
+  const wSmooth = 1e-4;
+  let iPass = smax2(cfg.gon * (blend * vIn - vOut), 0, wSmooth) - smax2(0, 0, wSmooth) + 1e-9 * (vIn - vOut);
+  if (cfg.kind === K.Efuse) {
+    cur[2] = (vIlim - 1) / 1e3;
+    const iLimit = cfg.kIlim * smax2(1 - vIlim, 0, 1e-4) / (1e3 * smax2(vIlim, 1e-3, 1e-4));
+    const width = 1e-3 * Math.max(iLimit, 1e-6);
+    iPass = smin2(iPass, iLimit, width);
+  } else if (cfg.kind === K.Ideal) {
+    iPass *= sigmoid((vIn - vOut - 0.02) / 0.005);
+    cur[2] = 0;
+  } else cur[2] = 0;
+  cur[0] = iPass;
+  cur[1] = -iPass;
 }
 
 class LoadSw extends Dev {
@@ -45,85 +45,85 @@ class LoadSw extends Dev {
   edge = new Edge(0, 1e-3); von = 1; qod = true; tAcc = 0; on = false; inLimitSince: number | null = null; tFlt = 1e-3; tripped = false;
   fv = [0, 0, 0];
   setup() {
-    const p = this.part, v = p.variant ?? 'loadsw';
-    this.ok = VARIANTS.includes(v) && this.n.length === PINS[v].length;
+    const part = this.part, variant = part.variant ?? 'loadsw';
+    this.ok = VARIANTS.includes(variant) && this.n.length === PINS[variant].length;
     if (!this.ok) {
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for loadsw variant ${v} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for loadsw variant ${variant} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       this.open = true; return;
     }
     // a value set on a built part rebuilds it with its state (live.rs set_param: LoadSw has no update)
     const prev = this.built ? this.save() : null;
-    const names = PINS[v], ix = (s: string) => names.indexOf(s);
-    const kind = v === 'efuse' ? K.Efuse : v === 'ideal_diode' ? K.Ideal : K.Plain;
-    this.pv = { kind, gon: 1 / num(p, 'ron', 0.03), kIlim: num(p, 'k_ilim', 1e5), ilim: num(p, 'ilim', 2) };
-    const vin = ix('VIN') >= 0 ? ix('VIN') : ix('IN'), vout = ix('VOUT') >= 0 ? ix('VOUT') : ix('OUT');
-    this.bp = [vin, vout, ix('ILIM')];
-    this.ctl = ix('ON') >= 0 ? ix('ON') : ix('EN') >= 0 ? ix('EN') : ix('CE');
-    this.gnd = ix('GND');
-    this.edge = new Edge(0, num(p, 't_rise', 1e-3));
-    this.von = num(p, 'von', 1);
-    this.qod = num(p, 'qod', 1) >= 0.5 && kind !== K.Ideal;
-    this.tAcc = 0; this.on = false; this.inLimitSince = null; this.tFlt = num(p, 't_flt', 1e-3); this.tripped = false;
+    const names = PINS[variant], pinIndexOf = (name: string) => names.indexOf(name);
+    const kind = variant === 'efuse' ? K.Efuse : variant === 'ideal_diode' ? K.Ideal : K.Plain;
+    this.pv = { kind, gon: 1 / num(part, 'ron', 0.03), kIlim: num(part, 'k_ilim', 1e5), ilim: num(part, 'ilim', 2) };
+    const vIn = pinIndexOf('VIN') >= 0 ? pinIndexOf('VIN') : pinIndexOf('IN'), vOut = pinIndexOf('VOUT') >= 0 ? pinIndexOf('VOUT') : pinIndexOf('OUT');
+    this.bp = [vIn, vOut, pinIndexOf('ILIM')];
+    this.ctl = pinIndexOf('ON') >= 0 ? pinIndexOf('ON') : pinIndexOf('EN') >= 0 ? pinIndexOf('EN') : pinIndexOf('CE');
+    this.gnd = pinIndexOf('GND');
+    this.edge = new Edge(0, num(part, 't_rise', 1e-3));
+    this.von = num(part, 'von', 1);
+    this.qod = num(part, 'qod', 1) >= 0.5 && kind !== K.Ideal;
+    this.tAcc = 0; this.on = false; this.inLimitSince = null; this.tFlt = num(part, 't_flt', 1e-3); this.tripped = false;
     if (prev) this.restore(prev);
     this.built = true;
   }
-  node(k: number) { return k < 0 ? 0 : this.n[k]; }
+  node(pin: number) { return pin < 0 ? 0 : this.n[pin]; }
   nodes() { return [this.node(this.bp[0]), this.node(this.bp[1]), this.node(this.bp[2])]; }
   onLevel(c: Ctx) { return nv(c, this.n[this.ctl]) - nv(c, this.n[this.gnd]) > this.von; }
   stampNL(c: Ctx) {
     if (!this.ok) return;
-    const s = this.edge.value(c.t), p = this.pv, nd = this.nodes(), v = this.fv;
-    for (let k = 0; k < 3; k++) v[k] = nv(c, nd[k]);
-    fdStamp(c, nd, v, (x, i) => lswI(p, s, x, i));
+    const blend = this.edge.value(c.t), cfg = this.pv, nodes = this.nodes(), volts = this.fv;
+    for (let j = 0; j < 3; j++) volts[j] = nv(c, nodes[j]);
+    fdStamp(c, nodes, volts, (vd, iv) => lswI(cfg, blend, vd, iv));
     // quick output discharge 100 ohm while off
-    if (this.qod) stG(c, this.n[this.bp[1]], this.n[this.gnd], (1 - s) / 100 + 1e-12);
+    if (this.qod) stG(c, this.n[this.bp[1]], this.n[this.gnd], (1 - blend) / 100 + 1e-12);
   }
   event(c: Ctx) { return this.ok && !c.dc && this.onLevel(c) !== this.on; }
   accept(c: Ctx) {
     if (!this.ok) return;
     this.tAcc = c.t;
-    const lv = this.onLevel(c);
-    let ch = false;
-    if (lv !== this.on) {
-      this.on = lv;
-      if (!lv) this.tripped = false;
-      ch = true;
+    const level = this.onLevel(c);
+    let changed = false;
+    if (level !== this.on) {
+      this.on = level;
+      if (!level) this.tripped = false;
+      changed = true;
     }
     // efuse thermal shutdown after t_flt in current limit
     if (this.pv.kind === K.Efuse && this.on && !this.tripped) {
-      const s = this.edge.value(c.t), nd = this.nodes(), v = nd.map(k => nv(c, k)), i = [0, 0, 0];
-      lswI(this.pv, s, v, i);
-      const limiting = i[0] < 0.95 * this.pv.gon * (v[0] - v[1]) && s > 0.99;
+      const blend = this.edge.value(c.t), nodes = this.nodes(), volts = nodes.map(node => nv(c, node)), cur = [0, 0, 0];
+      lswI(this.pv, blend, volts, cur);
+      const limiting = cur[0] < 0.95 * this.pv.gon * (volts[0] - volts[1]) && blend > 0.99;
       if (limiting && this.inLimitSince === null) this.inLimitSince = c.t;
-      else if (limiting && c.t - this.inLimitSince! > this.tFlt) { this.tripped = true; ch = true; }
+      else if (limiting && c.t - this.inLimitSince! > this.tFlt) { this.tripped = true; changed = true; }
       else if (!limiting) this.inLimitSince = null;
     }
-    const want = this.on && !this.tripped ? 1 : 0;
-    if (this.edge.target !== want) {
-      if (c.dc) { this.edge = new Edge(want, this.edge.tr); this.edge.t0 = -1; } else this.edge.go(c.t, want);
-      ch = true;
+    const target = this.on && !this.tripped ? 1 : 0;
+    if (this.edge.target !== target) {
+      if (c.dc) { this.edge = new Edge(target, this.edge.tr); this.edge.t0 = -1; } else this.edge.go(c.t, target);
+      changed = true;
     }
-    if (ch) this.changed = true;
+    if (changed) this.changed = true;
     this.pins(c);
   }
   pins(c: Ctx) {
-    const out = this.n.map(() => 0), s = this.edge.value(this.tAcc), nd = this.nodes(), v = nd.map(k => nv(c, k)), i = [0, 0, 0];
-    lswI(this.pv, s, v, i);
-    out[this.bp[0]] += i[0]; out[this.bp[1]] += i[1];
-    if (this.bp[2] >= 0) out[this.bp[2]] += i[2];
+    const pinCurrents = this.n.map(() => 0), blend = this.edge.value(this.tAcc), nodes = this.nodes(), volts = nodes.map(node => nv(c, node)), cur = [0, 0, 0];
+    lswI(this.pv, blend, volts, cur);
+    pinCurrents[this.bp[0]] += cur[0]; pinCurrents[this.bp[1]] += cur[1];
+    if (this.bp[2] >= 0) pinCurrents[this.bp[2]] += cur[2];
     if (this.qod) {
-      const iq = (nv(c, this.n[this.bp[1]]) - nv(c, this.n[this.gnd])) * ((1 - s) / 100 + 1e-12);
-      out[this.bp[1]] += iq; out[this.gnd] -= iq;
+      const iQod = (nv(c, this.n[this.bp[1]]) - nv(c, this.n[this.gnd])) * ((1 - blend) / 100 + 1e-12);
+      pinCurrents[this.bp[1]] += iQod; pinCurrents[this.gnd] -= iQod;
     }
-    this.pinI = out;
+    this.pinI = pinCurrents;
   }
-  nextBreakpoint(t: number) { return this.ok ? this.edge.nextBreakpoint(t) : Infinity; }
+  nextBreakpoint(time: number) { return this.ok ? this.edge.nextBreakpoint(time) : Infinity; }
   /** power.rs save: an eFuse that tripped stays off across a topology edit */
   save() { return this.ok ? [this.on ? 1 : 0, this.tripped ? 1 : 0, this.inLimitSince ?? -1, this.edge.from, this.edge.target, this.edge.t0] : null; }
-  restore(s: any) {
-    if (!this.ok || !Array.isArray(s) || s.length < 6) return;
-    this.on = s[0] !== 0; this.tripped = s[1] !== 0; this.inLimitSince = s[2] >= 0 ? s[2] : null;
-    const e = new Edge(0, this.edge.tr); e.from = s[3]; e.target = s[4]; e.t0 = s[5]; this.edge = e;
+  restore(saved: any) {
+    if (!this.ok || !Array.isArray(saved) || saved.length < 6) return;
+    this.on = saved[0] !== 0; this.tripped = saved[1] !== 0; this.inLimitSince = saved[2] >= 0 ? saved[2] : null;
+    const edge = new Edge(0, this.edge.tr); edge.from = saved[3]; edge.target = saved[4]; edge.t0 = saved[5]; this.edge = edge;
   }
   extra() { return this.ok ? { on: this.edge.target, fault: this.tripped ? 1 : 0 } : null; }
 }
@@ -134,5 +134,5 @@ export const DISCRETE = ['loadsw'];
 export function dcGroups(part: BscPart): number[][] | null {
   if (part.type !== 'loadsw') return null;
   const names = PINS[part.variant ?? 'loadsw'] ?? PINS.loadsw, n = Math.min(part.pins.length, names.length);
-  return [Array.from({ length: n }, (_, k) => k)];
+  return [Array.from({ length: n }, (_, pin) => pin)];
 }

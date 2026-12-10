@@ -19,32 +19,32 @@ class Ssr extends Dev {
   imax = 2; warned = false; built = false;
   diags: Wd[] = [];
   setup() {
-    const p = this.part, v = p.variant, n = this.n;
+    const part = this.part, variant = part.variant, nets = this.n;
     const prev = this.built && this.ok ? this.save() : null;
     this.loadDiags = [];
-    if (v !== undefined && !VARIANTS.includes(v)) { this.loadDiags = [variantErr(this.id, 'ssr', v, VARIANTS)]; this.ok = false; this.open = true; return; }
-    if (n.length !== 4) { this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ssr with ${n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }]; this.ok = false; this.open = true; return; }
+    if (variant !== undefined && !VARIANTS.includes(variant)) { this.loadDiags = [variantErr(this.id, 'ssr', variant, VARIANTS)]; this.ok = false; this.open = true; return; }
+    if (nets.length !== 4) { this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ssr with ${nets.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }]; this.ok = false; this.open = true; return; }
     this.ok = true;
-    const ifOn = num(p, 'if_on', 5e-3);
-    this.input = new LedCmd(led(n[0], n[1], num(p, 'vf', 1.2), 10e-3, 2), ifOn, num(p, 'if_off', 0.4 * ifOn), num(p, 't_on', 1e-4), num(p, 't_off', 1e-4));
-    const ron = num(p, 'ron', 0.1);
+    const ifOn = num(part, 'if_on', 5e-3);
+    this.input = new LedCmd(led(nets[0], nets[1], num(part, 'vf', 1.2), 10e-3, 2), ifOn, num(part, 'if_off', 0.4 * ifOn), num(part, 't_on', 1e-4), num(part, 't_off', 1e-4));
+    const ron = num(part, 'ron', 0.1);
     this.contact = null; this.body = null; this.tr = null;
-    if (v === 'ac') this.tr = new Triac(n[2], n[3], ron, num(p, 'roff', 1e6), num(p, 'vtm', 1), num(p, 'ih', 50e-3), num(p, 'vzc', 15));
+    if (variant === 'ac') this.tr = new Triac(nets[2], nets[3], ron, num(part, 'roff', 1e6), num(part, 'vtm', 1), num(part, 'ih', 50e-3), num(part, 'vzc', 15));
     else {
-      this.contact = new Contact(n[2], n[3], ron, num(p, 'roff', 1e7), T_EDGE, false);
-      if (v !== 'photomos') this.body = new CLed(n[3], n[2], 1e-12, 1.3);
+      this.contact = new Contact(nets[2], nets[3], ron, num(part, 'roff', 1e7), T_EDGE, false);
+      if (variant !== 'photomos') this.body = new CLed(nets[3], nets[2], 1e-12, 1.3);
     }
-    this.imax = num(p, 'imax', 2);
+    this.imax = num(part, 'imax', 2);
     this.warned = false;
     this.pinI = [0, 0, 0, 0];
     if (prev) this.restore(prev);
     this.built = true;
   }
   /** the output current out1 -> out2 at the solution, the blend at time t (the last accepted one for null) */
-  outI(c: Ctx, t: number | null): number {
-    if (this.tr) return t === null ? this.tr.current(c) : this.tr.currentAt(c, t);
-    const k = this.contact!, va = nv(c, k.a), ic = t === null ? k.current(c) : (va - nv(c, k.b)) * k.gx(t, va)[0];
-    return this.body ? ic - this.body.current(c) : ic;
+  outI(c: Ctx, time: number | null): number {
+    if (this.tr) return time === null ? this.tr.current(c) : this.tr.currentAt(c, time);
+    const ctlContact = this.contact!, vA = nv(c, ctlContact.a), iContact = time === null ? ctlContact.current(c) : (vA - nv(c, ctlContact.b)) * ctlContact.gx(time, vA)[0];
+    return this.body ? iContact - this.body.current(c) : iContact;
   }
   stampNL(c: Ctx) {
     if (!this.ok) return;
@@ -54,9 +54,9 @@ class Ssr extends Dev {
   }
   limitLoad(c: Ctx, _pred: boolean) {
     if (!this.ok) return false;
-    let l = this.input.led.limit(c);
-    if (this.body && this.body.limit(c)) l = true;
-    return l;
+    let limited = this.input.led.limit(c);
+    if (this.body && this.body.limit(c)) limited = true;
+    return limited;
   }
   converged(c: Ctx) { return !this.ok || (this.input.led.converged(c) && (!this.body || this.body.converged(c))); }
   event(c: Ctx) {
@@ -65,46 +65,46 @@ class Ssr extends Dev {
   }
   accept(c: Ctx) {
     if (!this.ok) return;
-    const t = c.t, dc = !!c.dc;
+    const time = c.t, dcOp = !!c.dc;
     if (!this.warned) {
-      const i = Math.abs(this.outI(c, t));
-      if (i > this.imax) { this.warned = true; this.diags.push(rating(this.id, 'load current', i, 'A', 'imax', this.imax, t)); }
+      const iLoad = Math.abs(this.outI(c, time));
+      if (iLoad > this.imax) { this.warned = true; this.diags.push(rating(this.id, 'load current', iLoad, 'A', 'imax', this.imax, time)); }
     }
-    let ch = this.input.accept(c, t, dc);
-    const cmd = this.input.cmd;
-    if (this.tr) { if (this.tr.accept(c, t, cmd, dc)) ch = true; }
+    let changed = this.input.accept(c, time, dcOp);
+    const command = this.input.cmd;
+    if (this.tr) { if (this.tr.accept(c, time, command, dcOp)) changed = true; }
     else {
-      const k = this.contact!;
-      if (k.closed() !== cmd) { if (dc) k.setNow(cmd); else k.go(t, cmd, 0); ch = true; }
-      if (k.accept(t)) ch = true;
+      const ctlContact = this.contact!;
+      if (ctlContact.closed() !== command) { if (dcOp) ctlContact.setNow(command); else ctlContact.go(time, command, 0); changed = true; }
+      if (ctlContact.accept(time)) changed = true;
     }
-    if (ch) this.changed = true;
-    const il = this.input.led.current(c), io = this.outI(c, null);
-    this.pinI = [il, -il, io, -io];
+    if (changed) this.changed = true;
+    const iLed = this.input.led.current(c), iOut = this.outI(c, null);
+    this.pinI = [iLed, -iLed, iOut, -iOut];
   }
-  nextBreakpoint(t: number) {
+  nextBreakpoint(time: number) {
     if (!this.ok) return Infinity;
-    const b = this.input.nextBreakpoint(t);
-    return Math.min(b, this.tr ? this.tr.nextBreakpoint(t) : this.contact!.nextBreakpoint(t));
+    const breakpoint = this.input.nextBreakpoint(time);
+    return Math.min(breakpoint, this.tr ? this.tr.nextBreakpoint(time) : this.contact!.nextBreakpoint(time));
   }
   on() { return this.tr ? this.tr.on() : this.contact!.closed(); }
   /** a turned-down step goes back to the junctions' load points before it */
   snap() { return this.ok ? [this.input.led.vd, this.body ? this.body.vd : 0] : null; }
-  unsnap(s: any) { if (this.ok && s) { this.input.led.vd = s[0]; if (this.body) this.body.vd = s[1]; } }
+  unsnap(snapshot: any) { if (this.ok && snapshot) { this.input.led.vd = snapshot[0]; if (this.body) this.body.vd = snapshot[1]; } }
   save() {
     if (!this.ok) return null;
-    const v = [this.warned ? 1 : 0];
-    this.input.saveInto(v);
-    if (this.tr) this.tr.saveInto(v); else v.push(this.contact!.closed() ? 1 : 0);
-    return v;
+    const saved = [this.warned ? 1 : 0];
+    this.input.saveInto(saved);
+    if (this.tr) this.tr.saveInto(saved); else saved.push(this.contact!.closed() ? 1 : 0);
+    return saved;
   }
-  restore(s: any) {
-    if (!this.ok || !Array.isArray(s) || s.length < 6) return;
-    this.warned = s[0] !== 0;
-    this.input.restoreFrom(s, 1);
-    if (this.tr) this.tr.restoreFrom(s, 5); else this.contact!.setNow(s[5] !== 0);
+  restore(saved: any) {
+    if (!this.ok || !Array.isArray(saved) || saved.length < 6) return;
+    this.warned = saved[0] !== 0;
+    this.input.restoreFrom(saved, 1);
+    if (this.tr) this.tr.restoreFrom(saved, 5); else this.contact!.setNow(saved[5] !== 0);
   }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
+  takeDiags() { const diags = this.diags; this.diags = []; return diags; }
   extra() { return this.ok ? { state: this.on() ? 1 : 0 } : null; }
 }
 

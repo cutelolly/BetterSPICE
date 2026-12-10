@@ -3,7 +3,7 @@
 // the box. Enter starts a new line, Ctrl+Enter or a click elsewhere finishes, Esc cancels. The whole edit (text and
 // format) is one undo step; a note emptied and finished is removed (also one undo step).
 import * as C from '../state/circuit';
-import type { BscGraphic, Pt } from '../engine/types';
+import type { Pt } from '../engine/types';
 import { G } from './geometry';
 import { DEFAULT_TEXT } from './extras';
 import { graphicId } from './docops';

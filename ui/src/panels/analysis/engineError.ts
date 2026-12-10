@@ -92,7 +92,7 @@ export const NGSPICE_FAILURES: Rule[] = [
   },
   {
     test: /singular matrix:?\s*check nodes?\s+([^\s|]+)(?:\s+and\s+([^\s|]+))?/i,
-    make: (m, ids, d, tr) => {
+    make: (m, ids, _d, tr) => {
       const w = near(m[1], ids, tr, true);
       return { summary: tr('ngspice could not solve the circuit: singular matrix{where}', { where: w.text }), parts: w.parts };
     },
@@ -101,13 +101,13 @@ export const NGSPICE_FAILURES: Rule[] = [
   },
   {
     test: /(no convergence in [^|]*|iteration limit reached|operating point could not be simulated|transient op failed|gmin stepping failed[^]*source stepping failed)/i,
-    make: (m, ids, d, tr) => ({ summary: tr('ngspice found no DC operating point', {}), parts: [] }),
+    make: (_m, _ids, _d, tr) => ({ summary: tr('ngspice found no DC operating point', {}), parts: [] }),
     cause: 'The circuit has no DC solution ngspice can reach from 0 V: positive feedback or a latch, a supply outside a model\'s range, a part with an enormous gain, or a pin left open.',
     tryThis: 'For a transient set Start from initial conditions to yes (Setup, F6). Check the supplies and the pin map of vendor models. Turn gmin / source stepping back on if Setup turned them off.',
   },
   {
     test: /(unable to find definition of model|could not find a valid modelname|unknown subckt|unknown model|subcircuit\s+\S+\s+not found|no such subcircuit|cannot find model)\s*:?\s*([^|]*)/i,
-    make: (m, ids, d, tr) => {
+    make: (m, ids, _d, tr) => {
       // "unknown subckt: xu1 a b c NOSUCH" quotes the instance line: the model is its last word, the part its first
       const words = (m[2] ?? '').trim().split(/\s+/).filter(Boolean);
       const line = /unknown subckt/i.test(m[1]);
@@ -121,7 +121,7 @@ export const NGSPICE_FAILURES: Rule[] = [
   },
   {
     test: /(Error on line [^|]*|unknown parameter[^|]*|syntax error[^|]*)/i,
-    make: (m, ids, d, tr) => ({ summary: tr('ngspice rejected the netlist: {detail}', { detail: m[1].trim().slice(0, 120) }), parts: [] }),
+    make: (m, _ids, _d, tr) => ({ summary: tr('ngspice rejected the netlist: {detail}', { detail: m[1].trim().slice(0, 120) }), parts: [] }),
     cause: 'A vendor model uses syntax ngspice does not read, even after the BetterSPICE conversion.',
     tryThis: 'Pick another model of the same part (the library often has a PSpice and an LTspice version), or report the model file.',
   },

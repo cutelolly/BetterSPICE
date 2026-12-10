@@ -5,7 +5,7 @@ import { AdvShell, Card, Group, F3, F2, Num, Tiles, Checks, Spec, Warn, Note, Ta
 import { eng, pct } from '../plot';
 import { n3, mm, um, mil } from '../pcbphys';
 import { Pic, VerifyTable, toCheck, stOf } from '../pcbui';
-import { zSolve, zChecks, zWarn, zLine, zAtF, dsModel, isDiff, isMs, ZTYPE, FOIL, type ZResult } from './model';
+import { zSolve, zChecks, zWarn, zLine, zAtF, dsModel, isMs, ZTYPE, FOIL, type ZResult } from './model';
 import { zXs } from './pic';
 import { tdrOps, lineAcOps, applyOps, zVerify, tdrOpen, lineAcOpen } from './place';
 import { tr, trf } from '@/i18n/tr';

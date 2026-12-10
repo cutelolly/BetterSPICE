@@ -6,112 +6,112 @@ import { didYouMean, tokenizeForSyntax, LangErr, isAlpha, isAlnum, isWs, isDigit
 
 type K = 'id' | 'num' | 'str' | 'op';
 interface T { k: K; s: string; line: number; col: number }
-const isOp = (t: T | undefined, s: string) => !!t && t.k === 'op' && t.s === s;
-const isId = (t: T | undefined, s: string) => !!t && t.k === 'id' && t.s === s;
-function syn(s: string, at: T): T {
-  const c = [...s][0];
-  const k: K = c !== undefined && (isAlpha(c) || c === '_') ? 'id' : c !== undefined && (isDigit(c) || c === '-') && s.length > 1 ? 'num' : 'op';
-  return { k, s, line: at.line, col: at.col };
+const isOp = (token: T | undefined, symbol: string) => !!token && token.k === 'op' && token.s === symbol;
+const isId = (token: T | undefined, text: string) => !!token && token.k === 'id' && token.s === text;
+function syn(text: string, anchor: T): T {
+  const firstChar = [...text][0];
+  const kind: K = firstChar !== undefined && (isAlpha(firstChar) || firstChar === '_') ? 'id' : firstChar !== undefined && (isDigit(firstChar) || firstChar === '-') && text.length > 1 ? 'num' : 'op';
+  return { k: kind, s: text, line: anchor.line, col: anchor.col };
 }
-const synId = (s: string, at: T): T => ({ k: 'id', s, line: at.line, col: at.col });
-const synNum = (s: string, at: T): T => ({ k: 'num', s, line: at.line, col: at.col });
+const synId = (text: string, anchor: T): T => ({ k: 'id', s: text, line: anchor.line, col: anchor.col });
+const synNum = (text: string, anchor: T): T => ({ k: 'num', s: text, line: anchor.line, col: anchor.col });
 const err = (line: number, col: number, msg: string): never => { throw new LangErr(line, col, msg); };
-const errAt = (t: T, msg: string): never => err(t.line, t.col, msg);
+const errAt = (anchor: T, msg: string): never => err(anchor.line, anchor.col, msg);
 
 const OPS2 = ['&&', '||', '==', '!=', '<=', '>=', '<<', '>>', '+=', '-=', '*=', '/=', '++', '--'];
 
-function lex(code: string): T[] {
-  const ch = [...code];
-  const out: T[] = [];
-  let i = 0, line = 1, ls = 0;
-  while (i < ch.length) {
-    const c = ch[i], col = i - ls + 1;
-    if (c === '\n') { line++; i++; ls = i; }
-    else if (isWs(c)) i++;
-    else if (c === '#' || (c === '/' && ch[i + 1] === '/')) { while (i < ch.length && ch[i] !== '\n') i++; }
-    else if (c === '/' && ch[i + 1] === '*') {
-      const l0 = line, c0 = col;
-      i += 2;
+function lex(source: string): T[] {
+  const chars = [...source];
+  const tokens: T[] = [];
+  let pos = 0, lineNo = 1, lineStart = 0;
+  while (pos < chars.length) {
+    const ch = chars[pos], colNo = pos - lineStart + 1;
+    if (ch === '\n') { lineNo++; pos++; lineStart = pos; }
+    else if (isWs(ch)) pos++;
+    else if (ch === '#' || (ch === '/' && chars[pos + 1] === '/')) { while (pos < chars.length && chars[pos] !== '\n') pos++; }
+    else if (ch === '/' && chars[pos + 1] === '*') {
+      const commentLine = lineNo, commentCol = colNo;
+      pos += 2;
       for (;;) {
-        const a = ch[i], b = ch[i + 1];
-        if (a === undefined) err(l0, c0, 'this /* comment has no closing */');
-        if (a === '*' && b === '/') { i += 2; break; }
-        if (a === '\n') { line++; i++; ls = i; } else i++;
+        const cur = chars[pos], next = chars[pos + 1];
+        if (cur === undefined) err(commentLine, commentCol, 'this /* comment has no closing */');
+        if (cur === '*' && next === '/') { pos += 2; break; }
+        if (cur === '\n') { lineNo++; pos++; lineStart = pos; } else pos++;
       }
-    } else if (c === "'" && ((ch[i + 2] === "'" && ch[i + 1] !== undefined && ch[i + 1] !== '\\' && ch[i + 1] !== "'") || (ch[i + 1] === '\\' && ch[i + 3] === "'"))) {
+    } else if (ch === "'" && ((chars[pos + 2] === "'" && chars[pos + 1] !== undefined && chars[pos + 1] !== '\\' && chars[pos + 1] !== "'") || (chars[pos + 1] === '\\' && chars[pos + 3] === "'"))) {
       // a C character constant: 'A' is 65, a backslash n is 10
-      let code: number, len: number;
-      if (ch[i + 1] === '\\') { const o = ch[i + 2]; code = o === 'n' ? 10 : o === 'r' ? 13 : o === 't' ? 9 : o === '0' ? 0 : o.codePointAt(0)!; len = 4; }
-      else { code = ch[i + 1].codePointAt(0)!; len = 3; }
-      out.push({ k: 'num', s: String(code), line, col });
-      i += len;
-    } else if (c === '"') {
-      const st = i;
-      i++;
+      let charCode: number, charLength: number;
+      if (chars[pos + 1] === '\\') { const escaped = chars[pos + 2]; charCode = escaped === 'n' ? 10 : escaped === 'r' ? 13 : escaped === 't' ? 9 : escaped === '0' ? 0 : escaped.codePointAt(0)!; charLength = 4; }
+      else { charCode = chars[pos + 1].codePointAt(0)!; charLength = 3; }
+      tokens.push({ k: 'num', s: String(charCode), line: lineNo, col: colNo });
+      pos += charLength;
+    } else if (ch === '"') {
+      const startPos = pos;
+      pos++;
       for (;;) {
-        const o = ch[i];
-        if (o === undefined || o === '\n') err(line, col, 'the text has no closing quote. End it with "');
-        if (o === '"') { i++; break; }
-        if (o === '\\') i += 2; else i++;
+        const cur = chars[pos];
+        if (cur === undefined || cur === '\n') err(lineNo, colNo, 'the text has no closing quote. End it with "');
+        if (cur === '"') { pos++; break; }
+        if (cur === '\\') pos += 2; else pos++;
       }
-      out.push({ k: 'str', s: ch.slice(st, i).join(''), line, col });
-    } else if (isDigit(c) || (c === '.' && isDigit(ch[i + 1]))) {
-      const st = i;
-      const hex = c === '0' && ['x', 'X', 'b', 'B'].includes(ch[i + 1] ?? '');
-      while (i < ch.length) {
-        const d = ch[i];
+      tokens.push({ k: 'str', s: chars.slice(startPos, pos).join(''), line: lineNo, col: colNo });
+    } else if (isDigit(ch) || (ch === '.' && isDigit(chars[pos + 1]))) {
+      const startPos = pos;
+      const isHex = ch === '0' && ['x', 'X', 'b', 'B'].includes(chars[pos + 1] ?? '');
+      while (pos < chars.length) {
+        const digit = chars[pos];
         // `50%` is a percentage, `7%3` is 7 modulo 3
-        const n = ch[i + 1];
-        const pct = d === '%' && !(n !== undefined && (isAlnum(n) || n === '_' || n === '(' || n === '.'));
-        if (isAlnum(d) || d === '_' || d === '.' || pct || d === 'µ' || d === 'Ω') {
-          if (!hex && (d === 'e' || d === 'E') && (ch[i + 1] === '-' || ch[i + 1] === '+') && isDigit(ch[i + 2])) { i += 2; continue; }
-          i++;
+        const nextChar = chars[pos + 1];
+        const isPercent = digit === '%' && !(nextChar !== undefined && (isAlnum(nextChar) || nextChar === '_' || nextChar === '(' || nextChar === '.'));
+        if (isAlnum(digit) || digit === '_' || digit === '.' || isPercent || digit === 'µ' || digit === 'Ω') {
+          if (!isHex && (digit === 'e' || digit === 'E') && (chars[pos + 1] === '-' || chars[pos + 1] === '+') && isDigit(chars[pos + 2])) { pos += 2; continue; }
+          pos++;
         } else break;
       }
-      out.push({ k: 'num', s: ch.slice(st, i).join(''), line, col });
-    } else if (isAlpha(c) || c === '_') {
-      const st = i;
-      while (i < ch.length && (isAlnum(ch[i]) || ch[i] === '_')) i++;
-      out.push({ k: 'id', s: ch.slice(st, i).join(''), line, col });
+      tokens.push({ k: 'num', s: chars.slice(startPos, pos).join(''), line: lineNo, col: colNo });
+    } else if (isAlpha(ch) || ch === '_') {
+      const startPos = pos;
+      while (pos < chars.length && (isAlnum(chars[pos]) || chars[pos] === '_')) pos++;
+      tokens.push({ k: 'id', s: chars.slice(startPos, pos).join(''), line: lineNo, col: colNo });
     } else {
-      const two = ch.slice(i, i + 2).join('');
-      if (OPS2.includes(two)) { out.push({ k: 'op', s: two, line, col }); i += 2; }
-      else if ('+-*/%()[]{},;:.=<>&|!?~^'.includes(c)) { out.push({ k: 'op', s: c, line, col }); i++; }
-      else err(line, col, `'${c}' is not part of the language`);
+      const pairText = chars.slice(pos, pos + 2).join('');
+      if (OPS2.includes(pairText)) { tokens.push({ k: 'op', s: pairText, line: lineNo, col: colNo }); pos += 2; }
+      else if ('+-*/%()[]{},;:.=<>&|!?~^'.includes(ch)) { tokens.push({ k: 'op', s: ch, line: lineNo, col: colNo }); pos++; }
+      else err(lineNo, colNo, `'${ch}' is not part of the language`);
     }
   }
-  return out;
+  return tokens;
 }
 
 /** mcu_lang.rs blank: comments and strings blanked, newlines kept (the braces test of a program that does not lex) */
-function blankBraces(code: string): boolean {
-  const ch = [...code];
-  let i = 0;
-  while (i < ch.length) {
-    const c = ch[i];
-    if (c === '"') { i++; while (i < ch.length && ch[i] !== '"' && ch[i] !== '\n') { if (ch[i] === '\\') i++; i++; } if (ch[i] === '"') i++; }
-    else if ((c === '/' && ch[i + 1] === '/') || (c === '#' && ch[i + 1] !== '{')) { while (i < ch.length && ch[i] !== '\n') i++; }
-    else if (c === '/' && ch[i + 1] === '*') { i += 2; while (i < ch.length && !(ch[i] === '*' && ch[i + 1] === '/')) i++; if (i < ch.length) i += 2; }
-    else { if (c === '{' || c === '}') return true; i++; }
+function blankBraces(source: string): boolean {
+  const chars = [...source];
+  let pos = 0;
+  while (pos < chars.length) {
+    const ch = chars[pos];
+    if (ch === '"') { pos++; while (pos < chars.length && chars[pos] !== '"' && chars[pos] !== '\n') { if (chars[pos] === '\\') pos++; pos++; } if (chars[pos] === '"') pos++; }
+    else if ((ch === '/' && chars[pos + 1] === '/') || (ch === '#' && chars[pos + 1] !== '{')) { while (pos < chars.length && chars[pos] !== '\n') pos++; }
+    else if (ch === '/' && chars[pos + 1] === '*') { pos += 2; while (pos < chars.length && !(chars[pos] === '*' && chars[pos + 1] === '/')) pos++; if (pos < chars.length) pos += 2; }
+    else { if (ch === '{' || ch === '}') return true; pos++; }
   }
   return false;
 }
 
 /** Does this program use the Arduino-flavoured surface (and so need lower)? */
-export function needsLowering(code: string): boolean {
-  let toks: T[];
-  try { toks = lex(code); } catch { return blankBraces(code); }
-  for (let k = 0; k < toks.length; k++) {
-    const t = toks[k];
-    const start = k === 0 || toks[k - 1].line < t.line;
-    if (t.k === 'op' && ['{', '}', ';', '++', '--', '+=', '-=', '*=', '/=', '&&', '||'].includes(t.s)) return true;
-    if (t.k === 'op' && t.s === '!' && toks[k + 1] !== undefined && !isOp(toks[k + 1], '=')) return true;
-    if (t.k === 'id' && start) {
-      if (['let', 'const', 'fn', 'void', 'setup', 'int', 'float', 'double', 'long', 'bool', 'byte', 'var'].includes(t.s) && toks[k + 1] !== undefined) return true;
-      if (isOp(toks[k + 1], '(') && !['if', 'while', 'else', 'repeat', 'print'].includes(t.s)) return true;
-      if (isOp(toks[k + 1], '.') && isOp(toks[k + 3], '(')) return true;
+export function needsLowering(source: string): boolean {
+  let tokens: T[];
+  try { tokens = lex(source); } catch { return blankBraces(source); }
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    const atLineStart = index === 0 || tokens[index - 1].line < token.line;
+    if (token.k === 'op' && ['{', '}', ';', '++', '--', '+=', '-=', '*=', '/=', '&&', '||'].includes(token.s)) return true;
+    if (token.k === 'op' && token.s === '!' && tokens[index + 1] !== undefined && !isOp(tokens[index + 1], '=')) return true;
+    if (token.k === 'id' && atLineStart) {
+      if (['let', 'const', 'fn', 'void', 'setup', 'int', 'float', 'double', 'long', 'bool', 'byte', 'var'].includes(token.s) && tokens[index + 1] !== undefined) return true;
+      if (isOp(tokens[index + 1], '(') && !['if', 'while', 'else', 'repeat', 'print'].includes(token.s)) return true;
+      if (isOp(tokens[index + 1], '.') && isOp(tokens[index + 3], '(')) return true;
     }
-    if (t.k === 'id' && ['HIGH', 'LOW', 'digitalRead', 'digitalWrite', 'analogRead', 'millis', 'micros'].includes(t.s)) return true;
+    if (token.k === 'id' && ['HIGH', 'LOW', 'digitalRead', 'digitalWrite', 'analogRead', 'millis', 'micros'].includes(token.s)) return true;
   }
   return false;
 }
@@ -123,117 +123,117 @@ type Use = 'write' | 'interrupt' | 'read' | 'analog' | 'pwm' | 'dac' | 'modeOut'
 interface PinInfo { name: string; phys: string | null; explicit: T[]; role: Role | null; pull: number; freq: string | null; uses: [Use, number, number][] }
 type Decl = { k: 'pin'; p: PinInfo } | { k: 'bus'; kind: string; toks: T[]; pins: string[] };
 
-function boardLike(s: string) { return /^[A-Za-z][A-Z0-9_]*$/.test(s) && /[0-9]/.test(s) && s.length <= 10; }
-function stmtStart(toks: T[], k: number) { return k === 0 || toks[k - 1].line < toks[k].line || (toks[k - 1].k === 'op' && [';', '{', '}'].includes(toks[k - 1].s)); }
-function stmtTokens(toks: T[], k: number): T[] {
-  const line = toks[k].line;
-  let e = k;
-  while (e < toks.length && toks[e].line === line && !(toks[e].k === 'op' && [';', '{', '}'].includes(toks[e].s))) e++;
-  return toks.slice(k, e);
+function boardLike(name: string) { return /^[A-Za-z][A-Z0-9_]*$/.test(name) && /[0-9]/.test(name) && name.length <= 10; }
+function stmtStart(tokens: T[], index: number) { return index === 0 || tokens[index - 1].line < tokens[index].line || (tokens[index - 1].k === 'op' && [';', '{', '}'].includes(tokens[index - 1].s)); }
+function stmtTokens(tokens: T[], index: number): T[] {
+  const lineNo = tokens[index].line;
+  let end = index;
+  while (end < tokens.length && tokens[end].line === lineNo && !(tokens[end].k === 'op' && [';', '{', '}'].includes(tokens[end].s))) end++;
+  return tokens.slice(index, end);
 }
 const BUS_KINDS = ['uart', 'i2c', 'spi', 'can'];
 
-function collect(toks: T[]): Decl[] {
-  const decls: Decl[] = [];
-  const assigned = new Set<string>();
-  for (let k = 0; k < toks.length; k++) {
-    if (toks[k].k === 'id' && isOp(toks[k + 1], '=') && !isOp(toks[k + 2], '=') && !(k > 0 && isOp(toks[k - 1], '.'))) {
-      const st = stmtStart(toks, k) || (k > 0 && toks[k - 1].k === 'id' && stmtStart(toks, k - 1)) || (k > 1 && toks[k - 1].k === 'id' && toks[k - 2].k === 'id' && stmtStart(toks, k - 2));
-      const isConstPin = k > 0 && isId(toks[k - 1], 'const') && toks[k + 2] !== undefined && toks[k + 2].k === 'id' && boardLike(toks[k + 2].s);
-      if (st && !isConstPin) assigned.add(toks[k].s);
+function collect(tokens: T[]): Decl[] {
+  const declarations: Decl[] = [];
+  const assignedNames = new Set<string>();
+  for (let index = 0; index < tokens.length; index++) {
+    if (tokens[index].k === 'id' && isOp(tokens[index + 1], '=') && !isOp(tokens[index + 2], '=') && !(index > 0 && isOp(tokens[index - 1], '.'))) {
+      const isStmtStart = stmtStart(tokens, index) || (index > 0 && tokens[index - 1].k === 'id' && stmtStart(tokens, index - 1)) || (index > 1 && tokens[index - 1].k === 'id' && tokens[index - 2].k === 'id' && stmtStart(tokens, index - 2));
+      const isConstPin = index > 0 && isId(tokens[index - 1], 'const') && tokens[index + 2] !== undefined && tokens[index + 2].k === 'id' && boardLike(tokens[index + 2].s);
+      if (isStmtStart && !isConstPin) assignedNames.add(tokens[index].s);
     }
   }
-  const find = (name: string): PinInfo => {
-    const d = decls.find(d => d.k === 'pin' && d.p.name === name);
-    if (d && d.k === 'pin') return d.p;
-    const p: PinInfo = { name, phys: null, explicit: [], role: null, pull: 0, freq: null, uses: [] };
-    decls.push({ k: 'pin', p });
-    return p;
+  const findPin = (name: string): PinInfo => {
+    const declaration = declarations.find(candidate => candidate.k === 'pin' && candidate.p.name === name);
+    if (declaration && declaration.k === 'pin') return declaration.p;
+    const pinInfo: PinInfo = { name, phys: null, explicit: [], role: null, pull: 0, freq: null, uses: [] };
+    declarations.push({ k: 'pin', p: pinInfo });
+    return pinInfo;
   };
-  let k = 0;
-  while (k < toks.length) {
-    const t = toks[k];
-    if (t.k !== 'id') { k++; continue; }
-    const start = stmtStart(toks, k);
-    if (start && t.s === 'pin' && toks[k + 1]?.k === 'id' && toks[k + 2] !== undefined && stmtTokens(toks, k).length >= 3) {
-      const st = stmtTokens(toks, k);
-      const name = st[1].s, kindAt = isOp(st[2], '=') ? 4 : 2, kind = st[kindAt]?.s ?? '';
-      if (['out', 'in', 'analog', 'dac', 'pwm', 'complement'].includes(kind)) {
-        const p = find(name);
-        p.explicit = st.slice();
-        p.phys = kindAt === 4 ? st[3]?.s ?? null : null;
-        p.role = kind === 'out' || kind === 'complement' ? 'out' : kind === 'in' ? 'in' : kind === 'analog' ? 'analog' : kind === 'dac' ? 'dac' : 'pwm';
+  let index = 0;
+  while (index < tokens.length) {
+    const token = tokens[index];
+    if (token.k !== 'id') { index++; continue; }
+    const start = stmtStart(tokens, index);
+    if (start && token.s === 'pin' && tokens[index + 1]?.k === 'id' && tokens[index + 2] !== undefined && stmtTokens(tokens, index).length >= 3) {
+      const statement = stmtTokens(tokens, index);
+      const name = statement[1].s, kindAt = isOp(statement[2], '=') ? 4 : 2, kindWord = statement[kindAt]?.s ?? '';
+      if (['out', 'in', 'analog', 'dac', 'pwm', 'complement'].includes(kindWord)) {
+        const pinInfo = findPin(name);
+        pinInfo.explicit = statement.slice();
+        pinInfo.phys = kindAt === 4 ? statement[3]?.s ?? null : null;
+        pinInfo.role = kindWord === 'out' || kindWord === 'complement' ? 'out' : kindWord === 'in' ? 'in' : kindWord === 'analog' ? 'analog' : kindWord === 'dac' ? 'dac' : 'pwm';
       }
-      k += st.length;
+      index += statement.length;
       continue;
     }
-    if (start && t.s === 'bus' && toks[k + 1]?.k === 'id' && toks[k + 2] !== undefined && BUS_KINDS.includes(toks[k + 2].s) && stmtTokens(toks, k).length >= 3) {
-      const st = stmtTokens(toks, k);
-      const kind = st[2].s, roles = kind === 'uart' || kind === 'can' || kind === 'i2c' ? 2 : 4;
-      const pins: string[] = [];
-      for (const x of st.slice(3, 3 + roles)) { if (x.k !== 'id') break; pins.push(x.s); }
-      decls.push({ k: 'bus', kind, toks: st.slice(), pins });
-      k += st.length;
+    if (start && token.s === 'bus' && tokens[index + 1]?.k === 'id' && tokens[index + 2] !== undefined && BUS_KINDS.includes(tokens[index + 2].s) && stmtTokens(tokens, index).length >= 3) {
+      const statement = stmtTokens(tokens, index);
+      const kind = statement[2].s, roleCount = kind === 'uart' || kind === 'can' || kind === 'i2c' ? 2 : 4;
+      const pinNames: string[] = [];
+      for (const pinToken of statement.slice(3, 3 + roleCount)) { if (pinToken.k !== 'id') break; pinNames.push(pinToken.s); }
+      declarations.push({ k: 'bus', kind, toks: statement.slice(), pins: pinNames });
+      index += statement.length;
       continue;
     }
-    if (start && t.s === 'const') {
-      const st = stmtTokens(toks, k);
-      const e = st.findIndex(x => isOp(x, '='));
-      if (e >= 2 && st.length === e + 2 && st[e + 1].k === 'id' && boardLike(st[e + 1].s) && !assigned.has(st[e + 1].s) && st[e - 1].k === 'id') find(st[e - 1].s).phys = st[e + 1].s;
-      k += Math.max(st.length, 1);
+    if (start && token.s === 'const') {
+      const statement = stmtTokens(tokens, index);
+      const eqIndex = statement.findIndex(x => isOp(x, '='));
+      if (eqIndex >= 2 && statement.length === eqIndex + 2 && statement[eqIndex + 1].k === 'id' && boardLike(statement[eqIndex + 1].s) && !assignedNames.has(statement[eqIndex + 1].s) && statement[eqIndex - 1].k === 'id') findPin(statement[eqIndex - 1].s).phys = statement[eqIndex + 1].s;
+      index += Math.max(statement.length, 1);
       continue;
     }
-    if (isOp(toks[k + 1], '(') && !(k > 0 && isOp(toks[k - 1], '.'))) {
-      const f = t.s;
-      let u: Use | null = null;
-      if (f === 'digitalWrite' || f === 'toggle') u = 'write';
-      else if (f === 'digitalRead') u = 'read';
-      else if (f === 'attachInterrupt' || f === 'on') u = 'interrupt';
-      else if (f === 'analogRead' || f === 'volts') u = 'analog';
-      else if (f === 'pwm' || f === 'analogWrite' || f === 'duty') u = 'pwm';
-      else if (f === 'dac') u = 'dac';
-      else if (f === 'pinMode') u = 'modeOut';
-      const a = toks[k + 2];
-      if (u && a) {
-        const known = a.k === 'id' && a.s !== 'HIGH' && a.s !== 'LOW';
-        if (known && (isOp(toks[k + 3], ',') || isOp(toks[k + 3], ')'))) {
-          if (f === 'pinMode') { const m = toks[k + 4]?.s ?? ''; u = m === 'OUTPUT' ? 'modeOut' : m === 'INPUT' ? 'modeIn' : m === 'INPUT_PULLUP' ? 'modePullup' : m === 'INPUT_PULLDOWN' ? 'modePulldown' : 'modeIn'; }
-          const p = find(a.s);
-          p.uses.push([u, a.line, a.col]);
-          if (f === 'pwm' && p.freq === null) {
-            const c = toks[k + 3], fr = toks[k + 4], d = toks[k + 5];
-            if (c && fr && d && isOp(c, ',') && fr.k === 'num' && isOp(d, ',')) p.freq = fr.s;
+    if (isOp(tokens[index + 1], '(') && !(index > 0 && isOp(tokens[index - 1], '.'))) {
+      const functionName = token.s;
+      let usage: Use | null = null;
+      if (functionName === 'digitalWrite' || functionName === 'toggle') usage = 'write';
+      else if (functionName === 'digitalRead') usage = 'read';
+      else if (functionName === 'attachInterrupt' || functionName === 'on') usage = 'interrupt';
+      else if (functionName === 'analogRead' || functionName === 'volts') usage = 'analog';
+      else if (functionName === 'pwm' || functionName === 'analogWrite' || functionName === 'duty') usage = 'pwm';
+      else if (functionName === 'dac') usage = 'dac';
+      else if (functionName === 'pinMode') usage = 'modeOut';
+      const firstArg = tokens[index + 2];
+      if (usage && firstArg) {
+        const known = firstArg.k === 'id' && firstArg.s !== 'HIGH' && firstArg.s !== 'LOW';
+        if (known && (isOp(tokens[index + 3], ',') || isOp(tokens[index + 3], ')'))) {
+          if (functionName === 'pinMode') { const modeWord = tokens[index + 4]?.s ?? ''; usage = modeWord === 'OUTPUT' ? 'modeOut' : modeWord === 'INPUT' ? 'modeIn' : modeWord === 'INPUT_PULLUP' ? 'modePullup' : modeWord === 'INPUT_PULLDOWN' ? 'modePulldown' : 'modeIn'; }
+          const pinInfo = findPin(firstArg.s);
+          pinInfo.uses.push([usage, firstArg.line, firstArg.col]);
+          if (functionName === 'pwm' && pinInfo.freq === null) {
+            const separator = tokens[index + 3], freqToken = tokens[index + 4], commaToken = tokens[index + 5];
+            if (separator && freqToken && commaToken && isOp(separator, ',') && freqToken.k === 'num' && isOp(commaToken, ',')) pinInfo.freq = freqToken.s;
           }
         }
       }
     }
-    k++;
+    index++;
   }
-  return decls;
+  return declarations;
 }
 
-function resolveRoles(decls: Decl[]) {
-  const strong = (u: Use) => u === 'write' || u === 'interrupt' || u === 'analog' || u === 'pwm' || u === 'dac';
-  const roleOf = (u: Use): Role => u === 'write' || u === 'modeOut' ? 'out' : u === 'analog' ? 'analog' : u === 'pwm' ? 'pwm' : u === 'dac' ? 'dac' : 'in';
-  for (const d of decls) {
-    if (d.k !== 'pin') continue;
-    const p = d.p;
-    if (p.explicit.length) continue;
-    const firstStrong = p.uses.find(u => strong(u[0]));
+function resolveRoles(declarations: Decl[]) {
+  const strongUse = (usage: Use) => usage === 'write' || usage === 'interrupt' || usage === 'analog' || usage === 'pwm' || usage === 'dac';
+  const roleOf = (usage: Use): Role => usage === 'write' || usage === 'modeOut' ? 'out' : usage === 'analog' ? 'analog' : usage === 'pwm' ? 'pwm' : usage === 'dac' ? 'dac' : 'in';
+  for (const declaration of declarations) {
+    if (declaration.k !== 'pin') continue;
+    const pinInfo = declaration.p;
+    if (pinInfo.explicit.length) continue;
+    const firstStrong = pinInfo.uses.find(use => strongUse(use[0]));
     let role: Role;
     if (firstStrong) role = roleOf(firstStrong[0]);
-    else { const m = p.uses.find(u => ['modeOut', 'modeIn', 'modePullup', 'modePulldown'].includes(u[0])); role = m ? roleOf(m[0]) : 'in'; }
-    for (const [u, l, c] of p.uses) {
-      const fits = (role === 'out' && ['write', 'read', 'modeOut'].includes(u)) || (role === 'in' && ['interrupt', 'read', 'modeIn', 'modePullup', 'modePulldown'].includes(u))
-        || (role === 'analog' && (u === 'analog' || u === 'modeIn')) || (role === 'pwm' && (u === 'pwm' || u === 'modeOut')) || (role === 'dac' && (u === 'dac' || u === 'modeOut'));
+    else { const modeUse = pinInfo.uses.find(use => ['modeOut', 'modeIn', 'modePullup', 'modePulldown'].includes(use[0])); role = modeUse ? roleOf(modeUse[0]) : 'in'; }
+    for (const [usage, lineNo, colNo] of pinInfo.uses) {
+      const fits = (role === 'out' && ['write', 'read', 'modeOut'].includes(usage)) || (role === 'in' && ['interrupt', 'read', 'modeIn', 'modePullup', 'modePulldown'].includes(usage))
+        || (role === 'analog' && (usage === 'analog' || usage === 'modeIn')) || (role === 'pwm' && (usage === 'pwm' || usage === 'modeOut')) || (role === 'dac' && (usage === 'dac' || usage === 'modeOut'));
       if (!fits) {
-        const fl = (firstStrong ?? p.uses[0])[1];
-        const hint = role === 'analog' && u === 'read' ? ` Read it with analogRead(${p.name}) or volts(${p.name}).` : role === 'pwm' && u === 'read' ? ` Read its duty with duty(${p.name}).` : '';
-        err(l, c, `${p.name} is ${PHRASE[role]} on line ${fl} and ${PHRASE[roleOf(u)]} here, but a pin has one role.${hint}`);
+        const firstLine = (firstStrong ?? pinInfo.uses[0])[1];
+        const hint = role === 'analog' && usage === 'read' ? ` Read it with analogRead(${pinInfo.name}) or volts(${pinInfo.name}).` : role === 'pwm' && usage === 'read' ? ` Read its duty with duty(${pinInfo.name}).` : '';
+        err(lineNo, colNo, `${pinInfo.name} is ${PHRASE[role]} on line ${firstLine} and ${PHRASE[roleOf(usage)]} here, but a pin has one role.${hint}`);
       }
     }
-    p.pull = p.uses.some(u => u[0] === 'modePullup') ? 1 : p.uses.some(u => u[0] === 'modePulldown') ? -1 : 0;
-    p.role = role;
+    pinInfo.pull = pinInfo.uses.some(use => use[0] === 'modePullup') ? 1 : pinInfo.uses.some(use => use[0] === 'modePulldown') ? -1 : 0;
+    pinInfo.role = role;
   }
 }
 
@@ -245,44 +245,44 @@ class P {
   unclosed: T | null = null;
   constructor(public toks: T[]) {}
   readStmt(): [T[], End] {
-    const out: T[] = [], open: T[] = [];
+    const statementTokens: T[] = [], openBrackets: T[] = [];
     let depth = 0;
     while (this.i < this.toks.length) {
-      const t = this.toks[this.i];
-      if (depth > 0 && t.k === 'op' && (t.s === '{' || t.s === '}')) { this.unclosed = open[open.length - 1] ?? null; return [out, 'eof']; }
-      const last = out[out.length - 1];
-      if (last && depth === 0 && t.line > last.line && !(last.k === 'op' && [',', '+', '-', '*', '/', '&&', '||', '==', '!=', '<', '>', '<=', '>=', '&', '|', '=', '(', '!'].includes(last.s))) {
-        if (isOp(t, '{')) { this.i++; return [out, 'brace']; }
-        return [out, 'line'];
+      const token = this.toks[this.i];
+      if (depth > 0 && token.k === 'op' && (token.s === '{' || token.s === '}')) { this.unclosed = openBrackets[openBrackets.length - 1] ?? null; return [statementTokens, 'eof']; }
+      const previous = statementTokens[statementTokens.length - 1];
+      if (previous && depth === 0 && token.line > previous.line && !(previous.k === 'op' && [',', '+', '-', '*', '/', '&&', '||', '==', '!=', '<', '>', '<=', '>=', '&', '|', '=', '(', '!'].includes(previous.s))) {
+        if (isOp(token, '{')) { this.i++; return [statementTokens, 'brace']; }
+        return [statementTokens, 'line'];
       }
-      if (t.k === 'op') {
-        if (t.s === '(' || t.s === '[') { depth++; open.push(t); }
-        else if (t.s === ')' || t.s === ']') { depth--; open.pop(); }
-        else if (t.s === ';' && depth <= 0) { this.i++; return [out, 'semi']; }
-        else if (t.s === '{' && depth <= 0) { this.i++; return [out, 'brace']; }
-        else if (t.s === '}' && depth <= 0) return [out, 'close'];
+      if (token.k === 'op') {
+        if (token.s === '(' || token.s === '[') { depth++; openBrackets.push(token); }
+        else if (token.s === ')' || token.s === ']') { depth--; openBrackets.pop(); }
+        else if (token.s === ';' && depth <= 0) { this.i++; return [statementTokens, 'semi']; }
+        else if (token.s === '{' && depth <= 0) { this.i++; return [statementTokens, 'brace']; }
+        else if (token.s === '}' && depth <= 0) return [statementTokens, 'close'];
       }
-      out.push(t);
+      statementTokens.push(token);
       this.i++;
     }
-    if (depth > 0) this.unclosed = open[open.length - 1] ?? null;
-    return [out, 'eof'];
+    if (depth > 0) this.unclosed = openBrackets[openBrackets.length - 1] ?? null;
+    return [statementTokens, 'eof'];
   }
-  block(top: boolean, opener: T | null): Node[] {
+  block(isTop: boolean, openerToken: T | null): Node[] {
     const nodes: Node[] = [];
     for (;;) {
-      if (this.i >= this.toks.length) { if (top) return nodes; return errAt(opener!, 'this { has no matching }'); }
-      if (isOp(this.toks[this.i], '}')) { if (top) errAt(this.toks[this.i], 'this } has no matching {'); this.i++; return nodes; }
+      if (this.i >= this.toks.length) { if (isTop) return nodes; return errAt(openerToken!, 'this { has no matching }'); }
+      if (isOp(this.toks[this.i], '}')) { if (isTop) errAt(this.toks[this.i], 'this } has no matching {'); this.i++; return nodes; }
       if (isOp(this.toks[this.i], ';')) { this.i++; continue; }
-      const [head, end] = this.readStmt();
-      const o = this.unclosed;
-      if (o) { this.unclosed = null; errAt(o, `this ${o.s} has no matching ${o.s === '(' ? ')' : ']'}`); }
-      if (!head.length) {
-        if (end === 'brace') { const ob = this.toks[this.i - 1]; nodes.push(...this.block(false, ob)); }
+      const [headTokens, endKind] = this.readStmt();
+      const unclosedToken = this.unclosed;
+      if (unclosedToken) { this.unclosed = null; errAt(unclosedToken, `this ${unclosedToken.s} has no matching ${unclosedToken.s === '(' ? ')' : ']'}`); }
+      if (!headTokens.length) {
+        if (endKind === 'brace') { const openBrace = this.toks[this.i - 1]; nodes.push(...this.block(false, openBrace)); }
         continue;
       }
-      const node: Node = { head, body: null, els: null };
-      if (end === 'brace') { const ob = this.toks[this.i - 1]; node.body = this.block(false, ob); }
+      const node: Node = { head: headTokens, body: null, els: null };
+      if (endKind === 'brace') { const openBrace = this.toks[this.i - 1]; node.body = this.block(false, openBrace); }
       this.attachElse(node);
       nodes.push(node);
     }
@@ -290,558 +290,558 @@ class P {
   attachElse(node: Node) {
     if (!isNewIf(node)) return;
     if (this.i < this.toks.length && isId(this.toks[this.i], 'else')) {
-      const [head, end] = this.readStmt();
-      const e: Node = { head, body: null, els: null };
-      if (end === 'brace') { const o = this.toks[this.i - 1]; e.body = this.block(false, o); }
-      if (e.body === null && e.head.length > 1 && !isId(e.head[1], 'if')) { const rest = e.head.splice(1); e.body = [{ head: rest, body: null, els: null }]; }
-      this.attachElse(e);
-      node.els = e;
+      const [headTokens, endKind] = this.readStmt();
+      const elseNode: Node = { head: headTokens, body: null, els: null };
+      if (endKind === 'brace') { const openBrace = this.toks[this.i - 1]; elseNode.body = this.block(false, openBrace); }
+      if (elseNode.body === null && elseNode.head.length > 1 && !isId(elseNode.head[1], 'if')) { const restTokens = elseNode.head.splice(1); elseNode.body = [{ head: restTokens, body: null, els: null }]; }
+      this.attachElse(elseNode);
+      node.els = elseNode;
     }
   }
 }
-function closeParen(h: T[], open: number): number | null {
-  let d = 0;
-  for (let k = open; k < h.length; k++) {
-    if (isOp(h[k], '(')) d++;
-    else if (isOp(h[k], ')')) { d--; if (d === 0) return k + 1; }
+function closeParen(headTokens: T[], openIndex: number): number | null {
+  let depth = 0;
+  for (let index = openIndex; index < headTokens.length; index++) {
+    if (isOp(headTokens[index], '(')) depth++;
+    else if (isOp(headTokens[index], ')')) { depth--; if (depth === 0) return index + 1; }
   }
   return null;
 }
-function tailStmt(h: T[]): number | null {
-  const open = isId(h[0], 'else') ? 2 : 1;
-  if (!isOp(h[open], '(')) return null;
-  const after = closeParen(h, open);
-  if (after === null) return null;
-  const t = h[after];
-  if (!t) return null;
-  if (t.k === 'op' && t.s !== '(' && t.s !== '{') return null;
-  if (t.k === 'id' && ['and', 'or', 'is', 'not'].includes(t.s)) return null;
-  if (t.k === 'num' || t.k === 'str') return null;
-  return after;
+function tailStmt(headTokens: T[]): number | null {
+  const openIndex = isId(headTokens[0], 'else') ? 2 : 1;
+  if (!isOp(headTokens[openIndex], '(')) return null;
+  const afterClose = closeParen(headTokens, openIndex);
+  if (afterClose === null) return null;
+  const token = headTokens[afterClose];
+  if (!token) return null;
+  if (token.k === 'op' && token.s !== '(' && token.s !== '{') return null;
+  if (token.k === 'id' && ['and', 'or', 'is', 'not'].includes(token.s)) return null;
+  if (token.k === 'num' || token.k === 'str') return null;
+  return afterClose;
 }
-function isNewIf(n: Node) {
-  const h = n.head;
-  const ifish = isId(h[0], 'if') || (isId(h[0], 'else') && isId(h[1], 'if'));
-  return ifish && (n.body !== null || tailStmt(h) !== null);
+function isNewIf(node: Node) {
+  const headTokens = node.head;
+  const isIfHead = isId(headTokens[0], 'if') || (isId(headTokens[0], 'else') && isId(headTokens[1], 'if'));
+  return isIfHead && (node.body !== null || tailStmt(headTokens) !== null);
 }
 
 // ------------------------------------------------------------------ lowering
 const TYPES = ['int', 'float', 'double', 'long', 'bool', 'boolean', 'byte', 'char', 'short', 'unsigned', 'uint8_t', 'uint16_t', 'uint32_t', 'int8_t', 'int16_t', 'int32_t', 'var'];
-const isIntType = (w: string) => ['int', 'long', 'short', 'byte', 'char', 'unsigned', 'uint8_t', 'uint16_t', 'uint32_t', 'int8_t', 'int16_t', 'int32_t'].includes(w);
+const isIntType = (word: string) => ['int', 'long', 'short', 'byte', 'char', 'unsigned', 'uint8_t', 'uint16_t', 'uint32_t', 'int8_t', 'int16_t', 'int32_t'].includes(word);
 const BUILTINS = ['pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogWrite', 'analogReadResolution', 'volts', 'duty', 'pwm', 'dac', 'toggle', 'millis', 'micros', 'delay', 'delayMicroseconds', 'every', 'on', 'attachInterrupt', 'min', 'max', 'abs', 'clamp', 'round', 'floor'];
 interface FnDef { params: string[]; body: Node[]; locals: Set<string>; at: T }
 export interface OutLine { text: string; spans: [number, number, number][] }
 export class Lowered {
   constructor(public lines: OutLine[]) {}
-  text() { return this.lines.map(l => l.text).join('\n') + '\n'; }
-  srcLine(n: number) { const l = this.lines[n - 1]; return l && l.spans.length ? l.spans[0][1] : 1; }
-  remap(e: LangErr): LangErr {
-    const l = this.lines[e.line - 1];
-    if (!l) return e;
-    let best = l.spans[0];
-    for (const s of l.spans) if (s[0] <= e.col) best = s;
-    return best ? new LangErr(best[1], best[2] + Math.max(0, e.col - best[0]), e.msg) : e;
+  text() { return this.lines.map(outLine => outLine.text).join('\n') + '\n'; }
+  srcLine(lineNo: number) { const outLine = this.lines[lineNo - 1]; return outLine && outLine.spans.length ? outLine.spans[0][1] : 1; }
+  remap(error: LangErr): LangErr {
+    const outLine = this.lines[error.line - 1];
+    if (!outLine) return error;
+    let bestSpan = outLine.spans[0];
+    for (const span of outLine.spans) if (span[0] <= error.col) bestSpan = span;
+    return bestSpan ? new LangErr(bestSpan[1], bestSpan[2] + Math.max(0, error.col - bestSpan[0]), error.msg) : error;
   }
 }
-function lineOf(toks: T[]): OutLine {
+function lineOf(tokens: T[]): OutLine {
   let text = '';
   const spans: [number, number, number][] = [];
-  for (const t of toks) { if (text) text += ' '; spans.push([[...text].length + 1, t.line, t.col]); text += t.s; }
+  for (const token of tokens) { if (text) text += ' '; spans.push([[...text].length + 1, token.line, token.col]); text += token.s; }
   return { text, spans };
 }
-function splitArgs(toks: T[]): T[][] {
-  const out: T[][] = [];
-  let cur: T[] = [], d = 0;
-  for (const t of toks) {
-    if (isOp(t, '(') || isOp(t, '[')) d++; else if (isOp(t, ')') || isOp(t, ']')) d--;
-    if (d === 0 && isOp(t, ',')) { out.push(cur); cur = []; } else cur.push(t);
+function splitArgs(tokens: T[]): T[][] {
+  const args: T[][] = [];
+  let current: T[] = [], depth = 0;
+  for (const token of tokens) {
+    if (isOp(token, '(') || isOp(token, '[')) depth++; else if (isOp(token, ')') || isOp(token, ']')) depth--;
+    if (depth === 0 && isOp(token, ',')) { args.push(current); current = []; } else current.push(token);
   }
-  if (cur.length || out.length) out.push(cur);
-  return out;
+  if (current.length || args.length) args.push(current);
+  return args;
 }
-function joinCommas(args: T[][], at: T): T[] { const v: T[] = []; args.forEach((a, k) => { if (k > 0) v.push(syn(',', at)); v.push(...a); }); return v; }
-function withUnit(num: T, unit: string): T {
-  const plain = /^[0-9._]*$/.test(num.s) || (/[eE]/.test(num.s) && /^[0-9.eE+-]*$/.test(num.s));
-  return plain ? { k: 'num', s: num.s + unit, line: num.line, col: num.col } : num;
+function joinCommas(args: T[][], anchor: T): T[] { const merged: T[] = []; args.forEach((argList, index) => { if (index > 0) merged.push(syn(',', anchor)); merged.push(...argList); }); return merged; }
+function withUnit(numToken: T, unit: string): T {
+  const isPlain = /^[0-9._]*$/.test(numToken.s) || (/[eE]/.test(numToken.s) && /^[0-9.eE+-]*$/.test(numToken.s));
+  return isPlain ? { k: 'num', s: numToken.s + unit, line: numToken.line, col: numToken.col } : numToken;
 }
-function periodOf(t: T): number | null {
-  const toks = tokenizeForSyntax(t.s);
-  const f = toks?.[0];
-  if (f?.k === 'num' && f.u === 's' && f.v > 0) return f.v;
-  if (f?.k === 'num' && f.u === 'H' && f.v > 0) return 1 / f.v;
+function periodOf(token: T): number | null {
+  const tokens = tokenizeForSyntax(token.s);
+  const first = tokens?.[0];
+  if (first?.k === 'num' && first.u === 's' && first.v > 0) return first.v;
+  if (first?.k === 'num' && first.u === 'H' && first.v > 0) return 1 / first.v;
   return null;
 }
-function periodUnitIsFreq(t: T) { const f = tokenizeForSyntax(t.s)?.[0]; return f?.k === 'num' && f.u === 'H'; }
-function declaredFreq(explicit: T[]): string | null { const at = explicit.findIndex(t => isId(t, 'pwm')); if (at < 0) return null; const n = explicit[at + 1]; return n && n.k === 'num' ? n.s : null; }
-function freqHz(s: string): number | null { const f = tokenizeForSyntax(s)?.[0]; return f?.k === 'num' ? f.v : null; }
+function periodUnitIsFreq(token: T) { const first = tokenizeForSyntax(token.s)?.[0]; return first?.k === 'num' && first.u === 'H'; }
+function declaredFreq(explicitTokens: T[]): string | null { const pwmAt = explicitTokens.findIndex(token => isId(token, 'pwm')); if (pwmAt < 0) return null; const freqToken = explicitTokens[pwmAt + 1]; return freqToken && freqToken.k === 'num' ? freqToken.s : null; }
+function freqHz(text: string): number | null { const first = tokenizeForSyntax(text)?.[0]; return first?.k === 'num' ? first.v : null; }
 
 class Em {
   out: OutLine[] = []; top: OutLine[] = []; threads: OutLine[] = []; loop: OutLine[] = []; inits: OutLine[] = [];
   callId = 0; stack: string[] = []; scopes: [Map<string, string>, string | null][] = [];
   dt: T[] | null = null; depth = 0; dbId = 0; seenLoop: number | null = null; ints = new Set<string>();
   constructor(public fns: Map<string, FnDef>, public pins: PinInfo[], public userVars: Set<string>, public adcBits: number | null) {}
-  emit(toks: T[]) { this.out.push(lineOf(toks)); }
-  rename(name: string) { const s = this.scopes[this.scopes.length - 1]; if (s) { const n = s[0].get(name); if (n !== undefined) return n; } return name; }
-  pinArg(a: T[], what: string, at: T): string {
-    if (a.length === 1 && a[0].k === 'id') {
-      if (['HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'INPUT_PULLDOWN', 'RISING', 'FALLING', 'CHANGE'].includes(a[0].s)) errAt(a[0], `${a[0].s} is a level or a mode, not a pin. The pin comes first: ${what}(PIN, ...)`);
-      return a[0].s;
+  emit(tokens: T[]) { this.out.push(lineOf(tokens)); }
+  rename(name: string) { const scope = this.scopes[this.scopes.length - 1]; if (scope) { const renamed = scope[0].get(name); if (renamed !== undefined) return renamed; } return name; }
+  pinArg(argTokens: T[], what: string, anchor: T): string {
+    if (argTokens.length === 1 && argTokens[0].k === 'id') {
+      if (['HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'INPUT_PULLDOWN', 'RISING', 'FALLING', 'CHANGE'].includes(argTokens[0].s)) errAt(argTokens[0], `${argTokens[0].s} is a level or a mode, not a pin. The pin comes first: ${what}(PIN, ...)`);
+      return argTokens[0].s;
     }
-    return errAt(a[0] ?? at, `${what} takes a pin name first, e.g. ${what}(LED, ...)`);
+    return errAt(argTokens[0] ?? anchor, `${what} takes a pin name first, e.g. ${what}(LED, ...)`);
   }
-  pinInfo(n: string) { return this.pins.find(p => p.name === n); }
-  rx(toks: T[]): T[] {
-    const out: T[] = [];
-    let k = 0;
-    while (k < toks.length) {
-      const t = toks[k];
-      if (t.k === 'op') {
-        if (t.s === '&&') out.push(synId('and', t));
-        else if (t.s === '||') out.push(synId('or', t));
-        else if (t.s === '!') {
-          let e = k + 1;
-          if (e < toks.length && toks[e].k === 'id') {
-            e++;
-            if (e < toks.length && isOp(toks[e], '(')) e = closeParen(toks, e) ?? toks.length;
-            if (e + 1 < toks.length && isOp(toks[e], '.') && toks[e + 1].k === 'id') e += 2;
-          } else if (e < toks.length && isOp(toks[e], '(')) e = closeParen(toks, e) ?? toks.length;
-          else if (e < toks.length) e++;
-          if (e === k + 1) errAt(t, '! needs something to negate, e.g. !done');
-          const inner = this.rx(toks.slice(k + 1, e));
-          out.push(syn('(', t), synId('not', t), ...inner, syn(')', t));
-          k = e;
+  pinInfo(name: string) { return this.pins.find(pin => pin.name === name); }
+  rx(tokens: T[]): T[] {
+    const result: T[] = [];
+    let index = 0;
+    while (index < tokens.length) {
+      const token = tokens[index];
+      if (token.k === 'op') {
+        if (token.s === '&&') result.push(synId('and', token));
+        else if (token.s === '||') result.push(synId('or', token));
+        else if (token.s === '!') {
+          let end = index + 1;
+          if (end < tokens.length && tokens[end].k === 'id') {
+            end++;
+            if (end < tokens.length && isOp(tokens[end], '(')) end = closeParen(tokens, end) ?? tokens.length;
+            if (end + 1 < tokens.length && isOp(tokens[end], '.') && tokens[end + 1].k === 'id') end += 2;
+          } else if (end < tokens.length && isOp(tokens[end], '(')) end = closeParen(tokens, end) ?? tokens.length;
+          else if (end < tokens.length) end++;
+          if (end === index + 1) errAt(token, '! needs something to negate, e.g. !done');
+          const innerTokens = this.rx(tokens.slice(index + 1, end));
+          result.push(syn('(', token), synId('not', token), ...innerTokens, syn(')', token));
+          index = end;
           continue;
-        } else if (['++', '--', '+=', '-=', '*=', '/='].includes(t.s)) errAt(t, `${t.s} is a statement, not a value. Write it on its own line`);
-        else if (t.s === '?' || t.s === ':') errAt(t, 'there is no a ? b : c. Use if ... else');
-        else if (t.s === '[' || t.s === ']') errAt(t, 'arrays are not part of the language yet. Use one variable per value');
-        else if (t.s === '^' || t.s === '~') errAt(t, `${t.s} is not part of the language. Use & | << >> for bits`);
-        else out.push(t);
-      } else if (t.k === 'id') {
-        const afterDot = k > 0 && isOp(toks[k - 1], '.');
-        const call = isOp(toks[k + 1], '(') && !afterDot;
-        if (afterDot) out.push(t);
-        else if (call) {
-          const close = closeParen(toks, k + 1);
-          if (close === null) errAt(t, `${t.s}( has no closing )`);
-          const inner = toks.slice(k + 2, close! - 1), rawArgs = splitArgs(inner), name = t.s;
+        } else if (['++', '--', '+=', '-=', '*=', '/='].includes(token.s)) errAt(token, `${token.s} is a statement, not a value. Write it on its own line`);
+        else if (token.s === '?' || token.s === ':') errAt(token, 'there is no a ? b : c. Use if ... else');
+        else if (token.s === '[' || token.s === ']') errAt(token, 'arrays are not part of the language yet. Use one variable per value');
+        else if (token.s === '^' || token.s === '~') errAt(token, `${token.s} is not part of the language. Use & | << >> for bits`);
+        else result.push(token);
+      } else if (token.k === 'id') {
+        const isAfterDot = index > 0 && isOp(tokens[index - 1], '.');
+        const isCall = isOp(tokens[index + 1], '(') && !isAfterDot;
+        if (isAfterDot) result.push(token);
+        else if (isCall) {
+          const closeIndex = closeParen(tokens, index + 1);
+          if (closeIndex === null) errAt(token, `${token.s}( has no closing )`);
+          const innerTokens = tokens.slice(index + 2, closeIndex! - 1), rawArgs = splitArgs(innerTokens), name = token.s;
           if (['digitalRead', 'volts', 'duty', 'analogRead'].includes(name)) {
-            if (rawArgs.length !== 1) errAt(t, `${name} takes one pin, e.g. ${name}(PIN)`);
-            const p = this.pinArg(rawArgs[0], name, t);
-            out.push(synId(p, t));
-            if (name === 'analogRead') out.push(syn('.', t), synId('counts', t));
+            if (rawArgs.length !== 1) errAt(token, `${name} takes one pin, e.g. ${name}(PIN)`);
+            const pinName = this.pinArg(rawArgs[0], name, token);
+            result.push(synId(pinName, token));
+            if (name === 'analogRead') result.push(syn('.', token), synId('counts', token));
           } else if (name === 'millis' || name === 'micros') {
-            if (rawArgs.length) errAt(t, `${name}() takes nothing`);
-            for (const s of ['(', 'floor', '(', 'time', '*', name === 'millis' ? '1000' : '1000000', '+', '0.001', ')', ')']) out.push(syn(s, t));
+            if (rawArgs.length) errAt(token, `${name}() takes nothing`);
+            for (const symbol of ['(', 'floor', '(', 'time', '*', name === 'millis' ? '1000' : '1000000', '+', '0.001', ')', ')']) result.push(syn(symbol, token));
           } else if (['min', 'max', 'abs', 'clamp', 'round', 'floor', 'map', 'constrain'].includes(name)) {
-            const args = rawArgs.map(a => this.rx(a));
-            out.push(synId(name === 'constrain' ? 'clamp' : name, t), syn('(', t), ...joinCommas(args, t), syn(')', t));
+            const argLists = rawArgs.map(argTokens => this.rx(argTokens));
+            result.push(synId(name === 'constrain' ? 'clamp' : name, token), syn('(', token), ...joinCommas(argLists, token), syn(')', token));
           } else if (this.fns.has(name)) {
-            const args = rawArgs.map(a => this.rx(a));
-            out.push(synId(this.inlineCall(name, args, t), t));
+            const argLists = rawArgs.map(argTokens => this.rx(argTokens));
+            result.push(synId(this.inlineCall(name, argLists, token), token));
           } else if (['pinMode', 'digitalWrite', 'analogWrite', 'pwm', 'dac', 'toggle', 'delay', 'delayMicroseconds', 'attachInterrupt', 'analogReadResolution', 'on', 'every'].includes(name)) {
-            errAt(t, `${name}(...) does something and gives no value. Write it on a line of its own`);
-          } else errAt(t, `${name} is not a function of the language.${didYouMean(name, [...BUILTINS, ...this.fns.keys()])}`);
-          k = close!;
+            errAt(token, `${name}(...) does something and gives no value. Write it on a line of its own`);
+          } else errAt(token, `${name} is not a function of the language.${didYouMean(name, [...BUILTINS, ...this.fns.keys()])}`);
+          index = closeIndex!;
           continue;
-        } else if (t.s === 'HIGH') out.push(synNum('1', t));
-        else if (t.s === 'LOW') out.push(synNum('0', t));
-        else if (t.s === 'dt' && this.dt !== null && !this.userVars.has('dt')) { for (const d of this.dt) out.push({ k: d.k, s: d.s, line: t.line, col: t.col }); }
-        else out.push({ k: 'id', s: this.rename(t.s), line: t.line, col: t.col });
-      } else out.push(t);
-      k++;
+        } else if (token.s === 'HIGH') result.push(synNum('1', token));
+        else if (token.s === 'LOW') result.push(synNum('0', token));
+        else if (token.s === 'dt' && this.dt !== null && !this.userVars.has('dt')) { for (const dtToken of this.dt) result.push({ k: dtToken.k, s: dtToken.s, line: token.line, col: token.col }); }
+        else result.push({ k: 'id', s: this.rename(token.s), line: token.line, col: token.col });
+      } else result.push(token);
+      index++;
     }
-    return out;
+    return result;
   }
-  inlineCall(name: string, args: T[][], at: T): string {
-    const fd = this.fns.get(name)!;
-    if (fd.params.length !== args.length) errAt(at, `${name} takes ${fd.params.length} value${fd.params.length === 1 ? '' : 's'}, got ${args.length}`);
-    if (this.stack.includes(name)) errAt(at, `${name} calls itself. A function cannot call itself, use a loop`);
-    if (this.stack.length >= 16) errAt(at, 'functions call each other more than 16 deep');
+  inlineCall(name: string, argLists: T[][], anchor: T): string {
+    const fnDef = this.fns.get(name)!;
+    if (fnDef.params.length !== argLists.length) errAt(anchor, `${name} takes ${fnDef.params.length} value${fnDef.params.length === 1 ? '' : 's'}, got ${argLists.length}`);
+    if (this.stack.includes(name)) errAt(anchor, `${name} calls itself. A function cannot call itself, use a loop`);
+    if (this.stack.length >= 16) errAt(anchor, 'functions call each other more than 16 deep');
     this.callId++;
-    const pre = `${name}_${this.callId}_`;
-    fd.params.forEach((p, k) => this.emit([synId(`${pre}${p}`, at), syn('=', at), ...args[k]]));
-    const ret = `${pre}ret`;
-    this.emit([synId(ret, at), syn('=', at), synNum('0', at)]);
-    const map = new Map<string, string>();
-    for (const p of [...fd.params, ...fd.locals]) map.set(p, `${pre}${p}`);
-    this.scopes.push([map, ret]);
+    const prefix = `${name}_${this.callId}_`;
+    fnDef.params.forEach((paramName, index) => this.emit([synId(`${prefix}${paramName}`, anchor), syn('=', anchor), ...argLists[index]]));
+    const resultName = `${prefix}ret`;
+    this.emit([synId(resultName, anchor), syn('=', anchor), synNum('0', anchor)]);
+    const renames = new Map<string, string>();
+    for (const localName of [...fnDef.params, ...fnDef.locals]) renames.set(localName, `${prefix}${localName}`);
+    this.scopes.push([renames, resultName]);
     this.stack.push(name);
-    try { this.nodes(fd.body, true); } finally { this.stack.pop(); this.scopes.pop(); }
-    return ret;
+    try { this.nodes(fnDef.body, true); } finally { this.stack.pop(); this.scopes.pop(); }
+    return resultName;
   }
-  nodes(ns: Node[], tail: boolean) { ns.forEach((n, k) => this.node(n, tail && k + 1 === ns.length)); }
-  body(n: Node, tail: boolean) { if (n.body) { this.depth++; try { this.nodes(n.body, tail); } finally { this.depth--; } } }
-  condTokens(h: T[], from: number): [T[], number] {
-    if (!isOp(h[from], '(')) errAt(h[Math.min(from, h.length - 1)], `${h[0].s} needs its condition in brackets: ${h[0].s} (...) {`);
-    const after = closeParen(h, from);
-    if (after === null) err(h[from].line, h[from].col, 'a ( has no matching )');
-    return [h.slice(from + 1, after! - 1), after!];
+  nodes(nodeList: Node[], isTail: boolean) { nodeList.forEach((node, index) => this.node(node, isTail && index + 1 === nodeList.length)); }
+  body(node: Node, isTail: boolean) { if (node.body) { this.depth++; try { this.nodes(node.body, isTail); } finally { this.depth--; } } }
+  condTokens(headTokens: T[], fromIndex: number): [T[], number] {
+    if (!isOp(headTokens[fromIndex], '(')) errAt(headTokens[Math.min(fromIndex, headTokens.length - 1)], `${headTokens[0].s} needs its condition in brackets: ${headTokens[0].s} (...) {`);
+    const afterClose = closeParen(headTokens, fromIndex);
+    if (afterClose === null) err(headTokens[fromIndex].line, headTokens[fromIndex].col, 'a ( has no matching )');
+    return [headTokens.slice(fromIndex + 1, afterClose! - 1), afterClose!];
   }
-  hasUserCall(toks: T[]) { return toks.some((t, k) => t.k === 'id' && this.fns.has(t.s) && isOp(toks[k + 1], '(')); }
-  ifChain(n: Node, tail: boolean) {
-    let cur: Node = n, first = true;
+  hasUserCall(tokens: T[]) { return tokens.some((token, index) => token.k === 'id' && this.fns.has(token.s) && isOp(tokens[index + 1], '(')); }
+  ifChain(node: Node, isTail: boolean) {
+    let current: Node = node, isFirst = true;
     for (;;) {
-      const h = cur.head, isElse = isId(h[0], 'else');
-      if (isElse && !isId(h[1], 'if')) { this.emit([h[0]]); this.blockOrStmt(cur, tail); break; }
-      const from = isElse ? 2 : 1;
-      const [c0] = this.condTokens(h, from);
-      if (!first && this.hasUserCall(c0)) errAt(h[0], 'else if cannot call your own functions. Compute the value in a variable before the if');
-      const c = this.rx(c0);
-      const line: T[] = [];
-      if (isElse) line.push(h[0]);
-      line.push(synId('if', h[from - 1]), syn('(', h[from]), ...c, syn(')', h[from]));
-      this.emit(line);
-      this.blockOrStmt(cur, tail);
-      first = false;
-      if (cur.els) cur = cur.els; else break;
+      const headTokens = current.head, isElse = isId(headTokens[0], 'else');
+      if (isElse && !isId(headTokens[1], 'if')) { this.emit([headTokens[0]]); this.blockOrStmt(current, isTail); break; }
+      const fromIndex = isElse ? 2 : 1;
+      const [conditionTokens] = this.condTokens(headTokens, fromIndex);
+      if (!isFirst && this.hasUserCall(conditionTokens)) errAt(headTokens[0], 'else if cannot call your own functions. Compute the value in a variable before the if');
+      const conditionExpr = this.rx(conditionTokens);
+      const outputTokens: T[] = [];
+      if (isElse) outputTokens.push(headTokens[0]);
+      outputTokens.push(synId('if', headTokens[fromIndex - 1]), syn('(', headTokens[fromIndex]), ...conditionExpr, syn(')', headTokens[fromIndex]));
+      this.emit(outputTokens);
+      this.blockOrStmt(current, isTail);
+      isFirst = false;
+      if (current.els) current = current.els; else break;
     }
-    this.emit([synId('end', n.head[0])]);
+    this.emit([synId('end', node.head[0])]);
   }
-  blockOrStmt(n: Node, tail: boolean) {
-    if (n.body) return this.body(n, tail);
-    const after = tailStmt(n.head);
-    if (after !== null) this.simple(n.head.slice(after), tail, n.head[0]);
+  blockOrStmt(node: Node, isTail: boolean) {
+    if (node.body) return this.body(node, isTail);
+    const afterClose = tailStmt(node.head);
+    if (afterClose !== null) this.simple(node.head.slice(afterClose), isTail, node.head[0]);
   }
-  node(n: Node, tail: boolean) {
-    const h = n.head;
-    if (!h.length) return;
-    const w = h[0].k === 'id' ? h[0].s : '';
-    const hasBody = n.body !== null;
-    if ((w === 'pin' || w === 'bus') && h[1]?.k === 'id') {
-      if (this.depth > 0 || this.scopes.length) errAt(h[0], `${w} only works at the top of the program, outside blocks and functions`);
+  node(node: Node, isTail: boolean) {
+    const headTokens = node.head;
+    if (!headTokens.length) return;
+    const word = headTokens[0].k === 'id' ? headTokens[0].s : '';
+    const hasBody = node.body !== null;
+    if ((word === 'pin' || word === 'bus') && headTokens[1]?.k === 'id') {
+      if (this.depth > 0 || this.scopes.length) errAt(headTokens[0], `${word} only works at the top of the program, outside blocks and functions`);
       return;
     }
-    if ((w === 'fn' || w === 'void') && hasBody) {
-      const name = h[1]?.s ?? '';
-      if (name === 'setup') return this.setupBlock(n);
-      if (name === 'loop') return this.loopBlock(n);
+    if ((word === 'fn' || word === 'void') && hasBody) {
+      const name = headTokens[1]?.s ?? '';
+      if (name === 'setup') return this.setupBlock(node);
+      if (name === 'loop') return this.loopBlock(node);
       return;
     }
-    if (TYPES.includes(w) && hasBody && h[1]?.k === 'id' && isOp(h[2], '(')) return;
-    if (w === 'setup' && hasBody) return this.setupBlock(n);
-    if (w === 'loop' && hasBody) return this.loopBlock(n);
-    if (w === 'every' && hasBody) return this.everyBlock(n);
-    if (w === 'on' && hasBody && isOp(h[1], '(')) return this.onBlock(n);
-    if (w === 'if' && isNewIf(n)) return this.ifChain(n, tail);
-    if (w === 'while' && (hasBody || tailStmt(h) !== null)) {
-      const [c0] = this.condTokens(h, 1);
-      if (this.hasUserCall(c0)) errAt(h[0], 'a while condition cannot call your own functions. Call it inside the loop and keep the result in a variable');
-      const c = this.rx(c0);
-      this.emit([h[0], syn('(', h[0]), ...c, syn(')', h[0])]);
-      this.blockOrStmt(n, false);
-      this.emit([synId('end', h[0])]);
+    if (TYPES.includes(word) && hasBody && headTokens[1]?.k === 'id' && isOp(headTokens[2], '(')) return;
+    if (word === 'setup' && hasBody) return this.setupBlock(node);
+    if (word === 'loop' && hasBody) return this.loopBlock(node);
+    if (word === 'every' && hasBody) return this.everyBlock(node);
+    if (word === 'on' && hasBody && isOp(headTokens[1], '(')) return this.onBlock(node);
+    if (word === 'if' && isNewIf(node)) return this.ifChain(node, isTail);
+    if (word === 'while' && (hasBody || tailStmt(headTokens) !== null)) {
+      const [conditionTokens] = this.condTokens(headTokens, 1);
+      if (this.hasUserCall(conditionTokens)) errAt(headTokens[0], 'a while condition cannot call your own functions. Call it inside the loop and keep the result in a variable');
+      const conditionExpr = this.rx(conditionTokens);
+      this.emit([headTokens[0], syn('(', headTokens[0]), ...conditionExpr, syn(')', headTokens[0])]);
+      this.blockOrStmt(node, false);
+      this.emit([synId('end', headTokens[0])]);
       return;
     }
-    if (w === 'repeat' && (hasBody || tailStmt(h) !== null)) {
-      const [c0] = this.condTokens(h, 1);
-      const c = this.rx(c0);
-      this.emit([h[0], ...c]);
-      this.blockOrStmt(n, false);
-      this.emit([synId('end', h[0])]);
+    if (word === 'repeat' && (hasBody || tailStmt(headTokens) !== null)) {
+      const [conditionTokens] = this.condTokens(headTokens, 1);
+      const conditionExpr = this.rx(conditionTokens);
+      this.emit([headTokens[0], ...conditionExpr]);
+      this.blockOrStmt(node, false);
+      this.emit([synId('end', headTokens[0])]);
       return;
     }
-    if (['for', 'do', 'switch', 'break', 'continue', 'goto'].includes(w)) {
-      const hint = w === 'for' ? 'use repeat (n) { ... } or a while loop' : w === 'do' ? 'use a while loop' : w === 'switch' ? 'use if / else if / else' : 'restructure the loop with an if';
-      errAt(h[0], `${w} is not part of the language. ${hint}`);
+    if (['for', 'do', 'switch', 'break', 'continue', 'goto'].includes(word)) {
+      const hint = word === 'for' ? 'use repeat (n) { ... } or a while loop' : word === 'do' ? 'use a while loop' : word === 'switch' ? 'use if / else if / else' : 'restructure the loop with an if';
+      errAt(headTokens[0], `${word} is not part of the language. ${hint}`);
     }
-    if (hasBody) errAt(h[0], `${h[0].s} does not take a { block. Blocks belong to setup, loop, every, on, if, while, repeat and fn`);
-    this.simple(h, tail, h[0]);
+    if (hasBody) errAt(headTokens[0], `${headTokens[0].s} does not take a { block. Blocks belong to setup, loop, every, on, if, while, repeat and fn`);
+    this.simple(headTokens, isTail, headTokens[0]);
   }
-  setupBlock(n: Node) {
-    if (this.depth > 0 || this.scopes.length) errAt(n.head[0], 'setup only works at the top of the program');
-    if (n.body) this.nodes(n.body, false);
+  setupBlock(node: Node) {
+    if (this.depth > 0 || this.scopes.length) errAt(node.head[0], 'setup only works at the top of the program');
+    if (node.body) this.nodes(node.body, false);
   }
-  loopBlock(n: Node) {
-    if (this.depth > 0 || this.scopes.length) errAt(n.head[0], 'loop only works at the top of the program');
-    if (this.seenLoop !== null) errAt(n.head[0], `a program has one loop (line ${this.seenLoop}). Use every(...) for other periodic work`);
-    this.seenLoop = n.head[0].line;
-    const saved = this.out;
+  loopBlock(node: Node) {
+    if (this.depth > 0 || this.scopes.length) errAt(node.head[0], 'loop only works at the top of the program');
+    if (this.seenLoop !== null) errAt(node.head[0], `a program has one loop (line ${this.seenLoop}). Use every(...) for other periodic work`);
+    this.seenLoop = node.head[0].line;
+    const savedOutput = this.out;
     this.out = [];
-    this.emit([synId('loop', n.head[0])]);
-    try { this.body(n, false); } finally {
-      this.emit([synId('end', n.head[0])]);
-      const blk = this.out; this.out = saved; this.loop.push(...blk);
+    this.emit([synId('loop', node.head[0])]);
+    try { this.body(node, false); } finally {
+      this.emit([synId('end', node.head[0])]);
+      const blockOutput = this.out; this.out = savedOutput; this.loop.push(...blockOutput);
     }
   }
-  everyBlock(n: Node) {
-    const h = n.head;
-    if (this.depth > 0 || this.scopes.length) errAt(h[0], 'every only works at the top of the program');
-    const [c] = this.condTokens(h, 1);
-    if (c.length !== 1 || c[0].k !== 'num') errAt(h[0], 'every takes a fixed time like every(50us) or a rate like every(20kHz)');
-    if (periodOf(c[0]) === null) errAt(c[0], 'every takes a fixed time like every(50us) or a rate like every(20kHz)');
-    const saved = this.out;
+  everyBlock(node: Node) {
+    const headTokens = node.head;
+    if (this.depth > 0 || this.scopes.length) errAt(headTokens[0], 'every only works at the top of the program');
+    const [argTokens] = this.condTokens(headTokens, 1);
+    if (argTokens.length !== 1 || argTokens[0].k !== 'num') errAt(headTokens[0], 'every takes a fixed time like every(50us) or a rate like every(20kHz)');
+    if (periodOf(argTokens[0]) === null) errAt(argTokens[0], 'every takes a fixed time like every(50us) or a rate like every(20kHz)');
+    const savedOutput = this.out;
     this.out = [];
-    this.emit([h[0], c[0]]);
-    this.dt = freqHz(c[0].s) !== null && periodUnitIsFreq(c[0]) ? [syn('(', c[0]), synNum('1', c[0]), syn('/', c[0]), c[0], syn(')', c[0])] : [c[0]];
-    try { this.body(n, false); } finally {
+    this.emit([headTokens[0], argTokens[0]]);
+    this.dt = freqHz(argTokens[0].s) !== null && periodUnitIsFreq(argTokens[0]) ? [syn('(', argTokens[0]), synNum('1', argTokens[0]), syn('/', argTokens[0]), argTokens[0], syn(')', argTokens[0])] : [argTokens[0]];
+    try { this.body(node, false); } finally {
       this.dt = null;
-      this.emit([synId('end', h[0])]);
-      const blk = this.out; this.out = saved; this.threads.push(...blk);
+      this.emit([synId('end', headTokens[0])]);
+      const blockOutput = this.out; this.out = savedOutput; this.threads.push(...blockOutput);
     }
   }
-  static edgeWord(t: T): string { return t.s === 'RISING' ? 'rises' : t.s === 'FALLING' ? 'falls' : t.s === 'CHANGE' ? 'changes' : errAt(t, 'the edge is RISING, FALLING or CHANGE'); }
-  onBlock(n: Node) {
-    const h = n.head;
-    if (this.depth > 0 || this.scopes.length) errAt(h[0], 'on(...) only works at the top of the program');
-    const [c] = this.condTokens(h, 1);
-    const args = splitArgs(c);
-    if (args.length < 2 || args.length > 3 || args[0].length !== 1 || args[1].length !== 1) errAt(h[0], 'write on(PIN, FALLING) { ... } or on(PIN, FALLING, debounce: 20ms) { ... }');
-    const pin = args[0][0], ev = Em.edgeWord(args[1][0]), deb = this.debounceArg(args[2] ?? null, h[0]);
-    const saved = this.out;
+  static edgeWord(token: T): string { return token.s === 'RISING' ? 'rises' : token.s === 'FALLING' ? 'falls' : token.s === 'CHANGE' ? 'changes' : errAt(token, 'the edge is RISING, FALLING or CHANGE'); }
+  onBlock(node: Node) {
+    const headTokens = node.head;
+    if (this.depth > 0 || this.scopes.length) errAt(headTokens[0], 'on(...) only works at the top of the program');
+    const [argTokens] = this.condTokens(headTokens, 1);
+    const argLists = splitArgs(argTokens);
+    if (argLists.length < 2 || argLists.length > 3 || argLists[0].length !== 1 || argLists[1].length !== 1) errAt(headTokens[0], 'write on(PIN, FALLING) { ... } or on(PIN, FALLING, debounce: 20ms) { ... }');
+    const pinToken = argLists[0][0], edgeWord = Em.edgeWord(argLists[1][0]), debounceToken = this.debounceArg(argLists[2] ?? null, headTokens[0]);
+    const savedOutput = this.out;
     this.out = [];
-    try { this.whenBlock(pin, ev, deb, () => this.body(n, false), h[0]); } finally { const blk = this.out; this.out = saved; this.threads.push(...blk); }
+    try { this.whenBlock(pinToken, edgeWord, debounceToken, () => this.body(node, false), headTokens[0]); } finally { const blockOutput = this.out; this.out = savedOutput; this.threads.push(...blockOutput); }
   }
-  debounceArg(a: T[] | null, at: T): T | null {
-    if (!a) return null;
-    const v = a.filter(t => !(isId(t, 'debounce') || isOp(t, ':')));
-    if (v.length !== 1 || v[0].k !== 'num') errAt(a[0] ?? at, 'debounce takes a time like debounce: 20ms');
-    return withUnit(v[0], 'ms');
+  debounceArg(argTokens: T[] | null, anchor: T): T | null {
+    if (!argTokens) return null;
+    const valueTokens = argTokens.filter(token => !(isId(token, 'debounce') || isOp(token, ':')));
+    if (valueTokens.length !== 1 || valueTokens[0].k !== 'num') errAt(argTokens[0] ?? anchor, 'debounce takes a time like debounce: 20ms');
+    return withUnit(valueTokens[0], 'ms');
   }
-  whenBlock(pin: T, ev: string, deb: T | null, f: () => void, at: T) {
-    if (!this.pinInfo(pin.s)) errAt(pin, `${pin.s} is not a pin`);
-    this.emit([synId('when', at), pin, synId(ev, at)]);
-    if (deb) {
+  whenBlock(pinToken: T, edgeWord: string, debounceToken: T | null, callback: () => void, anchor: T) {
+    if (!this.pinInfo(pinToken.s)) errAt(pinToken, `${pinToken.s} is not a pin`);
+    this.emit([synId('when', anchor), pinToken, synId(edgeWord, anchor)]);
+    if (debounceToken) {
       this.dbId++;
-      const v = `db_${pin.s}_${this.dbId}`;
-      this.inits.push(lineOf([synId(v, at), syn('=', at), syn('-1000', at)]));
-      this.emit([synId('if', at), synId('time', at), syn('-', at), synId(v, at), syn('>=', at), deb]);
-      this.emit([synId(v, at), syn('=', at), synId('time', at)]);
-      try { f(); } finally { this.emit([synId('end', at)]); this.emit([synId('end', at)]); }
+      const debounceName = `db_${pinToken.s}_${this.dbId}`;
+      this.inits.push(lineOf([synId(debounceName, anchor), syn('=', anchor), syn('-1000', anchor)]));
+      this.emit([synId('if', anchor), synId('time', anchor), syn('-', anchor), synId(debounceName, anchor), syn('>=', anchor), debounceToken]);
+      this.emit([synId(debounceName, anchor), syn('=', anchor), synId('time', anchor)]);
+      try { callback(); } finally { this.emit([synId('end', anchor)]); this.emit([synId('end', anchor)]); }
       return;
     }
-    try { f(); } finally { this.emit([synId('end', at)]); }
+    try { callback(); } finally { this.emit([synId('end', anchor)]); }
   }
-  truncAfter(target: string, at: T) {
-    if (this.ints.has(target)) { const x = () => synId(target, at); this.emit([x(), syn('=', at), x(), syn('-', at), x(), syn('%', at), synNum('1', at)]); }
+  truncAfter(target: string, anchor: T) {
+    if (this.ints.has(target)) { const readTarget = () => synId(target, anchor); this.emit([readTarget(), syn('=', anchor), readTarget(), syn('-', anchor), readTarget(), syn('%', anchor), synNum('1', anchor)]); }
   }
-  simple(h: T[], tail: boolean, _anchor: T) {
-    if (!h.length) return;
-    const t0 = h[0], w = t0.k === 'id' ? t0.s : '';
-    if (w === 'let' || w === 'const' || w === 'var' || TYPES.includes(w)) {
-      let k = 1;
-      while (k < h.length && h[k].k === 'id' && (TYPES.includes(h[k].s) || h[k].s === 'const') && h[k + 1]?.k === 'id') k++;
-      const head = h.slice(0, k);
-      const isInt = head.some(t => t.k === 'id' && isIntType(t.s)) && !head.some(t => t.k === 'id' && (t.s === 'float' || t.s === 'double'));
-      for (const p of splitArgs(h.slice(k))) {
-        if (!p.length) continue;
-        if (p[0].k !== 'id') errAt(p[0], 'a declaration names a variable: let level = 0');
-        const name = p[0];
-        const pi = this.pinInfo(name.s);
-        if (pi && pi.phys !== null && w === 'const') continue;
-        const l: T[] = [{ k: 'id', s: this.rename(name.s), line: name.line, col: name.col }, syn('=', name)];
-        if (p.length >= 3 && isOp(p[1], '=')) l.push(...this.rx(p.slice(2)));
-        else if (p.length === 1) l.push(synNum('0', name));
-        else errAt(p[1], 'write let x = 5 (a variable takes its value with =)');
-        const tname = l[0].s;
-        this.emit(l);
-        if (isInt) { this.ints.add(tname); this.truncAfter(tname, name); }
+  simple(statementTokens: T[], isTail: boolean, _anchor: T) {
+    if (!statementTokens.length) return;
+    const firstToken = statementTokens[0], word = firstToken.k === 'id' ? firstToken.s : '';
+    if (word === 'let' || word === 'const' || word === 'var' || TYPES.includes(word)) {
+      let index = 1;
+      while (index < statementTokens.length && statementTokens[index].k === 'id' && (TYPES.includes(statementTokens[index].s) || statementTokens[index].s === 'const') && statementTokens[index + 1]?.k === 'id') index++;
+      const declarationHead = statementTokens.slice(0, index);
+      const isInteger = declarationHead.some(token => token.k === 'id' && isIntType(token.s)) && !declarationHead.some(token => token.k === 'id' && (token.s === 'float' || token.s === 'double'));
+      for (const itemTokens of splitArgs(statementTokens.slice(index))) {
+        if (!itemTokens.length) continue;
+        if (itemTokens[0].k !== 'id') errAt(itemTokens[0], 'a declaration names a variable: let level = 0');
+        const nameToken = itemTokens[0];
+        const pinInfo = this.pinInfo(nameToken.s);
+        if (pinInfo && pinInfo.phys !== null && word === 'const') continue;
+        const outputTokens: T[] = [{ k: 'id', s: this.rename(nameToken.s), line: nameToken.line, col: nameToken.col }, syn('=', nameToken)];
+        if (itemTokens.length >= 3 && isOp(itemTokens[1], '=')) outputTokens.push(...this.rx(itemTokens.slice(2)));
+        else if (itemTokens.length === 1) outputTokens.push(synNum('0', nameToken));
+        else errAt(itemTokens[1], 'write let x = 5 (a variable takes its value with =)');
+        const outputName = outputTokens[0].s;
+        this.emit(outputTokens);
+        if (isInteger) { this.ints.add(outputName); this.truncAfter(outputName, nameToken); }
       }
       return;
     }
-    if (w === 'return') {
-      const sc = this.scopes[this.scopes.length - 1];
-      if (!sc || sc[1] === null) errAt(t0, 'return only works inside a function');
-      if (!tail) errAt(t0, 'return must be the last statement of its branch. Put the rest in an else');
-      if (h.length > 1) this.emit([synId(sc[1]!, t0), syn('=', t0), ...this.rx(h.slice(1))]);
+    if (word === 'return') {
+      const scope = this.scopes[this.scopes.length - 1];
+      if (!scope || scope[1] === null) errAt(firstToken, 'return only works inside a function');
+      if (!isTail) errAt(firstToken, 'return must be the last statement of its branch. Put the rest in an else');
+      if (statementTokens.length > 1) this.emit([synId(scope[1]!, firstToken), syn('=', firstToken), ...this.rx(statementTokens.slice(1))]);
       return;
     }
-    if (t0.k === 'id' && isOp(h[1], '(')) {
-      const close = closeParen(h, 1);
-      if (close !== null && close === h.length) return this.callStmt(t0.s, h.slice(2, close - 1), t0);
+    if (firstToken.k === 'id' && isOp(statementTokens[1], '(')) {
+      const closeIndex = closeParen(statementTokens, 1);
+      if (closeIndex !== null && closeIndex === statementTokens.length) return this.callStmt(firstToken.s, statementTokens.slice(2, closeIndex - 1), firstToken);
     }
-    if (w === 'Serial' && isOp(h[1], '.') && h[2]?.k === 'id' && isOp(h[3], '(')) {
-      const close = closeParen(h, 3) ?? h.length;
-      const inner = h.slice(4, Math.max(Math.max(0, close - 1), 4));
-      const m = h[2].s;
-      if (m === 'begin' || m === 'flush' || m === 'end') return;
-      if (m === 'print' || m === 'write') return this.printStmt(inner, t0, true);
-      if (m === 'println') return this.printStmt(inner, t0, false);
-      errAt(h[2], `Serial.${m} is not available. Use Serial.println(a, b) to write to the Console`);
+    if (word === 'Serial' && isOp(statementTokens[1], '.') && statementTokens[2]?.k === 'id' && isOp(statementTokens[3], '(')) {
+      const closeIndex = closeParen(statementTokens, 3) ?? statementTokens.length;
+      const innerTokens = statementTokens.slice(4, Math.max(Math.max(0, closeIndex - 1), 4));
+      const method = statementTokens[2].s;
+      if (method === 'begin' || method === 'flush' || method === 'end') return;
+      if (method === 'print' || method === 'write') return this.printStmt(innerTokens, firstToken, true);
+      if (method === 'println') return this.printStmt(innerTokens, firstToken, false);
+      errAt(statementTokens[2], `Serial.${method} is not available. Use Serial.println(a, b) to write to the Console`);
     }
-    if (t0.k === 'id' && h.length >= 2 && h[1].k === 'op' && ['++', '--', '+=', '-=', '*=', '/='].includes(h[1].s)) {
-      const target = this.rename(t0.s), op = h[1].s[0];
-      let rhs: T[];
-      if (h[1].s === '++' || h[1].s === '--') { if (h.length !== 2) errAt(h[2], 'x++ stands alone on its line'); rhs = [synNum('1', h[1])]; }
-      else { if (h.length < 3) errAt(h[1], `${h[1].s} needs a value after it`); rhs = this.rx(h.slice(2)); }
-      this.emit([{ k: 'id', s: target, line: t0.line, col: t0.col }, syn('=', h[1]), { k: 'id', s: target, line: t0.line, col: t0.col }, syn(op, h[1]), syn('(', h[1]), ...rhs, syn(')', h[1])]);
-      this.truncAfter(this.rename(t0.s), t0);
+    if (firstToken.k === 'id' && statementTokens.length >= 2 && statementTokens[1].k === 'op' && ['++', '--', '+=', '-=', '*=', '/='].includes(statementTokens[1].s)) {
+      const targetName = this.rename(firstToken.s), operatorSymbol = statementTokens[1].s[0];
+      let rightTokens: T[];
+      if (statementTokens[1].s === '++' || statementTokens[1].s === '--') { if (statementTokens.length !== 2) errAt(statementTokens[2], 'x++ stands alone on its line'); rightTokens = [synNum('1', statementTokens[1])]; }
+      else { if (statementTokens.length < 3) errAt(statementTokens[1], `${statementTokens[1].s} needs a value after it`); rightTokens = this.rx(statementTokens.slice(2)); }
+      this.emit([{ k: 'id', s: targetName, line: firstToken.line, col: firstToken.col }, syn('=', statementTokens[1]), { k: 'id', s: targetName, line: firstToken.line, col: firstToken.col }, syn(operatorSymbol, statementTokens[1]), syn('(', statementTokens[1]), ...rightTokens, syn(')', statementTokens[1])]);
+      this.truncAfter(this.rename(firstToken.s), firstToken);
       return;
     }
-    if (t0.k === 'id' && isOp(h[1], '=')) {
-      const target = this.rename(t0.s), rhs = this.rx(h.slice(2));
-      this.emit([{ k: 'id', s: target, line: t0.line, col: t0.col }, h[1], ...rhs]);
-      this.truncAfter(this.rename(t0.s), t0);
+    if (firstToken.k === 'id' && isOp(statementTokens[1], '=')) {
+      const targetName = this.rename(firstToken.s), rightTokens = this.rx(statementTokens.slice(2));
+      this.emit([{ k: 'id', s: targetName, line: firstToken.line, col: firstToken.col }, statementTokens[1], ...rightTokens]);
+      this.truncAfter(this.rename(firstToken.s), firstToken);
       return;
     }
-    if (['end', 'else', 'loop', 'pin', 'bus'].includes(w)) { this.emit(h.slice()); return; }
-    this.emit(this.rx(h.slice()));
+    if (['end', 'else', 'loop', 'pin', 'bus'].includes(word)) { this.emit(statementTokens.slice()); return; }
+    this.emit(this.rx(statementTokens.slice()));
   }
-  printStmt(inner: T[], at: T, open: boolean) {
-    const line: T[] = [synId('print', at)];
-    let first = true;
-    for (const a of splitArgs(inner)) {
-      if (!a.length) continue;
-      if (!first) line.push(syn(',', at));
-      first = false;
-      if (a.length === 1 && a[0].k === 'str') line.push(a[0]);
-      else line.push(syn('(', at), ...this.rx(a), syn(')', at));
+  printStmt(argTokens: T[], anchor: T, noNewline: boolean) {
+    const outputTokens: T[] = [synId('print', anchor)];
+    let isFirst = true;
+    for (const arg of splitArgs(argTokens)) {
+      if (!arg.length) continue;
+      if (!isFirst) outputTokens.push(syn(',', anchor));
+      isFirst = false;
+      if (arg.length === 1 && arg[0].k === 'str') outputTokens.push(arg[0]);
+      else outputTokens.push(syn('(', anchor), ...this.rx(arg), syn(')', anchor));
     }
-    if (open) line.push(synId('nonl', at));
-    this.emit(line);
+    if (noNewline) outputTokens.push(synId('nonl', anchor));
+    this.emit(outputTokens);
   }
-  callStmt(name: string, inner: T[], at: T) {
-    const args = splitArgs(inner);
-    const need = (n: number, usage: string) => { if (args.length !== n) errAt(at, `${name} takes ${n} value${n === 1 ? '' : 's'}: ${usage}`); };
+  callStmt(name: string, argTokens: T[], anchor: T) {
+    const argLists = splitArgs(argTokens);
+    const requireArgs = (count: number, usageText: string) => { if (argLists.length !== count) errAt(anchor, `${name} takes ${count} value${count === 1 ? '' : 's'}: ${usageText}`); };
     switch (name) {
       case 'pinMode':
-        need(2, 'pinMode(PIN, OUTPUT)');
-        this.pinArg(args[0], name, at);
-        if (!(args[1].length === 1 && ['OUTPUT', 'INPUT', 'INPUT_PULLUP', 'INPUT_PULLDOWN'].includes(args[1][0].s))) errAt(args[1][0] ?? at, 'the mode is OUTPUT, INPUT, INPUT_PULLUP or INPUT_PULLDOWN');
+        requireArgs(2, 'pinMode(PIN, OUTPUT)');
+        this.pinArg(argLists[0], name, anchor);
+        if (!(argLists[1].length === 1 && ['OUTPUT', 'INPUT', 'INPUT_PULLUP', 'INPUT_PULLDOWN'].includes(argLists[1][0].s))) errAt(argLists[1][0] ?? anchor, 'the mode is OUTPUT, INPUT, INPUT_PULLUP or INPUT_PULLDOWN');
         return;
-      case 'analogReadResolution': need(1, 'analogReadResolution(12)'); return;
+      case 'analogReadResolution': requireArgs(1, 'analogReadResolution(12)'); return;
       case 'digitalWrite': {
-        need(2, 'digitalWrite(PIN, HIGH)');
-        const p = this.pinArg(args[0], name, at), v = args[1];
-        if (v.length === 1 && ['HIGH', '1', 'true'].includes(v[0].s)) this.emit([synId(p, at), synId('on', at)]);
-        else if (v.length === 1 && ['LOW', '0', 'false'].includes(v[0].s)) this.emit([synId(p, at), synId('off', at)]);
-        else this.emit([synId(p, at), syn('=', at), ...this.rx(v)]);
+        requireArgs(2, 'digitalWrite(PIN, HIGH)');
+        const pinName = this.pinArg(argLists[0], name, anchor), valueTokens = argLists[1];
+        if (valueTokens.length === 1 && ['HIGH', '1', 'true'].includes(valueTokens[0].s)) this.emit([synId(pinName, anchor), synId('on', anchor)]);
+        else if (valueTokens.length === 1 && ['LOW', '0', 'false'].includes(valueTokens[0].s)) this.emit([synId(pinName, anchor), synId('off', anchor)]);
+        else this.emit([synId(pinName, anchor), syn('=', anchor), ...this.rx(valueTokens)]);
         return;
       }
-      case 'toggle': { need(1, 'toggle(PIN)'); const p = this.pinArg(args[0], name, at); this.emit([synId(p, at), synId('toggle', at)]); return; }
+      case 'toggle': { requireArgs(1, 'toggle(PIN)'); const pinName = this.pinArg(argLists[0], name, anchor); this.emit([synId(pinName, anchor), synId('toggle', anchor)]); return; }
       case 'pwm': {
-        need(3, 'pwm(PIN, 25kHz, 0.4)');
-        const p = this.pinArg(args[0], name, at), f = args[1], pi = this.pinInfo(p);
-        if (pi) {
-          const want = pi.freq ?? declaredFreq(pi.explicit);
-          if (want !== null) {
-            const num = f.length === 1 && f[0].k === 'num';
-            const same = num && freqHz(f[0].s) === freqHz(want);
-            if (!same && num) errAt(f[0], `${p} already runs at ${want}. A pwm pin has one frequency, set where it is first used`);
-            if (!same && !num) errAt(f[0] ?? at, `the frequency of ${p} is fixed (${want}). It cannot be an expression. Use duty(${p}, d) to change the duty`);
+        requireArgs(3, 'pwm(PIN, 25kHz, 0.4)');
+        const pinName = this.pinArg(argLists[0], name, anchor), freqTokens = argLists[1], pinInfo = this.pinInfo(pinName);
+        if (pinInfo) {
+          const wantedFreq = pinInfo.freq ?? declaredFreq(pinInfo.explicit);
+          if (wantedFreq !== null) {
+            const isNumberLiteral = freqTokens.length === 1 && freqTokens[0].k === 'num';
+            const isSameFreq = isNumberLiteral && freqHz(freqTokens[0].s) === freqHz(wantedFreq);
+            if (!isSameFreq && isNumberLiteral) errAt(freqTokens[0], `${pinName} already runs at ${wantedFreq}. A pwm pin has one frequency, set where it is first used`);
+            if (!isSameFreq && !isNumberLiteral) errAt(freqTokens[0] ?? anchor, `the frequency of ${pinName} is fixed (${wantedFreq}). It cannot be an expression. Use duty(${pinName}, d) to change the duty`);
           }
         }
-        this.emit([synId(p, at), syn('=', at), ...this.rx(args[2])]);
+        this.emit([synId(pinName, anchor), syn('=', anchor), ...this.rx(argLists[2])]);
         return;
       }
       case 'duty': case 'dac': {
-        need(2, `${name}(PIN, value)`);
-        const p = this.pinArg(args[0], name, at);
-        this.emit([synId(p, at), syn('=', at), ...this.rx(args[1])]);
+        requireArgs(2, `${name}(PIN, value)`);
+        const pinName = this.pinArg(argLists[0], name, anchor);
+        this.emit([synId(pinName, anchor), syn('=', anchor), ...this.rx(argLists[1])]);
         return;
       }
       case 'analogWrite': {
-        need(2, 'analogWrite(PIN, 0..255)');
-        const p = this.pinArg(args[0], name, at);
-        this.emit([synId(p, at), syn('=', at), syn('(', at), ...this.rx(args[1]), syn(')', at), syn('/', at), synNum('255', at)]);
+        requireArgs(2, 'analogWrite(PIN, 0..255)');
+        const pinName = this.pinArg(argLists[0], name, anchor);
+        this.emit([synId(pinName, anchor), syn('=', anchor), syn('(', anchor), ...this.rx(argLists[1]), syn(')', anchor), syn('/', anchor), synNum('255', anchor)]);
         return;
       }
       case 'delay': case 'delayMicroseconds': {
-        need(1, `${name}(500)`);
-        const unit = name === 'delay' ? 'ms' : 'us', a = args[0];
-        if (a.length === 1 && a[0].k === 'num') this.emit([synId('wait', at), withUnit(a[0], unit)]);
-        else this.emit([synId('wait', at), syn('(', at), ...this.rx(a), syn(')', at), syn('*', at), synNum(name === 'delay' ? '0.001' : '0.000001', at)]);
+        requireArgs(1, `${name}(500)`);
+        const unitText = name === 'delay' ? 'ms' : 'us', delayArg = argLists[0];
+        if (delayArg.length === 1 && delayArg[0].k === 'num') this.emit([synId('wait', anchor), withUnit(delayArg[0], unitText)]);
+        else this.emit([synId('wait', anchor), syn('(', anchor), ...this.rx(delayArg), syn(')', anchor), syn('*', anchor), synNum(name === 'delay' ? '0.001' : '0.000001', anchor)]);
         return;
       }
       case 'attachInterrupt': {
-        if (this.depth > 0 || this.scopes.length) errAt(at, 'attachInterrupt only works at the top of the program or in setup');
-        if (args.length < 3 || args.length > 4 || args[0].length !== 1 || args[1].length !== 1 || args[2].length !== 1) errAt(at, 'write attachInterrupt(PIN, handler, FALLING) or attachInterrupt(PIN, handler, FALLING, 20ms)');
-        const h = args[1][0];
-        if (!this.fns.has(h.s)) errAt(h, `${h.s} is not a function. Write fn ${h.s}() { ... } first.${didYouMean(h.s, [...this.fns.keys()])}`);
-        const ev = Em.edgeWord(args[2][0]), deb = this.debounceArg(args[3] ?? null, at), pin = args[0][0];
-        const saved = this.out;
+        if (this.depth > 0 || this.scopes.length) errAt(anchor, 'attachInterrupt only works at the top of the program or in setup');
+        if (argLists.length < 3 || argLists.length > 4 || argLists[0].length !== 1 || argLists[1].length !== 1 || argLists[2].length !== 1) errAt(anchor, 'write attachInterrupt(PIN, handler, FALLING) or attachInterrupt(PIN, handler, FALLING, 20ms)');
+        const handlerToken = argLists[1][0];
+        if (!this.fns.has(handlerToken.s)) errAt(handlerToken, `${handlerToken.s} is not a function. Write fn ${handlerToken.s}() { ... } first.${didYouMean(handlerToken.s, [...this.fns.keys()])}`);
+        const edgeWord = Em.edgeWord(argLists[2][0]), debounceToken = this.debounceArg(argLists[3] ?? null, anchor), pinToken = argLists[0][0];
+        const savedOutput = this.out;
         this.out = [];
-        try { this.whenBlock(pin, ev, deb, () => { this.inlineCall(h.s, [], h); }, at); } finally { const blk = this.out; this.out = saved; this.threads.push(...blk); }
+        try { this.whenBlock(pinToken, edgeWord, debounceToken, () => { this.inlineCall(handlerToken.s, [], handlerToken); }, anchor); } finally { const blockOutput = this.out; this.out = savedOutput; this.threads.push(...blockOutput); }
         return;
       }
-      case 'print': case 'println': case 'log': return this.printStmt(inner, at, false);
+      case 'print': case 'println': case 'log': return this.printStmt(argTokens, anchor, false);
     }
-    if (this.fns.has(name)) { this.inlineCall(name, args.map(a => this.rx(a)), at); return; }
-    if (['every', 'on', 'setup', 'loop', 'if', 'while', 'repeat'].includes(name)) errAt(at, `${name}(...) needs a { block after it`);
-    errAt(at, `${name} is not a statement or function of the language.${didYouMean(name, [...BUILTINS, ...this.fns.keys(), 'Serial.println', 'print', 'toggle'])}`);
+    if (this.fns.has(name)) { this.inlineCall(name, argLists.map(arg => this.rx(arg)), anchor); return; }
+    if (['every', 'on', 'setup', 'loop', 'if', 'while', 'repeat'].includes(name)) errAt(anchor, `${name}(...) needs a { block after it`);
+    errAt(anchor, `${name} is not a statement or function of the language.${didYouMean(name, [...BUILTINS, ...this.fns.keys(), 'Serial.println', 'print', 'toggle'])}`);
   }
 }
 
-function collectLocals(ns: Node[], out: Set<string>) {
-  for (const n of ns) {
-    const h = n.head, t = h[0];
-    if (t) {
-      const w = t.s;
-      if (t.k === 'id' && (w === 'let' || w === 'var' || TYPES.includes(w))) {
-        let k = 1;
-        while (k < h.length && h[k].k === 'id' && TYPES.includes(h[k].s) && h[k + 1]?.k === 'id') k++;
-        for (const p of splitArgs(h.slice(k))) if (p[0] && p[0].k === 'id') out.add(p[0].s);
+function collectLocals(nodeList: Node[], locals: Set<string>) {
+  for (const node of nodeList) {
+    const headTokens = node.head, firstToken = headTokens[0];
+    if (firstToken) {
+      const word = firstToken.s;
+      if (firstToken.k === 'id' && (word === 'let' || word === 'var' || TYPES.includes(word))) {
+        let index = 1;
+        while (index < headTokens.length && headTokens[index].k === 'id' && TYPES.includes(headTokens[index].s) && headTokens[index + 1]?.k === 'id') index++;
+        for (const partTokens of splitArgs(headTokens.slice(index))) if (partTokens[0] && partTokens[0].k === 'id') locals.add(partTokens[0].s);
       }
     }
-    if (n.body) collectLocals(n.body, out);
-    if (n.els) collectLocals([n.els], out);
+    if (node.body) collectLocals(node.body, locals);
+    if (node.els) collectLocals([node.els], locals);
   }
 }
-function collectFns(ns: Node[], fns: Map<string, FnDef>) {
-  for (const n of ns) {
-    const h = n.head, t = h[0];
-    if (!t) continue;
-    const isFn = n.body !== null && t.k === 'id' && (((t.s === 'fn' || t.s === 'void') && h[1]?.k === 'id') || (TYPES.includes(t.s) && h[1]?.k === 'id' && isOp(h[2], '(')));
-    if (!isFn) continue;
-    const name = h[1].s;
+function collectFns(nodeList: Node[], definitions: Map<string, FnDef>) {
+  for (const node of nodeList) {
+    const headTokens = node.head, firstToken = headTokens[0];
+    if (!firstToken) continue;
+    const isFunction = node.body !== null && firstToken.k === 'id' && (((firstToken.s === 'fn' || firstToken.s === 'void') && headTokens[1]?.k === 'id') || (TYPES.includes(firstToken.s) && headTokens[1]?.k === 'id' && isOp(headTokens[2], '(')));
+    if (!isFunction) continue;
+    const name = headTokens[1].s;
     if (name === 'setup' || name === 'loop') continue;
-    const open = h.findIndex(x => isOp(x, '('));
-    if (open < 0) err(t.line, t.col, `write fn ${name}(a, b) { ... }`);
-    const close = closeParen(h, open);
-    if (close === null) err(t.line, t.col, 'a ( has no matching )');
+    const openIndex = headTokens.findIndex(token => isOp(token, '('));
+    if (openIndex < 0) err(firstToken.line, firstToken.col, `write fn ${name}(a, b) { ... }`);
+    const closeIndex = closeParen(headTokens, openIndex);
+    if (closeIndex === null) err(firstToken.line, firstToken.col, 'a ( has no matching )');
     const params: string[] = [];
-    for (const a of splitArgs(h.slice(open + 1, close! - 1))) {
-      const p = [...a].reverse().find(x => x.k === 'id');
-      if (p) params.push(p.s); else errAt(a[0], 'a parameter is a name, e.g. fn f(x, y)');
+    for (const paramTokens of splitArgs(headTokens.slice(openIndex + 1, closeIndex! - 1))) {
+      const paramToken = [...paramTokens].reverse().find(token => token.k === 'id');
+      if (paramToken) params.push(paramToken.s); else errAt(paramTokens[0], 'a parameter is a name, e.g. fn f(x, y)');
     }
-    if (fns.has(name)) errAt(h[1], `${name} is defined twice`);
-    if (BUILTINS.includes(name) || ['map', 'constrain', 'print', 'log', 'volts'].includes(name)) errAt(h[1], `${name} is a word of the language. Pick another function name`);
-    const body = n.body!;
+    if (definitions.has(name)) errAt(headTokens[1], `${name} is defined twice`);
+    if (BUILTINS.includes(name) || ['map', 'constrain', 'print', 'log', 'volts'].includes(name)) errAt(headTokens[1], `${name} is a word of the language. Pick another function name`);
+    const body = node.body!;
     const locals = new Set<string>();
     collectLocals(body, locals);
-    for (const p of params) locals.delete(p);
-    fns.set(name, { params, body, locals, at: t });
+    for (const paramName of params) locals.delete(paramName);
+    definitions.set(name, { params, body, locals, at: firstToken });
   }
 }
-function userVars(toks: T[]): Set<string> {
-  const s = new Set<string>();
-  for (let k = 0; k < toks.length; k++) if (toks[k].k === 'id' && isOp(toks[k + 1], '=')) s.add(toks[k].s);
-  return s;
+function userVars(tokens: T[]): Set<string> {
+  const names = new Set<string>();
+  for (let index = 0; index < tokens.length; index++) if (tokens[index].k === 'id' && isOp(tokens[index + 1], '=')) names.add(tokens[index].s);
+  return names;
 }
 
 /** Lower a program in the new style to the line-based MCU language (mcu_syntax.rs lower). */
 export function lower(code: string): Lowered {
-  const toks = lex(code);
-  const decls = collect(toks);
-  resolveRoles(decls);
-  const tree = new P(toks).block(true, null);
+  const tokens = lex(code);
+  const declarations = collect(tokens);
+  resolveRoles(declarations);
+  const tree = new P(tokens).block(true, null);
   const fns = new Map<string, FnDef>();
   collectFns(tree, fns);
-  const pins = decls.filter(d => d.k === 'pin').map(d => (d as { p: PinInfo }).p);
+  const pins = declarations.filter(declaration => declaration.k === 'pin').map(declaration => (declaration as { p: PinInfo }).p);
   let adcBits: number | null = null;
-  for (let k = 0; k < toks.length; k++) {
-    if (isId(toks[k], 'analogReadResolution') && toks[k + 2]?.k === 'num' && /^[0-9]+$/.test(toks[k + 2].s)) {
-      const v = Number(toks[k + 2].s);
-      if (v >= 1 && v <= 24) adcBits = v;
+  for (let index = 0; index < tokens.length; index++) {
+    if (isId(tokens[index], 'analogReadResolution') && tokens[index + 2]?.k === 'num' && /^[0-9]+$/.test(tokens[index + 2].s)) {
+      const bits = Number(tokens[index + 2].s);
+      if (bits >= 1 && bits <= 24) adcBits = bits;
     }
   }
-  const em = new Em(fns, pins, userVars(toks), adcBits);
+  const em = new Em(fns, pins, userVars(tokens), adcBits);
   em.nodes(tree, false);
   const lines: OutLine[] = [];
-  for (const d of decls) {
-    if (d.k === 'bus') { lines.push(lineOf(d.toks)); continue; }
-    const pi = d.p;
-    if (pi.explicit.length) { lines.push(lineOf(pi.explicit)); continue; }
-    const at: T = { k: 'id', s: '', line: pi.uses[0]?.[1] ?? 1, col: pi.uses[0]?.[2] ?? 1 };
-    const l = [synId('pin', at), synId(pi.name, at)];
-    if (pi.phys !== null) l.push(syn('=', at), synId(pi.phys, at));
-    switch (pi.role ?? 'in') {
-      case 'out': l.push(synId('out', at)); break;
-      case 'in': l.push(synId('in', at)); if (pi.pull > 0) l.push(synId('pullup', at)); else if (pi.pull < 0) l.push(synId('pulldown', at)); break;
-      case 'analog': l.push(synId('analog', at)); if (em.adcBits !== null) l.push(synId('bits', at), synNum(String(em.adcBits), at)); break;
-      case 'dac': l.push(synId('dac', at)); break;
-      case 'pwm': l.push(synId('pwm', at), synNum(pi.freq ?? '490Hz', at)); break;
+  for (const declaration of declarations) {
+    if (declaration.k === 'bus') { lines.push(lineOf(declaration.toks)); continue; }
+    const pinInfo = declaration.p;
+    if (pinInfo.explicit.length) { lines.push(lineOf(pinInfo.explicit)); continue; }
+    const anchor: T = { k: 'id', s: '', line: pinInfo.uses[0]?.[1] ?? 1, col: pinInfo.uses[0]?.[2] ?? 1 };
+    const outputTokens = [synId('pin', anchor), synId(pinInfo.name, anchor)];
+    if (pinInfo.phys !== null) outputTokens.push(syn('=', anchor), synId(pinInfo.phys, anchor));
+    switch (pinInfo.role ?? 'in') {
+      case 'out': outputTokens.push(synId('out', anchor)); break;
+      case 'in': outputTokens.push(synId('in', anchor)); if (pinInfo.pull > 0) outputTokens.push(synId('pullup', anchor)); else if (pinInfo.pull < 0) outputTokens.push(synId('pulldown', anchor)); break;
+      case 'analog': outputTokens.push(synId('analog', anchor)); if (em.adcBits !== null) outputTokens.push(synId('bits', anchor), synNum(String(em.adcBits), anchor)); break;
+      case 'dac': outputTokens.push(synId('dac', anchor)); break;
+      case 'pwm': outputTokens.push(synId('pwm', anchor), synNum(pinInfo.freq ?? '490Hz', anchor)); break;
     }
-    lines.push(lineOf(l));
+    lines.push(lineOf(outputTokens));
   }
   lines.push(...em.inits, ...em.out, ...em.top, ...em.threads, ...em.loop);
   if (!lines.length) lines.push({ text: '', spans: [] });

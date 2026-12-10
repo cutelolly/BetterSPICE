@@ -23,7 +23,7 @@ import {
 } from '@/state/ui';
 import { tr, trf } from '@/i18n/tr';
 import { setupPredictorNote } from '@/panels/analysis/setup-text';
-import { applyOps, undo, redo, canUndo, canRedo, newDoc, openDoc, saveDocJson, selection, doc, sim, running, speed, editor, type Doc } from './adapters';
+import { applyOps, undo, redo, canUndo, canRedo, newDoc, selection, doc, sim, running, speed, editor } from './adapters';
 import { analysisKind, runCurrentAnalysis, hasSetup } from '@/panels/analysis/state';
 import * as FILE from '@/editor/file';
 import { runImport } from '@/panels/import/importer';
@@ -37,7 +37,6 @@ import * as C from '@/state/circuit';
 import { restoreOnStart } from '@/state/session';
 import { openSymbolEditorFor } from '@/panels/library/MyParts';
 import { editPartSymbol, resetPartSymbol } from '@/editor/partSymbolEdit';
-import { inlineAsk } from '@/editor/inline';
 import { flatten, hasSheets, withAuxLabels } from '@/editor/flatten';
 import { elementIds } from '@/editor/docops';
 import { bypassTargets, setBypass, toggleBypass } from '@/editor/bypassCmd';

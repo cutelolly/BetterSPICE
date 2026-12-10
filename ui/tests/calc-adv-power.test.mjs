@@ -25,6 +25,7 @@ await vite.ssrLoadModule('/src/calc/defs/index.ts');
 const docops = await vite.ssrLoadModule('/src/editor/docops.ts');
 const M = await vite.ssrLoadModule('/src/calc/adv/buck/model.ts');
 const buck = await vite.ssrLoadModule('/src/calc/defs/buck.ts');
+const buckKeys = await vite.ssrLoadModule('/src/calc/adv/buck/keys.ts');
 const lib = await vite.ssrLoadModule('/src/calc/adv/buck/lib.ts');
 const data = await vite.ssrLoadModule('/src/calc/adv/buck/data.ts');
 const view = await vite.ssrLoadModule('/src/calc/adv/buck/place.ts');
@@ -98,8 +99,11 @@ test('TI SLYT670: buck input capacitor RMS = Iout sqrt(D (1 - D)) with no ripple
 });
 test('boost: output capacitor RMS = Iout sqrt(D / (1 - D)), RHP zero = R (1 - D)² / (2 pi L) (TI SLVA061)', () => {
   const d = design('boost'), r = M.solve(d), w = r.wPk;
-  near(w.IcoutRms, d.p.ioutMax * Math.sqrt(w.D / (1 - w.D)), 1e-12);
-  near(r.frhp, (d.p.vout / d.p.ioutMax) * (1 - w.D) ** 2 / (2 * Math.PI * d.ind.l), 1e-12);
+  const normalized = buckKeys.normalizeAdvancedBuckDesign(d).p;
+  near(w.IcoutRms, normalized.outputCurrentMax * Math.sqrt(w.D / (1 - w.D)), 1e-12);
+  near(r.frhp, (normalized.outputVoltage / normalized.outputCurrentMax) * (1 - w.D) ** 2 / (2 * Math.PI * d.ind.l), 1e-12);
+  const legacy = buckKeys.normalizeAdvancedBuckDesign(design('boost', { p: { vout: 12, ioutMax: 1 } })).p;
+  assert.equal(legacy.outputVoltage, 12); assert.equal(legacy.outputCurrentMax, 1);
 });
 test('slope compensation: L min = Vout / (2 Se) for a buck (Se ≥ Sf / 2, TI SNVA555)', () => {
   const r = M.solve(MOCK);
@@ -157,16 +161,33 @@ test('Simple: a synchronous stage below the boundary stays in CCM with I(L) < 0,
   // the E6 value
   assert.equal(out(def.solve(sState({}, {}, 'l')), 'Inductance, E6').value, 10e-6);
 });
+test('Buck state aliases: old and new inputs give the same solved values and outputs', () => {
+  const legacyValues = { vin: 18, vout: 3.3, iout: 4, fs: 750e3, eff: 91, vd: 0.35, l: 6.8e-6, ripple: 25, dv: 0.04, esr: 0.012 };
+  const newValues = { inputVoltage: 18, outputVoltage: 3.3, outputCurrent: 4, switchingFrequency: 750e3, efficiencyPercent: 91, diodeForwardVoltage: 0.35, inductance: 6.8e-6, ripplePercent: 25, allowedRippleVoltage: 0.04, capacitorEsr: 0.012 };
+  const choices = { tab: 'buck', rect: 'diode' };
+  const legacy = def.migrateState({ v: legacyValues, c: choices, solve: 'l' }, true);
+  const modern = { v: newValues, c: choices, solve: 'inductance' };
+  const oldResult = def.solve(legacy), newResult = def.solve(modern);
+  assert.equal(oldResult.extra.dutyCycle, newResult.extra.dutyCycle);
+  assert.deepEqual(oldResult.outputs, newResult.outputs);
+  assert.deepEqual(oldResult.warnings, newResult.warnings);
+  assert.deepEqual(oldResult.v, newResult.v);
+  assert.ok(Object.keys(oldResult.v).every(k => !(k in legacyValues)));
+  const mixed = buckKeys.normalizeBuckValues({ vin: 18, inputVoltage: 24, vout: 3.3, outputVoltage: 4.4, futureText: 'keep' });
+  assert.equal(mixed.inputVoltage, 24); assert.equal(mixed.outputVoltage, 4.4); assert.equal(mixed.futureText, 'keep');
+  assert.equal('vin' in mixed, false); assert.equal('vout' in mixed, false);
+});
 test('Simple and Advanced share the values: links both ways, stage and rectifier', () => {
-  const st = sState({ vin: 20, vout: 3.3, iout: 3, esr: 0.01 }, { tab: 'buck', rect: 'diode' }, 'l');
+  const legacyState = sState({ vin: 20, vout: 3.3, iout: 3, esr: 0.01 }, { tab: 'buck', rect: 'diode' }, 'l');
+  const st = def.migrateState(legacyState, true);
   let a = def.advanced.defaults();
   for (const l of def.advanced.links) { const y = l.toAdv ? l.toAdv(st.v[l.simple], st, a) : st.v[l.simple]; if (Number.isFinite(y)) a = setPath(a, l.adv, y); }
-  assert.equal(a.p.vinNom, 20); assert.equal(a.p.vout, 3.3); assert.equal(a.p.ioutMax, 3);
+  assert.equal(a.p.inputVoltageNominal, 20); assert.equal(a.p.outputVoltage, 3.3); assert.equal(a.p.outputCurrentMax, 3);
   near(a.cout.esr, 0.01 * a.cout.n, 1e-12);       // the Simple ESR is the bank's: ESR each = ESR × count
   assert.equal(a.ind.l, 15e-6);                    // Simple solves L: not pushed
   const d = view.designOf(a), r = M.solve(d);
   assert.deepEqual(r.vins, [9, 20, 20]);           // a nominal above the max widens the range
-  const back = def.advanced.links.find(l => l.simple === 'esr');
+  const back = def.advanced.links.find(l => l.simple === 'capacitorEsr');
   near(back.toSimple(a.cout.esr, a, st), 0.01, 1e-12);
 });
 function setPath(o, p, v) { const ks = p.split('.'); const out = { ...o }; let c = out; for (let i = 0; i < ks.length - 1; i++) { c[ks[i]] = { ...c[ks[i]] }; c = c[ks[i]]; } c[ks[ks.length - 1]] = v; return out; }
@@ -338,4 +359,59 @@ test('Regulator: placed with its vendor model, drawn with 0 faults; parts that c
   assert.deepEqual(pl.chk.open, ['PWRGD', 'RT_CLK']);
   assert.equal(RP.regPlaceable({ ...q, pinList: ['VIN', 'SW', 'GND', 'FB'], vref: null }, 'buck', null).ok, false);
   assert.equal(RP.pinRole('PH'), 'sw'); assert.equal(RP.pinRole('VSENSE'), 'fb'); assert.equal(RP.pinRole('PGND_1'), 'gnd'); assert.equal(RP.pinRole('ON_OFF_N'), 'open');
+});
+
+test('session stateOf/advOf migrate before filtering and deep merge, preserve unknown values and prefer new keys', async () => {
+  const sessionKey = 'bs.calc.session';
+  const storage = new Map();
+  globalThis.sessionStorage = {
+    getItem: k => storage.has(k) ? storage.get(k) : null,
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: k => storage.delete(k),
+    clear: () => storage.clear(),
+  };
+  const legacyAdvanced = {
+    stage: 'buck',
+    p: { vinMin: 8.5, vinNom: 11.5, vinMax: 15.5, vout: 3.3, ioutMax: 6.5, ioutMin: 0.25, fs: 650e3, ripple: 27, ta: 45, ilim: 8, tdly: 90e-9, tonMin: 75e-9, toffMin: 140e-9, tss: 2e-3, se: 0.7e6, futurePOption: 'keep-p' },
+    cout: { dvMax: 0.035, futureCoutOption: 17 },
+    futureAdvancedOption: { keep: true },
+  };
+  const saved = {
+    id: 'buck', units: {},
+    states: { buck: {
+      v: { vin: 19, inputVoltage: 24, vout: 3.3, iout: 4.5, fs: 700e3, eff: 92, vd: 0.3, l: 8.2e-6, ripple: 22, dv: 0.05, esr: 0.008, futureValue: 123 },
+      c: { tab: 'buck', rect: 'diode' }, solve: 'l',
+    } },
+    adv: { buck: legacyAdvanced },
+  };
+  storage.set(sessionKey, JSON.stringify(saved));
+  const stateModule = await vite.ssrLoadModule('/src/calc/state.ts');
+  const s = stateModule.stateOf(def);
+  assert.equal(s.v.inputVoltage, 24, 'the explicit new key wins independently of other old keys');
+  assert.equal(s.v.outputVoltage, 3.3); assert.equal(s.v.outputCurrent, 4.5); assert.equal(s.v.switchingFrequency, 700e3);
+  assert.equal(s.v.efficiencyPercent, 92); assert.equal(s.v.diodeForwardVoltage, 0.3); assert.equal(s.v.inductance, 8.2e-6);
+  assert.equal(s.v.ripplePercent, 22); assert.equal(s.v.allowedRippleVoltage, 0.05); assert.equal(s.v.capacitorEsr, 0.008);
+  assert.equal(s.v.futureValue, 123); assert.equal(s.solve, 'inductance');
+  for (const oldKey of ['vin', 'vout', 'iout', 'fs', 'eff', 'vd', 'l', 'ripple', 'dv', 'esr']) assert.equal(oldKey in s.v, false, oldKey);
+
+  const a = stateModule.advOf(def);
+  assert.equal(a.p.inputVoltageMin, 8.5); assert.equal(a.p.inputVoltageNominal, 11.5); assert.equal(a.p.inputVoltageMax, 15.5);
+  assert.equal(a.p.outputVoltage, 3.3); assert.equal(a.p.outputCurrentMax, 6.5); assert.equal(a.p.outputCurrentMin, 0.25);
+  assert.equal(a.p.switchingFrequency, 650e3); assert.equal(a.p.ripplePercent, 27); assert.equal(a.p.ambientTemperature, 45);
+  assert.equal(a.p.currentLimit, 8); assert.equal(a.p.driverDelay, 90e-9); assert.equal(a.p.minimumOnTime, 75e-9);
+  assert.equal(a.p.minimumOffTime, 140e-9); assert.equal(a.p.softStartDuration, 2e-3); assert.equal(a.p.slopeCompensation, 0.7e6);
+  assert.equal(a.p.futurePOption, 'keep-p'); assert.equal(a.cout.allowedRippleVoltage, 0.035); assert.equal(a.cout.futureCoutOption, 17);
+  assert.deepEqual(a.futureAdvancedOption, { keep: true });
+  for (const oldKey of ['vinMin', 'vinNom', 'vinMax', 'vout', 'ioutMax', 'ioutMin', 'fs', 'ripple', 'ta', 'ilim', 'tdly', 'tonMin', 'toffMin', 'tss', 'se']) assert.equal(oldKey in a.p, false, oldKey);
+  assert.equal('dvMax' in a.cout, false);
+
+  const persisted = JSON.parse(storage.get(sessionKey));
+  assert.equal(persisted.states.buck.solve, 'inductance');
+  assert.equal(persisted.states.buck.v.inputVoltage, 24);
+  assert.equal('vin' in persisted.states.buck.v, false);
+  assert.equal(persisted.states.buck.v.futureValue, 123);
+  assert.equal(persisted.adv.buck.p.outputVoltage, 3.3);
+  assert.equal('ioutMax' in persisted.adv.buck.p, false);
+  assert.equal(persisted.adv.buck.cout.allowedRippleVoltage, 0.035);
+  assert.equal('dvMax' in persisted.adv.buck.cout, false);
 });

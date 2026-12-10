@@ -350,7 +350,7 @@ export function distortion(amp: ArrayLike<number>, df: number, enbw: number, lob
   if (n < 16) return null;
   const peaks = findPeaks(amp, df, enbw, lobe, 1, 6);
   if (!peaks.length) return null;
-  const p0 = peaks[0], k0 = p0.k;
+  const p0 = peaks[0];
   // the fundamental band is re-centred on the interpolated frequency
   const fc = p0.f / df;
   // A fundamental in the DC lobe's reach (bin 2 of a two-period record): bands are one bin narrower, the lower skirt is read

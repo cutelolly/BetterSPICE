@@ -107,7 +107,6 @@ export function LogicAnalyzer(props: { class?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const plot = useRef<HTMLDivElement>(null);
-  const [, force] = useState(0);
   const lastTrig = useRef<number>(-Infinity);
   /** trigger mode at the last redraw, and the sim time it was armed at (off -> normal / single): only edges after
    *  arming trigger, as on a scope (Single fired at once on an edge recorded long before) */

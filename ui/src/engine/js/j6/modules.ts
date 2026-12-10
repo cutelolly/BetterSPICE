@@ -30,21 +30,21 @@ const NAMES: Record<string, Record<string, string[]>> = {
   gas: { '*': ['h1', 'h2', 'a', 'b'], mq2: ['h1', 'h2', 'a', 'b'], mq135: ['h1', 'h2', 'a', 'b'], mq7: ['h1', 'h2', 'a', 'b'] },
   ota: { '*': ['in+', 'in-', 'iabc', 'out', 'v+', 'v-'] },
 };
-const names = (p: BscPart) => { const t = NAMES[p.type]; return (p.variant !== undefined && t[p.variant]) || t['*']; };
-const variants = (kind: string) => Object.keys(NAMES[kind]).filter(v => v !== '*');
+const names = (part: BscPart) => { const table = NAMES[part.type]; return (part.variant !== undefined && table[part.variant]) || table['*']; };
+const variants = (kind: string) => Object.keys(NAMES[kind]).filter(variant => variant !== '*');
 /** models_b.rs check_part: a variant the table does not have */
-function badVariant(p: BscPart) { const vs = variants(p.type); return p.variant !== undefined && vs.length > 0 && !vs.includes(p.variant) ? variantErr(p, vs) : null; }
+function badVariant(part: BscPart) { const allowed = variants(part.type); return part.variant !== undefined && allowed.length > 0 && !allowed.includes(part.variant) ? variantErr(part, allowed) : null; }
 /** the Drive's matrix part (common.rs Drive::load with c = 0) and its rhs part for a level c */
-function driveA(c: Ctx, o: number, h: number, l: number, g: number, w: number) {
-  const nd = [o, h, l], jrow = [g, -g * w, -g * (1 - w)], wr = [1, -w, -(1 - w)];
-  for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) at(c, nd[r] - 1, nd[q] - 1, wr[r] * jrow[q]);
+function driveA(ctx: Ctx, out: number, high: number, low: number, conductance: number, highFrac: number) {
+  const nodes = [out, high, low], sourceRow = [conductance, -conductance * highFrac, -conductance * (1 - highFrac)], weights = [1, -highFrac, -(1 - highFrac)];
+  for (let rowIndex = 0; rowIndex < 3; rowIndex++) for (let colIndex = 0; colIndex < 3; colIndex++) at(ctx, nodes[rowIndex] - 1, nodes[colIndex] - 1, weights[rowIndex] * sourceRow[colIndex]);
 }
-function driveZ(c: Ctx, o: number, h: number, l: number, g: number, w: number, k: number) {
-  const i0 = -g * k;
-  if (i0 === 0) return;
-  if (o > 0) c.z[o - 1] -= i0;
-  if (h > 0) c.z[h - 1] += w * i0;
-  if (l > 0) c.z[l - 1] += (1 - w) * i0;
+function driveZ(ctx: Ctx, out: number, high: number, low: number, conductance: number, highFrac: number, offset: number) {
+  const current = -conductance * offset;
+  if (current === 0) return;
+  if (out > 0) ctx.z[out - 1] -= current;
+  if (high > 0) ctx.z[high - 1] += highFrac * current;
+  if (low > 0) ctx.z[low - 1] += (1 - highFrac) * current;
 }
 
 // --------------------------------------------------------------------- mic
@@ -55,43 +55,43 @@ class Mic extends Dev {
   nl = true; iter = true; rust = true;
   mems = false; out = 0; gnd = 1; vdd = -1; amp = 0; f = 1e3; iD = 0.5e-3; vbias = 0.9; ok = true;
   setup() {
-    const p = this.part, bad = badVariant(p);
+    const part = this.part, bad = badVariant(part);
     if (bad) { this.ok = false; this.loadDiags = [bad]; return; }
-    const nm = names(p), i = (s: string) => nm.indexOf(s);
-    this.mems = (p.variant ?? 'electret') === 'mems_analog';
-    if (this.mems) { this.out = i('OUT'); this.gnd = i('GND'); this.vdd = i('VDD'); } else { this.out = i('out'); this.gnd = i('gnd'); this.vdd = -1; }
-    const v1pa = Math.pow(10, num(p, 'sens', -42) / 20);
-    this.amp = v1pa * Math.pow(10, (num(p, 'spl', 94) - 94) / 20) * Math.sqrt(2);
-    this.f = num(p, 'tone_f', 1e3); this.iD = num(p, 'i_d', 0.5e-3); this.vbias = num(p, 'vbias', 0.9);
+    const pinNames = names(part), pinIndex = (name: string) => pinNames.indexOf(name);
+    this.mems = (part.variant ?? 'electret') === 'mems_analog';
+    if (this.mems) { this.out = pinIndex('OUT'); this.gnd = pinIndex('GND'); this.vdd = pinIndex('VDD'); } else { this.out = pinIndex('out'); this.gnd = pinIndex('gnd'); this.vdd = -1; }
+    const ampPerPa = Math.pow(10, num(part, 'sens', -42) / 20);
+    this.amp = ampPerPa * Math.pow(10, (num(part, 'spl', 94) - 94) / 20) * Math.sqrt(2);
+    this.f = num(part, 'tone_f', 1e3); this.iD = num(part, 'i_d', 0.5e-3); this.vbias = num(part, 'vbias', 0.9);
   }
-  vs(t: number) { return this.amp * Math.sin(2 * Math.PI * this.f * t); }
-  ie(v: number, t: number): [number, number] {
-    const th = Math.tanh(v / 0.3), i0 = Math.max(this.iD + this.vs(t) / 2.2e3, 0);
-    return [i0 * th, i0 * (1 - th * th) / 0.3];
+  vs(time: number) { return this.amp * Math.sin(2 * Math.PI * this.f * time); }
+  ie(voltage: number, time: number): [number, number] {
+    const tanhV = Math.tanh(voltage / 0.3), current = Math.max(this.iD + this.vs(time) / 2.2e3, 0);
+    return [current * tanhV, current * (1 - tanhV * tanhV) / 0.3];
   }
   hi() { return this.vdd >= 0 ? this.n[this.vdd] : this.n[this.gnd]; }
-  stampA(c: Ctx) { if (this.ok && this.mems) driveA(c, this.n[this.out], this.hi(), this.n[this.gnd], 1 / 200, 0); }
-  stampZ(c: Ctx) { if (this.ok && this.mems) driveZ(c, this.n[this.out], this.hi(), this.n[this.gnd], 1 / 200, 0, this.vbias + this.vs(c.t)); }
-  stampNL(c: Ctx) {
+  stampA(ctx: Ctx) { if (this.ok && this.mems) driveA(ctx, this.n[this.out], this.hi(), this.n[this.gnd], 1 / 200, 0); }
+  stampZ(ctx: Ctx) { if (this.ok && this.mems) driveZ(ctx, this.n[this.out], this.hi(), this.n[this.gnd], 1 / 200, 0, this.vbias + this.vs(ctx.t)); }
+  stampNL(ctx: Ctx) {
     if (!this.ok) return;
-    const o = this.n[this.out], g = this.n[this.gnd];
-    if (this.mems) { supStamp(c, this.n[this.vdd], g, 150e-6); return; }
-    const v = nv(c, o) - nv(c, g), [i, gg] = this.ie(v, c.t);
-    stG(c, o, g, gg + 1e-9); stI(c, o, g, i - gg * v);
+    const outNode = this.n[this.out], groundNode = this.n[this.gnd];
+    if (this.mems) { supStamp(ctx, this.n[this.vdd], groundNode, 150e-6); return; }
+    const voltage = nv(ctx, outNode) - nv(ctx, groundNode), [current, conductance] = this.ie(voltage, ctx.t);
+    stG(ctx, outNode, groundNode, conductance + 1e-9); stI(ctx, outNode, groundNode, current - conductance * voltage);
   }
   maxStep() { return this.ok ? 1 / (20 * this.f) : Infinity; }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     if (!this.ok) return;
     // pin currents at the last solution: the tone phase is not stored, the DC part is used (modules.rs pin_currents)
-    const out = this.n.map(() => 0), o = this.n[this.out], g = this.n[this.gnd];
+    const currents = this.n.map(() => 0), outNode = this.n[this.out], groundNode = this.n[this.gnd];
     if (this.mems) {
-      const [i, ih, il] = driveI(c, o, this.hi(), g, 1 / 200, 0, this.vbias), is = supI(c, this.n[this.vdd], g, 150e-6);
-      out[this.out] += i; out[this.vdd] += ih + is; out[this.gnd] += il - is;
+      const [sink, highSide, lowSide] = driveI(ctx, outNode, this.hi(), groundNode, 1 / 200, 0, this.vbias), supply = supI(ctx, this.n[this.vdd], groundNode, 150e-6);
+      currents[this.out] += sink; currents[this.vdd] += highSide + supply; currents[this.gnd] += lowSide - supply;
     } else {
-      const i = this.ie(nv(c, o) - nv(c, g), 0)[0];
-      out[this.out] += i; out[this.gnd] -= i;
+      const current = this.ie(nv(ctx, outNode) - nv(ctx, groundNode), 0)[0];
+      currents[this.out] += current; currents[this.gnd] -= current;
     }
-    this.pinI = out;
+    this.pinI = currents;
   }
 }
 
@@ -102,52 +102,52 @@ class PdmMic extends Dev {
   nl = true; iter = true; rust = true; perStep = true;
   amp = 0; f = 1e3; acc = 0; bit = false; clk = false; lr = false; drive = new Edge(0, 2e-9); en = new Edge(0, 2e-9); ones = 0; bits = 0; tAcc = 0;
   setup() {
-    const p = this.part;
-    this.amp = Math.min(Math.pow(10, (num(p, 'spl', 94) - 94 + num(p, 'sens_dbfs', -26)) / 20), 1);
-    this.f = num(p, 'tone_f', 1e3);
+    const part = this.part;
+    this.amp = Math.min(Math.pow(10, (num(part, 'spl', 94) - 94 + num(part, 'sens_dbfs', -26)) / 20), 1);
+    this.f = num(part, 'tone_f', 1e3);
   }
-  levels(c: Ctx): [boolean, boolean] {
-    const n = this.n, g = nv(c, n[PDM_GND]), vdd = Math.max(nv(c, n[PDM_VDD]) - g, 0.5), ck = nv(c, n[PDM_CLK]) - g;
-    return [this.clk ? ck > 0.4 * vdd : ck > 0.6 * vdd, nv(c, n[PDM_LR]) - g > 0.5 * vdd];
+  levels(ctx: Ctx): [boolean, boolean] {
+    const pins = this.n, ground = nv(ctx, pins[PDM_GND]), supply = Math.max(nv(ctx, pins[PDM_VDD]) - ground, 0.5), clockV = nv(ctx, pins[PDM_CLK]) - ground;
+    return [this.clk ? clockV > 0.4 * supply : clockV > 0.6 * supply, nv(ctx, pins[PDM_LR]) - ground > 0.5 * supply];
   }
-  g(t: number) { return this.en.value(t) / 100 + 1e-9; }
-  stampA(c: Ctx) {
-    const n = this.n;
-    driveA(c, n[PDM_DATA], n[PDM_VDD], n[PDM_GND], this.g(c.t), this.drive.value(c.t));
-    stG(c, n[PDM_CLK], n[PDM_GND], 1e-6); stG(c, n[PDM_LR], n[PDM_GND], 1e-6);
+  g(now: number) { return this.en.value(now) / 100 + 1e-9; }
+  stampA(ctx: Ctx) {
+    const pins = this.n;
+    driveA(ctx, pins[PDM_DATA], pins[PDM_VDD], pins[PDM_GND], this.g(ctx.t), this.drive.value(ctx.t));
+    stG(ctx, pins[PDM_CLK], pins[PDM_GND], 1e-6); stG(ctx, pins[PDM_LR], pins[PDM_GND], 1e-6);
   }
-  stampNL(c: Ctx) { supStamp(c, this.n[PDM_VDD], this.n[PDM_GND], 0.6e-3); }
-  event(c: Ctx) { if (c.dc) return false; const [k, l] = this.levels(c); return k !== this.clk || l !== this.lr; }
-  accept(c: Ctx) {
-    this.tAcc = c.t;
-    const [clk, lr] = this.levels(c), edge = clk !== this.clk;
-    this.clk = clk; this.lr = lr;
-    if (!c.dc && edge) {
+  stampNL(ctx: Ctx) { supStamp(ctx, this.n[PDM_VDD], this.n[PDM_GND], 0.6e-3); }
+  event(ctx: Ctx) { if (ctx.dc) return false; const [clockHigh, lrHigh] = this.levels(ctx); return clockHigh !== this.clk || lrHigh !== this.lr; }
+  accept(ctx: Ctx) {
+    this.tAcc = ctx.t;
+    const [clockHigh, lrHigh] = this.levels(ctx), edge = clockHigh !== this.clk;
+    this.clk = clockHigh; this.lr = lrHigh;
+    if (!ctx.dc && edge) {
       // our half: CLK high for LR low, CLK low for LR high
-      if (clk !== lr) {
-        const xin = this.amp * Math.sin(2 * Math.PI * this.f * c.t), y = this.bit ? 1 : -1;
-        this.acc += xin - y;
+      if (clockHigh !== lrHigh) {
+        const input = this.amp * Math.sin(2 * Math.PI * this.f * ctx.t), feedback = this.bit ? 1 : -1;
+        this.acc += input - feedback;
         this.bit = this.acc >= 0;
         this.bits++; this.ones += this.bit ? 1 : 0;
-        this.drive.goDelayed(c.t, 15e-9, this.bit ? 1 : 0);
-        this.en.goDelayed(c.t, 15e-9, 1);
-      } else this.en.goDelayed(c.t, 5e-9, 0);
+        this.drive.goDelayed(ctx.t, 15e-9, this.bit ? 1 : 0);
+        this.en.goDelayed(ctx.t, 15e-9, 1);
+      } else this.en.goDelayed(ctx.t, 5e-9, 0);
       this.changed = true;
     }
-    const n = this.n, out = n.map(() => 0);
-    const [i, ih, il] = driveI(c, n[PDM_DATA], n[PDM_VDD], n[PDM_GND], this.g(this.tAcc), this.drive.value(this.tAcc), 0);
-    out[PDM_DATA] += i; out[PDM_VDD] += ih; out[PDM_GND] += il;
-    const iq = supI(c, n[PDM_VDD], n[PDM_GND], 0.6e-3);
-    out[PDM_VDD] += iq; out[PDM_GND] -= iq;
-    for (const k of [PDM_CLK, PDM_LR]) { const ip = (nv(c, n[k]) - nv(c, n[PDM_GND])) * 1e-6; out[k] += ip; out[PDM_GND] -= ip; }
-    this.pinI = out;
+    const pins = this.n, currents = pins.map(() => 0);
+    const [sink, highSide, lowSide] = driveI(ctx, pins[PDM_DATA], pins[PDM_VDD], pins[PDM_GND], this.g(this.tAcc), this.drive.value(this.tAcc), 0);
+    currents[PDM_DATA] += sink; currents[PDM_VDD] += highSide; currents[PDM_GND] += lowSide;
+    const quiescent = supI(ctx, pins[PDM_VDD], pins[PDM_GND], 0.6e-3);
+    currents[PDM_VDD] += quiescent; currents[PDM_GND] -= quiescent;
+    for (const pin of [PDM_CLK, PDM_LR]) { const leak = (nv(ctx, pins[pin]) - nv(ctx, pins[PDM_GND])) * 1e-6; currents[pin] += leak; currents[PDM_GND] -= leak; }
+    this.pinI = currents;
   }
-  nextBreakpoint(t: number) { return Math.min(this.drive.nextBreakpoint(t), this.en.nextBreakpoint(t)); }
+  nextBreakpoint(now: number) { return Math.min(this.drive.nextBreakpoint(now), this.en.nextBreakpoint(now)); }
   extra() { return { density: this.bits > 0 ? this.ones / this.bits : 0.5 }; }
   snap() { return [this.acc, this.bit, this.clk, this.lr, this.drive.clone(), this.en.clone(), this.ones, this.bits, this.tAcc]; }
-  unsnap(s: any) { [this.acc, this.bit, this.clk, this.lr] = s; this.drive = s[4].clone(); this.en = s[5].clone(); this.ones = s[6]; this.bits = s[7]; this.tAcc = s[8]; }
+  unsnap(saved: any) { [this.acc, this.bit, this.clk, this.lr] = saved; this.drive = saved[4].clone(); this.en = saved[5].clone(); this.ones = saved[6]; this.bits = saved[7]; this.tAcc = saved[8]; }
 }
-const MicAny = function (part: BscPart, n: number[]) { return part.variant === 'mems_pdm' ? new PdmMic(part, n) : new Mic(part, n); } as unknown as DevCtor;
+const MicAny = function (part: BscPart, nets: number[]) { return part.variant === 'mems_pdm' ? new PdmMic(part, nets) : new Mic(part, nets); } as unknown as DevCtor;
 
 // ------------------------------------------------------------- rf passives
 
@@ -156,93 +156,93 @@ class Rlc extends Dev {
   spec: ParamSpec = {};
   el: [number, number, number, number][] = []; coils: Coil[] = []; caps: Cap2[] = []; mutual: number | null = null; f1 = new State(); f2 = new State(); ok = true;
   setup() {
-    const p = this.part, n = this.n.length, bad = badVariant(p);
+    const part = this.part, pinCount = this.n.length, bad = badVariant(part);
     if (bad) { this.ok = false; this.loadDiags = [bad]; return; }
-    const el: [number, number, number, number][] = [];
-    let internal = 0;
+    const elements: [number, number, number, number][] = [];
+    let internalCount = 0;
     this.mutual = null;
-    if (p.type === 'antenna') {
-      const r = num(p, 'r_rad', 50), x = num(p, 'x', 0), f0 = num(p, 'f0', 2.45e9);
-      const [a, b] = n === 1 ? [0, -1] : [0, 1];
-      if (x === 0) el.push([0, a, b, r]);
+    if (part.type === 'antenna') {
+      const radiationR = num(part, 'r_rad', 50), reactance = num(part, 'x', 0), f0 = num(part, 'f0', 2.45e9);
+      const [nodeA, nodeB] = pinCount === 1 ? [0, -1] : [0, 1];
+      if (reactance === 0) elements.push([0, nodeA, nodeB, radiationR]);
       else {
-        internal = 1;
-        el.push([0, a, n, r]);
-        if (x > 0) el.push([1, n, b, x / (2 * Math.PI * f0)]); else el.push([2, n, b, 1 / (2 * Math.PI * f0 * -x)]);
+        internalCount = 1;
+        elements.push([0, nodeA, pinCount, radiationR]);
+        if (reactance > 0) elements.push([1, pinCount, nodeB, reactance / (2 * Math.PI * f0)]); else elements.push([2, pinCount, nodeB, 1 / (2 * Math.PI * f0 * -reactance)]);
       }
-    } else if (p.type === 'attenuator') {
-      const k = Math.pow(10, num(p, 'atten_db', 10) / 20), z0 = num(p, 'z0', 50);
-      const rsh = z0 * (k + 1) / (k - 1), rse = z0 * (k * k - 1) / (2 * k);
-      el.push([0, 0, 2, rsh], [0, 0, 1, rse], [0, 1, 2, rsh]);
-    } else if (p.type === 'saw') {
-      const f0 = num(p, 'f0', 433.92e6), bw = num(p, 'bw', 1e6), il = num(p, 'il_db', 2.5), z0 = num(p, 'z0', 50);
-      const r = 2 * z0 * (Math.pow(10, il / 20) - 1), l = (f0 / bw) * (2 * z0 + r) / (2 * Math.PI * f0), c = 1 / (Math.pow(2 * Math.PI * f0, 2) * l);
-      internal = 2;
-      el.push([0, 0, n, Math.max(r, 1e-3)], [2, n, n + 1, c], [1, n + 1, 1, l]);
+    } else if (part.type === 'attenuator') {
+      const ratio = Math.pow(10, num(part, 'atten_db', 10) / 20), z0 = num(part, 'z0', 50);
+      const shuntR = z0 * (ratio + 1) / (ratio - 1), seriesR = z0 * (ratio * ratio - 1) / (2 * ratio);
+      elements.push([0, 0, 2, shuntR], [0, 0, 1, seriesR], [0, 1, 2, shuntR]);
+    } else if (part.type === 'saw') {
+      const f0 = num(part, 'f0', 433.92e6), bw = num(part, 'bw', 1e6), insertionLoss = num(part, 'il_db', 2.5), z0 = num(part, 'z0', 50);
+      const seriesR = 2 * z0 * (Math.pow(10, insertionLoss / 20) - 1), inductance = (f0 / bw) * (2 * z0 + seriesR) / (2 * Math.PI * f0), capacitance = 1 / (Math.pow(2 * Math.PI * f0, 2) * inductance);
+      internalCount = 2;
+      elements.push([0, 0, pinCount, Math.max(seriesR, 1e-3)], [2, pinCount, pinCount + 1, capacitance], [1, pinCount + 1, 1, inductance]);
     } else {
-      const ratio = p.variant === '1:2' ? Math.SQRT2 : p.variant === '1:4' ? 2 : num(p, 'ratio', 1);
-      const lp = num(p, 'lp', 200e-9), k = num(p, 'k', 0.9999);
-      el.push([1, 0, 1, lp], [1, 2, 3, lp * ratio * ratio]);
-      this.mutual = k * Math.sqrt(lp * lp * ratio * ratio);
+      const ratio = part.variant === '1:2' ? Math.SQRT2 : part.variant === '1:4' ? 2 : num(part, 'ratio', 1);
+      const primaryL = num(part, 'lp', 200e-9), coupling = num(part, 'k', 0.9999);
+      elements.push([1, 0, 1, primaryL], [1, 2, 3, primaryL * ratio * ratio]);
+      this.mutual = coupling * Math.sqrt(primaryL * primaryL * ratio * ratio);
     }
-    this.el = el; this.nInternal = internal; this.nBranch = el.filter(e => e[0] === 1).length;
+    this.el = elements; this.nInternal = internalCount; this.nBranch = elements.filter(element => element[0] === 1).length;
     this.coils = []; this.caps = [];
   }
-  node(k: number) { return k < 0 ? 0 : k < this.n.length ? this.n[k] : this.internal[k - this.n.length]; }
+  node(ref: number) { return ref < 0 ? 0 : ref < this.n.length ? this.n[ref] : this.internal[ref - this.n.length]; }
   prep() {
     if (this.coils.length || this.caps.length || !this.el.length) return;
-    let br = this.br;
-    for (const [kind, a, b, v] of this.el) {
-      if (kind === 1) { const c = new Coil(this.node(a), this.node(b), 0, this.mutual === null ? v : 0); c.br = br++; this.coils.push(c); }
-      else if (kind === 2) this.caps.push(new Cap2(this.node(a), this.node(b)));
+    let branchRow = this.br;
+    for (const [kind, nodeA, nodeB, value] of this.el) {
+      if (kind === 1) { const coil = new Coil(this.node(nodeA), this.node(nodeB), 0, this.mutual === null ? value : 0); coil.br = branchRow++; this.coils.push(coil); }
+      else if (kind === 2) this.caps.push(new Cap2(this.node(nodeA), this.node(nodeB)));
     }
   }
-  vals(kind: number) { return this.el.filter(e => e[0] === kind).map(e => e[3]); }
-  stampA(c: Ctx) {
+  vals(kind: number) { return this.el.filter(element => element[0] === kind).map(element => element[3]); }
+  stampA(ctx: Ctx) {
     if (!this.ok) return;
     this.prep();
-    const cv = this.vals(2);
-    for (const [kind, a, b, v] of this.el) if (kind === 0) stG(c, this.node(a), this.node(b), 1 / v);
-    this.coils.forEach(k => k.stampA(c));
-    this.caps.forEach((k, j) => k.stampA(c, cv[j]));
+    const capValues = this.vals(2);
+    for (const [kind, nodeA, nodeB, value] of this.el) if (kind === 0) stG(ctx, this.node(nodeA), this.node(nodeB), 1 / value);
+    this.coils.forEach(coil => coil.stampA(ctx));
+    this.caps.forEach((cap, index) => cap.stampA(ctx, capValues[index]));
     if (this.mutual !== null) {
-      const [l1, l2] = this.vals(1), g = ag0(c), [b1, b2] = [this.coils[0].br, this.coils[1].br];
-      at(c, b1, b1, -g * l1); at(c, b2, b2, -g * l2); at(c, b1, b2, -g * this.mutual); at(c, b2, b1, -g * this.mutual);
+      const [ind1, ind2] = this.vals(1), g = ag0(ctx), [branch1, branch2] = [this.coils[0].br, this.coils[1].br];
+      at(ctx, branch1, branch1, -g * ind1); at(ctx, branch2, branch2, -g * ind2); at(ctx, branch1, branch2, -g * this.mutual); at(ctx, branch2, branch1, -g * this.mutual);
     }
   }
-  stampZ(c: Ctx) {
+  stampZ(ctx: Ctx) {
     if (!this.ok) return;
     this.prep();
-    const cv = this.vals(2);
-    this.coils.forEach(k => k.stampZ(c));
-    this.caps.forEach((k, j) => k.stampZ(c, cv[j]));
-    if (this.mutual !== null) { c.z[this.coils[0].br] += this.f1.hist(c); c.z[this.coils[1].br] += this.f2.hist(c); }
+    const capValues = this.vals(2);
+    this.coils.forEach(coil => coil.stampZ(ctx));
+    this.caps.forEach((cap, index) => cap.stampZ(ctx, capValues[index]));
+    if (this.mutual !== null) { ctx.z[this.coils[0].br] += this.f1.hist(ctx); ctx.z[this.coils[1].br] += this.f2.hist(ctx); }
   }
-  fl(c: Ctx): [number, number] { const [l1, l2] = this.vals(1), i1 = c.x[this.coils[0].br], i2 = c.x[this.coils[1].br], m = this.mutual!; return [l1 * i1 + m * i2, m * i1 + l2 * i2]; }
-  accept(c: Ctx) {
+  fl(ctx: Ctx): [number, number] { const [ind1, ind2] = this.vals(1), current1 = ctx.x[this.coils[0].br], current2 = ctx.x[this.coils[1].br], mutual = this.mutual!; return [ind1 * current1 + mutual * current2, mutual * current1 + ind2 * current2]; }
+  accept(ctx: Ctx) {
     if (!this.ok) return;
     this.prep();
-    const cv = this.vals(2);
-    this.coils.forEach(k => k.accept(c));
-    this.caps.forEach((k, j) => k.accept(c, cv[j]));
-    if (this.mutual !== null) { const [f1, f2] = this.fl(c); this.f1.accept(c, f1); this.f2.accept(c, f2); }
-    const n = this.n.length, out = this.n.map(() => 0);
-    let li = 0, ci = 0;
-    for (const [kind, a, b, v] of this.el) {
-      const i = kind === 0 ? (nv(c, this.node(a)) - nv(c, this.node(b))) / v : kind === 1 ? this.coils[li++].i(c) : this.caps[ci++].current();
-      if (a >= 0 && a < n) out[a] += i;
-      if (b >= 0 && b < n) out[b] -= i;
+    const capValues = this.vals(2);
+    this.coils.forEach(coil => coil.accept(ctx));
+    this.caps.forEach((cap, index) => cap.accept(ctx, capValues[index]));
+    if (this.mutual !== null) { const [flux1, flux2] = this.fl(ctx); this.f1.accept(ctx, flux1); this.f2.accept(ctx, flux2); }
+    const pinCount = this.n.length, currents = this.n.map(() => 0);
+    let coilIndex = 0, capIndex = 0;
+    for (const [kind, nodeA, nodeB, value] of this.el) {
+      const current = kind === 0 ? (nv(ctx, this.node(nodeA)) - nv(ctx, this.node(nodeB))) / value : kind === 1 ? this.coils[coilIndex++].i(ctx) : this.caps[capIndex++].current();
+      if (nodeA >= 0 && nodeA < pinCount) currents[nodeA] += current;
+      if (nodeB >= 0 && nodeB < pinCount) currents[nodeB] -= current;
     }
-    this.pinI = out;
+    this.pinI = currents;
   }
-  lte(c: Ctx, o: LteRec) {
+  lte(ctx: Ctx, rec: LteRec) {
     if (!this.ok) return;
     this.prep();
-    const cv = this.vals(2);
+    const capValues = this.vals(2);
     // the Rust order of the states: each element's in turn (a Coil's flux, a Cap2's charge), the coupled fluxes last
-    let li = 0, ci = 0;
-    for (const [kind] of this.el) { if (kind === 1) this.coils[li++].rec(c, o); else if (kind === 2) { this.caps[ci].rec(c, o, cv[ci]); ci++; } }
-    if (this.mutual !== null) { const [f1, f2] = this.fl(c); this.f1.rec(c, o, f1); this.f2.rec(c, o, f2); }
+    let coilIndex = 0, capIndex = 0;
+    for (const [kind] of this.el) { if (kind === 1) this.coils[coilIndex++].rec(ctx, rec); else if (kind === 2) { this.caps[capIndex].rec(ctx, rec, capValues[capIndex]); capIndex++; } }
+    if (this.mutual !== null) { const [flux1, flux2] = this.fl(ctx); this.f1.rec(ctx, rec, flux1); this.f2.rec(ctx, rec, flux2); }
   }
 }
 
@@ -254,56 +254,56 @@ class Peltier extends Dev {
   nl = true; iter = true; rust = true;
   nBranch = 1; nInternal = 1;
   coil = new Coil(0, 0, 2, 0); r = 2; s = 0.05; rth = 1; cth = 5; st = new State(false);
-  setup() { const p = this.part; this.r = num(p, 'r', 2); this.coil.r = this.r; this.s = num(p, 'seebeck', 0.05); this.rth = num(p, 'rth', 1); }
+  setup() { const part = this.part; this.r = num(part, 'r', 2); this.coil.r = this.r; this.s = num(part, 'seebeck', 0.05); this.rth = num(part, 'rth', 1); }
   th() { return this.internal[0]; }
   prep() { this.coil.a = this.n[0]; this.coil.b = this.n[1]; this.coil.br = this.br; }
-  stampA(c: Ctx) {
+  stampA(ctx: Ctx) {
     this.prep();
-    this.coil.stampA(c);
-    const th = row(this.th()), br = this.br;
-    at(c, br, th, -this.s);
-    at(c, th, th, 1 / this.rth + ag0(c) * this.cth);
+    this.coil.stampA(ctx);
+    const thermalRow = row(this.th()), branchRow = this.br;
+    at(ctx, branchRow, thermalRow, -this.s);
+    at(ctx, thermalRow, thermalRow, 1 / this.rth + ag0(ctx) * this.cth);
   }
-  stampZ(c: Ctx) { this.prep(); this.coil.stampZ(c); c.z[row(this.th())] -= this.st.hist(c); }
-  stampNL(c: Ctx) {
-    const br = this.br, th = row(this.th()), i = c.x[br];
-    const q = this.s * 300 * i - 0.5 * i * i * this.r, dq = this.s * 300 - i * this.r;
-    at(c, th, br, -dq);
-    c.z[th] += q - dq * i;
+  stampZ(ctx: Ctx) { this.prep(); this.coil.stampZ(ctx); ctx.z[row(this.th())] -= this.st.hist(ctx); }
+  stampNL(ctx: Ctx) {
+    const branchRow = this.br, thermalRow = row(this.th()), current = ctx.x[branchRow];
+    const heatFlow = this.s * 300 * current - 0.5 * current * current * this.r, heatSlope = this.s * 300 - current * this.r;
+    at(ctx, thermalRow, branchRow, -heatSlope);
+    ctx.z[thermalRow] += heatFlow - heatSlope * current;
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     this.prep();
-    this.coil.accept(c);
-    this.st.accept(c, this.cth * nv(c, this.th()));
-    const i = this.coil.i(c);
-    this.pinI = [i, -i];
-    this.dT = nv(c, this.th());
+    this.coil.accept(ctx);
+    this.st.accept(ctx, this.cth * nv(ctx, this.th()));
+    const current = this.coil.i(ctx);
+    this.pinI = [current, -current];
+    this.dT = nv(ctx, this.th());
   }
   dT = 0;
-  lte(c: Ctx, o: LteRec) { this.prep(); this.coil.rec(c, o); this.st.rec(c, o, this.cth * nv(c, this.th())); }
+  lte(ctx: Ctx, rec: LteRec) { this.prep(); this.coil.rec(ctx, rec); this.st.rec(ctx, rec, this.cth * nv(ctx, this.th())); }
   extra() { return { dT: this.dT }; }
 }
 
 // --------------------------------------------------------------------- gas
 
 /** modules.rs gas_curve: (r0, ppm0, k) per variant */
-export function gasCurve(v: string | undefined): [number, number, number] {
-  return v === 'mq135' ? [76.6e3, 116.6, 1 / 2.769] : v === 'mq7' ? [10e3, 99.04, 1 / 1.518] : [10e3, 574.25, 1 / 2.222];
+export function gasCurve(variant: string | undefined): [number, number, number] {
+  return variant === 'mq135' ? [76.6e3, 116.6, 1 / 2.769] : variant === 'mq7' ? [10e3, 99.04, 1 / 1.518] : [10e3, 574.25, 1 / 2.222];
 }
 /** common.rs fmt: plain below 1e6 (rounded to 1e-9), else exponent form (inf as Rust prints it) */
-const fmtNum = (x: number) => (!isFinite(x) ? (isNaN(x) ? 'NaN' : x > 0 ? 'inf' : '-inf') : x === 0 || (Math.abs(x) >= 1e-3 && Math.abs(x) < 1e6) ? String(Math.round(x * 1e9) / 1e9) : x.toExponential().replace('e+', 'e'));
+const fmtNum = (value: number) => (!isFinite(value) ? (isNaN(value) ? 'NaN' : value > 0 ? 'inf' : '-inf') : value === 0 || (Math.abs(value) >= 1e-3 && Math.abs(value) < 1e6) ? String(Math.round(value * 1e9) / 1e9) : value.toExponential().replace('e+', 'e'));
 /** modules.rs gas_rs: Rs = r0 (ppm / ppm0)^-k, the variant's curve for the keys the part does not set */
-export function gasRs(p: BscPart): number {
-  const [r0, ppm0, k] = gasCurve(p.variant);
-  return num(p, 'r0', r0) * Math.pow(num(p, 'ppm', 100) / num(p, 'ppm0', ppm0), -num(p, 'k', k));
+export function gasRs(part: BscPart): number {
+  const [r0, ppm0, k] = gasCurve(part.variant);
+  return num(part, 'r0', r0) * Math.pow(num(part, 'ppm', 100) / num(part, 'ppm0', ppm0), -num(part, 'k', k));
 }
 /** modules.rs gas_rs_check: E_PARAM when the curve gives no finite resistance above 0 */
-function gasRsErr(p: BscPart, rs: number) {
-  const [, ppm0, k] = gasCurve(p.variant);
+function gasRsErr(part: BscPart, sensorRs: number) {
+  const [, ppm0, k] = gasCurve(part.variant);
   return {
     code: 'E_PARAM',
-    message: `${p.id} (gas) sensor curve r0 (ppm / ppm0)^-k gives Rs = ${fmtNum(rs)} with k = ${fmtNum(num(p, 'k', k))}, ppm = ${fmtNum(num(p, 'ppm', 100))} and ppm0 = ${fmtNum(num(p, 'ppm0', ppm0))}: no finite resistance above 0.`,
-    fix: `Set ${p.id} k to the slope of its data sheet curve (about 0.3 to 0.7 for the MQ sensors), or bring ppm closer to ppm0.`,
+    message: `${part.id} (gas) sensor curve r0 (ppm / ppm0)^-k gives Rs = ${fmtNum(sensorRs)} with k = ${fmtNum(num(part, 'k', k))}, ppm = ${fmtNum(num(part, 'ppm', 100))} and ppm0 = ${fmtNum(num(part, 'ppm0', ppm0))}: no finite resistance above 0.`,
+    fix: `Set ${part.id} k to the slope of its data sheet curve (about 0.3 to 0.7 for the MQ sensors), or bring ppm closer to ppm0.`,
     severity: 'error' as const,
   };
 }
@@ -313,67 +313,67 @@ class Gas extends Dev {
   perStep = true;
   rh = 33; rsClean = 10e3; tau = 30; warm = 0; pRef = 25 / 33; built = false; ok = true;
   setup() {
-    const p = this.part;
+    const part = this.part;
     if (this.built) {
       // Gas::update: the same curve as the build. A value that gives no finite Rs is refused and the old Rs stays
       if (!this.ok) return;
-      const rs = gasRs(p);
-      if (isFinite(rs) && rs > 0) { this.rsClean = rs; this.loadDiags = []; } else this.loadDiags = [gasRsErr(p, rs)];
+      const sensorRs = gasRs(part);
+      if (isFinite(sensorRs) && sensorRs > 0) { this.rsClean = sensorRs; this.loadDiags = []; } else this.loadDiags = [gasRsErr(part, sensorRs)];
       return;
     }
     this.built = true;
-    const bad = badVariant(p);
+    const bad = badVariant(part);
     if (bad) { this.ok = false; this.loadDiags = [bad]; return; }
-    const rs = gasRs(p);
-    if (!(isFinite(rs) && rs > 0)) { this.ok = false; this.loadDiags = [gasRsErr(p, rs)]; return; }
-    this.rh = num(p, 'r_h', 33);
-    this.rsClean = rs;
-    this.tau = num(p, 'tau_heat', 30); this.pRef = 25 / this.rh;
+    const sensorRs = gasRs(part);
+    if (!(isFinite(sensorRs) && sensorRs > 0)) { this.ok = false; this.loadDiags = [gasRsErr(part, sensorRs)]; return; }
+    this.rh = num(part, 'r_h', 33);
+    this.rsClean = sensorRs;
+    this.tau = num(part, 'tau_heat', 30); this.pRef = 25 / this.rh;
   }
   rs() { return this.rsClean * (1 + 9 * (1 - Math.min(Math.max(this.warm, 0), 1))); }
-  stampA(c: Ctx) { if (!this.ok) return; stG(c, this.n[0], this.n[1], 1 / this.rh); stG(c, this.n[2], this.n[3], 1 / this.rs()); }
-  accept(c: Ctx) {
+  stampA(ctx: Ctx) { if (!this.ok) return; stG(ctx, this.n[0], this.n[1], 1 / this.rh); stG(ctx, this.n[2], this.n[3], 1 / this.rs()); }
+  accept(ctx: Ctx) {
     if (!this.ok) return;
-    const v = nv(c, this.n[0]) - nv(c, this.n[1]), pw = v * v / this.rh, target = Math.min(pw / this.pRef, 1.5);
-    const h = Math.max(c.t - (c.tp ?? c.t), 0), old = this.warm;
-    this.warm = c.dc ? target : target + (this.warm - target) * Math.exp(-h / this.tau);
-    if (Math.abs(this.warm - old) > 1e-3) this.changed = true;
-    const ih = v / this.rh, is = (nv(c, this.n[2]) - nv(c, this.n[3])) / this.rs();
-    this.pinI = [ih, -ih, is, -is];
+    const heaterV = nv(ctx, this.n[0]) - nv(ctx, this.n[1]), power = heaterV * heaterV / this.rh, targetWarm = Math.min(power / this.pRef, 1.5);
+    const elapsed = Math.max(ctx.t - (ctx.tp ?? ctx.t), 0), previousWarm = this.warm;
+    this.warm = ctx.dc ? targetWarm : targetWarm + (this.warm - targetWarm) * Math.exp(-elapsed / this.tau);
+    if (Math.abs(this.warm - previousWarm) > 1e-3) this.changed = true;
+    const heaterCurrent = heaterV / this.rh, sensorCurrent = (nv(ctx, this.n[2]) - nv(ctx, this.n[3])) / this.rs();
+    this.pinI = [heaterCurrent, -heaterCurrent, sensorCurrent, -sensorCurrent];
   }
   extra() { return this.ok ? { rs: this.rs(), warm: this.warm } : null; }
   save() { return [this.warm]; }
-  restore(s: any) { if (Array.isArray(s) && s.length >= 1) this.warm = s[0]; }
+  restore(saved: any) { if (Array.isArray(saved) && saved.length >= 1) this.warm = saved[0]; }
 }
 
 // --------------------------------------------------------------------- ota
 
 /** modules.rs OTA_ROUT_IABC: rout is given at Iabc = 500 uA (the CA3080 data sheet condition) */
 const OTA_ROUT_IABC = 500e-6;
-function otaI(rout: number, v: ArrayLike<number>, i: { [k: number]: number; length: number }) {
-  const vd = v[0] - v[1];
-  const iabc = 0.05 * softplus((v[2] - v[5] - 1.2) / 0.05) / 100;
-  let io = iabc * Math.tanh(vd / (2 * VT));
-  const room = (h: number) => 0.5 * (1 + Math.tanh((h - 0.8) / 0.05));
-  const src = smax2(io, 0, 1e-12), srcC = src * room(v[4] - v[3]);
-  io = srcC + (io - src) * room(v[3] - v[5]);
-  i[0] = 0; i[1] = 0;
-  const ir = (v[3] - 0.5 * (v[4] + v[5])) * iabc / (OTA_ROUT_IABC * rout);
-  i[2] = iabc; i[3] = -io + ir; i[4] = srcC - 0.5 * ir; i[5] = -(i[2] + i[3] + i[4]);
+function otaI(rout: number, nodeVoltages: ArrayLike<number>, currents: { [k: number]: number; length: number }) {
+  const diffV = nodeVoltages[0] - nodeVoltages[1];
+  const tailCurrent = 0.05 * softplus((nodeVoltages[2] - nodeVoltages[5] - 1.2) / 0.05) / 100;
+  let outputCurrent = tailCurrent * Math.tanh(diffV / (2 * VT));
+  const compliance = (level: number) => 0.5 * (1 + Math.tanh((level - 0.8) / 0.05));
+  const sourceCurrent = smax2(outputCurrent, 0, 1e-12), compressedSource = sourceCurrent * compliance(nodeVoltages[4] - nodeVoltages[3]);
+  outputCurrent = compressedSource + (outputCurrent - sourceCurrent) * compliance(nodeVoltages[3] - nodeVoltages[5]);
+  currents[0] = 0; currents[1] = 0;
+  const earlyCurrent = (nodeVoltages[3] - 0.5 * (nodeVoltages[4] + nodeVoltages[5])) * tailCurrent / (OTA_ROUT_IABC * rout);
+  currents[2] = tailCurrent; currents[3] = -outputCurrent + earlyCurrent; currents[4] = compressedSource - 0.5 * earlyCurrent; currents[5] = -(currents[2] + currents[3] + currents[4]);
 }
 /** modules.rs Ota: one forward-difference block over its six pins */
 class Ota extends Dev {
   spec: ParamSpec = {};
   nl = true; iter = true; rust = true;
   rout = 1e7; lv: number[] = []; lw: number[] = []; ex = { i_out: 0, i_abc: 0 };
-  private f = (v: ArrayLike<number>, o: { [k: number]: number; length: number }) => otaI(this.rout, v, o);
+  private f = (nodeVoltages: ArrayLike<number>, currents: { [k: number]: number; length: number }) => otaI(this.rout, nodeVoltages, currents);
   setup() { this.rout = num(this.part, 'rout', 1e7); }
-  stampNL(c: Ctx) { [this.lv, this.lw] = fdIter(c, this.n, this.lv, this.lw); fdStamp(c, this.n, this.lw, this.f as any); }
-  accept(c: Ctx) {
-    const v = this.n.map(n => nv(c, n)), out = new Array<number>(Math.max(this.n.length, 6)).fill(0);
-    otaI(this.rout, v, out);
-    this.pinI = out.slice(0, this.n.length);
-    this.ex = { i_out: -out[3], i_abc: out[2] };
+  stampNL(ctx: Ctx) { [this.lv, this.lw] = fdIter(ctx, this.n, this.lv, this.lw); fdStamp(ctx, this.n, this.lw, this.f as any); }
+  accept(ctx: Ctx) {
+    const nodeV = this.n.map(node => nv(ctx, node)), currents = new Array<number>(Math.max(this.n.length, 6)).fill(0);
+    otaI(this.rout, nodeV, currents);
+    this.pinI = currents.slice(0, this.n.length);
+    this.ex = { i_out: -currents[3], i_abc: currents[2] };
   }
   extra() { return this.ex; }
 }
@@ -382,16 +382,16 @@ class Ota extends Dev {
 
 const IR_OUT = 0, IR_GND = 1, IR_VS = 2;
 /** models_b.rs nec: the NEC frame of a 32-bit code from t0, (start, end) of each carrier burst */
-function nec(code: number, t0: number): [number, number][] {
-  const v: [number, number][] = [[t0, t0 + 9e-3]];
-  let t = t0 + 9e-3 + 4.5e-3;
-  for (let k = 0; k < 32; k++) {
-    const bit = ((code >>> k) & 1) === 1;
-    v.push([t, t + 562.5e-6]);
-    t += 562.5e-6 + (bit ? 1687.5e-6 : 562.5e-6);
+function nec(code: number, startTime: number): [number, number][] {
+  const bursts: [number, number][] = [[startTime, startTime + 9e-3]];
+  let cursor = startTime + 9e-3 + 4.5e-3;
+  for (let bitIndex = 0; bitIndex < 32; bitIndex++) {
+    const bit = ((code >>> bitIndex) & 1) === 1;
+    bursts.push([cursor, cursor + 562.5e-6]);
+    cursor += 562.5e-6 + (bit ? 1687.5e-6 : 562.5e-6);
   }
-  v.push([t, t + 562.5e-6]);
-  return v;
+  bursts.push([cursor, cursor + 562.5e-6]);
+  return bursts;
 }
 /** models_b.rs Irrx (TSOP38238 / VS1838B) */
 class Irrx extends Dev {
@@ -400,100 +400,100 @@ class Irrx extends Dev {
   lvl = new Edge(1, 1e-6); f0 = 38e3; dOn = 10 / 38e3; tGap = 300e-6; iTh = 1e-3; bursts: [number, number][] = [];
   ir = false; irOn = Infinity; irOff = -1; em: OptLink | null = null; light = false; runOn = Infinity; last = -1; cycles = 0; fOn = Infinity; fOff = -1; tAcc = 0; built = false;
   setup() {
-    const p = this.part;
+    const part = this.part;
     if (this.built) {
-      const ir = num(p, 'carrier', 0) >= 0.5;
-      if (ir !== this.ir) { this.ir = ir; if (ir) { this.irOn = this.tAcc; this.irOff = Infinity; } else this.irOff = this.tAcc; }
+      const carrierOn = num(part, 'carrier', 0) >= 0.5;
+      if (carrierOn !== this.ir) { this.ir = carrierOn; if (carrierOn) { this.irOn = this.tAcc; this.irOff = Infinity; } else this.irOff = this.tAcc; }
       return;
     }
     this.built = true;
-    this.f0 = num(p, 'f0', 38e3);
+    this.f0 = num(part, 'f0', 38e3);
     // `code as u32`: a saturating cast of the number
-    const code = num(p, 'code', 0), u = Number.isNaN(code) ? 0 : Math.min(Math.max(Math.trunc(code), 0), 4294967295);
-    this.bursts = has(p, 'code') ? nec(u, 10e-3) : [];
-    this.ir = num(p, 'carrier', 0) >= 0.5;
+    const codeNumber = num(part, 'code', 0), codeValue = Number.isNaN(codeNumber) ? 0 : Math.min(Math.max(Math.trunc(codeNumber), 0), 4294967295);
+    this.bursts = has(part, 'code') ? nec(codeValue, 10e-3) : [];
+    this.ir = num(part, 'carrier', 0) >= 0.5;
     this.irOn = this.ir ? -1 : Infinity; this.irOff = this.ir ? Infinity : -1;
-    this.dOn = num(p, 'n_min', 10) / this.f0; this.tGap = num(p, 't_gap', 300e-6); this.iTh = num(p, 'i_th', 1e-3);
-    this.em = OptLink.from(p, this.n);
+    this.dOn = num(part, 'n_min', 10) / this.f0; this.tGap = num(part, 't_gap', 300e-6); this.iTh = num(part, 'i_th', 1e-3);
+    this.em = OptLink.from(part, this.n);
   }
-  win(on: number, off: number, t: number) { return off - on >= this.dOn && t >= on + this.dOn && t < off + this.tGap; }
-  detected(t: number) {
-    const live = this.win(this.irOn, this.irOff, t) || (this.ir && t >= this.irOn + this.dOn);
-    const link = this.win(this.fOn, this.fOff, t) || (this.cycles > 0 && t >= this.runOn + this.dOn);
-    return live || link || this.bursts.some(([a, b]) => this.win(a, b, t));
+  win(start: number, end: number, now: number) { return end - start >= this.dOn && now >= start + this.dOn && now < end + this.tGap; }
+  detected(now: number) {
+    const liveCarrier = this.win(this.irOn, this.irOff, now) || (this.ir && now >= this.irOn + this.dOn);
+    const opticalLink = this.win(this.fOn, this.fOff, now) || (this.cycles > 0 && now >= this.runOn + this.dOn);
+    return liveCarrier || opticalLink || this.bursts.some(([start, end]) => this.win(start, end, now));
   }
-  drive(t: number) { return Math.max((1 - this.lvl.value(t)) / 50, 1e-9); }
-  emI(c: Ctx) { return this.em ? this.em.iv(this.em.v(c))[0] : 0; }
-  stampA(c: Ctx) {
-    const n = this.n;
-    driveA(c, n[IR_OUT], n[IR_VS], n[IR_GND], this.drive(c.t), 0);
-    stG(c, n[IR_OUT], n[IR_VS], 1 / 30e3);
+  drive(now: number) { return Math.max((1 - this.lvl.value(now)) / 50, 1e-9); }
+  emI(ctx: Ctx) { return this.em ? this.em.iv(this.em.v(ctx))[0] : 0; }
+  stampA(ctx: Ctx) {
+    const pins = this.n;
+    driveA(ctx, pins[IR_OUT], pins[IR_VS], pins[IR_GND], this.drive(ctx.t), 0);
+    stG(ctx, pins[IR_OUT], pins[IR_VS], 1 / 30e3);
   }
-  stampNL(c: Ctx) { supStamp(c, this.n[IR_VS], this.n[IR_GND], 0.4e-3, 0.3, 1e-12); }
-  event(c: Ctx) { return !c.dc && this.em !== null && (this.emI(c) > this.iTh) !== this.light; }
-  accept(c: Ctx) {
-    const t = c.t;
-    this.tAcc = t;
+  stampNL(ctx: Ctx) { supStamp(ctx, this.n[IR_VS], this.n[IR_GND], 0.4e-3, 0.3, 1e-12); }
+  event(ctx: Ctx) { return !ctx.dc && this.em !== null && (this.emI(ctx) > this.iTh) !== this.light; }
+  accept(ctx: Ctx) {
+    const now = ctx.t;
+    this.tAcc = now;
     if (this.em) {
-      const lit = this.emI(c) > this.iTh;
-      if (lit !== this.light) {
-        this.light = lit;
-        if (lit && !c.dc) {
-          const ok = Math.abs((t - this.last) * this.f0 - 1) <= 0.1;
-          if (this.cycles > 0 && ok) this.cycles++;
+      const litNow = this.emI(ctx) > this.iTh;
+      if (litNow !== this.light) {
+        this.light = litNow;
+        if (litNow && !ctx.dc) {
+          const matchesRate = Math.abs((now - this.last) * this.f0 - 1) <= 0.1;
+          if (this.cycles > 0 && matchesRate) this.cycles++;
           else {
             if (this.cycles > 0) { this.fOn = this.runOn; this.fOff = this.last + 0.5 / this.f0; }
-            this.runOn = t; this.cycles = 1;
+            this.runOn = now; this.cycles = 1;
           }
-          this.last = t;
+          this.last = now;
         }
       }
-      if (this.cycles > 0 && t >= this.last + 1.5 / this.f0 - 1e-12) { this.fOn = this.runOn; this.fOff = this.last + 0.5 / this.f0; this.cycles = 0; }
+      if (this.cycles > 0 && now >= this.last + 1.5 / this.f0 - 1e-12) { this.fOn = this.runOn; this.fOff = this.last + 0.5 / this.f0; this.cycles = 0; }
     }
-    const want = this.detected(t + 1e-12) ? 0 : 1;
-    if (want !== this.lvl.target) {
-      if (c.dc) this.lvl = new Edge(want, this.lvl.tr); else this.lvl.go(t, want);
+    const targetLevel = this.detected(now + 1e-12) ? 0 : 1;
+    if (targetLevel !== this.lvl.target) {
+      if (ctx.dc) this.lvl = new Edge(targetLevel, this.lvl.tr); else this.lvl.go(now, targetLevel);
       this.changed = true;
     }
-    const n = this.n, out = n.map(() => 0);
-    const [i, ih, il] = driveI(c, n[IR_OUT], n[IR_VS], n[IR_GND], this.drive(this.tAcc), 0, 0);
-    out[IR_OUT] += i; out[IR_VS] += ih; out[IR_GND] += il;
-    const is = supI(c, n[IR_VS], n[IR_GND], 0.4e-3, 0.3, 1e-12);
-    out[IR_VS] += is; out[IR_GND] -= is;
-    const ip = (nv(c, n[IR_OUT]) - nv(c, n[IR_VS])) / 30e3;
-    out[IR_OUT] += ip; out[IR_VS] -= ip;
-    this.pinI = out;
+    const pins = this.n, currents = pins.map(() => 0);
+    const [sink, highSide, lowSide] = driveI(ctx, pins[IR_OUT], pins[IR_VS], pins[IR_GND], this.drive(this.tAcc), 0, 0);
+    currents[IR_OUT] += sink; currents[IR_VS] += highSide; currents[IR_GND] += lowSide;
+    const supplyCurrent = supI(ctx, pins[IR_VS], pins[IR_GND], 0.4e-3, 0.3, 1e-12);
+    currents[IR_VS] += supplyCurrent; currents[IR_GND] -= supplyCurrent;
+    const pullCurrent = (nv(ctx, pins[IR_OUT]) - nv(ctx, pins[IR_VS])) / 30e3;
+    currents[IR_OUT] += pullCurrent; currents[IR_VS] -= pullCurrent;
+    this.pinI = currents;
   }
-  nextBreakpoint(t: number) {
-    let b = this.lvl.nextBreakpoint(t);
-    const cand = (v: number) => { if (v > t && v < b) b = v; };
-    for (const [s, e] of this.bursts) { cand(s + this.dOn); cand(e + this.tGap); }
-    cand(this.irOn + this.dOn); cand(this.irOff + this.tGap); cand(this.fOff + this.tGap);
-    if (this.cycles > 0) { cand(this.runOn + this.dOn); cand(this.last + 1.5 / this.f0); }
-    return b;
+  nextBreakpoint(now: number) {
+    let best = this.lvl.nextBreakpoint(now);
+    const consider = (when: number) => { if (when > now && when < best) best = when; };
+    for (const [start, end] of this.bursts) { consider(start + this.dOn); consider(end + this.tGap); }
+    consider(this.irOn + this.dOn); consider(this.irOff + this.tGap); consider(this.fOff + this.tGap);
+    if (this.cycles > 0) { consider(this.runOn + this.dOn); consider(this.last + 1.5 / this.f0); }
+    return best;
   }
-  extra() { return { out: this.lvl.target, carrier: this.ir || this.cycles > 0 || this.bursts.some(([a, b]) => this.tAcc >= a && this.tAcc < b) ? 1 : 0 }; }
+  extra() { return { out: this.lvl.target, carrier: this.ir || this.cycles > 0 || this.bursts.some(([start, end]) => this.tAcc >= start && this.tAcc < end) ? 1 : 0 }; }
   save() { return [this.ir ? 1 : 0, this.irOn, this.irOff]; }
-  restore(s: any) { if (Array.isArray(s) && s.length === 3) { this.ir = s[0] > 0.5; this.irOn = s[1]; this.irOff = s[2]; } }
+  restore(saved: any) { if (Array.isArray(saved) && saved.length === 3) { this.ir = saved[0] > 0.5; this.irOn = saved[1]; this.irOff = saved[2]; } }
   snap() { return [this.lvl.clone(), this.light, this.runOn, this.last, this.cycles, this.fOn, this.fOff, this.tAcc, this.ir, this.irOn, this.irOff]; }
-  unsnap(s: any) { this.lvl = s[0].clone(); [, this.light, this.runOn, this.last, this.cycles, this.fOn, this.fOff, this.tAcc, this.ir, this.irOn, this.irOff] = s; }
+  unsnap(saved: any) { this.lvl = saved[0].clone(); [, this.light, this.runOn, this.last, this.cycles, this.fOn, this.fOff, this.tAcc, this.ir, this.irOn, this.irOff] = saved; }
 }
 
 // ---------------------------------------------------------------- rfamp
 
 /** models_b.rs tanh_fund: the fundamental amplitude of tanh(a sin th) */
-function tanhFund(a: number) {
-  const n = 400;
-  let s = 0;
-  for (let k = 0; k < n; k++) { const th = Math.PI * (k + 0.5) / n; s += Math.tanh(a * Math.sin(th)) * Math.sin(th); }
-  return 2 / Math.PI * s * Math.PI / n;
+function tanhFund(driveLevel: number) {
+  const steps = 400;
+  let sum = 0;
+  for (let step = 0; step < steps; step++) { const angle = Math.PI * (step + 0.5) / steps; sum += Math.tanh(driveLevel * Math.sin(angle)) * Math.sin(angle); }
+  return 2 / Math.PI * sum * Math.PI / steps;
 }
 /** models_b.rs a_1db: the drive level at which tanh compresses its fundamental by 1 dB */
 function a1db() {
   const target = Math.pow(10, -1 / 20);
-  let lo = 0.01, hi = 3;
-  for (let k = 0; k < 60; k++) { const m = 0.5 * (lo + hi); if (tanhFund(m) / m > target) lo = m; else hi = m; }
-  return 0.5 * (lo + hi);
+  let low = 0.01, high = 3;
+  for (let iteration = 0; iteration < 60; iteration++) { const midpoint = 0.5 * (low + high); if (tanhFund(midpoint) / midpoint > target) low = midpoint; else high = midpoint; }
+  return 0.5 * (low + high);
 }
 let A1DB: number | null = null;
 /** models_b.rs RfAmp (IN, OUT, VCC, GND; Y internal) */
@@ -504,48 +504,48 @@ class RfAmp extends Dev {
   av = 1; vsat = 1; vccOn = 2.7; tau = 1; icc = 30e-3; zIn = 50; zOut = 50; cy!: Cap2;
   lvT: number[] = []; lwT: number[] = []; lvO: number[] = []; lwO: number[] = [];
   setup() {
-    const p = this.part, p1 = num(p, 'p1db', 15);
-    this.zOut = num(p, 'z_out', 50);
+    const part = this.part, p1db = num(part, 'p1db', 15);
+    this.zOut = num(part, 'z_out', 50);
     if (A1DB === null) A1DB = a1db();
-    const vl = Math.sqrt(2 * 50 * Math.pow(10, (p1 - 30) / 10));
-    this.vsat = vl * (50 + this.zOut) / 50 / tanhFund(A1DB);
-    const g = Math.pow(10, num(p, 'gain_db', 15) / 20);
-    this.av = g * (50 + this.zOut) / 50; this.vccOn = num(p, 'vcc_min', 2.7);
-    this.tau = 1 / (2 * Math.PI * num(p, 'f3db', 3e9));
-    this.icc = num(p, 'icc', 30e-3); this.zIn = num(p, 'z_in', 50);
+    const peakVolt = Math.sqrt(2 * 50 * Math.pow(10, (p1db - 30) / 10));
+    this.vsat = peakVolt * (50 + this.zOut) / 50 / tanhFund(A1DB);
+    const gain = Math.pow(10, num(part, 'gain_db', 15) / 20);
+    this.av = gain * (50 + this.zOut) / 50; this.vccOn = num(part, 'vcc_min', 2.7);
+    this.tau = 1 / (2 * Math.PI * num(part, 'f3db', 3e9));
+    this.icc = num(part, 'icc', 30e-3); this.zIn = num(part, 'z_in', 50);
   }
   y() { return this.internal[0]; }
   tgtN() { return [this.y(), this.n[0], this.n[3], this.n[2]]; }
   outN() { return [this.n[1], this.n[2], this.n[3], this.y()]; }
-  private ft = (v: ArrayLike<number>, i: { [k: number]: number }) => {
-    const vin = v[1] - v[2], pw = 0.5 * (1 + Math.tanh((v[3] - v[2] - 0.8 * this.vccOn) / (0.1 * this.vccOn)));
-    const t = pw * this.vsat * Math.tanh(this.av * vin / this.vsat);
-    i[0] = v[0] - (v[2] + t); i[1] = 0; i[2] = 0; i[3] = 0;
+  private ft = (nodeVoltages: ArrayLike<number>, currents: { [k: number]: number }) => {
+    const vin = nodeVoltages[1] - nodeVoltages[2], powerGate = 0.5 * (1 + Math.tanh((nodeVoltages[3] - nodeVoltages[2] - 0.8 * this.vccOn) / (0.1 * this.vccOn)));
+    const driveVolt = powerGate * this.vsat * Math.tanh(this.av * vin / this.vsat);
+    currents[0] = nodeVoltages[0] - (nodeVoltages[2] + driveVolt); currents[1] = 0; currents[2] = 0; currents[3] = 0;
   };
-  private fo = (v: ArrayLike<number>, i: { [k: number]: number }) => {
-    const io = (v[0] - v[3]) / this.zOut;
-    i[0] = io; i[1] = smax2(-io, 0, 1e-7); i[2] = -smax2(io, 0, 1e-7); i[3] = 0;
+  private fo = (nodeVoltages: ArrayLike<number>, currents: { [k: number]: number }) => {
+    const outputCurrent = (nodeVoltages[0] - nodeVoltages[3]) / this.zOut;
+    currents[0] = outputCurrent; currents[1] = smax2(-outputCurrent, 0, 1e-7); currents[2] = -smax2(outputCurrent, 0, 1e-7); currents[3] = 0;
   };
   prep() { if (!this.cy) this.cy = new Cap2(this.y(), 0); }
-  stampA(c: Ctx) { this.prep(); this.cy.stampA(c, this.tau); stG(c, this.n[0], this.n[3], 1 / this.zIn); }
-  stampZ(c: Ctx) { this.prep(); this.cy.stampZ(c, this.tau); }
-  stampNL(c: Ctx) {
-    const tn = this.tgtN(), on = this.outN();
-    [this.lvT, this.lwT] = fdIter(c, tn, this.lvT, this.lwT); fdStamp(c, tn, this.lwT, this.ft as any);
-    [this.lvO, this.lwO] = fdIter(c, on, this.lvO, this.lwO); fdStamp(c, on, this.lwO, this.fo as any);
-    supStamp(c, this.n[2], this.n[3], this.icc, 0.3, 1e-12);
+  stampA(ctx: Ctx) { this.prep(); this.cy.stampA(ctx, this.tau); stG(ctx, this.n[0], this.n[3], 1 / this.zIn); }
+  stampZ(ctx: Ctx) { this.prep(); this.cy.stampZ(ctx, this.tau); }
+  stampNL(ctx: Ctx) {
+    const targetNodes = this.tgtN(), outNodes = this.outN();
+    [this.lvT, this.lwT] = fdIter(ctx, targetNodes, this.lvT, this.lwT); fdStamp(ctx, targetNodes, this.lwT, this.ft as any);
+    [this.lvO, this.lwO] = fdIter(ctx, outNodes, this.lvO, this.lwO); fdStamp(ctx, outNodes, this.lwO, this.fo as any);
+    supStamp(ctx, this.n[2], this.n[3], this.icc, 0.3, 1e-12);
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     this.prep();
-    this.cy.accept(c, this.tau);
-    const i = [0, 0, 0, 0];
-    this.fo(this.outN().map(n => nv(c, n)), i);
-    const ir = (nv(c, this.n[0]) - nv(c, this.n[3])) / this.zIn, is = supI(c, this.n[2], this.n[3], this.icc, 0.3, 1e-12);
-    this.pinI = [ir, i[0], i[1] + is, i[2] - ir - is];
-    this.iccNow = is;
+    this.cy.accept(ctx, this.tau);
+    const currents = [0, 0, 0, 0];
+    this.fo(this.outN().map(node => nv(ctx, node)), currents);
+    const inputCurrent = (nv(ctx, this.n[0]) - nv(ctx, this.n[3])) / this.zIn, supplyCurrent = supI(ctx, this.n[2], this.n[3], this.icc, 0.3, 1e-12);
+    this.pinI = [inputCurrent, currents[0], currents[1] + supplyCurrent, currents[2] - inputCurrent - supplyCurrent];
+    this.iccNow = supplyCurrent;
   }
   iccNow = 0;
-  lte(c: Ctx, o: LteRec) { this.prep(); this.cy.rec(c, o, this.tau); }
+  lte(ctx: Ctx, rec: LteRec) { this.prep(); this.cy.rec(ctx, rec, this.tau); }
   extra() { return { icc: this.iccNow }; }
 }
 
@@ -556,13 +556,13 @@ export const DISCRETE: string[] = ['gas', 'irrx'];
 /** modules.rs / models_b.rs dc_info */
 export function dcGroups(part: BscPart): number[][] | null {
   if (!(part.type in DEVICES)) return null;
-  const n = part.pins.length;
+  const pinCount = part.pins.length;
   switch (part.type) {
     case 'gas': case 'balun': return [[0, 1], [2, 3]];
     case 'saw': return [[0, 2], [1, 2]];
-    case 'antenna': if (n === 1) return [[0, -1]]; break;
-    case 'irrx': case 'rfamp': { const k = Math.min(n, NAMES[part.type]['*'].length); return [Array.from({ length: k }, (_, i) => i)]; }
+    case 'antenna': if (pinCount === 1) return [[0, -1]]; break;
+    case 'irrx': case 'rfamp': { const count = Math.min(pinCount, NAMES[part.type]['*'].length); return [Array.from({ length: count }, (_, pinIndex) => pinIndex)]; }
   }
-  return [Array.from({ length: n }, (_, i) => i)];
+  return [Array.from({ length: pinCount }, (_, pinIndex) => pinIndex)];
 }
 void row;

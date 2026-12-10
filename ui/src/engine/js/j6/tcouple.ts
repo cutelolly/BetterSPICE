@@ -19,14 +19,14 @@ const E_NEG = [0.0, 0.58665508708e-01, 0.45410977124e-04, -0.77998048686e-06, -0
 const N_NEG = [0.0, 0.26159105962e-01, 0.10957484228e-04, -0.93841111554e-07, -0.46412039759e-10, -0.26303357716e-11, -0.22653438003e-13, -0.76089300791e-16, -0.93419667835e-19];
 
 /** thermal.rs tc_emf: the ITS-90 reference function (mV, t in degC) */
-export function tcEmf(kind: string, t: number): number {
-  const poly = (c: number[]) => { let acc = 0; for (let k = c.length - 1; k >= 0; k--) acc = acc * t + c[k]; return acc; };
+export function tcEmf(kind: string, tempC: number): number {
+  const poly = (coeffs: number[]) => { let acc = 0; for (let idx = coeffs.length - 1; idx >= 0; idx--) acc = acc * tempC + coeffs[idx]; return acc; };
   switch (kind) {
-    case 'J': return t > 760 ? poly(J_HI) : poly(J);
-    case 'T': return t < 0 ? poly(T_NEG) : poly(T_POS);
-    case 'E': return poly(t < 0 ? E_NEG : E);
-    case 'N': return poly(t < 0 ? N_NEG : N);
-    default: return t < 0 ? poly(K_NEG) : poly(K_POS) + 0.118597600000 * Math.exp(-0.118343200000e-03 * (t - 126.9686) * (t - 126.9686));
+    case 'J': return tempC > 760 ? poly(J_HI) : poly(J);
+    case 'T': return tempC < 0 ? poly(T_NEG) : poly(T_POS);
+    case 'E': return poly(tempC < 0 ? E_NEG : E);
+    case 'N': return poly(tempC < 0 ? N_NEG : N);
+    default: return tempC < 0 ? poly(K_NEG) : poly(K_POS) + 0.118597600000 * Math.exp(-0.118343200000e-03 * (tempC - 126.9686) * (tempC - 126.9686));
   }
 }
 
@@ -34,25 +34,25 @@ class Tcouple extends Dev {
   spec: ParamSpec = {};
   ok = true; kind = 'K'; r = 10; e = 0;
   setup() {
-    const p = this.part, v = p.variant;
-    this.ok = (v === undefined || VARIANTS.includes(v)) && this.n.length === 2;
+    const part = this.part, variant = part.variant;
+    this.ok = (variant === undefined || VARIANTS.includes(variant)) && this.n.length === 2;
     if (!this.ok) {
       this.loadDiags = this.n.length !== 2
         ? [{ code: 'E_MODEL', message: `The JS live engine has no model for tcouple with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }]
-        : [{ code: 'E_PARAM', message: `${this.id} (tcouple) variant ${v} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.`, severity: 'error' }];
+        : [{ code: 'E_PARAM', message: `${this.id} (tcouple) variant ${variant} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.`, severity: 'error' }];
       this.open = true; return;
     }
-    this.kind = v ?? 'K';
-    this.e = 1e-3 * (tcEmf(this.kind, num(p, 't_hot', 100)) - tcEmf(this.kind, num(p, 't_cold', 25)));
-    this.r = num(p, 'r', 10);
+    this.kind = variant ?? 'K';
+    this.e = 1e-3 * (tcEmf(this.kind, num(part, 't_hot', 100)) - tcEmf(this.kind, num(part, 't_cold', 25)));
+    this.r = num(part, 'r', 10);
   }
   // Norton: the source e (+ pin positive) behind r
   stampA(c: Ctx) { if (this.ok) stG(c, this.n[0], this.n[1], 1 / this.r); }
   stampZ(c: Ctx) { if (this.ok) stI(c, this.n[0], this.n[1], -this.e / this.r); }
   accept(c: Ctx) {
     if (!this.ok) return;
-    const i = (nv(c, this.n[0]) - nv(c, this.n[1]) - this.e) / this.r;
-    this.pinI = [i, -i];
+    const current = (nv(c, this.n[0]) - nv(c, this.n[1]) - this.e) / this.r;
+    this.pinI = [current, -current];
   }
   extra() { return this.ok ? { emf: this.e } : null; }
 }

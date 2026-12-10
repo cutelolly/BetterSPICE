@@ -6,7 +6,7 @@ import { Icon } from '@/shell/icons';
 import { getCommand, runCommand } from '@/shell/commands';
 import { focusBack } from '@/shell/focusBack';
 import { loadGuide, guideBase, plain, search, resolveId, formatGuideDate, type GuideLib, type GuideUnit, type Hit } from './data';
-import { guideNav, guideGo, guideBack, guideForward, canBack, canForward, guideQuery, guidePlace, closeGuide, setGuidePlace, type GuidePlace } from './state';
+import { guideNav, guideGo, guideBack, guideForward, canBack, canForward, guideQuery, closeGuide, setGuidePlace, type GuidePlace } from './state';
 import { tr, trf } from '@/i18n/tr';
 import { locale } from '@/i18n/core';
 

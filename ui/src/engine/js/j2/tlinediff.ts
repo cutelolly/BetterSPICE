@@ -14,64 +14,64 @@ const TD_WIRE = 1e-12, MAX_BPS = 20000;
 const DIFF = ['ideal', 'microstrip', 'stripline', 'twisted', 'wires'];
 interface Mode { z0: number; v: number; rdc: number; r0: number }
 
-const awgD = (n: number) => 0.127e-3 * Math.pow(92, (36 - n) / 39);
-function agm(a: number, b: number) {
-  if (b === 0) return 0;
-  for (let k = 0; k < 60; k++) { const an = 0.5 * (a + b), bn = Math.sqrt(a * b); if (Math.abs(an - bn) <= 1e-16 * an) return an; a = an; b = bn; }
-  return a;
+const awgD = (awg: number) => 0.127e-3 * Math.pow(92, (36 - awg) / 39);
+function agm(first: number, second: number) {
+  if (second === 0) return 0;
+  for (let iteration = 0; iteration < 60; iteration++) { const arithmetic = 0.5 * (first + second), geometric = Math.sqrt(first * second); if (Math.abs(arithmetic - geometric) <= 1e-16 * arithmetic) return arithmetic; first = arithmetic; second = geometric; }
+  return first;
 }
-const kRatio = (k: number, kp: number) => agm(1, k) / agm(1, kp);
-const kr = (k: number) => kRatio(k, Math.sqrt(Math.max(0, 1 - k * k)));
-function hjZ01(u: number) { const f = 6 + (2 * PI - 6) * Math.exp(-Math.pow(30.666 / u, 0.7528)); return ETA0 / (2 * PI) * Math.log(f / u + Math.sqrt(1 + 4 / (u * u))); }
-function hjEeff(u: number, er: number) {
-  const a = 1 + Math.log((Math.pow(u, 4) + Math.pow(u / 52, 2)) / (Math.pow(u, 4) + 0.432)) / 49 + Math.log(1 + Math.pow(u / 18.1, 3)) / 18.7;
-  const b = 0.564 * Math.pow((er - 0.9) / (er + 3), 0.053);
-  return 0.5 * (er + 1) + 0.5 * (er - 1) * Math.pow(1 + 10 / u, -a * b);
+const kRatio = (modulus: number, complementaryModulus: number) => agm(1, modulus) / agm(1, complementaryModulus);
+const kr = (modulus: number) => kRatio(modulus, Math.sqrt(Math.max(0, 1 - modulus * modulus)));
+function hjZ01(normalizedWidth: number) { const correctionFactor = 6 + (2 * PI - 6) * Math.exp(-Math.pow(30.666 / normalizedWidth, 0.7528)); return ETA0 / (2 * PI) * Math.log(correctionFactor / normalizedWidth + Math.sqrt(1 + 4 / (normalizedWidth * normalizedWidth))); }
+function hjEeff(normalizedWidth: number, relativePermittivity: number) {
+  const exponentA = 1 + Math.log((Math.pow(normalizedWidth, 4) + Math.pow(normalizedWidth / 52, 2)) / (Math.pow(normalizedWidth, 4) + 0.432)) / 49 + Math.log(1 + Math.pow(normalizedWidth / 18.1, 3)) / 18.7;
+  const exponentB = 0.564 * Math.pow((relativePermittivity - 0.9) / (relativePermittivity + 3), 0.053);
+  return 0.5 * (relativePermittivity + 1) + 0.5 * (relativePermittivity - 1) * Math.pow(1 + 10 / normalizedWidth, -exponentA * exponentB);
 }
-function hjDw(u: number, th: number, er: number): [number, number] {
-  if (th <= 0) return [0, 0];
-  const coth = 1 / Math.tanh(Math.sqrt(6.517 * u));
-  const du1 = th / PI * Math.log(1 + 4 * Math.E / (th * coth * coth));
-  return [du1, 0.5 * (1 + 1 / Math.cosh(Math.sqrt(Math.max(0, er - 1)))) * du1];
+function hjDw(normalizedWidth: number, thickness: number, relativePermittivity: number): [number, number] {
+  if (thickness <= 0) return [0, 0];
+  const coth = 1 / Math.tanh(Math.sqrt(6.517 * normalizedWidth));
+  const du1 = thickness / PI * Math.log(1 + 4 * Math.E / (thickness * coth * coth));
+  return [du1, 0.5 * (1 + 1 / Math.cosh(Math.sqrt(Math.max(0, relativePermittivity - 1)))) * du1];
 }
-function kjCoupled(u: number, g: number, er: number): [number, number, number, number] {
-  const z0 = hjZ01(u) / Math.sqrt(hjEeff(u, er)), ee0 = hjEeff(u, er);
-  const v = u * (20 + g * g) / (10 + g * g) + g * Math.exp(-g);
-  const ae = 1 + Math.log((Math.pow(v, 4) + Math.pow(v / 52, 2)) / (Math.pow(v, 4) + 0.432)) / 49 + Math.log(1 + Math.pow(v / 18.1, 3)) / 18.7;
-  const be = 0.564 * Math.pow((er - 0.9) / (er + 3), 0.053);
-  const eee = 0.5 * (er + 1) + 0.5 * (er - 1) * Math.pow(1 + 10 / v, -ae * be);
-  const ao = 0.7287 * (ee0 - 0.5 * (er + 1)) * (1 - Math.exp(-0.179 * u));
-  const bo = 0.747 * er / (0.15 + er);
-  const co = bo - (bo - 0.207) * Math.exp(-0.414 * u);
-  const dd = 0.593 + 0.694 * Math.exp(-0.562 * u);
-  const eeo = (0.5 * (er + 1) + ao - ee0) * Math.exp(-co * Math.pow(g, dd)) + ee0;
-  const q1 = 0.8695 * Math.pow(u, 0.194);
-  const q2 = 1 + 0.7519 * g + 0.189 * Math.pow(g, 2.31);
-  const q3 = 0.1975 + Math.pow(16.6 + Math.pow(8.4 / g, 6), -0.387) + Math.log(Math.pow(g, 10) / (1 + Math.pow(g / 3.4, 10))) / 241;
-  const q4 = 2 * q1 / q2 / (Math.exp(-g) * Math.pow(u, q3) + (2 - Math.exp(-g)) * Math.pow(u, -q3));
-  const q5 = 1.794 + 1.14 * Math.log(1 + 0.638 / (g + 0.517 * Math.pow(g, 2.43)));
-  const q6 = 0.2305 + Math.log(Math.pow(g, 10) / (1 + Math.pow(g / 5.8, 10))) / 281.3 + Math.log(1 + 0.598 * Math.pow(g, 1.154)) / 5.1;
-  const q7 = (10 + 190 * g * g) / (1 + 82.3 * Math.pow(g, 3));
-  const q8 = Math.exp(-6.5 - 0.95 * Math.log(g) - Math.pow(g / 0.15, 5));
+function kjCoupled(normalizedWidth: number, normalizedGap: number, relativePermittivity: number): [number, number, number, number] {
+  const zeroGapImpedance = hjZ01(normalizedWidth) / Math.sqrt(hjEeff(normalizedWidth, relativePermittivity)), zeroGapEvenPermittivity = hjEeff(normalizedWidth, relativePermittivity);
+  const effectiveWidth = normalizedWidth * (20 + normalizedGap * normalizedGap) / (10 + normalizedGap * normalizedGap) + normalizedGap * Math.exp(-normalizedGap);
+  const evenExponentA = 1 + Math.log((Math.pow(effectiveWidth, 4) + Math.pow(effectiveWidth / 52, 2)) / (Math.pow(effectiveWidth, 4) + 0.432)) / 49 + Math.log(1 + Math.pow(effectiveWidth / 18.1, 3)) / 18.7;
+  const evenExponentB = 0.564 * Math.pow((relativePermittivity - 0.9) / (relativePermittivity + 3), 0.053);
+  const evenPermittivity = 0.5 * (relativePermittivity + 1) + 0.5 * (relativePermittivity - 1) * Math.pow(1 + 10 / effectiveWidth, -evenExponentA * evenExponentB);
+  const oddTermA = 0.7287 * (zeroGapEvenPermittivity - 0.5 * (relativePermittivity + 1)) * (1 - Math.exp(-0.179 * normalizedWidth));
+  const oddTermB = 0.747 * relativePermittivity / (0.15 + relativePermittivity);
+  const oddTermC = oddTermB - (oddTermB - 0.207) * Math.exp(-0.414 * normalizedWidth);
+  const gapExponent = 0.593 + 0.694 * Math.exp(-0.562 * normalizedWidth);
+  const oddPermittivity = (0.5 * (relativePermittivity + 1) + oddTermA - zeroGapEvenPermittivity) * Math.exp(-oddTermC * Math.pow(normalizedGap, gapExponent)) + zeroGapEvenPermittivity;
+  const q1 = 0.8695 * Math.pow(normalizedWidth, 0.194);
+  const q2 = 1 + 0.7519 * normalizedGap + 0.189 * Math.pow(normalizedGap, 2.31);
+  const q3 = 0.1975 + Math.pow(16.6 + Math.pow(8.4 / normalizedGap, 6), -0.387) + Math.log(Math.pow(normalizedGap, 10) / (1 + Math.pow(normalizedGap / 3.4, 10))) / 241;
+  const q4 = 2 * q1 / q2 / (Math.exp(-normalizedGap) * Math.pow(normalizedWidth, q3) + (2 - Math.exp(-normalizedGap)) * Math.pow(normalizedWidth, -q3));
+  const q5 = 1.794 + 1.14 * Math.log(1 + 0.638 / (normalizedGap + 0.517 * Math.pow(normalizedGap, 2.43)));
+  const q6 = 0.2305 + Math.log(Math.pow(normalizedGap, 10) / (1 + Math.pow(normalizedGap / 5.8, 10))) / 281.3 + Math.log(1 + 0.598 * Math.pow(normalizedGap, 1.154)) / 5.1;
+  const q7 = (10 + 190 * normalizedGap * normalizedGap) / (1 + 82.3 * Math.pow(normalizedGap, 3));
+  const q8 = Math.exp(-6.5 - 0.95 * Math.log(normalizedGap) - Math.pow(normalizedGap / 0.15, 5));
   const q9 = Math.log(q7) * (q8 + 1 / 16.5);
-  const q10 = (q2 * q4 - q5 * Math.exp(Math.log(u) * q6 * Math.pow(u, -q9))) / q2;
-  const s = Math.sqrt(ee0) * z0 / ETA0;
-  return [z0 * Math.sqrt(ee0 / eee) / (1 - s * q4), z0 * Math.sqrt(ee0 / eeo) / (1 - s * q10), eee, eeo];
+  const q10 = (q2 * q4 - q5 * Math.exp(Math.log(normalizedWidth) * q6 * Math.pow(normalizedWidth, -q9))) / q2;
+  const normalizedImpedance = Math.sqrt(zeroGapEvenPermittivity) * zeroGapImpedance / ETA0;
+  return [zeroGapImpedance * Math.sqrt(zeroGapEvenPermittivity / evenPermittivity) / (1 - normalizedImpedance * q4), zeroGapImpedance * Math.sqrt(zeroGapEvenPermittivity / oddPermittivity) / (1 - normalizedImpedance * q10), evenPermittivity, oddPermittivity];
 }
-function striplineCohn(w: number, b: number, er: number) { const x = PI * w / (2 * b); return ETA0 / (4 * Math.sqrt(er)) * kRatio(1 / Math.cosh(x), Math.tanh(x)); }
-function stripline(w: number, b: number, t: number, er: number) {
-  let wp = w / (b - t);
-  if (t > 0) {
-    const x = t / b, m = 2 / (1 + 2 / 3 * x / (1 - x));
-    wp += x / (PI * (1 - x)) * (1 - 0.5 * Math.log(Math.pow(x / (2 - x), 2) + Math.pow(0.0796 * x / (w / b + 1.1 * x), m)));
+function striplineCohn(width: number, groundSpacing: number, relativePermittivity: number) { const normalizedWidth = PI * width / (2 * groundSpacing); return ETA0 / (4 * Math.sqrt(relativePermittivity)) * kRatio(1 / Math.cosh(normalizedWidth), Math.tanh(normalizedWidth)); }
+function stripline(width: number, groundSpacing: number, thickness: number, relativePermittivity: number) {
+  let normalizedWidth = width / (groundSpacing - thickness);
+  if (thickness > 0) {
+    const thicknessRatio = thickness / groundSpacing, exponent = 2 / (1 + 2 / 3 * thicknessRatio / (1 - thicknessRatio));
+    normalizedWidth += thicknessRatio / (PI * (1 - thicknessRatio)) * (1 - 0.5 * Math.log(Math.pow(thicknessRatio / (2 - thicknessRatio), 2) + Math.pow(0.0796 * thicknessRatio / (width / groundSpacing + 1.1 * thicknessRatio), exponent)));
   }
-  const a = 8 / (PI * wp);
-  return 30 / Math.sqrt(er) * Math.log(1 + 4 / (PI * wp) * (a + Math.sqrt(a * a + 6.27)));
+  const coefficientA = 8 / (PI * normalizedWidth);
+  return 30 / Math.sqrt(relativePermittivity) * Math.log(1 + 4 / (PI * normalizedWidth) * (coefficientA + Math.sqrt(coefficientA * coefficientA + 6.27)));
 }
-function sleeve(x: number, d: number, ins: number, er: number) {
-  if (ins <= 0 || er <= 1) return 1;
-  const xin = Math.min(Math.log((d + 2 * ins) / d), x);
-  return x / (x - xin + xin / er);
+function sleeve(normalizedOutsideDiameter: number, wireDiameter: number, insulationThickness: number, relativePermittivity: number) {
+  if (insulationThickness <= 0 || relativePermittivity <= 1) return 1;
+  const normalizedInsulation = Math.min(Math.log((wireDiameter + 2 * insulationThickness) / wireDiameter), normalizedOutsideDiameter);
+  return normalizedOutsideDiameter / (normalizedOutsideDiameter - normalizedInsulation + normalizedInsulation / relativePermittivity);
 }
 const DEFAULTS: Record<string, Record<string, number>> = {
   ideal: { z0o: 50, z0e: 70, len: 0.2, vf: 0.5 },
@@ -81,78 +81,78 @@ const DEFAULTS: Record<string, Record<string, number>> = {
   wires: { len: 1, d: 0.5e-3, s: 2e-3, h: 5e-3, ins: 0, er: 1, tand: 0 },
 };
 /** tline_geom.rs P::get: numbers, SI text, booleans */
-function pget(pm: Record<string, any>, k: string): number | undefined {
-  const v = pm[k];
-  if (typeof v === 'number') return v;
-  if (typeof v === 'boolean') return v ? 1 : 0;
-  if (typeof v === 'string') { const x = engineValue(v); return isNaN(x) ? undefined : x; }
+function pget(params: Record<string, any>, key: string): number | undefined {
+  const rawValue = params[key];
+  if (typeof rawValue === 'number') return rawValue;
+  if (typeof rawValue === 'boolean') return rawValue ? 1 : 0;
+  if (typeof rawValue === 'string') { const parsedValue = engineValue(rawValue); return isNaN(parsedValue) ? undefined : parsedValue; }
   return undefined;
 }
 /** tline_geom.rs resolve for a pair: (odd, even, len) or the message naming the bad key */
-export function resolvePair(variant: string | undefined, pm: Record<string, any>): { odd: Mode; even: Mode; len: number } | string {
-  const geom = variant ?? 'ideal';
-  if (!DIFF.includes(geom)) return `variant ${geom} is unknown. Allowed values: ${DIFF.join(', ')}`;
-  const dft = DEFAULTS[geom];
-  const need = (k: string): number | string => { const v = pget(pm, k) ?? dft[k]; if (v === undefined) return `parameter ${k} is missing`; if (!(v > 0) || !isFinite(v)) return `parameter ${k} = ${v} must be > 0`; return v; };
-  const opt = (k: string, d: number) => pget(pm, k) ?? dft[k] ?? d;
-  const len = need('len'); if (typeof len === 'string') return len;
-  const rho = pget(pm, 'rho') ?? RHO_CU; if (!(rho > 0)) return `parameter rho = ${rho} must be > 0`;
-  const floss = pget(pm, 'floss') ?? 100e6; if (!(floss > 0)) return `parameter floss = ${floss} must be > 0`;
-  const thick = () => { const oz = pget(pm, 'oz'); return oz !== undefined && oz > 0 ? oz * OZ_CU : Math.max(0, opt('t', 35e-6)); };
-  const erOf = (): number | string => { const er = opt('er', 1); return er >= 1 ? er : `parameter er = ${er} must be >= 1`; };
-  const mode = (z0: number, ee: number, rdc: number): Mode => ({ z0, v: C0 / Math.sqrt(ee), rdc, r0: 0 });
+export function resolvePair(variant: string | undefined, params: Record<string, any>): { odd: Mode; even: Mode; len: number } | string {
+  const geometry = variant ?? 'ideal';
+  if (!DIFF.includes(geometry)) return `variant ${geometry} is unknown. Allowed values: ${DIFF.join(', ')}`;
+  const defaults = DEFAULTS[geometry];
+  const required = (key: string): number | string => { const value = pget(params, key) ?? defaults[key]; if (value === undefined) return `parameter ${key} is missing`; if (!(value > 0) || !isFinite(value)) return `parameter ${key} = ${value} must be > 0`; return value; };
+  const optional = (key: string, fallback: number) => pget(params, key) ?? defaults[key] ?? fallback;
+  const len = required('len'); if (typeof len === 'string') return len;
+  const rho = pget(params, 'rho') ?? RHO_CU; if (!(rho > 0)) return `parameter rho = ${rho} must be > 0`;
+  const floss = pget(params, 'floss') ?? 100e6; if (!(floss > 0)) return `parameter floss = ${floss} must be > 0`;
+  const copperThickness = () => { const copperOunces = pget(params, 'oz'); return copperOunces !== undefined && copperOunces > 0 ? copperOunces * OZ_CU : Math.max(0, optional('t', 35e-6)); };
+  const permittivityOf = (): number | string => { const relativePermittivity = optional('er', 1); return relativePermittivity >= 1 ? relativePermittivity : `parameter er = ${relativePermittivity} must be >= 1`; };
+  const mode = (characteristicImpedance: number, effectivePermittivity: number, dcResistance: number): Mode => ({ z0: characteristicImpedance, v: C0 / Math.sqrt(effectivePermittivity), rdc: dcResistance, r0: 0 });
   let odd: Mode, even: Mode;
-  if (geom === 'ideal') {
-    const z0o = need('z0o'); if (typeof z0o === 'string') return z0o;
-    const z0e = need('z0e'); if (typeof z0e === 'string') return z0e;
-    const vf = opt('vf', 0.5), vfo = pget(pm, 'vfo') ?? vf, vfe = pget(pm, 'vfe') ?? vf;
-    for (const [k, x] of [['vf', vf], ['vfo', vfo], ['vfe', vfe]] as [string, number][]) if (!(x > 0 && x <= 1)) return `parameter ${k} = ${x} must be in (0, 1]`;
-    const r0 = Math.max(0, pget(pm, 'r') ?? 0);
+  if (geometry === 'ideal') {
+    const z0o = required('z0o'); if (typeof z0o === 'string') return z0o;
+    const z0e = required('z0e'); if (typeof z0e === 'string') return z0e;
+    const vf = optional('vf', 0.5), vfo = pget(params, 'vfo') ?? vf, vfe = pget(params, 'vfe') ?? vf;
+    for (const [key, velocityFactor] of [['vf', vf], ['vfo', vfo], ['vfe', vfe]] as [string, number][]) if (!(velocityFactor > 0 && velocityFactor <= 1)) return `parameter ${key} = ${velocityFactor} must be in (0, 1]`;
+    const r0 = Math.max(0, pget(params, 'r') ?? 0);
     odd = { z0: z0o, v: vfo * C0, rdc: 0, r0 }; even = { z0: z0e, v: vfe * C0, rdc: 0, r0 };
-  } else if (geom === 'microstrip' || geom === 'stripline') {
-    const w = need('w'); if (typeof w === 'string') return w;
-    const s = need('s'); if (typeof s === 'string') return s;
-    const h = need('h'); if (typeof h === 'string') return h;
-    const t = thick(), er = erOf(); if (typeof er === 'string') return er;
+  } else if (geometry === 'microstrip' || geometry === 'stripline') {
+    const w = required('w'); if (typeof w === 'string') return w;
+    const s = required('s'); if (typeof s === 'string') return s;
+    const h = required('h'); if (typeof h === 'string') return h;
+    const t = copperThickness(), er = permittivityOf(); if (typeof er === 'string') return er;
     const rdc = t > 0 ? rho / (w * t) : 0;
-    if (geom === 'microstrip') {
-      const [, dur] = hjDw(w / h, t / h, er);
-      const we = w + dur * h, se = Math.max(s - dur * h, 0.05 * s);
-      const [z0e, z0o, eee, eeo] = kjCoupled(we / h, se / h, er);
+    if (geometry === 'microstrip') {
+      const [, thicknessExtension] = hjDw(w / h, t / h, er);
+      const effectiveWidth = w + thicknessExtension * h, effectiveGap = Math.max(s - thicknessExtension * h, 0.05 * s);
+      const [z0e, z0o, eee, eeo] = kjCoupled(effectiveWidth / h, effectiveGap / h, er);
       odd = mode(z0o, eeo, rdc); even = mode(z0e, eee, rdc);
     } else {
       const b = 2 * h + t, x1 = PI * w / (2 * b), x2 = PI * (w + s) / (2 * b);
       const ke = Math.tanh(x1) * Math.tanh(x2), ko = Math.tanh(x1) / Math.tanh(x2), zz = ETA0 / (4 * Math.sqrt(er));
       let z0e = zz / kr(ke), z0o = zz / kr(ko);
-      if (t > 0) { const corr = stripline(w, b, t, er) / striplineCohn(w, b, er); z0e *= corr; z0o *= corr; }
+      if (t > 0) { const thicknessCorrection = stripline(w, b, t, er) / striplineCohn(w, b, er); z0e *= thicknessCorrection; z0o *= thicknessCorrection; }
       odd = mode(z0o, er, rdc); even = mode(z0e, er, rdc);
     }
   } else {
     let d: number;
-    const a2 = pget(pm, 'mm2');
-    if (a2 !== undefined) { if (!(a2 > 0 && isFinite(a2))) return `parameter mm2 = ${a2} must be greater than 0`; d = 2 * Math.sqrt(a2 * 1e-6 / PI); }
+    const crossSectionMm2 = pget(params, 'mm2');
+    if (crossSectionMm2 !== undefined) { if (!(crossSectionMm2 > 0 && isFinite(crossSectionMm2))) return `parameter mm2 = ${crossSectionMm2} must be greater than 0`; d = 2 * Math.sqrt(crossSectionMm2 * 1e-6 / PI); }
     else {
-      const n = pget(pm, 'awg');
-      if (n !== undefined) { if (!(isFinite(n) && n >= -3 && n <= 60)) return `parameter awg = ${n} is out of range. Allowed values: -3 (0000) to 60`; d = awgD(n); }
-      else { const x = need('d'); if (typeof x === 'string') return x; d = x; }
+      const awg = pget(params, 'awg');
+      if (awg !== undefined) { if (!(isFinite(awg) && awg >= -3 && awg <= 60)) return `parameter awg = ${awg} is out of range. Allowed values: -3 (0000) to 60`; d = awgD(awg); }
+      else { const diameter = required('d'); if (typeof diameter === 'string') return diameter; d = diameter; }
     }
-    const ins = Math.max(0, opt('ins', 0)), er = erOf(); if (typeof er === 'string') return er;
-    const h = need('h'); if (typeof h === 'string') return h;
+    const ins = Math.max(0, optional('ins', 0)), er = permittivityOf(); if (typeof er === 'string') return er;
+    const h = required('h'); if (typeof h === 'string') return h;
     let s: number;
-    const sg = pget(pm, 's');
-    if (sg !== undefined) s = sg; else if (geom === 'twisted') s = d + 2 * ins; else { const x = need('s'); if (typeof x === 'string') return x; s = x; }
+    const specifiedGap = pget(params, 's');
+    if (specifiedGap !== undefined) s = specifiedGap; else if (geometry === 'twisted') s = d + 2 * ins; else { const gap = required('s'); if (typeof gap === 'string') return gap; s = gap; }
     if (s <= d) return `s = ${s} m must be more than the wire diameter d = ${d} m`;
     if (2 * h <= d) return `h = ${h} m must be more than d/2 = ${d / 2} m`;
-    const ereffO = pget(pm, 'ereff') ?? dft.ereff;
-    const ereff = ereffO !== undefined && ereffO >= 1 ? ereffO : undefined;
+    const specifiedEffectivePermittivity = pget(params, 'ereff') ?? defaults.ereff;
+    const ereff = specifiedEffectivePermittivity !== undefined && specifiedEffectivePermittivity >= 1 ? specifiedEffectivePermittivity : undefined;
     const x11 = Math.acosh(2 * h / d), x12 = 0.5 * Math.log(1 + Math.pow(2 * h / s, 2));
     const xo = Math.acosh(s / d) - 0.5 * Math.log(1 + Math.pow(s / (2 * h), 2)), xe = x11 + x12;
     const eo = ereff ?? sleeve(xo, d, ins, er), ee = ereff ?? sleeve(xe, d, ins, er);
     const zp = ETA0 / (2 * PI), rw = 4 * rho / (PI * d * d);
     odd = mode(zp * xo / Math.sqrt(eo), eo, rw); even = mode(zp * xe / Math.sqrt(ee), ee, rw);
-    if (geom === 'twisted') {
-      const tw = Math.max(0, opt('twist', 30)), k = 1 / Math.cos(Math.atan(PI * s * tw));
-      for (const m of [odd, even]) { m.v /= k; m.rdc *= k; }
+    if (geometry === 'twisted') {
+      const twistsPerMeter = Math.max(0, optional('twist', 30)), twistFactor = 1 / Math.cos(Math.atan(PI * s * twistsPerMeter));
+      for (const propagationMode of [odd, even]) { propagationMode.v /= twistFactor; propagationMode.rdc *= twistFactor; }
     }
   }
   return { odd, even, len };
@@ -165,58 +165,58 @@ class Hist {
   tActive = -Infinity;
   constructor(public td: number, public scale: number) {}
   tail() { return this.buf.length ? this.buf[this.buf.length - 1] : null; }
-  active(t: number) { return this.td >= TD_WIRE && t - this.tActive < 4 * this.scale; }
-  seed(t: number, w0: number, w1: number) { this.buf = [[t, w0, w1]]; this.bps = []; this.tActive = -Infinity; }
-  at(t: number): [number, number] {
-    const b = this.buf, n = b.length;
-    if (n === 0) return [0, 0];
-    if (t <= b[0][0]) return [b[0][1], b[0][2]];
-    if (t >= b[n - 1][0]) return [b[n - 1][1], b[n - 1][2]];
-    let lo = 0, hi = n;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (b[m][0] <= t) lo = m + 1; else hi = m; }
-    const [t0, a0, c0] = b[lo - 1], [t1, a1, c1] = b[lo], a = (t - t0) / (t1 - t0);
-    return [a0 + a * (a1 - a0), c0 + a * (c1 - c0)];
+  active(time: number) { return this.td >= TD_WIRE && time - this.tActive < 4 * this.scale; }
+  seed(time: number, wave0: number, wave1: number) { this.buf = [[time, wave0, wave1]]; this.bps = []; this.tActive = -Infinity; }
+  at(time: number): [number, number] {
+    const buffer = this.buf, sampleCount = buffer.length;
+    if (sampleCount === 0) return [0, 0];
+    if (time <= buffer[0][0]) return [buffer[0][1], buffer[0][2]];
+    if (time >= buffer[sampleCount - 1][0]) return [buffer[sampleCount - 1][1], buffer[sampleCount - 1][2]];
+    let low = 0, high = sampleCount;
+    while (low < high) { const middle = (low + high) >> 1; if (buffer[middle][0] <= time) low = middle + 1; else high = middle; }
+    const [time0, waveA0, waveB0] = buffer[low - 1], [time1, waveA1, waveB1] = buffer[low], fraction = (time - time0) / (time1 - time0);
+    return [waveA0 + fraction * (waveA1 - waveA0), waveB0 + fraction * (waveB1 - waveB0)];
   }
-  push(t: number, w0: number, w1: number) {
-    const b = this.buf, last = b[b.length - 1];
-    if (last && t <= last[0]) { b[b.length - 1] = [last[0], w0, w1]; return; }
-    b.push([t, w0, w1]);
-    const n = b.length, w = [w0, w1];
-    if (n >= 2) {
-      const p = b[n - 2];
-      for (let k = 0; k < 2; k++) if (Math.abs(w[k] - p[1 + k]) / (t - p[0]) * this.scale > 1e-3 * (Math.max(Math.abs(w[k]), Math.abs(p[1 + k])) + 1e-3)) { this.tActive = t; break; }
+  push(time: number, wave0: number, wave1: number) {
+    const buffer = this.buf, last = buffer[buffer.length - 1];
+    if (last && time <= last[0]) { buffer[buffer.length - 1] = [last[0], wave0, wave1]; return; }
+    buffer.push([time, wave0, wave1]);
+    const sampleCount = buffer.length, waves = [wave0, wave1];
+    if (sampleCount >= 2) {
+      const previous = buffer[sampleCount - 2];
+      for (let endIndex = 0; endIndex < 2; endIndex++) if (Math.abs(waves[endIndex] - previous[1 + endIndex]) / (time - previous[0]) * this.scale > 1e-3 * (Math.max(Math.abs(waves[endIndex]), Math.abs(previous[1 + endIndex])) + 1e-3)) { this.tActive = time; break; }
     }
-    if (n >= 3) {
-      const q0 = b[n - 3], q1 = b[n - 2], q2 = b[n - 1];
-      const hmax = Math.max(q2[0] - q1[0], q1[0] - q0[0]);
+    if (sampleCount >= 3) {
+      const older = buffer[sampleCount - 3], previous = buffer[sampleCount - 2], latest = buffer[sampleCount - 1];
+      const maxInterval = Math.max(latest[0] - previous[0], previous[0] - older[0]);
       let corner = false;
-      for (let k = 1; k <= 2 && !corner; k++) {
-        const s1 = (q1[k] - q0[k]) / (q1[0] - q0[0]), s2 = (q2[k] - q1[k]) / (q2[0] - q1[0]), ds = Math.abs(s2 - s1);
-        const mag = Math.max(Math.abs(q0[k]), Math.abs(q1[k]), Math.abs(q2[k]));
-        corner = ds > 0.2 * Math.max(Math.abs(s1), Math.abs(s2)) && ds * hmax > 1e-4 * mag + 1e-6;
+      for (let endIndex = 1; endIndex <= 2 && !corner; endIndex++) {
+        const previousSlope = (previous[endIndex] - older[endIndex]) / (previous[0] - older[0]), latestSlope = (latest[endIndex] - previous[endIndex]) / (latest[0] - previous[0]), slopeDifference = Math.abs(latestSlope - previousSlope);
+        const magnitude = Math.max(Math.abs(older[endIndex]), Math.abs(previous[endIndex]), Math.abs(latest[endIndex]));
+        corner = slopeDifference > 0.2 * Math.max(Math.abs(previousSlope), Math.abs(latestSlope)) && slopeDifference * maxInterval > 1e-4 * magnitude + 1e-6;
       }
-      const bp = q1[0] + this.td;
-      if (corner && this.td >= TD_WIRE && bp > q2[0] * (1 + 1e-12) + 1e-18 && this.bps.length < MAX_BPS && (!this.bps.length || bp > this.bps[this.bps.length - 1])) this.bps.push(bp);
+      const breakpoint = previous[0] + this.td;
+      if (corner && this.td >= TD_WIRE && breakpoint > latest[0] * (1 + 1e-12) + 1e-18 && this.bps.length < MAX_BPS && (!this.bps.length || breakpoint > this.bps[this.bps.length - 1])) this.bps.push(breakpoint);
     }
-    const tq = t - this.td;
-    let drop = 0;
-    while (b.length - drop > 3 && b[drop + 1][0] <= tq) drop++;
-    if (drop) b.splice(0, drop);
-    let k = 0;
-    while (k < this.bps.length && this.bps[k] <= t) k++;
-    if (k) this.bps.splice(0, k);
+    const historyTime = time - this.td;
+    let dropCount = 0;
+    while (buffer.length - dropCount > 3 && buffer[dropCount + 1][0] <= historyTime) dropCount++;
+    if (dropCount) buffer.splice(0, dropCount);
+    let consumedBreakpoints = 0;
+    while (consumedBreakpoints < this.bps.length && this.bps[consumedBreakpoints] <= time) consumedBreakpoints++;
+    if (consumedBreakpoints) this.bps.splice(0, consumedBreakpoints);
   }
-  nextBp(t: number) { for (const x of this.bps) if (x > t) return x; return Infinity; }
+  nextBp(time: number) { for (const breakpoint of this.bps) if (breakpoint > time) return breakpoint; return Infinity; }
 }
 
 /** tline.rs modal: coefficients over (A1, A2, B1, B2, refA, refB) of the voltage and over (I1A, I2A, I1B, I2B) of the
  *  current of mode m (0 even, 1 odd) at end e (0 A, 1 B) */
-function modal(m: number, e: number): [number[], number[]] {
-  const sgn = m === 0 ? 1 : -1, v = [0, 0, 0, 0, 0, 0], i = [0, 0, 0, 0];
-  v[2 * e] = 0.5; v[2 * e + 1] = 0.5 * sgn;
-  if (m === 0) v[4 + e] = -1;
-  i[2 * e] = 0.5; i[2 * e + 1] = 0.5 * sgn;
-  return [v, i];
+function modal(modeIndex: number, endIndex: number): [number[], number[]] {
+  const sign = modeIndex === 0 ? 1 : -1, voltageCoefficients = [0, 0, 0, 0, 0, 0], currentCoefficients = [0, 0, 0, 0];
+  voltageCoefficients[2 * endIndex] = 0.5; voltageCoefficients[2 * endIndex + 1] = 0.5 * sign;
+  if (modeIndex === 0) voltageCoefficients[4 + endIndex] = -1;
+  currentCoefficients[2 * endIndex] = 0.5; currentCoefficients[2 * endIndex + 1] = 0.5 * sign;
+  return [voltageCoefficients, currentCoefficients];
 }
 const MODAL = [[modal(0, 0), modal(0, 1)], [modal(1, 0), modal(1, 1)]];
 
@@ -228,119 +228,119 @@ class TLineDiff extends Dev {
   hist = [new Hist(1e-9, 1e-9), new Hist(1e-9, 1e-9)];
   lastT = 0;
   setup() {
-    const sp = this.part.p ?? {};
+    const params = this.part.p ?? {};
     this.ok = false; this.nBranch = 0;
-    const ln = resolvePair(this.part.variant, sp);
-    const fin = (m: Mode) => isFinite(m.z0) && m.z0 > 0 && isFinite(m.v) && m.v > 0 && isFinite(m.rdc) && isFinite(m.r0);
-    let msg = typeof ln === 'string' ? ln : '';
-    if (typeof ln !== 'string') {
-      const td = ln.len / ln.odd.v;
-      if (!(fin(ln.odd) && fin(ln.even) && isFinite(ln.len) && isFinite(td) && td > 0)) msg = 'the geometry gives no finite impedance and delay (a dimension near 1e308 or 1e-308)';
+    const resolved = resolvePair(this.part.variant, params);
+    const finiteMode = (mode: Mode) => isFinite(mode.z0) && mode.z0 > 0 && isFinite(mode.v) && mode.v > 0 && isFinite(mode.rdc) && isFinite(mode.r0);
+    let message = typeof resolved === 'string' ? resolved : '';
+    if (typeof resolved !== 'string') {
+      const oddDelay = resolved.len / resolved.odd.v;
+      if (!(finiteMode(resolved.odd) && finiteMode(resolved.even) && isFinite(resolved.len) && isFinite(oddDelay) && oddDelay > 0)) message = 'the geometry gives no finite impedance and delay (a dimension near 1e308 or 1e-308)';
     }
-    if (msg || typeof ln === 'string') {
-      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (tline_diff ${this.part.variant ?? 'ideal'}): ${msg}.`, fix: `Fix the ${this.id} parameters (see DEVICES_EXT.md B16).` }];
+    if (message || typeof resolved === 'string') {
+      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (tline_diff ${this.part.variant ?? 'ideal'}): ${message}.`, fix: `Fix the ${this.id} parameters (see DEVICES_EXT.md B16).` }];
       return;
     }
     this.ok = true; this.nBranch = 4;
-    this.z = [ln.even.z0, ln.odd.z0];
-    this.r = 0.5 * (ln.odd.rdc + ln.odd.r0) * ln.len;
-    const rr = pget(sp, 'rref');
-    this.rref = Math.max(0, rr ?? 1e-3);
-    const te = ln.len / ln.even.v, to = ln.len / ln.odd.v, sc = Math.max(te, to);
-    for (const [m, td] of [[0, te], [1, to]] as [number, number][]) {
-      const h = this.hist[m];
-      if (h.td !== td || h.scale !== sc) { const nh = new Hist(td, sc); nh.buf = h.buf; nh.tActive = h.tActive; this.hist[m] = nh; }
+    this.z = [resolved.even.z0, resolved.odd.z0];
+    this.r = 0.5 * (resolved.odd.rdc + resolved.odd.r0) * resolved.len;
+    const referenceResistance = pget(params, 'rref');
+    this.rref = Math.max(0, referenceResistance ?? 1e-3);
+    const evenDelay = resolved.len / resolved.even.v, oddDelay = resolved.len / resolved.odd.v, historyScale = Math.max(evenDelay, oddDelay);
+    for (const [modeIndex, modeDelay] of [[0, evenDelay], [1, oddDelay]] as [number, number][]) {
+      const history = this.hist[modeIndex];
+      if (history.td !== modeDelay || history.scale !== historyScale) { const newHistory = new Hist(modeDelay, historyScale); newHistory.buf = history.buf; newHistory.tActive = history.tActive; this.hist[modeIndex] = newHistory; }
     }
   }
   /** the pin and branch voltages (cols 0..5 pins, 6..9 branches) */
-  col(c: Ctx, k: number) { return k < 6 ? nv(c, this.n[k]) : c.x[this.br + k - 6]; }
+  col(ctx: Ctx, columnIndex: number) { return columnIndex < 6 ? nv(ctx, this.n[columnIndex]) : ctx.x[this.br + columnIndex - 6]; }
   /** outgoing modal waves (end A, end B) of mode m: Vport + Z Im, Vport = V - r Im */
-  waves(c: Ctx, m: number): [number, number] {
-    const z = this.z[m], out: [number, number] = [0, 0];
-    for (let e = 0; e < 2; e++) {
-      const [cv, ci] = MODAL[m][e];
-      let v = 0, i = 0;
-      for (let k = 0; k < 6; k++) v += cv[k] * nv(c, this.n[k]);
-      for (let k = 0; k < 4; k++) i += ci[k] * c.x[this.br + k];
-      out[e] = v + (z - this.r) * i;
+  waves(ctx: Ctx, modeIndex: number): [number, number] {
+    const modeImpedance = this.z[modeIndex], waves: [number, number] = [0, 0];
+    for (let endIndex = 0; endIndex < 2; endIndex++) {
+      const [voltageCoefficients, currentCoefficients] = MODAL[modeIndex][endIndex];
+      let modalVoltage = 0, modalCurrent = 0;
+      for (let pinIndex = 0; pinIndex < 6; pinIndex++) modalVoltage += voltageCoefficients[pinIndex] * nv(ctx, this.n[pinIndex]);
+      for (let branchIndex = 0; branchIndex < 4; branchIndex++) modalCurrent += currentCoefficients[branchIndex] * ctx.x[this.br + branchIndex];
+      waves[endIndex] = modalVoltage + (modeImpedance - this.r) * modalCurrent;
     }
-    return out;
+    return waves;
   }
   /** one matrix entry: row r (a node 1.. or a branch row as its system row + 1) by col (the same) */
-  ent(c: Ctx, row: number, col: number, v: number) { if (v !== 0) stGm(c, row, 0, col, 0, v); }
+  ent(ctx: Ctx, row: number, col: number, value: number) { if (value !== 0) stGm(ctx, row, 0, col, 0, value); }
   /** the system row + 1 of a pin or branch index (cols order) */
-  rc(k: number) { return k < 6 ? this.n[k] : this.br + k - 6 + 1; }
-  interpA(c: Ctx, m: number): number | null {
-    const h = this.hist[m], tl = h.tail(), tq = c.t - h.td;
-    if (tl && tq > tl[0] && c.t > tl[0]) return Math.min(1, Math.max(0, (tq - tl[0]) / (c.t - tl[0])));
+  rc(columnIndex: number) { return columnIndex < 6 ? this.n[columnIndex] : this.br + columnIndex - 6 + 1; }
+  interpA(ctx: Ctx, modeIndex: number): number | null {
+    const history = this.hist[modeIndex], tail = history.tail(), historyTime = ctx.t - history.td;
+    if (tail && historyTime > tail[0] && ctx.t > tail[0]) return Math.min(1, Math.max(0, (historyTime - tail[0]) / (ctx.t - tail[0])));
     return null;
   }
-  stampA(c: Ctx) {
+  stampA(ctx: Ctx) {
     if (!this.ok) return;
-    if (!this.hist[0].buf.length) for (let m = 0; m < 2; m++) { const [w0, w1] = this.waves(c, m); this.hist[m].seed(c.tp ?? c.t, w0, w1); }
-    const B = (k: number) => this.br + k + 1, P = (k: number) => this.n[k];
+    if (!this.hist[0].buf.length) for (let modeIndex = 0; modeIndex < 2; modeIndex++) { const [wave0, wave1] = this.waves(ctx, modeIndex); this.hist[modeIndex].seed(ctx.tp ?? ctx.t, wave0, wave1); }
+    const branchRow = (branchIndex: number) => this.br + branchIndex + 1, pinNode = (pinIndex: number) => this.n[pinIndex];
     // KCL: I1A into A1 out of refA, I2A into A2 out of refA, I1B into B1 out of refB, I2B into B2 out of refB
-    for (const [r, cc, v] of [[P(0), B(0), 1], [P(4), B(0), -1], [P(1), B(1), 1], [P(4), B(1), -1], [P(2), B(2), 1], [P(5), B(2), -1], [P(3), B(3), 1], [P(5), B(3), -1]]) this.ent(c, r, cc, v);
-    if (this.rref > 0) stG(c, P(4), P(5), 1 / this.rref);
-    for (let m = 0; m < 2; m++) {
-      const z = this.z[m];
-      for (let e = 0; e < 2; e++) {
-        const row = B(2 * e + m), [cv, ci] = MODAL[m][e];
-        if (c.dc) {
+    for (const [row, column, coefficient] of [[pinNode(0), branchRow(0), 1], [pinNode(4), branchRow(0), -1], [pinNode(1), branchRow(1), 1], [pinNode(4), branchRow(1), -1], [pinNode(2), branchRow(2), 1], [pinNode(5), branchRow(2), -1], [pinNode(3), branchRow(3), 1], [pinNode(5), branchRow(3), -1]]) this.ent(ctx, row, column, coefficient);
+    if (this.rref > 0) stG(ctx, pinNode(4), pinNode(5), 1 / this.rref);
+    for (let modeIndex = 0; modeIndex < 2; modeIndex++) {
+      const modeImpedance = this.z[modeIndex];
+      for (let endIndex = 0; endIndex < 2; endIndex++) {
+        const systemRow = branchRow(2 * endIndex + modeIndex), [voltageCoefficients, currentCoefficients] = MODAL[modeIndex][endIndex];
+        if (ctx.dc) {
           // end A row: VmA - r ImA - VmB + r ImB = 0; end B row: ImA + ImB = 0
-          const [cva, cia] = MODAL[m][0], [cvb, cib] = MODAL[m][1];
-          if (e === 0) {
-            for (let k = 0; k < 6; k++) this.ent(c, row, this.rc(k), cva[k] - cvb[k]);
-            for (let k = 0; k < 4; k++) this.ent(c, row, this.rc(6 + k), -this.r * (cia[k] - cib[k]));
-          } else for (let k = 0; k < 4; k++) this.ent(c, row, this.rc(6 + k), cia[k] + cib[k]);
+          const [endAVoltage, endACurrent] = MODAL[modeIndex][0], [endBVoltage, endBCurrent] = MODAL[modeIndex][1];
+          if (endIndex === 0) {
+            for (let pinIndex = 0; pinIndex < 6; pinIndex++) this.ent(ctx, systemRow, this.rc(pinIndex), endAVoltage[pinIndex] - endBVoltage[pinIndex]);
+            for (let branchIndex = 0; branchIndex < 4; branchIndex++) this.ent(ctx, systemRow, this.rc(6 + branchIndex), -this.r * (endACurrent[branchIndex] - endBCurrent[branchIndex]));
+          } else for (let branchIndex = 0; branchIndex < 4; branchIndex++) this.ent(ctx, systemRow, this.rc(6 + branchIndex), endACurrent[branchIndex] + endBCurrent[branchIndex]);
           continue;
         }
         // Vm - (z + r) Im = E
-        for (let k = 0; k < 6; k++) this.ent(c, row, this.rc(k), cv[k]);
-        for (let k = 0; k < 4; k++) this.ent(c, row, this.rc(6 + k), -(z + this.r) * ci[k]);
-        const a = this.interpA(c, m);
-        if (a !== null) {
+        for (let pinIndex = 0; pinIndex < 6; pinIndex++) this.ent(ctx, systemRow, this.rc(pinIndex), voltageCoefficients[pinIndex]);
+        for (let branchIndex = 0; branchIndex < 4; branchIndex++) this.ent(ctx, systemRow, this.rc(6 + branchIndex), -(modeImpedance + this.r) * currentCoefficients[branchIndex]);
+        const interpolation = this.interpA(ctx, modeIndex);
+        if (interpolation !== null) {
           // a step longer than the delay: E interpolates towards the present wave of the other end
-          const [cvo, cio] = MODAL[m][1 - e];
-          for (let k = 0; k < 6; k++) this.ent(c, row, this.rc(k), -a * cvo[k]);
-          for (let k = 0; k < 4; k++) this.ent(c, row, this.rc(6 + k), -a * (z - this.r) * cio[k]);
+          const [otherEndVoltage, otherEndCurrent] = MODAL[modeIndex][1 - endIndex];
+          for (let pinIndex = 0; pinIndex < 6; pinIndex++) this.ent(ctx, systemRow, this.rc(pinIndex), -interpolation * otherEndVoltage[pinIndex]);
+          for (let branchIndex = 0; branchIndex < 4; branchIndex++) this.ent(ctx, systemRow, this.rc(6 + branchIndex), -interpolation * (modeImpedance - this.r) * otherEndCurrent[branchIndex]);
         }
       }
     }
   }
-  stampZ(c: Ctx) {
-    if (!this.ok || c.dc) return;
-    for (let m = 0; m < 2; m++) {
-      const a = this.interpA(c, m);
-      if (a !== null) {
-        const tl = this.hist[m].tail()!;
+  stampZ(ctx: Ctx) {
+    if (!this.ok || ctx.dc) return;
+    for (let modeIndex = 0; modeIndex < 2; modeIndex++) {
+      const interpolation = this.interpA(ctx, modeIndex);
+      if (interpolation !== null) {
+        const tail = this.hist[modeIndex].tail()!;
         // row 2e + m gets (1 - a) times the tail wave of the other end
-        c.z[this.br + m] += (1 - a) * tl[2];
-        c.z[this.br + 2 + m] += (1 - a) * tl[1];
+        ctx.z[this.br + modeIndex] += (1 - interpolation) * tail[2];
+        ctx.z[this.br + 2 + modeIndex] += (1 - interpolation) * tail[1];
         continue;
       }
-      const w = this.hist[m].at(c.t - this.hist[m].td);
+      const waves = this.hist[modeIndex].at(ctx.t - this.hist[modeIndex].td);
       // end A sees the wave that left end B one delay ago, and vice versa
-      c.z[this.br + m] += w[1];
-      c.z[this.br + 2 + m] += w[0];
+      ctx.z[this.br + modeIndex] += waves[1];
+      ctx.z[this.br + 2 + modeIndex] += waves[0];
     }
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     if (!this.ok) { this.pinI.fill(0); return; }
-    for (let m = 0; m < 2; m++) { const [w0, w1] = this.waves(c, m); if (c.dc || !this.hist[m].buf.length) this.hist[m].seed(c.t, w0, w1); else this.hist[m].push(c.t, w0, w1); }
-    this.lastT = c.t;
-    const b = this.br, x = c.x;
-    const tie = this.rref > 0 ? (nv(c, this.n[4]) - nv(c, this.n[5])) / this.rref : 0;
-    this.pinI[0] = x[b]; this.pinI[1] = x[b + 1]; this.pinI[2] = x[b + 2]; this.pinI[3] = x[b + 3];
-    this.pinI[4] = -x[b] - x[b + 1] + tie; this.pinI[5] = -x[b + 2] - x[b + 3] - tie;
+    for (let modeIndex = 0; modeIndex < 2; modeIndex++) { const [wave0, wave1] = this.waves(ctx, modeIndex); if (ctx.dc || !this.hist[modeIndex].buf.length) this.hist[modeIndex].seed(ctx.t, wave0, wave1); else this.hist[modeIndex].push(ctx.t, wave0, wave1); }
+    this.lastT = ctx.t;
+    const branchBase = this.br, solution = ctx.x;
+    const referenceCurrent = this.rref > 0 ? (nv(ctx, this.n[4]) - nv(ctx, this.n[5])) / this.rref : 0;
+    this.pinI[0] = solution[branchBase]; this.pinI[1] = solution[branchBase + 1]; this.pinI[2] = solution[branchBase + 2]; this.pinI[3] = solution[branchBase + 3];
+    this.pinI[4] = -solution[branchBase] - solution[branchBase + 1] + referenceCurrent; this.pinI[5] = -solution[branchBase + 2] - solution[branchBase + 3] - referenceCurrent;
   }
-  nextBreakpoint(t: number) { return this.ok ? Math.min(this.hist[0].nextBp(t), this.hist[1].nextBp(t)) : Infinity; }
+  nextBreakpoint(time: number) { return this.ok ? Math.min(this.hist[0].nextBp(time), this.hist[1].nextBp(time)) : Infinity; }
   /** tline.rs step_limit: the shorter mode delay while waves travel */
   maxStep() { return this.ok && (this.hist[0].active(this.lastT) || this.hist[1].active(this.lastT)) ? Math.max(Math.min(this.hist[0].td, this.hist[1].td), TD_WIRE) : Infinity; }
-  save() { return this.hist.map(h => ({ b: h.buf.map(x => x.slice()), bps: h.bps.slice(), ta: h.tActive })); }
-  restore(s: any) {
-    if (!Array.isArray(s) || s.length !== 2) return;
-    s.forEach((q: any, m: number) => { if (q && Array.isArray(q.b)) { this.hist[m].buf = q.b.map((x: number[]) => x.slice()); this.hist[m].bps = q.bps.slice(); this.hist[m].tActive = q.ta; } });
+  save() { return this.hist.map(history => ({ b: history.buf.map(sample => sample.slice()), bps: history.bps.slice(), ta: history.tActive })); }
+  restore(saved: any) {
+    if (!Array.isArray(saved) || saved.length !== 2) return;
+    saved.forEach((historySaved: any, modeIndex: number) => { if (historySaved && Array.isArray(historySaved.b)) { this.hist[modeIndex].buf = historySaved.b.map((sample: number[]) => sample.slice()); this.hist[modeIndex].bps = historySaved.bps.slice(); this.hist[modeIndex].tActive = historySaved.ta; } });
   }
 }
 
@@ -349,8 +349,8 @@ export const DISCRETE: string[] = [];
 /** tline.rs dc_info: A1 to B1, A2 to B2, and refA to refB through rref */
 export function dcGroups(part: BscPart): number[][] | null {
   if (part.type !== 'tline_diff') return null;
-  const rr = pget(part.p ?? {}, 'rref');
-  const g = [[0, 2], [1, 3]];
-  if ((rr ?? 1e-3) > 0) g.push([4, 5]);
-  return g;
+  const referenceResistance = pget(part.p ?? {}, 'rref');
+  const groups = [[0, 2], [1, 3]];
+  if ((referenceResistance ?? 1e-3) > 0) groups.push([4, 5]);
+  return groups;
 }

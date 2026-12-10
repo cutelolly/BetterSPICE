@@ -5,7 +5,7 @@
 import { openDoc } from './adapters';
 import { logActivity, plainFileError, showToast, whileBusy } from '@/state/ui';
 import * as C from '@/state/circuit';
-import { tr, trf } from '@/i18n/tr';
+import { trf } from '@/i18n/tr';
 
 const IMPORTS = /\.(kicad_sch|kicad_pro|schdoc|prjpcb|zip|epro2?|eprj2?|asc|ms1[0-4]|cir|net|sp|spi|spice|ckt|cki)$/i;
 

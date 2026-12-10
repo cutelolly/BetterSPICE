@@ -62,11 +62,11 @@ export function IndPicker({ d, r, a, set, full, libs, onClose, place }: { d: Des
     {libs && !rows.length ? <Note>{tr('No part matches the filters. Widen the L window, the size or the vendors.')}</Note> : null}
   </Card>;
   const detail = <Card title={sel ? <span class="adv-buck-ttl">{sel.q.mpn} <span>{sel.q.vendor}</span></span> : 'Part'} right={sel && !sel.noData ? word(stOf(sel)) : undefined} scroll>
-    {sel ? <IndDetail x={sel} r={r} ta={p.ta} pk={pk} set={set} place={place} onUse={() => { set({ ind: { ...M.indFromLib(sel.q), mpn: sel.q.mpn }, picker: '' }); onClose(); }} /> : <Note>{tr('Pick a row.')}</Note>}
+    {sel ? <IndDetail x={sel} r={r} ta={p.ambientTemperature} pk={pk} set={set} place={place} onUse={() => { set({ ind: { ...M.indFromLib(sel.q), mpn: sel.q.mpn }, picker: '' }); onClose(); }} /> : <Note>{tr('Pick a row.')}</Note>}
   </Card>;
   const plot = <Card title={tr('L vs I(L), top parts')} fit>{libs ? <LibPlot rows={rows} r={r} sel={sel} fill w={compact ? 520 : 700} h={compact ? 260 : 270} /> : null}</Card>;
   const cmp = <Card title={tr('Top 3, curve against the vendor model')} scroll><LibCompare d={d} rows={rows} r={r} compact={compact} place={place} /></Card>;
-  const need = <>{B ? 'Boost' : 'Buck'} {eng(r.vins[0], 'V')} {tr('to')} {eng(r.vins[2], 'V')} {tr('in,')} {eng(p.vout, 'V')} {tr('out,')} {eng(p.ioutMax, 'A')}, {eng(p.fs, 'Hz')} {tr('· L ≥')} <b>{eng(r.lReq, 'H')}</b> {tr('· peak')} <b>{eng(r.wPk.Ipk, 'A')}</b> {tr('full load,')} <b>{eng(r.IpkLim, 'A')}</b> {tr('at the limit · RMS')} <b>{eng(r.ILrmsW, 'A')}</b></>;
+  const need = <>{B ? 'Boost' : 'Buck'} {eng(r.vins[0], 'V')} {tr('to')} {eng(r.vins[2], 'V')} {tr('in,')} {eng(p.outputVoltage, 'V')} {tr('out,')} {eng(p.outputCurrentMax, 'A')}, {eng(p.switchingFrequency, 'Hz')} {tr('· L ≥')} <b>{eng(r.lReq, 'H')}</b> {tr('· peak')} <b>{eng(r.wPk.Ipk, 'A')}</b> {tr('full load,')} <b>{eng(r.IpkLim, 'A')}</b> {tr('at the limit · RMS')} <b>{eng(r.ILrmsW, 'A')}</b></>;
   const right = <span class="adv-hp"><span class="l">{tr('Rank for')}</span><Pills value={pk.prio ?? 'bal'} options={Object.entries(M.PRIO).map(([k, v]) => [k, v.t]) as [string, string][]} onChange={v => set({ 'pick.prio': v })} /></span>;
   return <PickerShell title={tr('Inductor from library')} need={need} right={right} onBack={onClose} filters={filters} table={table} detail={detail} bottomLeft={plot} bottomRight={cmp} />;
 }
@@ -199,7 +199,7 @@ export function RegPicker({ d, r, a, set, full, libs, onClose, place }: { d: Des
   </Card>;
   const checks = <Card title={tr('Chip checks')} scroll>{sel ? <>
     <Checks rows={sel.rows} />
-    <Note>{tr('With')} {sel.q.mpn}{tr(': fs')} {eng(sel.d.p.fs, 'Hz')}{tr(', limit')} {eng(sel.d.p.ilim, 'A')}, {sel.d.rect === 'sync' ? 'synchronous' : 'diode'}, {M.ctlTxt(sel.d.ctl).toLowerCase()}{tr('. Inductor check:')} {sel.ind.bad ? 'fails' : sel.ind.warn ? 'marginal' : 'passes'}.</Note>
+    <Note>{tr('With')} {sel.q.mpn}{tr(': fs')} {eng(sel.d.p.switchingFrequency, 'Hz')}{tr(', limit')} {eng(sel.d.p.currentLimit, 'A')}, {sel.d.rect === 'sync' ? 'synchronous' : 'diode'}, {M.ctlTxt(sel.d.ctl).toLowerCase()}{tr('. Inductor check:')} {sel.ind.bad ? 'fails' : sel.ind.warn ? 'marginal' : 'passes'}.</Note>
   </> : null}</Card>;
   const vref: number | null = sel ? (sel.q.vref ?? (a.rp?.vrefIn?.[sel.q.id] ?? null)) : null;
   const pc = sel ? regPlaceable(sel.q, d.stage, vref) : null;
@@ -212,6 +212,6 @@ export function RegPicker({ d, r, a, set, full, libs, onClose, place }: { d: Des
     {pc?.ok && pc.open.length ? <Note>{tr('Left open:')} {pc.open.join(', ')}{tr('. Set them as the datasheet says.')}</Note> : null}
     <Note>{sel.q.st === 'pspice' ? 'The model is encrypted: Simulate runs it only in PSpice for TI. Without PSpice it does not simulate.' : sel.q.st === 'broken' ? 'The model does not run in ngspice.' : trf("The model loads in ngspice{p0}. This circuit has no tested bench. ngspice may not find the operating point of a vendor switching model: set Start from initial conditions to Yes in Setup (F6), then run a transient past the soft-start (minutes for 2 ms) and check the output.", { p0: sel.q.st === 'converted' ? tr(' after the BetterSPICE conversion') : '' })}{sel.q.avg ? trf(" The averaged model {p0} gives the loop response in seconds.", { p0: sel.q.avg }) : ''} {tr('The live view keeps the ideal-switch stage of the Verify tab.')}</Note>
   </> : null}</Card>;
-  const need = <>{B ? 'Boost' : 'Buck'} {eng(r.vins[0], 'V')} {tr('to')} {eng(r.vins[2], 'V')} {tr('in,')} {eng(p.vout, 'V')} {tr('out,')} {eng(p.ioutMax, 'A')} {tr('· Vin max')} <b>{eng(r.vins[2] * rp.vinM, 'V')}</b> {tr('with margin · peak')} <b>{eng(r.wPk.Ipk, 'A')}</b> {tr('· fs')} <b>{eng(p.fs, 'Hz')}</b></>;
+  const need = <>{B ? 'Boost' : 'Buck'} {eng(r.vins[0], 'V')} {tr('to')} {eng(r.vins[2], 'V')} {tr('in,')} {eng(p.outputVoltage, 'V')} {tr('out,')} {eng(p.outputCurrentMax, 'A')} {tr('· Vin max')} <b>{eng(r.vins[2] * rp.vinM, 'V')}</b> {tr('with margin · peak')} <b>{eng(r.wPk.Ipk, 'A')}</b> {tr('· fs')} <b>{eng(p.switchingFrequency, 'Hz')}</b></>;
   return <PickerShell title={tr('Regulator from library')} need={need} onBack={onClose} filters={filters} table={table} detail={detail} bottomLeft={checks} bottomRight={circuit} />;
 }

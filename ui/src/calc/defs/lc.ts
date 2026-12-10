@@ -10,83 +10,85 @@ import { ladderSketch } from '../lib/sketch';
 import { defaultsLC } from '../adv/lc/data';
 import { tr, trf } from '@/i18n/tr';
 
-const TWO_PI = 2 * Math.PI;
-const parallel = (s: CalcState) => s.c.tab === 'parallel';
+const FULL_TURN_RADIANS = 2 * Math.PI;
+const isParallelTank = (state: CalcState) => state.c.tab === 'parallel';
 
-export function lcSolve(s: CalcState) {
-  const v = { ...s.v };
-  const solve = s.solve ?? 'f';
-  if (solve === 'f') v.f = 1 / (TWO_PI * Math.sqrt(v.l * v.c));
-  else if (solve === 'l') v.l = 1 / ((TWO_PI * v.f) ** 2 * v.c);
-  else v.c = 1 / ((TWO_PI * v.f) ** 2 * v.l);
-  const z0 = Math.sqrt(v.l / v.c), q = parallel(s) ? v.r / z0 : z0 / v.r;
+export function solveLcCircuit(state: CalcState) {
+  const values = { ...state.v };
+  const solveMode = state.solve ?? 'f';
+  if (solveMode === 'f') values.f = 1 / (FULL_TURN_RADIANS * Math.sqrt(values.l * values.c));
+  else if (solveMode === 'l') values.l = 1 / ((FULL_TURN_RADIANS * values.f) ** 2 * values.c);
+  else values.c = 1 / ((FULL_TURN_RADIANS * values.f) ** 2 * values.l);
+  const characteristicImpedance = Math.sqrt(values.l / values.c), qualityFactor = isParallelTank(state) ? values.r / characteristicImpedance : characteristicImpedance / values.r;
   // series RLC, output across R (a band pass); a tank fed through R, output across the tank
-  const els: El[] = parallel(s)
-    ? [{ at: 'series', t: 'R', v: v.r, id: 'R1' }, { at: 'shunt', t: 'L', v: v.l, id: 'L1' }, { at: 'shunt', t: 'C', v: v.c, id: 'C1' }]
-    : [{ at: 'series', t: 'L', v: v.l, id: 'L1' }, { at: 'series', t: 'C', v: v.c, id: 'C1' }, { at: 'shunt', t: 'R', v: v.r, id: 'R1' }];
-  return { v, f0: v.f, z0, q, bw: v.f / q, els };
+  const elements: El[] = isParallelTank(state)
+    ? [{ at: 'series', t: 'R', v: values.r, id: 'R1' }, { at: 'shunt', t: 'L', v: values.l, id: 'L1' }, { at: 'shunt', t: 'C', v: values.c, id: 'C1' }]
+    : [{ at: 'series', t: 'L', v: values.l, id: 'L1' }, { at: 'series', t: 'C', v: values.c, id: 'C1' }, { at: 'shunt', t: 'R', v: values.r, id: 'R1' }];
+  return { v: values, f0: values.f, z0: characteristicImpedance, q: qualityFactor, bw: values.f / qualityFactor, els: elements };
 }
+/** @deprecated Use solveLcCircuit. */
+export const lcSolve = solveLcCircuit;
 
-function solve(s: CalcState): Solved {
-  const x = lcSolve(s);
+function solve(state: CalcState): Solved {
+  const result = solveLcCircuit(state);
   const warnings: string[] = [];
-  if (x.q < 0.5) warnings.push(`Q is ${x.q.toPrecision(2)}, below 0.5: the circuit is overdamped and shows no peak.`);
+  if (result.q < 0.5) warnings.push(`Q is ${result.q.toPrecision(2)}, below 0.5: the circuit is overdamped and shows no peak.`);
   return {
-    v: x.v,
+    v: result.v,
     outputs: [
-      { label: 'Resonance f0', value: x.f0, unit: 'Hz', accent: true },
-      { label: 'Characteristic Z0', value: x.z0, unit: 'Ω' },
-      { label: 'Q', value: x.q, unit: '', digits: 3 },
-      { label: 'Bandwidth (−3 dB)', value: x.bw, unit: 'Hz' },
+      { label: 'Resonance f0', value: result.f0, unit: 'Hz', accent: true },
+      { label: 'Characteristic Z0', value: result.z0, unit: 'Ω' },
+      { label: 'Q', value: result.q, unit: '', digits: 3 },
+      { label: 'Bandwidth (−3 dB)', value: result.bw, unit: 'Hz' },
     ],
     warnings,
-    notes: [parallel(s) ? 'The tank is fed through R, so R sets its Q (R across an ideal tank does the same).' : 'Series resonance: the output is taken across R, so the plot is a band pass that peaks at f0.'],
-    extra: x,
+    notes: [isParallelTank(state) ? 'The tank is fed through R, so R sets its Q (R across an ideal tank does the same).' : 'Series resonance: the output is taken across R, so the plot is a band pass that peaks at f0.'],
+    extra: result,
   };
 }
 
-function visuals(_s: CalcState, r: Solved): Visual[] {
-  const x = r.extra as ReturnType<typeof lcSolve>;
-  if (!(x.f0 > 0) || !isFinite(x.f0)) return [];
-  const span = Math.max(10, Math.min(1000, 20 / Math.min(x.q, 20) * 10));
+function visuals(_state: CalcState, solved: Solved): Visual[] {
+  const result = solved.extra as ReturnType<typeof solveLcCircuit>;
+  if (!(result.f0 > 0) || !isFinite(result.f0)) return [];
+  const frequencySpan = Math.max(10, Math.min(1000, 20 / Math.min(result.q, 20) * 10));
   return [
-    { kind: 'schematic', title: 'Circuit', ...ladderSketch(x.els, { source: { kind: 'sine', label: 'V1', value: 'AC 1 V' } }) },
+    { kind: 'schematic', title: 'Circuit', ...ladderSketch(result.els, { source: { kind: 'sine', label: 'V1', value: 'AC 1 V' } }) },
     {
-      kind: 'bode', title: 'Response', fStart: x.f0 / span, fStop: x.f0 * span, minDb: -60,
-      h: f => ladderH(x.els, 0, Infinity, f),
-      markers: [{ f: x.f0, label: `f0 ${eng(x.f0, 'Hz')}` }, ...(x.q > 0.6 ? [{ f: x.f0 * (Math.sqrt(1 + 1 / (4 * x.q * x.q)) - 1 / (2 * x.q)), label: '' }, { f: x.f0 * (Math.sqrt(1 + 1 / (4 * x.q * x.q)) + 1 / (2 * x.q)), label: `BW ${eng(x.bw, 'Hz')}` }] : [])],
+      kind: 'bode', title: 'Response', fStart: result.f0 / frequencySpan, fStop: result.f0 * frequencySpan, minDb: -60,
+      h: frequency => ladderH(result.els, 0, Infinity, frequency),
+      markers: [{ f: result.f0, label: `f0 ${eng(result.f0, 'Hz')}` }, ...(result.q > 0.6 ? [{ f: result.f0 * (Math.sqrt(1 + 1 / (4 * result.q * result.q)) - 1 / (2 * result.q)), label: '' }, { f: result.f0 * (Math.sqrt(1 + 1 / (4 * result.q * result.q)) + 1 / (2 * result.q)), label: `BW ${eng(result.bw, 'Hz')}` }] : [])],
     },
   ];
 }
 
-function placeOps(_s: CalcState, r: Solved, ctx: CalcContext): Op[] {
-  const x = r.extra as ReturnType<typeof lcSolve>;
-  return ladderOps({ source: { id: 'V1', type: 'vsin', p: { amp: 1, freq: +x.f0.toPrecision(6) } }, els: x.els }, ctx.placeAt);
+function placeOps(_state: CalcState, solved: Solved, context: CalcContext): Op[] {
+  const result = solved.extra as ReturnType<typeof solveLcCircuit>;
+  return ladderOps({ source: { id: 'V1', type: 'vsin', p: { amp: 1, freq: +result.f0.toPrecision(6) } }, els: result.els }, context.placeAt);
 }
 const actions: CalcAction[] = [
   { id: 'place', label: 'Place as circuit', primary: true, ops: placeOps, open: { view: 'schematic', note: 'Placed the resonant circuit (L1, C1, R1) with source V1 and probes IN and OUT.' } },
   {
     id: 'ac', label: 'Place and run AC analysis', ops: placeOps,
-    open: (_s, r) => {
-      const x = r.extra as ReturnType<typeof lcSolve>, span = Math.max(10, Math.min(1000, 200 / Math.min(x.q, 20)));
+    open: (_state, solved) => {
+      const result = solved.extra as ReturnType<typeof solveLcCircuit>, frequencySpan = Math.max(10, Math.min(1000, 200 / Math.min(result.q, 20)));
       return {
         view: 'split',
-        analysis: { kind: 'ac', args: { source: 'V1', fStart: +(x.f0 / span).toPrecision(4), fStop: +(x.f0 * span).toPrecision(4), ppd: 200 } },
+        analysis: { kind: 'ac', args: { source: 'V1', fStart: +(result.f0 / frequencySpan).toPrecision(4), fStop: +(result.f0 * frequencySpan).toPrecision(4), ppd: 200 } },
         // at resonance the reactances cancel: the gain is 0 dB and the phase 0 degrees at f0
         measurements: [
-          { name: 'Resonance gain at f0', kind: 'gain', signal: 'V(OUT)', args: { at: +x.f0.toPrecision(6) }, min: -0.05, max: 0.05 },
-          { name: 'Resonance phase at f0', kind: 'phase', signal: 'V(OUT)', args: { at: +x.f0.toPrecision(6) }, min: -1, max: 1 },
+          { name: 'Resonance gain at f0', kind: 'gain', signal: 'V(OUT)', args: { at: +result.f0.toPrecision(6) }, min: -0.05, max: 0.05 },
+          { name: 'Resonance phase at f0', kind: 'phase', signal: 'V(OUT)', args: { at: +result.f0.toPrecision(6) }, min: -1, max: 1 },
         ],
-        note: trf('Placed the resonant circuit and ran the AC analysis. At f0 = {f0} the gain must be 0 dB and the phase 0 degrees.', { f0: eng(x.f0, 'Hz') }),
+        note: trf('Placed the resonant circuit and ran the AC analysis. At f0 = {f0} the gain must be 0 dB and the phase 0 degrees.', { f0: eng(result.f0, 'Hz') }),
       };
     },
   },
   {
-    id: 'apply', label: (_s, ctx) => { const l = ctx.selection.find(p => p.type === 'ind'), c = ctx.selection.find(p => p.type === 'cap'); return l && c ? trf('Apply to selected parts ({ids})', { ids: `${l.id}, ${c.id}` }) : tr('Apply to selected parts'); },
-    when: (_s, ctx) => ctx.selection.some(p => p.type === 'ind') && ctx.selection.some(p => p.type === 'cap'),
-    ops: (_s, r, ctx) => {
-      const x = r.extra as ReturnType<typeof lcSolve>, l = ctx.selection.find(p => p.type === 'ind')!, c = ctx.selection.find(p => p.type === 'cap')!;
-      return [{ op: 'set', id: l.id, key: 'l', value: +x.v.l.toPrecision(6) }, { op: 'set', id: c.id, key: 'c', value: +x.v.c.toPrecision(6) }];
+    id: 'apply', label: (_state, context) => { const selectedInductor = context.selection.find(part => part.type === 'ind'), selectedCapacitor = context.selection.find(part => part.type === 'cap'); return selectedInductor && selectedCapacitor ? trf('Apply to selected parts ({ids})', { ids: `${selectedInductor.id}, ${selectedCapacitor.id}` }) : tr('Apply to selected parts'); },
+    when: (_state, context) => context.selection.some(part => part.type === 'ind') && context.selection.some(part => part.type === 'cap'),
+    ops: (_state, solved, context) => {
+      const result = solved.extra as ReturnType<typeof solveLcCircuit>, selectedInductor = context.selection.find(part => part.type === 'ind')!, selectedCapacitor = context.selection.find(part => part.type === 'cap')!;
+      return [{ op: 'set', id: selectedInductor.id, key: 'l', value: +result.v.l.toPrecision(6) }, { op: 'set', id: selectedCapacitor.id, key: 'c', value: +result.v.c.toPrecision(6) }];
     },
   },
 ];
@@ -105,12 +107,12 @@ const def: CalcDef = {
   ],
   solveDefault: 'f',
   solve, visuals, actions,
-  formulas: s => ({
-    title: parallel(s) ? 'Parallel tank' : 'Series resonance',
+  formulas: state => ({
+    title: isParallelTank(state) ? 'Parallel tank' : 'Series resonance',
     items: [
       { lhs: 'f<sub>0</sub>', num: '1', den: '2π√(LC)' },
       { lhs: 'Z<sub>0</sub>', num: '√L', den: '√C' },
-      parallel(s) ? { lhs: 'Q', num: 'R', den: 'Z<sub>0</sub>' } : { lhs: 'Q', num: 'Z<sub>0</sub>', den: 'R' },
+      isParallelTank(state) ? { lhs: 'Q', num: 'R', den: 'Z<sub>0</sub>' } : { lhs: 'Q', num: 'Z<sub>0</sub>', den: 'R' },
       { lhs: 'BW', num: 'f<sub>0</sub>', den: 'Q' },
     ],
   }),
@@ -123,9 +125,9 @@ const def: CalcDef = {
   related: ['reactance', 'filter', 'tau', 'atten'],
   source: 'Second-order resonance: textbook formulas (any circuit theory text, e.g. Hayt and Kemmerly). The plot is the response of the circuit placed by the buttons.',
   suggest: (sel): CalcSuggestion | null => {
-    const L = sel.find(p => p.type === 'ind'), C = sel.find(p => p.type === 'cap');
-    const l = +L?.p?.l, c = +C?.p?.c;
-    if (L && C && l > 0 && c > 0) return { why: trf('{l} {lv} and {c} {cv} selected: resonance at {f}', { l: L.id, lv: eng(l, 'H'), c: C.id, cv: eng(c, 'F'), f: eng(1 / (TWO_PI * Math.sqrt(l * c)), 'Hz') }), v: { l, c }, solve: 'f', parts: [L.id, C.id] };
+    const selectedInductor = sel.find(part => part.type === 'ind'), selectedCapacitor = sel.find(part => part.type === 'cap');
+    const inductance = +selectedInductor?.p?.l, capacitance = +selectedCapacitor?.p?.c;
+    if (selectedInductor && selectedCapacitor && inductance > 0 && capacitance > 0) return { why: trf('{l} {lv} and {c} {cv} selected: resonance at {f}', { l: selectedInductor.id, lv: eng(inductance, 'H'), c: selectedCapacitor.id, cv: eng(capacitance, 'F'), f: eng(1 / (FULL_TURN_RADIANS * Math.sqrt(inductance * capacitance)), 'Hz') }), v: { l: inductance, c: capacitance }, solve: 'f', parts: [selectedInductor.id, selectedCapacitor.id] };
     return null;
   },
 };

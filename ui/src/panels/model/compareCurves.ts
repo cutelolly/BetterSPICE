@@ -41,7 +41,7 @@ const pos = (v: number | undefined, d: number) => (v !== undefined && isFinite(v
 const logspace = (a: number, b: number, n: number) => Array.from({ length: n }, (_, i) => a * Math.pow(b / a, i / (n - 1)));
 
 /** One model's line and dots on a chart. `params`: its live-view parameters; `m`: its stored bench results. */
-export function seriesFor(chart: ChartSpec, kind: string, params: P | undefined, m: M): Series {
+export function seriesFor(chart: ChartSpec, _kind: string, params: P | undefined, m: M): Series {
   const p = params ?? {};
   switch (chart.id) {
     case 'iv': return diodeIV(p, m);

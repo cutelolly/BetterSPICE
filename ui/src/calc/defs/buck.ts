@@ -10,130 +10,325 @@
 import { register, type AdvLink, type AdvState, type CalcDef, type CalcOpen, type CalcState, type Solved, type Visual, type CalcContext } from '../types';
 import { tr, trf } from '@/i18n/tr';
 import type { Op } from '../../editor/docops';
+import { normalizeBuckValues, normalizeBuckCallValues, normalizeAdvancedBuckState } from '../adv/buck/keys';
+export { normalizeBuckValues, normalizeAdvancedBuckState } from '../adv/buck/keys';
 
 type Pt = [number, number];
 const E12 = [1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
-const stdValues = (x: number) => { const out: number[] = []; const d0 = Math.floor(Math.log10(x)) - 1; for (let d = d0; d <= d0 + 3; d++) for (const k of E12) out.push(+(k * 10 ** d).toPrecision(3)); return out; };
+/** 返回覆盖常用数量级的 E12 标称值。 */
+function standardE12Values(value: number): number[] {
+  const values: number[] = [];
+  const lowestExponent = Math.floor(Math.log10(value)) - 1;
+  for (let exponent = lowestExponent; exponent <= lowestExponent + 3; exponent++) {
+    for (const coefficient of E12) values.push(+(coefficient * 10 ** exponent).toPrecision(3));
+  }
+  return values;
+}
 /** the next E6 inductor value at or above x (3 % slack): power inductors come mostly in E6 steps (1, 1.5, 2.2, 3.3, 4.7,
  *  6.8), so an E12 value may not exist, and rounding down puts the ripple above the target */
 const E6 = [1.0, 1.5, 2.2, 3.3, 4.7, 6.8];
-export function indStd(x: number): number {
-  if (!(x > 0) || !isFinite(x)) return x;
-  const d = Math.floor(Math.log10(x));
+export function nearestStandardInductance(inductance: number): number {
+  if (!(inductance > 0) || !isFinite(inductance)) return inductance;
+  const decade = Math.floor(Math.log10(inductance));
   let best = Infinity;
-  for (const e of [d - 1, d, d + 1]) for (const k of E6) { const v = +(k * 10 ** e).toPrecision(3); if (v >= x * 0.97 && v < best) best = v; }
+  for (const exponent of [decade - 1, decade, decade + 1]) {
+    for (const coefficient of E6) {
+      const candidate = +(coefficient * 10 ** exponent).toPrecision(3);
+      // 允许 3% 下限裕量，避免 E6 标称值因舍入而低于目标纹波要求。
+      if (candidate >= inductance * 0.97 && candidate < best) best = candidate;
+    }
+  }
   return best;
 }
-const stdAtLeast = (x: number) => !(x > 0) || !isFinite(x) ? x : stdValues(x).find(v => v >= x * (1 - 1e-9)) ?? x;
+
+/** @deprecated 使用 nearestStandardInductance。 */
+export const indStd = nearestStandardInductance;
+const smallestStandardCapacitanceAtLeast = (capacitance: number) =>
+  !(capacitance > 0) || !isFinite(capacitance)
+    ? capacitance
+    : standardE12Values(capacitance).find(candidate => candidate >= capacitance * (1 - 1e-9)) ?? capacitance;
 const PREFIX: [number, string][] = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'u'], [1e-9, 'n'], [1e-12, 'p']];
-function fmt(v: number, unit = ''): string {
-  if (!isFinite(v)) return '-';
-  if (v === 0) return '0 ' + unit;
-  const a = Math.abs(v);
-  const [m, p] = PREFIX.find(([k]) => a >= k * 0.9995) ?? PREFIX[PREFIX.length - 1];
-  return `${+(v / m).toPrecision(3)} ${p}${unit}`;
+function formatEngineeringValue(value: number, unit = ''): string {
+  if (!isFinite(value)) return '-';
+  if (value === 0) return `0 ${unit}`;
+  const magnitude = Math.abs(value);
+  const [scale, prefix] = PREFIX.find(([threshold]) => magnitude >= threshold * 0.9995) ?? PREFIX[PREFIX.length - 1];
+  return `${+(value / scale).toPrecision(3)} ${prefix}${unit}`;
 }
 
-/** The power-stage numbers of a buck (boost: false) or boost for given values. Pure, tested against the TI notes. */
-export const dutyOf = (boost: boolean, vin: number, vout: number, eta = 1, vd = 0) => boost ? 1 - eta * vin / (vout + vd) : (vout + vd) / (eta * vin + vd);
-export function stage(boost: boolean, vin: number, vout: number, iout: number, fs: number, eta: number, l: number, vd = 0) {
-  const d = dutyOf(boost, vin, vout, eta, vd);
-  const iavg = boost ? iout / (1 - d) : iout;                       // average inductor current
-  const dil = boost ? vin * d / (fs * l) : (vin - vout) * d / (fs * l);
-  const ipk = iavg + dil / 2;
-  const imin = iavg - dil / 2;
-  // output current below which the stage runs in DCM
-  const icrit = boost ? (1 - d) * dil / 2 : dil / 2;
-  return { d, iavg, dil, ipk, imin, icrit };
-}
-/** inductance for a ripple current dIL (A) */
-export const inductorFor = (boost: boolean, vin: number, vout: number, fs: number, dil: number, eta = 1, vd = 0) =>
-  (boost ? vin : vin - vout) * dutyOf(boost, vin, vout, eta, vd) / (fs * dil);
-/** smallest output capacitor for a peak-to-peak ripple dv with the ESR term; Infinity when the ESR alone is too much */
-export function capacitorFor(boost: boolean, iout: number, d: number, fs: number, dil: number, ipk: number, dv: number, esr: number) {
-  const dvc = dv - esr * (boost ? ipk : dil);
-  if (dvc <= 0) return Infinity;
-  return boost ? iout * d / (fs * dvc) : dil / (8 * fs * dvc);
-}
-/** the datasheet ripple of a given capacitor: capacitor term plus ESR term (the worst case sum of SLVA477 / SLVA372) */
-export const rippleVoltage = (boost: boolean, iout: number, d: number, fs: number, dil: number, ipk: number, c: number, esr: number) =>
-  (boost ? iout * d / (fs * c) + esr * ipk : dil / (8 * fs * c) + esr * dil);
-/** the peak-to-peak output ripple of the actual waveform: the capacitor current integrated over one period plus the ESR
- *  step. The capacitor term peaks where the current crosses zero and the ESR term at the current peaks, so this is a
- *  little under the sum above. Used for the number the placed circuit shows. */
-export function rippleWave(boost: boolean, iout: number, d: number, fs: number, imin: number, ipk: number, c: number, esr: number) {
-  const N = 4000, T = 1 / fs, dt = T / N, ton = d * T;
-  const ic = (t: number) => boost ? (t < ton ? -iout : ipk + (imin - ipk) * (t - ton) / (T - ton) - iout) : (t < ton ? imin + (ipk - imin) * t / ton : ipk + (imin - ipk) * (t - ton) / (T - ton)) - iout;
-  let vc = 0, lo = Infinity, hi = -Infinity;
-  for (let k = 0; k < N; k++) { const t = (k + 0.5) * dt, i = ic(t); vc += i * dt / c; const v = vc + esr * i; lo = Math.min(lo, v); hi = Math.max(hi, v); }
-  return hi - lo;
+/** Buck/Boost 在指定输入、输出和效率下的占空比；二极管压降按输出侧整流损耗处理。 */
+export function calculateDutyCycle(
+  boostConverter: boolean,
+  inputVoltage: number,
+  outputVoltage: number,
+  efficiency = 1,
+  diodeForwardVoltage = 0,
+): number {
+  return boostConverter
+    ? 1 - efficiency * inputVoltage / (outputVoltage + diodeForwardVoltage)
+    : (outputVoltage + diodeForwardVoltage) / (efficiency * inputVoltage + diodeForwardVoltage);
 }
 
-function solve(s: CalcState): Solved {
-  const boost = s.c.tab === 'boost';
-  const { vin, vout, iout, fs } = s.v, eta = Math.min(Math.max(s.v.eff, 10), 100) / 100, esr = s.v.esr, dv = s.v.dv;
-  const v: Record<string, number> = { ...s.v };
+export interface PowerStageOperatingPoint {
+  dutyCycle: number;
+  averageInductorCurrent: number;
+  rippleCurrent: number;
+  peakInductorCurrent: number;
+  minimumInductorCurrent: number;
+  criticalLoadCurrent: number;
+}
+
+/** 计算电感电流的平均值、纹波、峰值、谷值和 CCM/DCM 临界负载电流。 */
+export function calculatePowerStage(
+  boostConverter: boolean,
+  inputVoltage: number,
+  outputVoltage: number,
+  outputCurrent: number,
+  switchingFrequency: number,
+  efficiency: number,
+  inductance: number,
+  diodeForwardVoltage = 0,
+): PowerStageOperatingPoint {
+  const dutyCycle = calculateDutyCycle(boostConverter, inputVoltage, outputVoltage, efficiency, diodeForwardVoltage);
+  const averageInductorCurrent = boostConverter ? outputCurrent / (1 - dutyCycle) : outputCurrent;
+  const rippleCurrent = boostConverter
+    ? inputVoltage * dutyCycle / (switchingFrequency * inductance)
+    : (inputVoltage - outputVoltage) * dutyCycle / (switchingFrequency * inductance);
+  const peakInductorCurrent = averageInductorCurrent + rippleCurrent / 2;
+  const minimumInductorCurrent = averageInductorCurrent - rippleCurrent / 2;
+  const criticalLoadCurrent = boostConverter
+    ? (1 - dutyCycle) * rippleCurrent / 2
+    : rippleCurrent / 2;
+  return { dutyCycle, averageInductorCurrent, rippleCurrent, peakInductorCurrent, minimumInductorCurrent, criticalLoadCurrent };
+}
+
+/** @deprecated 使用 calculateDutyCycle。 */
+export const dutyOf = calculateDutyCycle;
+/** 旧测试/高级视图使用的工作点结构；新代码请使用 calculatePowerStage。 */
+export function stage(
+  boostConverter: boolean,
+  inputVoltage: number,
+  outputVoltage: number,
+  outputCurrent: number,
+  switchingFrequency: number,
+  efficiency: number,
+  inductance: number,
+  diodeForwardVoltage = 0,
+): PowerStageOperatingPoint & { d: number; iavg: number; dil: number; ipk: number; imin: number; icrit: number } {
+  const point = calculatePowerStage(boostConverter, inputVoltage, outputVoltage, outputCurrent, switchingFrequency, efficiency, inductance, diodeForwardVoltage);
+  return {
+    ...point,
+    d: point.dutyCycle, iavg: point.averageInductorCurrent, dil: point.rippleCurrent,
+    ipk: point.peakInductorCurrent, imin: point.minimumInductorCurrent, icrit: point.criticalLoadCurrent,
+  };
+}
+
+/** 按目标电感纹波电流计算所需电感量（H）。 */
+export function calculateRequiredInductance(
+  boostConverter: boolean,
+  inputVoltage: number,
+  outputVoltage: number,
+  switchingFrequency: number,
+  rippleCurrent: number,
+  efficiency = 1,
+  diodeForwardVoltage = 0,
+): number {
+  const onVoltage = boostConverter ? inputVoltage : inputVoltage - outputVoltage;
+  return onVoltage * calculateDutyCycle(boostConverter, inputVoltage, outputVoltage, efficiency, diodeForwardVoltage)
+    / (switchingFrequency * rippleCurrent);
+}
+
+/** @deprecated 使用 calculateRequiredInductance。 */
+export const inductorFor = calculateRequiredInductance;
+
+/** 满足允许纹波（含 ESR 项）的最小输出电容；ESR 单独超限时返回 Infinity。 */
+export function calculateMinimumOutputCapacitance(
+  boostConverter: boolean,
+  outputCurrent: number,
+  dutyCycle: number,
+  switchingFrequency: number,
+  rippleCurrent: number,
+  peakInductorCurrent: number,
+  allowedRippleVoltage: number,
+  capacitorEsr: number,
+): number {
+  const capacitorRippleBudget = allowedRippleVoltage - capacitorEsr * (boostConverter ? peakInductorCurrent : rippleCurrent);
+  if (capacitorRippleBudget <= 0) return Infinity;
+  return boostConverter
+    ? outputCurrent * dutyCycle / (switchingFrequency * capacitorRippleBudget)
+    : rippleCurrent / (8 * switchingFrequency * capacitorRippleBudget);
+}
+
+/** @deprecated 使用 calculateMinimumOutputCapacitance。 */
+export const capacitorFor = calculateMinimumOutputCapacitance;
+
+/** 数据手册最坏情况纹波：电容充放电项与 ESR 项之和（TI SLVA477 / SLVA372）。 */
+export function calculateWorstCaseRippleVoltage(
+  boostConverter: boolean,
+  outputCurrent: number,
+  dutyCycle: number,
+  switchingFrequency: number,
+  rippleCurrent: number,
+  peakInductorCurrent: number,
+  capacitance: number,
+  capacitorEsr: number,
+): number {
+  return boostConverter
+    ? outputCurrent * dutyCycle / (switchingFrequency * capacitance) + capacitorEsr * peakInductorCurrent
+    : rippleCurrent / (8 * switchingFrequency * capacitance) + capacitorEsr * rippleCurrent;
+}
+
+/** @deprecated 使用 calculateWorstCaseRippleVoltage。 */
+export const rippleVoltage = calculateWorstCaseRippleVoltage;
+/**
+ * 实际电容电流波形的峰峰值纹波电压。
+ *
+ * 一个周期内电感电流只有上升、下降两段直线；电容电荷是时间的二次函数，ESR 项是一次函数。
+ * 因此极值只可能出现在分段端点，或导数 iC/C + ESR·di/dt = 0 的零点。直接求这些候选点，
+ * 既没有固定 4000 步采样的量化误差，也避免每次求解执行数千次循环。
+ */
+export function calculateWaveformRippleVoltage(
+  boost: boolean,
+  outputCurrent: number,
+  dutyCycle: number,
+  switchingFrequency: number,
+  minimumInductorCurrent: number,
+  peakInductorCurrent: number,
+  capacitance: number,
+  capacitorEsr: number,
+): number {
+  if (!(switchingFrequency > 0) || !(capacitance > 0) || !(dutyCycle > 0) || !(dutyCycle < 1)) return NaN;
+  const period = 1 / switchingFrequency;
+  const onDuration = dutyCycle * period;
+  const offDuration = period - onDuration;
+  // Boost 导通时输出电容单独向负载供电；关断时电感电流减去负载电流给电容充电。
+  const onCurrentStart = (boost ? 0 : minimumInductorCurrent) - outputCurrent;
+  const onCurrentEnd = (boost ? 0 : peakInductorCurrent) - outputCurrent;
+  const offCurrentStart = peakInductorCurrent - outputCurrent;
+  const offCurrentEnd = minimumInductorCurrent - outputCurrent;
+
+  let capacitorCharge = 0;
+  let minimumVoltage = Infinity;
+  let maximumVoltage = -Infinity;
+  const consider = (charge: number, current: number) => {
+    const voltage = charge / capacitance + capacitorEsr * current;
+    minimumVoltage = Math.min(minimumVoltage, voltage);
+    maximumVoltage = Math.max(maximumVoltage, voltage);
+  };
+  const integrateSegment = (duration: number, currentStart: number, currentEnd: number) => {
+    const slope = (currentEnd - currentStart) / duration;
+    consider(capacitorCharge, currentStart);
+    // 段内导数零点：i(t)/C + ESR·slope = 0。
+    if (slope !== 0) {
+      const currentAtExtremum = -capacitorEsr * capacitance * slope;
+      const elapsed = (currentAtExtremum - currentStart) / slope;
+      if (elapsed > 0 && elapsed < duration) {
+        const chargeAtExtremum = capacitorCharge + currentStart * elapsed + 0.5 * slope * elapsed * elapsed;
+        consider(chargeAtExtremum, currentAtExtremum);
+      }
+    }
+    capacitorCharge += duration * (currentStart + currentEnd) / 2;
+    consider(capacitorCharge, currentEnd);
+  };
+  integrateSegment(onDuration, onCurrentStart, onCurrentEnd);
+  integrateSegment(offDuration, offCurrentStart, offCurrentEnd);
+  return maximumVoltage - minimumVoltage;
+}
+
+/** @deprecated 保留给旧脚本的短名称；内部请使用 calculateWaveformRippleVoltage。 */
+export const rippleWave = calculateWaveformRippleVoltage;
+
+function solve(state: CalcState): Solved {
+  const isBoostConverter = state.c.tab === 'boost';
+  const inputVoltage = state.v.inputVoltage;
+  const outputVoltage = state.v.outputVoltage;
+  const outputCurrent = state.v.outputCurrent;
+  const switchingFrequency = state.v.switchingFrequency;
+  const efficiency = Math.min(Math.max(state.v.efficiencyPercent, 10), 100) / 100;
+  const capacitorEsr = state.v.capacitorEsr;
+  const allowedRipple = state.v.allowedRippleVoltage;
+  const solvedValues: Record<string, number> = { ...state.v };
   const warnings: string[] = [];
-  if (boost ? vout <= vin : vout >= vin) {
-    warnings.push(boost ? 'A boost stage needs an output voltage above the input. Raise the output or lower the input.' : 'A buck stage needs an output voltage below the input. Lower the output or raise the input.');
-    return { v, outputs: [], warnings, extra: { bad: true } };
+  if (isBoostConverter ? outputVoltage <= inputVoltage : outputVoltage >= inputVoltage) {
+    warnings.push(isBoostConverter ? 'A boost stage needs an output voltage above the input. Raise the output or lower the input.' : 'A buck stage needs an output voltage below the input. Lower the output or raise the input.');
+    return { v: solvedValues, outputs: [], warnings, extra: { bad: true } };
   }
-  const vd = s.c.rect === 'diode' ? s.v.vd : 0;
-  const d0 = dutyOf(boost, vin, vout, eta, vd);
-  if (d0 >= 0.95) warnings.push(trf('Duty is {d} %, above 95 %. Controllers cannot make an off-time that short, and losses limit the step-up. Lower the step-up ratio or use two stages.', { d: +(d0 * 100).toPrecision(3) }));
-  const iavg0 = boost ? iout / (1 - d0) : iout;
-  let l: number;
-  if (s.solve === 'l') { l = inductorFor(boost, vin, vout, fs, s.v.ripple / 100 * iavg0, eta, vd); v.l = l; } else l = s.v.l;
-  const lStd = indStd(l);
-  const useL = s.solve === 'l' ? lStd : l;
-  const st = stage(boost, vin, vout, iout, fs, eta, useL, vd);
-  v.ripple = st.dil / st.iavg * 100;
-  const cMin = capacitorFor(boost, iout, st.d, fs, st.dil, st.ipk, dv, esr);
-  const cStd = isFinite(cMin) ? stdAtLeast(cMin) : Infinity;
-  const dvAct = isFinite(cStd) ? rippleWave(boost, iout, st.d, fs, st.imin, st.ipk, cStd, esr) : NaN;
-  const dvSum = isFinite(cStd) ? rippleVoltage(boost, iout, st.d, fs, st.dil, st.ipk, cStd, esr) : NaN;
-  // below the boundary a diode stage goes discontinuous; a synchronous stage in forced PWM stays in CCM with the
-  // inductor current going negative (TI SLVA057 2.2, Erickson and Maksimovic ch. 5): the placed circuit does that
-  const below = iout < st.icrit, sync = s.c.rect !== 'diode', dcm = below && !sync;
-  if (!isFinite(cMin)) warnings.push(trf('ESR ripple alone is {ripple}, over the {allowed} allowed. Use a capacitor with lower ESR or allow more ripple.', { ripple: fmt(esr * (boost ? st.ipk : st.dil), 'V'), allowed: fmt(dv, 'V') }));
-  if (dcm) warnings.push(trf('Load current {iout} is below the CCM boundary of {icrit}. The stage runs in discontinuous mode and the duty and ripple equations do not hold. Raise the inductance or the frequency.', { iout: fmt(iout, 'A'), icrit: fmt(st.icrit, 'A') }));
-  else if (below) warnings.push(trf('Load current {iout} is below the CCM boundary of {icrit}. With a synchronous switch in forced PWM the inductor current goes negative to {imin} and the stage stays in CCM. The light-load loss stays high. Raise the inductance or the frequency, or use diode emulation.', { iout: fmt(iout, 'A'), icrit: fmt(st.icrit, 'A'), imin: fmt(st.imin, 'A') }));
-  else if (st.dil / st.iavg > 1.2) warnings.push(trf('Ripple current is {p} % of the average current. The CCM boundary is at {b} % of the load, so light loads {what}. Raise the inductance.', { p: Math.round(st.dil / st.iavg * 100), b: Math.round(st.icrit / iout * 100), what: sync ? tr('drive the inductor current negative') : tr('go discontinuous') }));
-  else if (st.dil / st.iavg < 0.1) warnings.push('Ripple current is under 10 %, which needs a large inductor. 20 to 40 % is usual.');
-  if (eta < 1) warnings.push('The duty includes the efficiency set above, so it is a little above the ideal ratio.');
+  const diodeForwardVoltage = state.c.rect === 'diode' ? state.v.diodeForwardVoltage : 0;
+  const initialDutyCycle = calculateDutyCycle(isBoostConverter, inputVoltage, outputVoltage, efficiency, diodeForwardVoltage);
+  if (initialDutyCycle >= 0.95) warnings.push(trf('Duty is {d} %, above 95 %. Controllers cannot make an off-time that short, and losses limit the step-up. Lower the step-up ratio or use two stages.', { d: +(initialDutyCycle * 100).toPrecision(3) }));
+  const initialAverageInductorCurrent = isBoostConverter ? outputCurrent / (1 - initialDutyCycle) : outputCurrent;
+  let inductance: number;
+  if (state.solve === 'inductance') {
+    inductance = calculateRequiredInductance(isBoostConverter, inputVoltage, outputVoltage, switchingFrequency, state.v.ripplePercent / 100 * initialAverageInductorCurrent, efficiency, diodeForwardVoltage);
+    solvedValues.inductance = inductance;
+  } else inductance = state.v.inductance;
+  const standardInductance = nearestStandardInductance(inductance);
+  const usedInductance = state.solve === 'inductance' ? standardInductance : inductance;
+  const operatingPoint = calculatePowerStage(isBoostConverter, inputVoltage, outputVoltage, outputCurrent, switchingFrequency, efficiency, usedInductance, diodeForwardVoltage);
+  solvedValues.ripplePercent = operatingPoint.rippleCurrent / operatingPoint.averageInductorCurrent * 100;
+  const minimumCapacitance = calculateMinimumOutputCapacitance(isBoostConverter, outputCurrent, operatingPoint.dutyCycle, switchingFrequency, operatingPoint.rippleCurrent, operatingPoint.peakInductorCurrent, allowedRipple, capacitorEsr);
+  const standardCapacitance = isFinite(minimumCapacitance) ? smallestStandardCapacitanceAtLeast(minimumCapacitance) : Infinity;
+  const actualRipple = isFinite(standardCapacitance) ? calculateWaveformRippleVoltage(isBoostConverter, outputCurrent, operatingPoint.dutyCycle, switchingFrequency, operatingPoint.minimumInductorCurrent, operatingPoint.peakInductorCurrent, standardCapacitance, capacitorEsr) : NaN;
+  const worstCaseRipple = isFinite(standardCapacitance) ? calculateWorstCaseRippleVoltage(isBoostConverter, outputCurrent, operatingPoint.dutyCycle, switchingFrequency, operatingPoint.rippleCurrent, operatingPoint.peakInductorCurrent, standardCapacitance, capacitorEsr) : NaN;
+  // 轻载边界：二极管方案进入 DCM；强制 PWM 同步方案可保持 CCM，但电感电流会反向。
+  const belowCriticalLoad = outputCurrent < operatingPoint.criticalLoadCurrent;
+  const synchronousRectifier = state.c.rect !== 'diode';
+  const discontinuousMode = belowCriticalLoad && !synchronousRectifier;
+  if (!isFinite(minimumCapacitance)) warnings.push(trf('ESR ripple alone is {ripple}, over the {allowed} allowed. Use a capacitor with lower ESR or allow more ripple.', { ripple: formatEngineeringValue(capacitorEsr * (isBoostConverter ? operatingPoint.peakInductorCurrent : operatingPoint.rippleCurrent), 'V'), allowed: formatEngineeringValue(allowedRipple, 'V') }));
+  if (discontinuousMode) warnings.push(trf('Load current {iout} is below the CCM boundary of {icrit}. The stage runs in discontinuous mode and the duty and ripple equations do not hold. Raise the inductance or the frequency.', { iout: formatEngineeringValue(outputCurrent, 'A'), icrit: formatEngineeringValue(operatingPoint.criticalLoadCurrent, 'A') }));
+  else if (belowCriticalLoad) warnings.push(trf('Load current {iout} is below the CCM boundary of {icrit}. With a synchronous switch in forced PWM the inductor current goes negative to {imin} and the stage stays in CCM. The light-load loss stays high. Raise the inductance or the frequency, or use diode emulation.', { iout: formatEngineeringValue(outputCurrent, 'A'), icrit: formatEngineeringValue(operatingPoint.criticalLoadCurrent, 'A'), imin: formatEngineeringValue(operatingPoint.minimumInductorCurrent, 'A') }));
+  else if (operatingPoint.rippleCurrent / operatingPoint.averageInductorCurrent > 1.2) warnings.push(trf('Ripple current is {p} % of the average current. The CCM boundary is at {b} % of the load, so light loads {what}. Raise the inductance.', { p: Math.round(operatingPoint.rippleCurrent / operatingPoint.averageInductorCurrent * 100), b: Math.round(operatingPoint.criticalLoadCurrent / outputCurrent * 100), what: synchronousRectifier ? tr('drive the inductor current negative') : tr('go discontinuous') }));
+  else if (operatingPoint.rippleCurrent / operatingPoint.averageInductorCurrent < 0.1) warnings.push('Ripple current is under 10 %, which needs a large inductor. 20 to 40 % is usual.');
+  if (efficiency < 1) warnings.push('The duty includes the efficiency set above, so it is a little above the ideal ratio.');
   const outputs: Solved['outputs'] = [
-    { label: 'Duty cycle', value: st.d * 100, unit: '%', accent: true },
-    { label: s.solve === 'l' ? 'Inductance, exact' : 'Inductance', value: l, unit: 'H' },
-    ...(s.solve === 'l' ? [{ label: 'Inductance, E6', value: lStd, unit: 'H' }] : []),
-    { label: 'Inductor ripple current', value: st.dil, unit: 'A' },
-    { label: 'Peak inductor current', value: st.ipk, unit: 'A' },
-    { label: 'Valley inductor current', value: st.imin, unit: 'A' },
-    { label: 'Output capacitor, minimum', value: cMin, unit: 'F', text: isFinite(cMin) ? undefined : 'ESR too high' },
-    { label: 'Output capacitor, E12', value: cStd, unit: 'F', text: isFinite(cStd) ? undefined : '-' },
-    { label: 'Output ripple with that capacitor', value: dvAct, unit: 'V', text: isFinite(dvAct) ? undefined : '-' },
-    { label: 'Ripple, datasheet worst case sum', value: dvSum, unit: 'V', text: isFinite(dvSum) ? undefined : '-' },
-    { label: 'CCM boundary (load current)', value: st.icrit, unit: 'A' },
-    { label: 'Mode at this load', value: dcm ? 0 : 1, unit: '', text: dcm ? 'DCM' : below ? 'CCM, I(L) < 0' : 'CCM' },
-    ...(boost ? [{ label: 'Input current', value: st.iavg, unit: 'A' }] : [{ label: 'Diode average current', value: iout * (1 - st.d), unit: 'A' }]),
+    { label: 'Duty cycle', value: operatingPoint.dutyCycle * 100, unit: '%', accent: true },
+    { label: state.solve === 'inductance' ? 'Inductance, exact' : 'Inductance', value: inductance, unit: 'H' },
+    ...(state.solve === 'inductance' ? [{ label: 'Inductance, E6', value: standardInductance, unit: 'H' }] : []),
+    { label: 'Inductor ripple current', value: operatingPoint.rippleCurrent, unit: 'A' },
+    { label: 'Peak inductor current', value: operatingPoint.peakInductorCurrent, unit: 'A' },
+    { label: 'Valley inductor current', value: operatingPoint.minimumInductorCurrent, unit: 'A' },
+    { label: 'Output capacitor, minimum', value: minimumCapacitance, unit: 'F', text: isFinite(minimumCapacitance) ? undefined : 'ESR too high' },
+    { label: 'Output capacitor, E12', value: standardCapacitance, unit: 'F', text: isFinite(standardCapacitance) ? undefined : '-' },
+    { label: 'Output ripple with that capacitor', value: actualRipple, unit: 'V', text: isFinite(actualRipple) ? undefined : '-' },
+    { label: 'Ripple, datasheet worst case sum', value: worstCaseRipple, unit: 'V', text: isFinite(worstCaseRipple) ? undefined : '-' },
+    { label: 'CCM boundary (load current)', value: operatingPoint.criticalLoadCurrent, unit: 'A' },
+    { label: 'Mode at this load', value: discontinuousMode ? 0 : 1, unit: '', text: discontinuousMode ? 'DCM' : belowCriticalLoad ? 'CCM, I(L) < 0' : 'CCM' },
+    ...(isBoostConverter ? [{ label: 'Input current', value: operatingPoint.averageInductorCurrent, unit: 'A' }] : [{ label: 'Diode average current', value: outputCurrent * (1 - operatingPoint.dutyCycle), unit: 'A' }]),
   ];
-  return { v, outputs, warnings, extra: { boost, dvSum, ...st, l: useL, lExact: l, cMin, cStd, dvAct, eta, dcm, below, vin, vout, iout, fs, esr, dv } };
+  return {
+    v: solvedValues, outputs, warnings,
+    extra: {
+      boost: isBoostConverter, dutyCycle: operatingPoint.dutyCycle, averageInductorCurrent: operatingPoint.averageInductorCurrent,
+      rippleCurrent: operatingPoint.rippleCurrent, peakInductorCurrent: operatingPoint.peakInductorCurrent,
+      minimumInductorCurrent: operatingPoint.minimumInductorCurrent, criticalLoadCurrent: operatingPoint.criticalLoadCurrent,
+      inductance: usedInductance, exactInductance: inductance, minimumCapacitance, standardCapacitance,
+      actualRipple, worstCaseRipple, efficiency, discontinuousMode, belowCriticalLoad,
+      inputVoltage, outputVoltage, outputCurrent, switchingFrequency, capacitorEsr, allowedRipple,
+      // 旧版高级视图/脚本的只读结果别名；外部契约迁移完成后删除。
+      d: operatingPoint.dutyCycle, iavg: operatingPoint.averageInductorCurrent, dil: operatingPoint.rippleCurrent,
+      ipk: operatingPoint.peakInductorCurrent, imin: operatingPoint.minimumInductorCurrent, icrit: operatingPoint.criticalLoadCurrent,
+      l: usedInductance, lExact: inductance, cMin: minimumCapacitance, cStd: standardCapacitance,
+      dvAct: actualRipple, dvSum: worstCaseRipple, eta: efficiency, dcm: discontinuousMode, below: belowCriticalLoad,
+      vin: inputVoltage, vout: outputVoltage, iout: outputCurrent, fs: switchingFrequency, esr: capacitorEsr, dv: allowedRipple,
+    },
+  };
 }
 
-function visuals(s: CalcState, r: Solved): Visual[] {
+function visuals(_state: CalcState, r: Solved): Visual[] {
   if (r.extra.bad) return [];
-  const e = r.extra, T = 1 / e.fs, [k, u] = [1, 's'];
+  const e = r.extra, T = 1 / e.switchingFrequency, [k, u] = [1, 's'];
   const il: [number, number][] = [], sw: [number, number][] = [];
-  const ton = e.d * T, N = 4, high = e.boost ? e.vout : e.vin;
-  const iUp = (e.boost ? e.vin : e.vin - e.vout) / e.l, iDown = (e.boost ? e.vin - e.vout : -e.vout) / e.l;
+  const ton = e.dutyCycle * T, N = 4, high = e.boost ? e.outputVoltage : e.inputVoltage;
+  const iUp = (e.boost ? e.inputVoltage : e.inputVoltage - e.outputVoltage) / e.inductance, iDown = (e.boost ? e.inputVoltage - e.outputVoltage : -e.outputVoltage) / e.inductance;
   for (let c = 0; c < 2; c++) {
     const t0 = c * T;
-    const pts: [number, number, number][] = [[t0, e.imin, e.boost ? 0 : high], [t0 + ton, e.ipk, e.boost ? 0 : high], [t0 + ton, e.ipk, e.boost ? high : 0], [t0 + T, e.imin, e.boost ? high : 0]];
+    const pts: [number, number, number][] = [[t0, e.minimumInductorCurrent, e.boost ? 0 : high], [t0 + ton, e.peakInductorCurrent, e.boost ? 0 : high], [t0 + ton, e.peakInductorCurrent, e.boost ? high : 0], [t0 + T, e.minimumInductorCurrent, e.boost ? high : 0]];
     for (const p of pts) { il.push([p[0] * k, p[1]]); sw.push([p[0] * k, p[2]]); }
   }
   void N; void iUp; void iDown;
   return [
-    { kind: 'xy', title: 'Inductor current', xLabel: `time (${u})`, yLabel: 'Current (A)', series: [{ name: 'I(L)', pts: il, color: '#FF6B00' }, { name: 'Load current', pts: [[0, e.iout], [2 * T * k, e.iout]], color: '#6E6E6E' }], markers: [{ x: ton * k, y: e.ipk, label: `peak ${fmt(e.ipk, 'A')}` }] },
-    { kind: 'xy', title: 'Switch node', xLabel: `time (${u})`, yLabel: 'Voltage (V)', series: [{ name: 'Switch node', pts: sw, color: '#3B82F6' }], markers: [{ x: ton * k, y: high, label: `duty ${+(e.d * 100).toPrecision(3)} %` }] },
+    { kind: 'xy', title: 'Inductor current', xLabel: `time (${u})`, yLabel: 'Current (A)', series: [{ name: 'I(L)', pts: il, color: '#FF6B00' }, { name: 'Load current', pts: [[0, e.outputCurrent], [2 * T * k, e.outputCurrent]], color: '#6E6E6E' }], markers: [{ x: ton * k, y: e.peakInductorCurrent, label: `peak ${formatEngineeringValue(e.peakInductorCurrent, 'A')}` }] },
+    { kind: 'xy', title: 'Switch node', xLabel: `time (${u})`, yLabel: 'Voltage (V)', series: [{ name: 'Switch node', pts: sw, color: '#3B82F6' }], markers: [{ x: ton * k, y: high, label: `duty ${+(e.dutyCycle * 100).toPrecision(3)} %` }] },
   ];
 }
 
@@ -142,7 +337,7 @@ function visuals(s: CalcState, r: Solved): Visual[] {
  *  ESR); the Advanced view's Verify tab adds the switch Ron = Rds(on), the inductor's DCR and saturation (`isat` or
  *  `lisat`) and the capacitor's ESL and DC-bias curve. */
 export interface StageSpec {
-  boost: boolean; sync: boolean; vin: number; d: number; fs: number; rload: number;
+  boost: boolean; sync: boolean; inputVoltage: number; dutyCycle: number; switchingFrequency: number; loadResistance: number;
   ind: Record<string, any>; cap: Record<string, any>;
   /** switch on-resistance of the high-side (buck) / output (boost) switch and of the other one; absent: the default */
   rhs?: number; rls?: number;
@@ -175,11 +370,11 @@ export function placeStage(e: StageSpec, ctx: CalcContext): Op[] {
   const gnd = (at: Pt) => add(`GND_PS_${++g}`, 'gnd', at);
   const w = (a: Pt, b: Pt) => ops.push({ op: 'wire', a, b });
   const chain = (...pts: Pt[]) => { for (let i = 0; i + 1 < pts.length; i++) w(pts[i], pts[i + 1]); };
-  const T = 1 / e.fs, ton = e.d * T, edge = T * (e.edge ?? 1e-3), width = e.edge ? ton - 0.2 * edge : ton - edge;
+  const T = 1 / e.switchingFrequency, ton = e.dutyCycle * T, edge = T * (e.edge ?? 1e-3), width = e.edge ? ton - 0.2 * edge : ton - edge;
   const pwm = (id: string, at: Pt, inv: boolean) => add(id, 'vpulse', at, 0, { v1: inv ? 1 : 0, v2: inv ? 0 : 1, delay: 0, rise: edge, fall: edge, width, period: T });
   const ron = (r?: number) => (r !== undefined && isFinite(r) && r > 0 ? { ron: r } : undefined);
   const lType = e.lPart?.type ?? 'ind', lPart = e.lPart?.p ?? e.ind, cPart = e.cap;
-  add('V_IN_PS', 'vdc', P(4, 4), 0, { v: e.vin }); gnd(P(4, 6));
+  add('V_IN_PS', 'vdc', P(4, 4), 0, { v: e.inputVoltage }); gnd(P(4, 6));
   let outX: number;
   if (!boost) {
     // Vin - S_HI - switch node - (S_LO or diode to ground) - L - OUT
@@ -228,7 +423,7 @@ export function placeStage(e: StageSpec, ctx: CalcContext): Op[] {
   ops.push({ op: 'label', name: 'OUT' + sfx, at: O(2) });
   add('C_OUT_PS', 'cap', O(5), 1, cPart); w(O(2), O(3)); gnd(O(7));
   w(O(2), R(2));
-  add('R_LOAD_PS', 'res', R(5), 1, { r: e.rload }); w(R(2), R(3)); gnd(R(7));
+  add('R_LOAD_PS', 'res', R(5), 1, { r: e.loadResistance }); w(R(2), R(3)); gnd(R(7));
   // probe labels follow the measurement signals: "V out_MIN" is V(OUT_MIN), "I L_PS_MIN" is I(L_PS_MIN)
   const il = (e.isense ? 'V_IL_PS' : 'L_PS') + sfx;
   ops.push({ op: 'probe', probe: { label: 'V out' + sfx, kind: 'v', at: O(2) } });
@@ -238,24 +433,24 @@ export function placeStage(e: StageSpec, ctx: CalcContext): Op[] {
 }
 function placeOps(s: CalcState, r: Solved, ctx: CalcContext): Op[] {
   const e = r.extra;
-  return placeStage({ boost: !!e.boost, sync: s.c.rect !== 'diode', vin: e.vin, d: e.d, fs: e.fs, rload: e.vout / e.iout, ind: { l: e.l, ic: e.iavg }, cap: { c: isFinite(e.cStd) ? e.cStd : 100e-6, esr: e.esr, ic: e.vout } }, ctx);
+  return placeStage({ boost: !!e.boost, sync: s.c.rect !== 'diode', inputVoltage: e.inputVoltage, dutyCycle: e.dutyCycle, switchingFrequency: e.switchingFrequency, loadResistance: e.outputVoltage / e.outputCurrent, ind: { l: e.inductance, ic: e.averageInductorCurrent }, cap: { c: isFinite(e.standardCapacitance) ? e.standardCapacitance : 100e-6, esr: e.capacitorEsr, ic: e.outputVoltage } }, ctx);
 }
 
 const openFor = (s: CalcState, r: Solved): CalcOpen => {
   const sync = s.c.rect !== 'diode';
-  const e = r.extra, T = 1 / e.fs;
+  const e = r.extra, T = 1 / e.switchingFrequency;
   // the start-up rings down with a time constant of about 2 R C: run twelve of them, then measure the last twenty periods
-  const rl = e.vout / e.iout, stop = Math.min(Math.max(12 * rl * (isFinite(e.cStd) ? e.cStd : 100e-6), 100 * T), 3000 * T), from = stop - 20 * T;
+  const loadResistance = e.outputVoltage / e.outputCurrent, stop = Math.min(Math.max(12 * loadResistance * (isFinite(e.standardCapacitance) ? e.standardCapacitance : 100e-6), 100 * T), 3000 * T), from = stop - 20 * T;
   return {
     view: 'split', analysis: { kind: 'tran', args: { stop, maxStep: T / 200 } },
     measurements: [
-      { name: 'Output ripple', kind: 'ripple', signal: 'V(OUT)', min: e.dvAct * 0.85, max: e.dvAct * 1.15, args: { from } },
-      { name: 'Output mean', kind: 'mean', signal: 'V(OUT)', min: e.vout * (sync ? 0.97 : 0.9), max: e.vout * (sync ? 1.03 : 1.03), args: { from } },
-      { name: 'Inductor ripple current', kind: 'ripple', signal: 'I(L_PS)', min: e.dil * 0.9, max: e.dil * 1.1, args: { from } },
+      { name: 'Output ripple', kind: 'ripple', signal: 'V(OUT)', min: e.actualRipple * 0.85, max: e.actualRipple * 1.15, args: { from } },
+      { name: 'Output mean', kind: 'mean', signal: 'V(OUT)', min: e.outputVoltage * (sync ? 0.97 : 0.9), max: e.outputVoltage * (sync ? 1.03 : 1.03), args: { from } },
+      { name: 'Inductor ripple current', kind: 'ripple', signal: 'I(L_PS)', min: e.rippleCurrent * 0.9, max: e.rippleCurrent * 1.1, args: { from } },
     ],
     note: e.boost
-      ? trf('Placed the boost stage with an ideal switch pair and ran a transient. Output ripple should read about {ripple}, inductor ripple {rippleL}.', { ripple: fmt(e.dvAct, 'V'), rippleL: fmt(e.dil, 'A') })
-      : trf('Placed the buck stage with an ideal switch pair and ran a transient. Output ripple should read about {ripple}, inductor ripple {rippleL}.', { ripple: fmt(e.dvAct, 'V'), rippleL: fmt(e.dil, 'A') }),
+      ? trf('Placed the boost stage with an ideal switch pair and ran a transient. Output ripple should read about {ripple}, inductor ripple {rippleL}.', { ripple: formatEngineeringValue(e.actualRipple, 'V'), rippleL: formatEngineeringValue(e.rippleCurrent, 'A') })
+      : trf('Placed the buck stage with an ideal switch pair and ran a transient. Output ripple should read about {ripple}, inductor ripple {rippleL}.', { ripple: formatEngineeringValue(e.actualRipple, 'V'), rippleL: formatEngineeringValue(e.rippleCurrent, 'A') }),
   };
 };
 
@@ -264,15 +459,15 @@ const openFor = (s: CalcState, r: Solved): CalcOpen => {
  *  boost defaults are the nominal values) */
 export const STAGE_DEFAULTS: Record<'buck' | 'boost', AdvState> = {
   buck: {
-    p: { vinMin: 9, vinNom: 12, vinMax: 16, vout: 5, ioutMax: 2, ioutMin: 0.1, fs: 500e3, ripple: 30, ta: 40, ilim: 3.5, tdly: 80e-9, tonMin: 80e-9, toffMin: 150e-9, tss: 1e-3, se: 0.5e6 },
+    p: { inputVoltageMin: 9, inputVoltageNominal: 12, inputVoltageMax: 16, outputVoltage: 5, outputCurrentMax: 2, outputCurrentMin: 0.1, switchingFrequency: 500e3, ripplePercent: 30, ambientTemperature: 40, currentLimit: 3.5, driverDelay: 80e-9, minimumOnTime: 80e-9, minimumOffTime: 150e-9, softStartDuration: 1e-3, slopeCompensation: 0.5e6 },
     ind: { src: 'part', l: 15e-6, tol: 20, isat: 4.5, satDef: 30, satT: 25, irms: 4, dcr: 0.03, mat: 'comp', coreK: 1, curve: null, part: null },
-    cout: { c: 22e-6, n: 2, vr: 10, pkg: '1206', esr: 0.02, esl: 0.4e-9, dvMax: 0.02, step: 1, fcFrac: 10 },
+    cout: { c: 22e-6, n: 2, vr: 10, pkg: '1206', esr: 0.02, esl: 0.4e-9, allowedRippleVoltage: 0.02, step: 1, fcFrac: 10 },
     cin: { c: 10e-6, n: 2, vr: 25, pkg: '1206', esr: 0.004 },
   },
   boost: {
-    p: { vinMin: 3.3, vinNom: 5, vinMax: 5.5, vout: 12, ioutMax: 1, ioutMin: 0.05, fs: 500e3, ripple: 30, ta: 40, ilim: 6.5, tdly: 80e-9, tonMin: 80e-9, toffMin: 150e-9, tss: 2e-3, se: 0.6e6 },
+    p: { inputVoltageMin: 3.3, inputVoltageNominal: 5, inputVoltageMax: 5.5, outputVoltage: 12, outputCurrentMax: 1, outputCurrentMin: 0.05, switchingFrequency: 500e3, ripplePercent: 30, ambientTemperature: 40, currentLimit: 6.5, driverDelay: 80e-9, minimumOnTime: 80e-9, minimumOffTime: 150e-9, softStartDuration: 2e-3, slopeCompensation: 0.6e6 },
     ind: { src: 'part', l: 10e-6, tol: 20, isat: 9, satDef: 30, satT: 25, irms: 7.5, dcr: 0.02, mat: 'comp', coreK: 1, curve: null, part: null },
-    cout: { c: 22e-6, n: 4, vr: 25, pkg: '1210', esr: 0.003, esl: 0.4e-9, dvMax: 0.12, step: 0.5, fcFrac: 10 },
+    cout: { c: 22e-6, n: 4, vr: 25, pkg: '1210', esr: 0.003, esl: 0.4e-9, allowedRippleVoltage: 0.12, step: 0.5, fcFrac: 10 },
     cin: { c: 22e-6, n: 2, vr: 10, pkg: '0805', esr: 0.004 },
   },
 };
@@ -287,11 +482,11 @@ const advDefaults = (): AdvState => ({
    load max, switching frequency, ripple target, inductance (when typed in Simple), output ripple allowed, capacitor
    ESR = the bank's ESR (ESR each / count), diode Vf, the stage and the rectifier. Efficiency is Simple only. */
 const advLinks: AdvLink[] = [
-  { simple: 'vin', adv: 'p.vinNom' }, { simple: 'vout', adv: 'p.vout' }, { simple: 'iout', adv: 'p.ioutMax' }, { simple: 'fs', adv: 'p.fs' }, { simple: 'ripple', adv: 'p.ripple' },
-  { simple: 'l', adv: 'ind.l', toAdv: (x, s, a) => (s.solve === 'l' || a.ind?.src === 'lib' ? NaN : x) },
-  { simple: 'dv', adv: 'cout.dvMax' },
-  { simple: 'esr', adv: 'cout.esr', toAdv: (x, _s, a) => x * (a.cout?.n || 1), toSimple: (x, a) => x / (a.cout?.n || 1) },
-  { simple: 'vd', adv: 'sw.vf' },
+  { simple: 'inputVoltage', adv: 'p.inputVoltageNominal' }, { simple: 'outputVoltage', adv: 'p.outputVoltage' }, { simple: 'outputCurrent', adv: 'p.outputCurrentMax' }, { simple: 'switchingFrequency', adv: 'p.switchingFrequency' }, { simple: 'ripplePercent', adv: 'p.ripplePercent' },
+  { simple: 'inductance', adv: 'ind.l', toAdv: (x, s, a) => (s.solve === 'inductance' || a.ind?.src === 'lib' ? NaN : x) },
+  { simple: 'allowedRippleVoltage', adv: 'cout.allowedRippleVoltage' },
+  { simple: 'capacitorEsr', adv: 'cout.esr', toAdv: (x, _s, a) => x * (a.cout?.n || 1), toSimple: (x, a) => x / (a.cout?.n || 1) },
+  { simple: 'diodeForwardVoltage', adv: 'sw.vf' },
 ];
 
 const def: CalcDef = {
@@ -300,22 +495,28 @@ const def: CalcDef = {
   blurb: 'Duty, inductor, output capacitor with ESR, peak current and the CCM boundary of a buck or boost power stage.',
   keywords: ['buck', 'boost', 'inductor', 'smps', 'switching', 'regulator', 'ripple', 'ccm', 'dcm', 'power stage', 'converter', 'duty'],
   choices: [
-    { key: 'tab', label: 'Stage', value: 'buck', options: [{ value: 'buck', label: 'Buck' }, { value: 'boost', label: 'Boost' }], defaults: c => (c.tab === 'boost' ? { vin: 5, vout: 12 } : { vin: 12, vout: 5 }) },
+    { key: 'tab', label: 'Stage', value: 'buck', options: [{ value: 'buck', label: 'Buck' }, { value: 'boost', label: 'Boost' }], defaults: c => (c.tab === 'boost' ? { inputVoltage: 5, outputVoltage: 12 } : { inputVoltage: 12, outputVoltage: 5 }) },
     { key: 'rect', label: 'Rectifier in the placed circuit', value: 'sync', options: [{ value: 'sync', label: 'Synchronous switch' }, { value: 'diode', label: 'Diode' }] },
   ],
   fields: [
-    { key: 'vin', label: 'Input voltage', unit: 'V', value: 12, min: 0.5, max: 1000 },
-    { key: 'vout', label: 'Output voltage', unit: 'V', value: 5, min: 0.5, max: 1000 },
-    { key: 'iout', label: 'Output current', unit: 'A', units: [['mA', 1e-3], ['A', 1]], value: 2, min: 1e-3, max: 1000 },
-    { key: 'fs', label: 'Switching frequency', unit: 'Hz', units: [['kHz', 1e3], ['MHz', 1e6]], value: 500e3, min: 1e3, max: 20e6 },
-    { key: 'ripple', label: 'Inductor ripple', unit: '%', value: 30, min: 1, max: 200, when: s => s.solve === 'l', note: 'Peak to peak, of the average inductor current. 20 to 40 % is usual.' },
-    { key: 'l', label: 'Inductance', unit: 'H', units: [['nH', 1e-9], ['uH', 1e-6], ['mH', 1e-3]], value: 10e-6, min: 1e-9, solvable: true },
-    { key: 'dv', label: 'Output ripple allowed', unit: 'V', units: [['mV', 1e-3], ['V', 1]], value: 0.02, min: 1e-5, note: 'Peak to peak.' },
-    { key: 'esr', label: 'Capacitor ESR', unit: 'Ω', units: [['mΩ', 1e-3], ['Ω', 1]], value: 0.01, min: 0 },
-    { key: 'vd', label: 'Diode forward voltage', unit: 'V', value: 0.4, min: 0, max: 2, when: s => s.c.rect === 'diode', note: 'The rectifier drop at the load current. A Schottky diode is 0.3 to 0.5 V.' },
-    { key: 'eff', label: 'Efficiency', unit: '%', value: 100, min: 50, max: 100, note: '100 for the ideal stage the placed circuit builds.' },
+    { key: 'inputVoltage', label: 'Input voltage', unit: 'V', value: 12, min: 0.5, max: 1000 },
+    { key: 'outputVoltage', label: 'Output voltage', unit: 'V', value: 5, min: 0.5, max: 1000 },
+    { key: 'outputCurrent', label: 'Output current', unit: 'A', units: [['mA', 1e-3], ['A', 1]], value: 2, min: 1e-3, max: 1000 },
+    { key: 'switchingFrequency', label: 'Switching frequency', unit: 'Hz', units: [['kHz', 1e3], ['MHz', 1e6]], value: 500e3, min: 1e3, max: 20e6 },
+    { key: 'ripplePercent', label: 'Inductor ripple', unit: '%', value: 30, min: 1, max: 200, when: s => s.solve === 'inductance', note: 'Peak to peak, of the average inductor current. 20 to 40 % is usual.' },
+    { key: 'inductance', label: 'Inductance', unit: 'H', units: [['nH', 1e-9], ['uH', 1e-6], ['mH', 1e-3]], value: 10e-6, min: 1e-9, solvable: true },
+    { key: 'allowedRippleVoltage', label: 'Output ripple allowed', unit: 'V', units: [['mV', 1e-3], ['V', 1]], value: 0.02, min: 1e-5, note: 'Peak to peak.' },
+    { key: 'capacitorEsr', label: 'Capacitor ESR', unit: 'Ω', units: [['mΩ', 1e-3], ['Ω', 1]], value: 0.01, min: 0 },
+    { key: 'diodeForwardVoltage', label: 'Diode forward voltage', unit: 'V', value: 0.4, min: 0, max: 2, when: s => s.c.rect === 'diode', note: 'The rectifier drop at the load current. A Schottky diode is 0.3 to 0.5 V.' },
+    { key: 'efficiencyPercent', label: 'Efficiency', unit: '%', value: 100, min: 50, max: 100, note: '100 for the ideal stage the placed circuit builds.' },
   ],
-  solveDefault: 'l',
+  solveDefault: 'inductance',
+  migrateState: (raw, directCall = false) => {
+    const values = directCall ? normalizeBuckCallValues(raw?.v ?? {}) : normalizeBuckValues(raw?.v ?? {});
+    const solve = raw?.solve === 'l' ? 'inductance' : raw?.solve;
+    if (values === raw?.v && solve === raw?.solve) return raw;
+    return { ...raw, v: values, solve };
+  },
   solve,
   formulas: s => s.c.tab === 'boost'
     ? { title: 'Formulas', items: [
@@ -334,15 +535,15 @@ const def: CalcDef = {
       ops: (_s, r, c) => {
         const out: Op[] = [];
         for (const p of c.selection) {
-          if (p.type === 'ind') out.push({ op: 'set', id: p.id, key: 'l', value: r.extra.l });
-          else if (p.type === 'cap' && isFinite(r.extra.cStd)) out.push({ op: 'set', id: p.id, key: 'c', value: r.extra.cStd });
+          if (p.type === 'ind') out.push({ op: 'set', id: p.id, key: 'l', value: r.extra.inductance });
+          else if (p.type === 'cap' && isFinite(r.extra.standardCapacitance)) out.push({ op: 'set', id: p.id, key: 'c', value: r.extra.standardCapacitance });
         }
         return out;
       },
     },
   ],
   related: ['led', 'timer555', 'thermal'],
-  advanced: { load: () => import('../adv/buck/view'), defaults: advDefaults, links: advLinks, choiceLinks: [{ simple: 'tab', adv: 'stage' }, { simple: 'rect', adv: 'rect' }] },
+  advanced: { load: () => import('../adv/buck/view'), defaults: advDefaults, migrate: normalizeAdvancedBuckState, links: advLinks, choiceLinks: [{ simple: 'tab', adv: 'stage' }, { simple: 'rect', adv: 'rect' }] },
   source: 'TI SLVA477 (buck power stage) and SLVA372 (boost power stage) design equations. The ripple voltage is the capacitor term plus the ESR term.',
 };
 register(def);

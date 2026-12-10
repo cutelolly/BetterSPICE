@@ -15,7 +15,7 @@ import * as D from '@/agent/desktop';
 import { CATALOG } from '@/editor';
 import { mosFitDefaults } from '@/editor/symbols/catalog';
 import { GateCapsHint } from '@/panels/inspector/GateCapsHint';
-import { makerName, models, partDocs, loadCatalog, ensureKinds, ensureAll, kindsForType, statusText, replacedText, replacementOf, simulateRuns, foldSearch, type Model } from '@/panels/library/catalog';
+import { makerName, models, partDocs, loadCatalog, ensureKinds, ensureAll, kindsForType, statusText, replacementOf, simulateRuns, foldSearch, type Model } from '@/panels/library/catalog';
 import { pspiceAvailable } from '@/agent/desktop-shell';
 import { paramRefusal } from '@/engine/wasm';
 import { ensureFits, fitOf, fitsReady, loadFit, placeAs } from '@/panels/library/fits';

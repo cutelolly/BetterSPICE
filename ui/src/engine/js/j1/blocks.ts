@@ -7,11 +7,11 @@ import type { DevCtor } from './index';
 import { num, clampf, reached, nextAfter, Leak, LvlOut } from './common';
 
 /** blocks.rs Io */
-function io(p: BscPart) {
-  const vhi = num(p, 'vhi', 5);
-  return { vhi, vth: num(p, 'vth', 0.5 * vhi), hyst: Math.max(num(p, 'hyst', 0.02 * Math.abs(vhi)), 0), rout: Math.max(num(p, 'rout', 50), 1e-6), tr: Math.max(num(p, 'tr', 1e-8), 1e-12) };
+function io(part: BscPart) {
+  const vhi = num(part, 'vhi', 5);
+  return { vhi, vth: num(part, 'vth', 0.5 * vhi), hyst: Math.max(num(part, 'hyst', 0.02 * Math.abs(vhi)), 0), rout: Math.max(num(part, 'rout', 50), 1e-6), tr: Math.max(num(part, 'tr', 1e-8), 1e-12) };
 }
-const vrel = (c: Ctx, n: number, g: number) => nv(c, n) - nv(c, g);
+const vrel = (ctx: Ctx, node: number, groundNode: number) => nv(ctx, node) - nv(ctx, groundNode);
 
 /** vco (ctrl, out, gnd): a square wave of f = clamp(f0 + kvco V(ctrl), fmin, fmax) and duty `duty`, the phase integrated
  *  over the accepted steps by the trapezoidal rule, each edge at the phase's crossing predicted from the last frequency
@@ -22,76 +22,76 @@ class Vco extends Dev {
   lk!: Leak; out!: LvlOut;
   phase = 0; fLast = 1e3; high = true; t = 0;
   setup() {
-    const p = this.part, o = io(p);
-    this.f0 = num(p, 'f0', 1e3); this.kvco = num(p, 'kvco', 1e3);
-    this.fmin = Math.max(num(p, 'fmin', 1e-3 * Math.max(Math.abs(this.f0), 1)), 1e-9);
-    this.fmax = num(p, 'fmax', Infinity);
-    this.duty = Math.min(Math.max(num(p, 'duty', 0.5), 0.01), 0.99);
-    this.vhi = o.vhi;
+    const part = this.part, ioLevels = io(part);
+    this.f0 = num(part, 'f0', 1e3); this.kvco = num(part, 'kvco', 1e3);
+    this.fmin = Math.max(num(part, 'fmin', 1e-3 * Math.max(Math.abs(this.f0), 1)), 1e-9);
+    this.fmax = num(part, 'fmax', Infinity);
+    this.duty = Math.min(Math.max(num(part, 'duty', 0.5), 0.01), 0.99);
+    this.vhi = ioLevels.vhi;
     this.lk = new Leak(this.n[0], this.n[2], 1e9);
-    const e = this.out?.edge;
-    this.out = new LvlOut(this.n[1], this.n[2], o.rout, o.tr);
-    if (e) { this.out.edge = e.clone(); this.out.edge.tr = Math.max(o.tr, 1e-12); }
+    const previousEdge = this.out?.edge;
+    this.out = new LvlOut(this.n[1], this.n[2], ioLevels.rout, ioLevels.tr);
+    if (previousEdge) { this.out.edge = previousEdge.clone(); this.out.edge.tr = Math.max(ioLevels.tr, 1e-12); }
     if (!this.started) this.fLast = this.f0;
   }
   started = false;
-  freq(c: Ctx) { return clampf(this.f0 + this.kvco * vrel(c, this.n[0], this.n[2]), this.fmin, Math.max(this.fmax, this.fmin)); }
+  freq(ctx: Ctx) { return clampf(this.f0 + this.kvco * vrel(ctx, this.n[0], this.n[2]), this.fmin, Math.max(this.fmax, this.fmin)); }
   target() { return this.high ? this.duty : 1; }
-  stampA(c: Ctx) { this.lk.stamp(c); this.out.stampA(c); }
-  stampZ(c: Ctx) { this.out.stampZ(c); }
-  accept(c: Ctx) {
+  stampA(ctx: Ctx) { this.lk.stamp(ctx); this.out.stampA(ctx); }
+  stampZ(ctx: Ctx) { this.out.stampZ(ctx); }
+  accept(ctx: Ctx) {
     this.started = true;
-    const f = this.freq(c);
-    if (c.dc) {
-      this.fLast = f; this.t = c.t;
-      if (this.out.edge.target !== this.vhi && this.high) { this.out.set(c.t, this.vhi, true); this.changed = true; }
+    const frequency = this.freq(ctx);
+    if (ctx.dc) {
+      this.fLast = frequency; this.t = ctx.t;
+      if (this.out.edge.target !== this.vhi && this.high) { this.out.set(ctx.t, this.vhi, true); this.changed = true; }
     } else {
       // a.t_prev, not self.t: a block rebuilt by an edit has seen no earlier time point
-      this.phase += 0.5 * (f + this.fLast) * Math.max(c.t - (c.tp ?? c.t), 0);
-      this.fLast = f; this.t = c.t;
-      const tg = this.target();
-      if (this.phase >= tg - 1e-6) {
-        if (this.high) { this.high = false; this.phase = Math.max(this.phase, tg); this.out.set(c.t, 0, false); }
-        else { this.high = true; this.phase = Math.max(this.phase - 1, 0); this.out.set(c.t, this.vhi, false); }
+      this.phase += 0.5 * (frequency + this.fLast) * Math.max(ctx.t - (ctx.tp ?? ctx.t), 0);
+      this.fLast = frequency; this.t = ctx.t;
+      const targetPhase = this.target();
+      if (this.phase >= targetPhase - 1e-6) {
+        if (this.high) { this.high = false; this.phase = Math.max(this.phase, targetPhase); this.out.set(ctx.t, 0, false); }
+        else { this.high = true; this.phase = Math.max(this.phase - 1, 0); this.out.set(ctx.t, this.vhi, false); }
         this.changed = true;
       }
     }
-    this.pins(c);
+    this.pins(ctx);
   }
-  pins(c: Ctx) {
-    const i0 = this.lk.current(c), io = this.out.current(c, this.t);
-    this.pinI = [i0, io, -(i0 + io)];
+  pins(ctx: Ctx) {
+    const inputCurrent = this.lk.current(ctx), outputCurrent = this.out.current(ctx, this.t);
+    this.pinI = [inputCurrent, outputCurrent, -(inputCurrent + outputCurrent)];
   }
-  nextBreakpoint(t: number) {
-    const dt = Math.max(this.target() - this.phase, 0) / Math.max(this.fLast, 1e-12);
-    let b = this.t + dt;
-    if (b <= t) b = Infinity;
-    return Math.min(b, this.out.edge.nextBreakpoint(t));
+  nextBreakpoint(time: number) {
+    const phaseTime = Math.max(this.target() - this.phase, 0) / Math.max(this.fLast, 1e-12);
+    let breakpoint = this.t + phaseTime;
+    if (breakpoint <= time) breakpoint = Infinity;
+    return Math.min(breakpoint, this.out.edge.nextBreakpoint(time));
   }
   // the phase integral needs a few points per cycle
   maxStep() { return 0.25 / Math.max(Math.min(this.fmax, Math.max(Math.abs(this.f0), this.fmin) * 4), this.fmin); }
   save() { return [this.phase, this.high ? 1 : 0, this.fLast, this.t]; }
-  restore(s: any) {
-    if (Array.isArray(s) && s.length === 4) {
-      [this.phase, , this.fLast, this.t] = s; this.high = s[1] !== 0; this.started = true;
+  restore(state: any) {
+    if (Array.isArray(state) && state.length === 4) {
+      [this.phase, , this.fLast, this.t] = state; this.high = state[1] !== 0; this.started = true;
       this.out.hold(this.high ? this.vhi : 0);
     }
   }
   snap() { return [this.save(), this.out.edge.clone()]; }
-  unsnap(s: any) { [this.phase, , this.fLast, this.t] = s[0]; this.high = s[0][1] !== 0; this.out.edge = s[1].clone(); }
+  unsnap(snapshot: any) { [this.phase, , this.fLast, this.t] = snapshot[0]; this.high = snapshot[0][1] !== 0; this.out.edge = snapshot[1].clone(); }
   extra() { return { f: this.fLast }; }
 }
 
 /** blocks.rs SampleClock: a fixed-rate sample clock with exact breakpoints */
 class SampleClock {
   fs: number; next = 0;
-  constructor(fs: number) { this.fs = Math.max(fs, 1e-9); }
+  constructor(sampleRate: number) { this.fs = Math.max(sampleRate, 1e-9); }
   /** true when t is a sample instant (advances the clock) */
-  due(t: number) {
-    if (reached(t, this.next)) { const k = Math.floor(t * this.fs + 1e-6) + 1; this.next = k / this.fs; return true; }
+  due(time: number) {
+    if (reached(time, this.next)) { const nextSampleIndex = Math.floor(time * this.fs + 1e-6) + 1; this.next = nextSampleIndex / this.fs; return true; }
     return false;
   }
-  nextBp(t: number) { return nextAfter(t, [this.next, this.next + 1 / this.fs]); }
+  nextBp(time: number) { return nextAfter(time, [this.next, this.next + 1 / this.fs]); }
 }
 
 /** pid (in, sp, out, gnd): a sampled PID controller, e = V(sp) - V(in) at every 1 / fs, u = kp e + integ + kd de / ts
@@ -107,67 +107,67 @@ class Pid extends Dev {
   lk: Leak[] = []; out!: LvlOut;
   integ = 0; ePrev = 0; u = 0; e = 0; t = 0;
   setup() {
-    const p = this.part, fs = num(p, 'fs', 1e4);
-    this.kp = num(p, 'kp', 1); this.ki = num(p, 'ki', 0); this.kd = num(p, 'kd', 0);
-    this.lo = num(p, 'out_min', 0); this.hi = num(p, 'out_max', 5);
-    const next = this.clk.next;
-    this.clk = new SampleClock(fs); this.clk.next = next;
-    const e = this.out?.edge, tr = num(p, 'tr', Math.min(0.01 / Math.max(fs, 1e-9), 1e-7));
-    this.out = new LvlOut(this.n[2], this.n[3], num(p, 'rout', 1), tr);
-    if (e) { this.out.edge = e.clone(); this.out.edge.tr = Math.max(tr, 1e-12); }
+    const part = this.part, sampleRate = num(part, 'fs', 1e4);
+    this.kp = num(part, 'kp', 1); this.ki = num(part, 'ki', 0); this.kd = num(part, 'kd', 0);
+    this.lo = num(part, 'out_min', 0); this.hi = num(part, 'out_max', 5);
+    const previousNextSample = this.clk.next;
+    this.clk = new SampleClock(sampleRate); this.clk.next = previousNextSample;
+    const previousEdge = this.out?.edge, riseTime = num(part, 'tr', Math.min(0.01 / Math.max(sampleRate, 1e-9), 1e-7));
+    this.out = new LvlOut(this.n[2], this.n[3], num(part, 'rout', 1), riseTime);
+    if (previousEdge) { this.out.edge = previousEdge.clone(); this.out.edge.tr = Math.max(riseTime, 1e-12); }
     this.lk = [new Leak(this.n[0], this.n[3], 1e9), new Leak(this.n[1], this.n[3], 1e9)];
   }
-  stampA(c: Ctx) { for (const l of this.lk) l.stamp(c); this.out.stampA(c); }
-  stampZ(c: Ctx) { if (!c.dc) this.out.stampZ(c); }
-  err(c: Ctx) { const g = this.n[3]; return vrel(c, this.n[1], g) - vrel(c, this.n[0], g); }
+  stampA(ctx: Ctx) { for (const leak of this.lk) leak.stamp(ctx); this.out.stampA(ctx); }
+  stampZ(ctx: Ctx) { if (!ctx.dc) this.out.stampZ(ctx); }
+  err(ctx: Ctx) { const groundNode = this.n[3]; return vrel(ctx, this.n[1], groundNode) - vrel(ctx, this.n[0], groundNode); }
   /** the DC output and its slope in kp e: clamp(kp e + integ) */
-  dcU(e: number): [number, number] { const raw = this.kp * e + this.integ; return raw > this.hi ? [this.hi, 0] : raw < this.lo ? [this.lo, 0] : [raw, 1]; }
-  stampNL(c: Ctx) {
-    if (!c.dc) return;
-    const e = this.err(c), [u, du] = this.dcU(e), g = 1 / this.out.rout;
-    stI(c, this.n[2], this.n[3], -g * (u - du * this.kp * e));
-    stGm(c, this.n[2], this.n[3], this.n[1], this.n[0], -g * du * this.kp);
-    this.lastE = e;
+  dcU(error: number): [number, number] { const unclampedOutput = this.kp * error + this.integ; return unclampedOutput > this.hi ? [this.hi, 0] : unclampedOutput < this.lo ? [this.lo, 0] : [unclampedOutput, 1]; }
+  stampNL(ctx: Ctx) {
+    if (!ctx.dc) return;
+    const error = this.err(ctx), [output, outputSlope] = this.dcU(error), outputConductance = 1 / this.out.rout;
+    stI(ctx, this.n[2], this.n[3], -outputConductance * (output - outputSlope * this.kp * error));
+    stGm(ctx, this.n[2], this.n[3], this.n[1], this.n[0], -outputConductance * outputSlope * this.kp);
+    this.lastE = error;
   }
-  update(c: Ctx) {
-    if (!c.dc) return 0;
-    const e = this.err(c), d = Math.abs(e - this.lastE) / (1e-6 + 1e-3 * Math.max(Math.abs(e), Math.abs(this.lastE)));
-    return d > 1 ? d : 0;
+  update(ctx: Ctx) {
+    if (!ctx.dc) return 0;
+    const error = this.err(ctx), relativeChange = Math.abs(error - this.lastE) / (1e-6 + 1e-3 * Math.max(Math.abs(error), Math.abs(this.lastE)));
+    return relativeChange > 1 ? relativeChange : 0;
   }
-  accept(c: Ctx) {
-    this.t = c.t;
-    const dc = !!c.dc;
-    if (dc) {
+  accept(ctx: Ctx) {
+    this.t = ctx.t;
+    const isDc = !!ctx.dc;
+    if (isDc) {
       // the operating point: the output Newton solved (stampNL); the sample grid starts here as before
-      this.clk.due(c.t);
-      const e = this.err(c);
-      this.ePrev = e; this.e = e; this.u = this.dcU(e)[0];
-      this.out.set(c.t, this.u, true);
-    } else if (this.clk.due(c.t)) {
-      const g = this.n[3];
-      const e = vrel(c, this.n[1], g) - vrel(c, this.n[0], g);
-      const ts = 1 / this.clk.fs;
-      const d = dc ? 0 : this.kd * (e - this.ePrev) / ts;
-      const integ = this.integ + this.ki * e * ts;
-      const uRaw = this.kp * e + integ + d;
-      const u = clampf(uRaw, this.lo, this.hi);
+      this.clk.due(ctx.t);
+      const error = this.err(ctx);
+      this.ePrev = error; this.e = error; this.u = this.dcU(error)[0];
+      this.out.set(ctx.t, this.u, true);
+    } else if (this.clk.due(ctx.t)) {
+      const groundNode = this.n[3];
+      const error = vrel(ctx, this.n[1], groundNode) - vrel(ctx, this.n[0], groundNode);
+      const samplePeriod = 1 / this.clk.fs;
+      const derivative = isDc ? 0 : this.kd * (error - this.ePrev) / samplePeriod;
+      const integralCandidate = this.integ + this.ki * error * samplePeriod;
+      const unclampedOutput = this.kp * error + integralCandidate + derivative;
+      const output = clampf(unclampedOutput, this.lo, this.hi);
       // anti-windup: only integrate when not pushing further into a limit
-      if (u === uRaw || (uRaw > this.hi && e < 0) || (uRaw < this.lo && e > 0)) this.integ = integ;
-      this.ePrev = e; this.e = e; this.u = u;
-      this.out.set(c.t, u, dc);
+      if (output === unclampedOutput || (unclampedOutput > this.hi && error < 0) || (unclampedOutput < this.lo && error > 0)) this.integ = integralCandidate;
+      this.ePrev = error; this.e = error; this.u = output;
+      this.out.set(ctx.t, output, isDc);
       this.changed = true;
     }
-    const a = this.lk[0].current(c), b = this.lk[1].current(c), o = this.out.current(c, this.t);
-    this.pinI = [a, b, o, -(a + b + o)];
+    const inputCurrent = this.lk[0].current(ctx), setpointCurrent = this.lk[1].current(ctx), outputCurrent = this.out.current(ctx, this.t);
+    this.pinI = [inputCurrent, setpointCurrent, outputCurrent, -(inputCurrent + setpointCurrent + outputCurrent)];
   }
-  nextBreakpoint(t: number) { return Math.min(this.clk.nextBp(t), this.out.edge.nextBreakpoint(t)); }
+  nextBreakpoint(time: number) { return Math.min(this.clk.nextBp(time), this.out.edge.nextBreakpoint(time)); }
   // a sample every 1 / fs already ends a step
   maxStep() { return 1 / this.clk.fs; }
   save() { return [this.integ, this.ePrev, this.u, this.e, this.clk.next]; }
   // the integrator and the output level survive a topology edit (and the sample grid stays)
-  restore(s: any) { if (Array.isArray(s) && s.length === 5) { [this.integ, this.ePrev, this.u, this.e, this.clk.next] = s; this.out.hold(this.u); } }
+  restore(state: any) { if (Array.isArray(state) && state.length === 5) { [this.integ, this.ePrev, this.u, this.e, this.clk.next] = state; this.out.hold(this.u); } }
   snap() { return [this.save(), this.out.edge.clone()]; }
-  unsnap(s: any) { [this.integ, this.ePrev, this.u, this.e, this.clk.next] = s[0]; this.out.edge = s[1].clone(); }
+  unsnap(snapshot: any) { [this.integ, this.ePrev, this.u, this.e, this.clk.next] = snapshot[0]; this.out.edge = snapshot[1].clone(); }
   extra() { return { e: this.e, u: this.u, integ: this.integ }; }
 }
 

@@ -24,117 +24,117 @@ class Hbridge extends Dev {
   /** OUT1 / OUT2 driven high (the high side closed), for the readouts */
   duty = [new DutyMeter(), new DutyMeter()];
   setup() {
-    const p = this.part, v = p.variant ?? 'in1_in2', n = this.n;
+    const part = this.part, variantName = part.variant ?? 'in1_in2', pins = this.n;
     this.loadDiags = [];
-    if (!VARIANTS.includes(v)) {
-      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (hbridge) variant ${v} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.` }];
+    if (!VARIANTS.includes(variantName)) {
+      this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (hbridge) variant ${variantName} is unknown. Allowed values: ${VARIANTS.join(', ')}.`, fix: `Set ${this.id} variant to one of ${VARIANTS.join(', ')}.` }];
       this.ok = false; this.open = true; return;
     }
-    if (n.length !== 6) {
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for hbridge with ${n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+    if (pins.length !== 6) {
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for hbridge with ${pins.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       this.ok = false; this.open = true; return;
     }
     this.ok = true;
-    const ron = num(p, 'rds_on', 0.5);
-    const leg = (o: number): Leg => [o, new Contact(n[o], n[VM], ron, 1e8, 50e-9, false), new Contact(n[o], n[GND], ron, 1e8, 50e-9, false), new CLed(n[o], n[VM], 1e-12, 1.3), new CLed(n[GND], n[o], 1e-12, 1.3)];
+    const ron = num(part, 'rds_on', 0.5);
+    const leg = (outPin: number): Leg => [outPin, new Contact(pins[outPin], pins[VM], ron, 1e8, 50e-9, false), new Contact(pins[outPin], pins[GND], ron, 1e8, 50e-9, false), new CLed(pins[outPin], pins[VM], 1e-12, 1.3), new CLed(pins[GND], pins[outPin], 1e-12, 1.3)];
     this.legs = [leg(4), leg(5)];
-    this.pwmDir = v === 'pwm_dir'; this.lv = [false, false]; this.uv = false;
-    this.vth = num(p, 'vth', 1.5); this.vmUvlo = num(p, 'vm_uvlo', 4); this.dt = num(p, 'deadtime', 200e-9); this.ilim = num(p, 'ilim', 3.6);
+    this.pwmDir = variantName === 'pwm_dir'; this.lv = [false, false]; this.uv = false;
+    this.vth = num(part, 'vth', 1.5); this.vmUvlo = num(part, 'vm_uvlo', 4); this.dt = num(part, 'deadtime', 200e-9); this.ilim = num(part, 'ilim', 3.6);
     this.chopUntil = -1; this.tAcc = 0;
   }
   read(c: Ctx): [[boolean, boolean], boolean] {
-    const g = nv(c, this.n[GND]);
-    const l: [boolean, boolean] = [hyst(nv(c, this.n[2]) - g, this.vth, 0.2, this.lv[0]), hyst(nv(c, this.n[3]) - g, this.vth, 0.2, this.lv[1])];
-    const vm = nv(c, this.n[VM]) - g;
-    return [l, this.uv ? vm > this.vmUvlo - 0.2 : vm > this.vmUvlo];
+    const gnd = nv(c, this.n[GND]);
+    const levels: [boolean, boolean] = [hyst(nv(c, this.n[2]) - gnd, this.vth, 0.2, this.lv[0]), hyst(nv(c, this.n[3]) - gnd, this.vth, 0.2, this.lv[1])];
+    const vSupply = nv(c, this.n[VM]) - gnd;
+    return [levels, this.uv ? vSupply > this.vmUvlo - 0.2 : vSupply > this.vmUvlo];
   }
   /** (high on, low on) per leg */
   states(t: number): [boolean, boolean][] {
     if (!this.uv) return [[false, false], [false, false]];
-    const [a, b] = this.lv;
-    let s: [boolean, boolean][];
-    if (this.pwmDir) s = !a ? [[false, true], [false, true]] : b ? [[true, false], [false, true]] : [[false, true], [true, false]];
-    else s = !a && !b ? [[false, false], [false, false]] : a && !b ? [[true, false], [false, true]] : !a && b ? [[false, true], [true, false]] : [[false, true], [false, true]];
+    const [in1, in2] = this.lv;
+    let sw: [boolean, boolean][];
+    if (this.pwmDir) sw = !in1 ? [[false, true], [false, true]] : in2 ? [[true, false], [false, true]] : [[false, true], [true, false]];
+    else sw = !in1 && !in2 ? [[false, false], [false, false]] : in1 && !in2 ? [[true, false], [false, true]] : !in1 && in2 ? [[false, true], [true, false]] : [[false, true], [false, true]];
     // current chopping: the high side opens, the low sides recirculate (slow decay)
-    if (t < this.chopUntil) s = s.map(x => (x[0] ? [false, true] : x));
-    return s;
+    if (t < this.chopUntil) sw = sw.map(x => (x[0] ? [false, true] : x));
+    return sw;
   }
   apply(t: number, dc: boolean): boolean {
-    const st = this.states(t);
+    const switchStates = this.states(t);
     let ch = false;
-    this.legs.forEach((leg, k) => {
+    this.legs.forEach((leg, index) => {
       // the output is driven high from the high side's closing (after the dead time) to its opening (ctrl.rs)
-      if (dc) this.duty[k].reset(st[k][0]);
-      else if (leg[1].closed() !== st[k][0]) this.duty[k].edge(st[k][0] ? t + this.dt : t, st[k][0]);
-      for (const [c, on] of [[leg[1], st[k][0]], [leg[2], st[k][1]]] as [Contact, boolean][]) {
-        if (dc) { if (c.closed() !== on) ch = true; c.setNow(on); }
-        else if (c.closed() !== on) { c.go(on ? t + this.dt : t, on, 0); ch = true; }
+      if (dc) this.duty[index].reset(switchStates[index][0]);
+      else if (leg[1].closed() !== switchStates[index][0]) this.duty[index].edge(switchStates[index][0] ? t + this.dt : t, switchStates[index][0]);
+      for (const [contact, on] of [[leg[1], switchStates[index][0]], [leg[2], switchStates[index][1]]] as [Contact, boolean][]) {
+        if (dc) { if (contact.closed() !== on) ch = true; contact.setNow(on); }
+        else if (contact.closed() !== on) { contact.go(on ? t + this.dt : t, on, 0); ch = true; }
       }
     });
     return ch;
   }
   /** the largest current leaving VM through a closed high side (the contacts at their last accepted time) */
-  srcCurrent(c: Ctx) { return this.legs.reduce((m, l) => Math.max(m, -l[1].current(c)), 0); }
+  srcCurrent(c: Ctx) { return this.legs.reduce((maxSoFar, leg) => Math.max(maxSoFar, -leg[1].current(c)), 0); }
   stampA(c: Ctx) {
     if (!this.ok) return;
-    for (const l of this.legs) { l[1].stamp(c); l[2].stamp(c); }
-    for (const k of [2, 3]) stG(c, this.n[k], this.n[GND], 1e-5);
+    for (const leg of this.legs) { leg[1].stamp(c); leg[2].stamp(c); }
+    for (const pin of [2, 3]) stG(c, this.n[pin], this.n[GND], 1e-5);
   }
   stampNL(c: Ctx) {
     if (!this.ok) return;
-    for (const l of this.legs) { l[3].stamp(c); l[4].stamp(c); }
+    for (const leg of this.legs) { leg[3].stamp(c); leg[4].stamp(c); }
     supplyStamp(c, this.n[VM], this.n[GND], 1e-3);
   }
   limitLoad(c: Ctx, _pred: boolean) {
     let lim = false;
-    for (const l of this.legs) { if (l[3].limit(c)) lim = true; if (l[4].limit(c)) lim = true; }
+    for (const leg of this.legs) { if (leg[3].limit(c)) lim = true; if (leg[4].limit(c)) lim = true; }
     return lim;
   }
-  converged(c: Ctx) { return this.legs.every(l => l[3].converged(c) && l[4].converged(c)); }
+  converged(c: Ctx) { return this.legs.every(leg => leg[3].converged(c) && leg[4].converged(c)); }
   event(c: Ctx) {
     if (!this.ok || c.dc) return false;
-    const [l, uv] = this.read(c);
-    return l[0] !== this.lv[0] || l[1] !== this.lv[1] || uv !== this.uv || (c.t >= this.chopUntil && this.srcCurrent(c) > this.ilim * 1.02);
+    const [levels, underVolt] = this.read(c);
+    return levels[0] !== this.lv[0] || levels[1] !== this.lv[1] || underVolt !== this.uv || (c.t >= this.chopUntil && this.srcCurrent(c) > this.ilim * 1.02);
   }
   accept(c: Ctx) {
     if (!this.ok) return;
     const t = c.t, dc = !!c.dc;
     this.tAcc = t;
-    const [l, uv] = this.read(c);
+    const [levels, underVolt] = this.read(c);
     let ch = false;
-    if (l[0] !== this.lv[0] || l[1] !== this.lv[1] || uv !== this.uv || dc) { this.lv = l; this.uv = uv; if (this.apply(t, dc)) ch = true; }
+    if (levels[0] !== this.lv[0] || levels[1] !== this.lv[1] || underVolt !== this.uv || dc) { this.lv = levels; this.uv = underVolt; if (this.apply(t, dc)) ch = true; }
     if (!dc && t >= this.chopUntil && this.srcCurrent(c) > this.ilim) { this.chopUntil = t + 25e-6; if (this.apply(t, false)) ch = true; }
     else if (!dc && this.chopUntil > 0 && t >= this.chopUntil) { this.chopUntil = -1; if (this.apply(t, false)) ch = true; }
-    for (const g of this.legs) { if (g[1].accept(t)) ch = true; if (g[2].accept(t)) ch = true; }
+    for (const leg of this.legs) { if (leg[1].accept(t)) ch = true; if (leg[2].accept(t)) ch = true; }
     if (ch) this.changed = true;
     this.pins(c);
   }
   nextBreakpoint(t: number) {
-    let b = this.chopUntil > t ? this.chopUntil : Infinity;
-    for (const l of this.legs) b = Math.min(b, l[1].nextBreakpoint(t), l[2].nextBreakpoint(t));
-    return b;
+    let earliest = this.chopUntil > t ? this.chopUntil : Infinity;
+    for (const leg of this.legs) earliest = Math.min(earliest, leg[1].nextBreakpoint(t), leg[2].nextBreakpoint(t));
+    return earliest;
   }
   pins(c: Ctx) {
     const out = this.n.map(() => 0);
-    for (const l of this.legs) {
-      const ih = l[1].current(c) + l[3].current(c), il = l[2].current(c) - l[4].current(c);
-      out[l[0]] += ih + il; out[VM] -= ih; out[GND] -= il;
+    for (const leg of this.legs) {
+      const ih = leg[1].current(c) + leg[3].current(c), il = leg[2].current(c) - leg[4].current(c);
+      out[leg[0]] += ih + il; out[VM] -= ih; out[GND] -= il;
     }
     this.iLoad = -out[this.legs[0][0]];
-    for (const k of [2, 3]) { const i = (nv(c, this.n[k]) - nv(c, this.n[GND])) * 1e-5; out[k] += i; out[GND] -= i; }
+    for (const pin of [2, 3]) { const i = (nv(c, this.n[pin]) - nv(c, this.n[GND])) * 1e-5; out[pin] += i; out[GND] -= i; }
     const iq = supplyI(c, this.n[VM], this.n[GND], 1e-3);
     out[VM] += iq; out[GND] -= iq;
     this.pinI = out;
   }
   /** a turned-down step goes back to the body diodes' load points before it (the switches change only at accept) */
-  snap() { return this.legs.map(l => [l[3].vd, l[4].vd]); }
-  unsnap(s: any) { this.legs.forEach((l, k) => { [l[3].vd, l[4].vd] = s[k]; }); }
+  snap() { return this.legs.map(leg => [leg[3].vd, leg[4].vd]); }
+  unsnap(s: any) { this.legs.forEach((leg, index) => { [leg[3].vd, leg[4].vd] = s[index]; }); }
   /** the readout i_load: the current out of OUT1 into the load */
   extra(): Record<string, number> | null {
     if (!this.ok) return null;
-    const o: Record<string, number> = { i_load: this.iLoad };
-    this.duty[0].put(this.tAcc, 'OUT1', o); this.duty[1].put(this.tAcc, 'OUT2', o);
-    return o;
+    const readouts: Record<string, number> = { i_load: this.iLoad };
+    this.duty[0].put(this.tAcc, 'OUT1', readouts); this.duty[1].put(this.tAcc, 'OUT2', readouts);
+    return readouts;
   }
 }
 
@@ -142,5 +142,5 @@ export const DEVICES: Record<string, DevCtor> = { hbridge: Hbridge };
 export const DISCRETE = ['hbridge'];
 /** ctrl.rs dc_info: every pin tied to the ground pin through the model */
 export function dcGroups(part: BscPart): number[][] | null {
-  return part.type === 'hbridge' ? [Array.from({ length: part.pins.length }, (_, i) => i)] : null;
+  return part.type === 'hbridge' ? [Array.from({ length: part.pins.length }, (_, pin) => pin)] : null;
 }

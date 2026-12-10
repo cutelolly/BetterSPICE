@@ -41,7 +41,7 @@ export function placeOps(r: OpampResult, o0: Pt, model?: string | ModelRef | nul
   const mref: ModelRef | null = typeof model === 'string' ? { id: model } : model ?? null;
   const o = r.o, d = new Draw('OA'), c: Pt = [o0[0] + 26, o0[1] + 12], u = (dx: number, dy: number): Pt => [c[0] + dx, c[1] + dy];
   const worst = src === 'worst', dist = o.dist === 'uniform' ? 'uniform' : 'gauss';
-  const rx = (x: number) => ({ tol: p6(o.rtol), tolDist: dist as any, tc1: p6(o.tcr * 1e-6) });
+  const rx = (_x: number) => ({ tol: p6(o.rtol), tolDist: dist as any, tc1: p6(o.tcr * 1e-6) });
   // in the worst-case run only the parts the calculator varies have a tolerance (a resistor without one is 1 %)
   const fixed: Record<string, number> = worst ? { tol: 0 } : {};
   const keys = mref ? { ...(mref.fit ?? {}), modelId: mref.id, ...(mref.pinmap ? { pinmap: mref.pinmap } : {}) } : worst ? { ...Object.fromEntries(Object.entries(opampKeys(r)).filter(([k]) => k !== 'cmrr_db' && k !== 'psrr_db')), vos: 0, vos_max: p6(o.vos), ib: 0, ios: 0 } : opampKeys(r);

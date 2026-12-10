@@ -15,29 +15,34 @@ import { defaults as advDefaults } from '../adv/divider/defaults';
 import { tr, trf } from '@/i18n/tr';
 
 export interface Pair { r1: number; r2: number; vout: number; err: number; i: number; p: number }
-const par = (a: number, b: number) => (isFinite(b) ? a * b / (a + b) : a);
-export function vout(vin: number, r1: number, r2: number, rl = Infinity) { const q = par(r2, rl); return vin * q / (r1 + q); }
+const parallelResistance = (firstResistance: number, secondResistance: number) => (isFinite(secondResistance) ? firstResistance * secondResistance / (firstResistance + secondResistance) : firstResistance);
+export function calculateLoadedOutputVoltage(inputVoltage: number, topResistance: number, bottomResistance: number, loadResistance = Infinity) {
+  const effectiveBottomResistance = parallelResistance(bottomResistance, loadResistance);
+  return inputVoltage * effectiveBottomResistance / (topResistance + effectiveBottomResistance);
+}
+/** @deprecated 使用 calculateLoadedOutputVoltage。 */
+export const vout = calculateLoadedOutputVoltage;
 
 /** Pairs ranked best first: |error|, then how close R1 + R2 is to the total asked for. */
-export function bestPairs(vin: number, vo: number, rtot: number, series: string, rl = Infinity, n = 10): Pair[] {
-  if (!(vin > 0) || !(vo > 0) || vo >= vin || !(rtot > 0)) return [];
-  const out: Pair[] = [], seen = new Set<string>();
+export function bestPairs(inputVoltage: number, requestedOutputVoltage: number, totalResistance: number, seriesName: string, loadResistance = Infinity, pairCount = 10): Pair[] {
+  if (!(inputVoltage > 0) || !(requestedOutputVoltage > 0) || requestedOutputVoltage >= inputVoltage || !(totalResistance > 0)) return [];
+  const pairs: Pair[] = [], seen = new Set<string>();
   // the half decade either side of the total holds the useful pairs
-  for (const r2 of seriesValues(series, rtot / 100, rtot * 3.2)) {
-    const q = par(r2, rl), r1x = q * (vin / vo - 1);
-    if (!(r1x > 0)) continue;
-    for (const r1 of new Set(around(r1x, series))) {
-      if (r1 + r2 < rtot / 3.17 || r1 + r2 > rtot * 3.17) continue;
-      const k = `${r1}/${r2}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      const v = vout(vin, r1, r2, rl), i = vin / (r1 + q);
-      out.push({ r1, r2, vout: v, err: v / vo - 1, i, p: vin * i });
+  for (const bottomResistance of seriesValues(seriesName, totalResistance / 100, totalResistance * 3.2)) {
+    const effectiveBottomResistance = parallelResistance(bottomResistance, loadResistance), idealTopResistance = effectiveBottomResistance * (inputVoltage / requestedOutputVoltage - 1);
+    if (!(idealTopResistance > 0)) continue;
+    for (const topResistance of new Set(around(idealTopResistance, seriesName))) {
+      if (topResistance + bottomResistance < totalResistance / 3.17 || topResistance + bottomResistance > totalResistance * 3.17) continue;
+      const pairKey = `${topResistance}/${bottomResistance}`;
+      if (seen.has(pairKey)) continue;
+      seen.add(pairKey);
+      const outputVoltage = calculateLoadedOutputVoltage(inputVoltage, topResistance, bottomResistance, loadResistance), dividerCurrent = inputVoltage / (topResistance + effectiveBottomResistance);
+      pairs.push({ r1: topResistance, r2: bottomResistance, vout: outputVoltage, err: outputVoltage / requestedOutputVoltage - 1, i: dividerCurrent, p: inputVoltage * dividerCurrent });
     }
   }
-  const dist = (p: Pair) => Math.abs(Math.log((p.r1 + p.r2) / rtot));
-  out.sort((a, b) => Math.abs(a.err) - Math.abs(b.err) || dist(a) - dist(b));
-  return out.slice(0, n);
+  const distanceFromRequestedTotal = (pair: Pair) => Math.abs(Math.log((pair.r1 + pair.r2) / totalResistance));
+  pairs.sort((firstPair, secondPair) => Math.abs(firstPair.err) - Math.abs(secondPair.err) || distanceFromRequestedTotal(firstPair) - distanceFromRequestedTotal(secondPair));
+  return pairs.slice(0, pairCount);
 }
 
 /* ---------------------------------------------------------------- solving any one of Vs, R1, R2, Vout */
@@ -49,39 +54,43 @@ const NAME: Record<Unknown, string> = { vs: 'input voltage (Vs)', r1: 'R1', r2: 
 /** Any three of Vs, R1, R2 and Vout given, the fourth worked out, with an optional load (Infinity: none) across R2.
  *  The values given are checked: a value that is not a number, a negative one, a resistor of zero, an output that is not
  *  below the input, an output a load makes unreachable. The value of the unknown in `k` is ignored. */
-export function solveDivider(unknown: Unknown, k: Known, rl = Infinity): Solution {
-  const bad = (why: string): Solution => ({ ok: false, why });
+export function solveDivider(unknown: Unknown, knownValues: Known, loadResistance = Infinity): Solution {
+  const invalid = (reason: string): Solution => ({ ok: false, why: reason });
   for (const key of ['vs', 'r1', 'r2', 'vo'] as Unknown[]) {
     if (key === unknown) continue;
-    const x = k[key];
-    if (!Number.isFinite(x)) return bad(trf('The {name} is not a number.', { name: tr(NAME[key]) }));
-    if (x < 0) return bad(trf('The {name} cannot be negative. Keep the supply positive and swap the resistors if the polarity is the other way.', { name: tr(NAME[key]) }));
-    if ((key === 'r1' || key === 'r2') && x === 0) return bad(trf('{name} cannot be zero: a resistor of zero ohms is a wire.', { name: tr(NAME[key]) }));
+    const fieldValue = knownValues[key];
+    if (!Number.isFinite(fieldValue)) return invalid(trf('The {name} is not a number.', { name: tr(NAME[key]) }));
+    if (fieldValue < 0) return invalid(trf('The {name} cannot be negative. Keep the supply positive and swap the resistors if the polarity is the other way.', { name: tr(NAME[key]) }));
+    if ((key === 'r1' || key === 'r2') && fieldValue === 0) return invalid(trf('{name} cannot be zero: a resistor of zero ohms is a wire.', { name: tr(NAME[key]) }));
   }
-  if (!(rl > 0)) return bad('The load has to be above zero ohms.');
-  const { vs, r1, r2, vo } = k;
-  if (unknown !== 'vs' && !(vs > 0)) return bad('The input voltage has to be above zero.');
-  if (unknown === 'vo') return { ok: true, vs, r1, r2, vo: vs * par(r2, rl) / (r1 + par(r2, rl)) };
-  if (!(vo > 0)) return bad(unknown === 'vs' ? 'The output voltage has to be above zero to work the input out from it.' : 'The output voltage has to be above zero to work a resistor out from it. At zero volts R2 would have to be a short.');
-  if (unknown === 'vs') { const q = par(r2, rl); return { ok: true, vs: vo * (r1 + q) / q, r1, r2, vo }; }
-  if (vo > vs) return bad(trf('Vout ({vo}) is above Vs ({vs}). A divider only gives an output below its input.', { vo: eng(vo, 'V'), vs: eng(vs, 'V') }));
-  if (vo === vs) return bad('Vout equals Vs. That needs R1 at zero ohms (a wire) or R2 open, so there is no divider to size.');
-  if (unknown === 'r1') return { ok: true, vs, r1: par(r2, rl) * (vs / vo - 1), r2, vo };
+  if (!(loadResistance > 0)) return invalid('The load has to be above zero ohms.');
+  const { vs: supplyVoltage, r1: topResistance, r2: bottomResistance, vo: outputVoltage } = knownValues;
+  const solution = (values: Partial<Known>): Solution => ({ ok: true, vs: supplyVoltage, r1: topResistance, r2: bottomResistance, vo: outputVoltage, ...values });
+  if (unknown !== 'vs' && !(supplyVoltage > 0)) return invalid('The input voltage has to be above zero.');
+  if (unknown === 'vo') return solution({ vo: supplyVoltage * parallelResistance(bottomResistance, loadResistance) / (topResistance + parallelResistance(bottomResistance, loadResistance)) });
+  if (!(outputVoltage > 0)) return invalid(unknown === 'vs' ? 'The output voltage has to be above zero to work the input out from it.' : 'The output voltage has to be above zero to work a resistor out from it. At zero volts R2 would have to be a short.');
+  if (unknown === 'vs') {
+    const effectiveBottomResistance = parallelResistance(bottomResistance, loadResistance);
+    return solution({ vs: outputVoltage * (topResistance + effectiveBottomResistance) / effectiveBottomResistance });
+  }
+  if (outputVoltage > supplyVoltage) return invalid(trf('Vout ({vo}) is above Vs ({vs}). A divider only gives an output below its input.', { vo: eng(outputVoltage, 'V'), vs: eng(supplyVoltage, 'V') }));
+  if (outputVoltage === supplyVoltage) return invalid('Vout equals Vs. That needs R1 at zero ohms (a wire) or R2 open, so there is no divider to size.');
+  if (unknown === 'r1') return solution({ r1: parallelResistance(bottomResistance, loadResistance) * (supplyVoltage / outputVoltage - 1) });
   // R2: the bottom resistance R2' = R1 Vout / (Vs - Vout), then the load taken out of it
-  const q = r1 * vo / (vs - vo);
-  if (!isFinite(rl)) return { ok: true, vs, r1, r2: q, vo };
-  if (!(q < rl)) return bad(trf('With R1 = {r1} and a load of {rl} the output cannot reach {vo}. The most it gives is {max} with R2 open. Raise the load, lower R1 or ask for a lower output.', { r1: eng(r1, 'Ω'), rl: eng(rl, 'Ω'), vo: eng(vo, 'V'), max: eng(vs * rl / (r1 + rl), 'V') }));
-  return { ok: true, vs, r1, r2: q * rl / (rl - q), vo };
+  const unloadedBottomResistance = topResistance * outputVoltage / (supplyVoltage - outputVoltage);
+  if (!isFinite(loadResistance)) return solution({ r2: unloadedBottomResistance });
+  if (!(unloadedBottomResistance < loadResistance)) return invalid(trf('With R1 = {r1} and a load of {rl} the output cannot reach {vo}. The most it gives is {max} with R2 open. Raise the load, lower R1 or ask for a lower output.', { r1: eng(topResistance, 'Ω'), rl: eng(loadResistance, 'Ω'), vo: eng(outputVoltage, 'V'), max: eng(supplyVoltage * loadResistance / (topResistance + loadResistance), 'V') }));
+  return solution({ r2: unloadedBottomResistance * loadResistance / (loadResistance - unloadedBottomResistance) });
 }
 
 /** What a divider with these values does. */
-export function dividerFigures(vs: number, r1: number, r2: number, rl = Infinity) {
-  const q = par(r2, rl), i = vs / (r1 + q), vo = vs * q / (r1 + q);
+export function dividerFigures(supplyVoltage: number, topResistance: number, bottomResistance: number, loadResistance = Infinity) {
+  const effectiveBottomResistance = parallelResistance(bottomResistance, loadResistance), dividerCurrent = supplyVoltage / (topResistance + effectiveBottomResistance), outputVoltage = supplyVoltage * effectiveBottomResistance / (topResistance + effectiveBottomResistance);
   return {
-    vo, i, ratio: vo / vs, unloaded: vs * r2 / (r1 + r2),
-    pR1: i * i * r1, pR2: vo * vo / r2, pLoad: isFinite(rl) ? vo * vo / rl : 0, pTotal: vs * i,
+    vo: outputVoltage, i: dividerCurrent, ratio: outputVoltage / supplyVoltage, unloaded: supplyVoltage * bottomResistance / (topResistance + bottomResistance),
+    pR1: dividerCurrent * dividerCurrent * topResistance, pR2: outputVoltage * outputVoltage / bottomResistance, pLoad: isFinite(loadResistance) ? outputVoltage * outputVoltage / loadResistance : 0, pTotal: supplyVoltage * dividerCurrent,
     /** the Thevenin resistance a load on the output sees: R1 in parallel with R2 */
-    rout: par(r1, r2),
+    rout: parallelResistance(topResistance, bottomResistance),
   };
 }
 
@@ -173,7 +182,7 @@ function visuals(_s: CalcState, r: Solved): Visual[] {
   }
   // the output against R2 over two decades around it, with the point worked out marked
   const pts: [number, number][] = [];
-  for (let k = -20; k <= 20; k++) { const r2 = best.r2 * 10 ** (k / 10); pts.push([r2, vout(vs, best.r1, r2, rl)]); }
+  for (let k = -20; k <= 20; k++) { const r2 = best.r2 * 10 ** (k / 10); pts.push([r2, calculateLoadedOutputVoltage(vs, best.r1, r2, rl)]); }
   return [sketch, { kind: 'xy', title: 'Output against R2', xLabel: 'R2 (Ω)', yLabel: 'Vout (V)', logX: true, series: [{ name: 'Vout', pts }], markers: [{ x: best.r2, y: best.vout, label: `${eng(best.vout, 'V', 4)} at ${eng(best.r2, 'Ω', 4)}` }] }];
 }
 

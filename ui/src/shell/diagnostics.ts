@@ -9,7 +9,7 @@ import { IS_WEB_APP } from '@/web/mode';
 import * as C from '@/state/circuit';
 import { plotGlStatus, plotMode } from '@/panels/analysis/plotGl';
 
-import { ISSUES_URL, LOG_LINES, type DiagFacts } from './diagnosticsText';
+import { LOG_LINES, type DiagFacts } from './diagnosticsText';
 export * from './diagnosticsText';
 
 function memoryText(): string {

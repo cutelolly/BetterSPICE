@@ -28,9 +28,8 @@ import { bodePanes, AnalysisView, prettyName } from '@/panels/analysis/AnalysisV
 import { ScopeMenu, removeTrace } from './ScopeMenu';
 import { probeOnce, existingProbe, renameProbeInline } from '@/editor/menu';
 import { fitRange } from '@/panels/analysis/fit';
-import { fitViewOn, setFitView, scopeOptsAll, optsOf, setOpts, heldRanges, clearHeldRanges, traceStats, windowIdx, findTrigger, fftTrace, activeScope } from './scope-options';
+import { fitViewOn, setFitView, scopeOptsAll, optsOf, setOpts, heldRanges, clearHeldRanges, traceStats, windowIdx, findTrigger, activeScope } from './scope-options';
 import { clearTraces, running, traces, floored, traceSlice } from '@/state/sim';
-import { lowerBound } from '@/panels/analysis/decimate';
 import { limitedRange, needsAuto } from './scale-limits';
 import { scopesShown, addScope, removeScope, moveTrace } from './scopes';
 import * as C from '@/state/circuit';

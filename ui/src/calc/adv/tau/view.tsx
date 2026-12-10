@@ -6,7 +6,7 @@ import type { AdvViewProps } from '../../types';
 import type { Op } from '../../../editor/docops';
 import { AdvShell, Card, Group, F2, F3, Sub, Pills, Tiles, Checks, StateWord, Spec, Warn, Note, Table, Legend, Plot, Acts, Btn, HeadPills, type Tile } from '../kit';
 import { VerifyTable, binder, rows } from '../timing/parts';
-import { eng, pct, sp, range, DIEL, stdVolt, nearest, fin } from '../timing/common';
+import { eng, pct, sp, range, DIEL, stdVolt, nearest } from '../timing/common';
 import { solveTau, cross, vFor90 } from './model';
 import { placeRC, placeRL, openRC, openRL, tolOpsRC, tolOpenRC } from './place';
 import { biasLeft } from '../timing/common';
@@ -151,7 +151,6 @@ export default function View(p: AdvViewProps) {
       { k: 'Driver', v: <>≥ <b>{eng(r.ipk, 'A')}</b> {tr('peak')}</> }, { k: 'For timing', v: 'C0G up to 100 nF, PP film above' },
     ]} />;
   };
-  const copy = () => navigator.clipboard?.writeText(rc ? `τ ${eng(r.tau, 's')}, ${d.pct} % at ${eng(r.tP[1], 's')}, threshold delay ${eng(r.th[1], 's')}` : `L/R: τ ${eng(r.tau, 's')}, release ${eng(r.sel.tRel, 's')}, switch peak ${eng(r.sel.vpk, 'V')}`);
   const applyOps = (): Op[] => {
     const R = ctx.selection.find(x => x.type === 'res'), X = ctx.selection.find(x => x.type === (rc ? 'cap' : 'ind')), o: Op[] = [];
     if (R) o.push({ op: 'set', id: R.id, key: 'r', value: rc ? P.r : L.dcr + L.rext });

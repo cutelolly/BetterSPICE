@@ -1,7 +1,7 @@
 // The open circuit (.bsc document), selection, undo, and the ONE edit API shared by the UI, hotkeys and AI agents.
 // Owned by the editor agent (AG4). Every mutation goes through applyOps() and is recorded in the activity log.
 import { signal, computed, batch, effect } from '@preact/signals';
-import type { BscDoc, BscLabel, BscPart, BscWire, Diag, Pt } from '../engine/types';
+import type { BscDoc, BscLabel, BscPart, Diag, Pt } from '../engine/types';
 import { buildTopology } from '../engine/topology';
 import { joinedNames } from '../editor/wireJoin';
 import { pasteOffset, insideBox, clipPoints } from '../editor/centring';

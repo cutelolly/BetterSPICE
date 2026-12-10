@@ -59,7 +59,6 @@ const sentQ: ToCore[] = [];
 let speedNow = speed.peek();
 let qualityNow: LiveQuality = liveQuality.peek();
 let sampleDtNow = 1e-5;
-let samplerNow: SamplerSpec | null = null;
 let lastAt: { kind: string; msg: ToCore } | null = null;
 let nominalT = 0;
 let engineOk = true;
@@ -88,7 +87,7 @@ const hasBreakpoints = (d: BscDoc) => d.parts.some(p => p.type === 'mcu' && Arra
 function onSent(m: ToCore) {
   if (TAPPED.has(m.t)) sentQ.push(m);
   if (m.t === 'sampleDt') { sampleDtNow = m.dt > 0 ? m.dt : 1e-5; run?.all({ t: 'sampleDt', dt: sampleDtNow }); }
-  if (m.t === 'sampler') { samplerNow = m.sampler; if (epoch) epoch.sampler = m.sampler; run?.sampler(m.sampler); }
+  if (m.t === 'sampler') { if (epoch) epoch.sampler = m.sampler; run?.sampler(m.sampler); }
 }
 
 function onCore(m: FromCore) {
@@ -98,8 +97,8 @@ function onCore(m: FromCore) {
     if (!s || s.t !== m.kind) { sentQ.length = 0; spoil('The band lost track of the live engine.'); return; }
     lastAt = { kind: s.t, msg: s };
     switch (s.t) {
-      case 'load': samplerNow = s.sampler; newEpoch(s.doc, s.sampler); return;
-      case 'edit': samplerNow = s.sampler; if (epoch) epoch.sampler = s.sampler; addHist(m.time, { k: 'edit', doc: s.doc, sampler: s.sampler }); return;
+      case 'load': newEpoch(s.doc, s.sampler); return;
+      case 'edit': if (epoch) epoch.sampler = s.sampler; addHist(m.time, { k: 'edit', doc: s.doc, sampler: s.sampler }); return;
       case 'params': addHist(m.time, { k: 'params', ops: s.ops, ...(s.ramp ? { ramp: s.ramp } : {}) }); return;
       case 'press': addHist(m.time, { k: 'press', part: s.part, key: s.key, value: s.value }); return;
       case 'text': addHist(m.time, { k: 'text', part: s.part, text: s.text }); return;

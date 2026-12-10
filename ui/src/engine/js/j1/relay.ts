@@ -8,7 +8,7 @@
 // when bounce > 0. Latching: a coil current >= ipick drives the armature (single coil: its sign sets or resets; dual coil:
 // the set or the reset coil), a drive that stops mid-travel finishes at the nearer end.
 import type { BscPart } from '../../types';
-import { Dev, nv, at, row, stG, stI, ag0, qhist, recState, type Ctx, type LteRec, type ParamSpec } from '../devices';
+import { Dev, nv, at, row, ag0, qhist, recState, type Ctx, type LteRec, type ParamSpec } from '../devices';
 import type { DevCtor } from './index';
 import { num, has, Contact, CLed, eng } from './common';
 
@@ -16,9 +16,9 @@ const RELAY_VARIANTS = ['spdt', 'spst_no', 'spst_nc', 'dpst_no', 'dpdt', '4pdt',
 const LATCH_VARIANTS = ['single_coil', 'single_coil_2p', 'dual_coil', 'dual_coil_2p'];
 type Form = 'no' | 'nc' | 'co';
 /** (form, poles, coils) */
-function layout(kind: string, v: string | undefined): [Form, number, number] {
-  if (kind === 'relay_latch') return v === 'single_coil_2p' ? ['co', 2, 1] : v === 'dual_coil' ? ['co', 1, 2] : v === 'dual_coil_2p' ? ['co', 2, 2] : ['co', 1, 1];
-  switch (v) {
+function layout(kind: string, variant: string | undefined): [Form, number, number] {
+  if (kind === 'relay_latch') return variant === 'single_coil_2p' ? ['co', 2, 1] : variant === 'dual_coil' ? ['co', 1, 2] : variant === 'dual_coil_2p' ? ['co', 2, 2] : ['co', 1, 1];
+  switch (variant) {
     case 'spst_no': case 'reed': return ['no', 1, 1];
     case 'spst_nc': return ['nc', 1, 1];
     case 'dpst_no': return ['no', 2, 1];
@@ -27,9 +27,9 @@ function layout(kind: string, v: string | undefined): [Form, number, number] {
     default: return ['co', 1, 1];
   }
 }
-function defaults(p: BscPart) {
-  if (p.type === 'relay_latch') return { vcoil: 5, rcoil: 125, lcoil: 0.03, ron: 0.05, t_op: 3e-3, t_rel: 3e-3, imax: 2 };
-  if (p.variant === 'reed') return { vcoil: 5, rcoil: 500, lcoil: 5e-3, ron: 0.15, t_op: 0.5e-3, t_rel: 0.1e-3, imax: 0.5 };
+function defaults(part: BscPart) {
+  if (part.type === 'relay_latch') return { vcoil: 5, rcoil: 125, lcoil: 0.03, ron: 0.05, t_op: 3e-3, t_rel: 3e-3, imax: 2 };
+  if (part.variant === 'reed') return { vcoil: 5, rcoil: 500, lcoil: 5e-3, ron: 0.15, t_op: 0.5e-3, t_rel: 0.1e-3, imax: 0.5 };
   return { vcoil: 5, rcoil: 70, lcoil: 0.05, ron: 0.05, t_op: 5e-3, t_rel: 3e-3, imax: 10 };
 }
 /** common.rs: NC contacts are closed while a < NC_LEVEL, NO contacts while a > NO_LEVEL; the overshoot of a breakpoint
@@ -40,25 +40,25 @@ const NC_LEVEL = 0.4, NO_LEVEL = 0.95, OVER = 1e-7, T_EDGE = 1e-6;
  *  linear in time (every level crossing is exact: a breakpoint) */
 class Armature {
   t0 = 0; dir = 0; tUp: number; tDn: number;
-  constructor(public a0: number, tUp: number, tDn: number) { this.tUp = Math.max(tUp, 1e-9); this.tDn = Math.max(tDn, 1e-9); }
-  value(t: number) {
-    const dt = Math.max(t - this.t0, 0);
-    return this.dir === 1 ? Math.min(this.a0 + dt / this.tUp, 1) : this.dir === -1 ? Math.max(this.a0 - dt / this.tDn, 0) : this.a0;
+  constructor(public a0: number, upTime: number, downTime: number) { this.tUp = Math.max(upTime, 1e-9); this.tDn = Math.max(downTime, 1e-9); }
+  value(time: number) {
+    const elapsed = Math.max(time - this.t0, 0);
+    return this.dir === 1 ? Math.min(this.a0 + elapsed / this.tUp, 1) : this.dir === -1 ? Math.max(this.a0 - elapsed / this.tDn, 0) : this.a0;
   }
-  drive(t: number, dir: number) { if (dir === this.dir) return; this.a0 = this.value(t); this.t0 = t; this.dir = dir; }
-  setNow(a: number) { this.a0 = a; this.dir = 0; }
-  moving(t: number) { const a = this.value(t); return (this.dir === 1 && a < 1) || (this.dir === -1 && a > 0); }
-  timeTo(x: number) {
-    if (this.dir === 1 && x > this.a0 && x <= 1) return this.t0 + (x - this.a0) * this.tUp;
-    if (this.dir === -1 && x < this.a0 && x >= 0) return this.t0 + (this.a0 - x) * this.tDn;
+  drive(time: number, direction: number) { if (direction === this.dir) return; this.a0 = this.value(time); this.t0 = time; this.dir = direction; }
+  setNow(position: number) { this.a0 = position; this.dir = 0; }
+  moving(time: number) { const position = this.value(time); return (this.dir === 1 && position < 1) || (this.dir === -1 && position > 0); }
+  timeTo(position: number) {
+    if (this.dir === 1 && position > this.a0 && position <= 1) return this.t0 + (position - this.a0) * this.tUp;
+    if (this.dir === -1 && position < this.a0 && position >= 0) return this.t0 + (this.a0 - position) * this.tDn;
     return Infinity;
   }
-  nextBreakpoint(t: number) {
+  nextBreakpoint(time: number) {
     if (this.dir === 0) return Infinity;
-    const d = this.dir * OVER;
-    let b = Infinity;
-    for (const x of [NC_LEVEL + d, NO_LEVEL + d, 0, 1]) { const tx = this.timeTo(Math.min(Math.max(x, 0), 1)); if (tx > t && tx < b) b = tx; }
-    return b;
+    const overshoot = this.dir * OVER;
+    let breakpoint = Infinity;
+    for (const level of [NC_LEVEL + overshoot, NO_LEVEL + overshoot, 0, 1]) { const crossingTime = this.timeTo(Math.min(Math.max(level, 0), 1)); if (crossingTime > time && crossingTime < breakpoint) breakpoint = crossingTime; }
+    return breakpoint;
   }
 }
 
@@ -67,20 +67,20 @@ class Armature {
 class Coil {
   br = -1; q1 = 0; q2 = 0; c1 = 0;
   constructor(public a: number, public b: number, public r: number, public l: number) {}
-  stampA(c: Ctx, l: number) {
-    const br = this.br;
-    at(c, row(this.a), br, 1); at(c, row(this.b), br, -1); at(c, br, row(this.a), 1); at(c, br, row(this.b), -1);
+  stampA(ctx: Ctx, inductance: number) {
+    const branchRow = this.br;
+    at(ctx, row(this.a), branchRow, 1); at(ctx, row(this.b), branchRow, -1); at(ctx, branchRow, row(this.a), 1); at(ctx, branchRow, row(this.b), -1);
     // tiny series resistance keeps an ideal coil well posed at DC
-    at(c, br, br, -(Math.max(this.r, 1e-6) + ag0(c) * l));
+    at(ctx, branchRow, branchRow, -(Math.max(this.r, 1e-6) + ag0(ctx) * inductance));
   }
-  stampZ(c: Ctx) { c.z[this.br] += qhist(c, this.q1, this.q2, this.c1); }
-  i(c: Ctx) { return c.x[this.br]; }
-  accept(c: Ctx, l: number) {
-    const f = l * c.x[this.br];
-    if (c.dc) { this.q1 = f; this.q2 = f; this.c1 = 0; return; }
-    this.c1 = ag0(c) * f + qhist(c, this.q1, this.q2, this.c1); this.q2 = this.q1; this.q1 = f;
+  stampZ(ctx: Ctx) { ctx.z[this.br] += qhist(ctx, this.q1, this.q2, this.c1); }
+  i(ctx: Ctx) { return ctx.x[this.br]; }
+  accept(ctx: Ctx, inductance: number) {
+    const flux = inductance * ctx.x[this.br];
+    if (ctx.dc) { this.q1 = flux; this.q2 = flux; this.c1 = 0; return; }
+    this.c1 = ag0(ctx) * flux + qhist(ctx, this.q1, this.q2, this.c1); this.q2 = this.q1; this.q1 = flux;
   }
-  rec(c: Ctx, o: LteRec, l: number) { const f = l * c.x[this.br]; recState(c, o, c.dc ? this.q1 : f, ag0(c) * f + qhist(c, this.q1, this.q2, this.c1), true); }
+  rec(ctx: Ctx, record: LteRec, inductance: number) { const flux = inductance * ctx.x[this.br]; recState(ctx, record, ctx.dc ? this.q1 : flux, ag0(ctx) * flux + qhist(ctx, this.q1, this.q2, this.c1), true); }
 }
 
 interface Pole { c: Contact; isNo: boolean; com: number; other: number }
@@ -96,218 +96,218 @@ class Relay extends Dev {
   diags: Wd[] = [];
   built = false;
   setup() {
-    const p = this.part, latch = p.type === 'relay_latch', allowed = latch ? LATCH_VARIANTS : RELAY_VARIANTS;
-    const [form, npoles, ncoils] = layout(p.type, p.variant);
-    const npins = 2 * ncoils + (form === 'co' ? 3 : 2) * npoles;
-    this.ok = (p.variant === undefined || allowed.includes(p.variant)) && this.n.length === npins;
+    const part = this.part, latching = part.type === 'relay_latch', allowedVariants = latching ? LATCH_VARIANTS : RELAY_VARIANTS;
+    const [contactForm, poleCount, coilCount] = layout(part.type, part.variant);
+    const pinCount = 2 * coilCount + (contactForm === 'co' ? 3 : 2) * poleCount;
+    this.ok = (part.variant === undefined || allowedVariants.includes(part.variant)) && this.n.length === pinCount;
     if (!this.ok) {
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ${p.type} variant ${p.variant} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ${part.type} variant ${part.variant} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       this.open = true; this.nBranch = 0; return;
     }
     // a value set on a built relay rebuilds it with its state (live.rs set_param: an edit keeps save / restore; a latching
     // relay's `state` toggles it like the test lever)
-    const prev = this.built ? this.save() : null, prevEnd = this.built ? this.arm.value(this.arm.t0 + 1e6) >= 0.5 : false, prevCoils = this.coils;
-    this.kind = !latch ? 'mono' : ncoils === 2 ? 'latch2' : 'latch1';
-    const d = defaults(p);
-    const vcoil = num(p, 'vcoil', d.vcoil), rcoil = num(p, 'rcoil', d.rcoil);
+    const previousState = this.built ? this.save() : null, previousEndPosition = this.built ? this.arm.value(this.arm.t0 + 1e6) >= 0.5 : false, previousCoils = this.coils;
+    this.kind = !latching ? 'mono' : coilCount === 2 ? 'latch2' : 'latch1';
+    const defaultsValue = defaults(part);
+    const coilVoltage = num(part, 'vcoil', defaultsValue.vcoil), coilResistance = num(part, 'rcoil', defaultsValue.rcoil);
     // the coil is copper: its resistance at the coil temperature; the pick-up and drop-out currents stay the datasheet's
-    const rcoilHot = has(p, 'tc_coil') ? rcoil * (1 + num(p, 'tc_coil', 0) * (num(p, 'temp', 25) - num(p, 'tnom', 25))) : rcoil;
-    const lcoil = num(p, 'lcoil', d.lcoil), lcc = latch ? lcoil : num(p, 'lcoil_closed', 1.5 * lcoil);
-    const vpick = num(p, 'vpick', 0.75 * vcoil), vdrop = latch ? 0 : num(p, 'vdrop', 0.1 * vcoil);
-    const ron = num(p, 'ron', d.ron), roff = num(p, 'roff', 1e9), tOp = num(p, 't_op', d.t_op), tRel = latch ? tOp : num(p, 't_rel', d.t_rel);
+    const hotCoilResistance = has(part, 'tc_coil') ? coilResistance * (1 + num(part, 'tc_coil', 0) * (num(part, 'temp', 25) - num(part, 'tnom', 25))) : coilResistance;
+    const coilInductance = num(part, 'lcoil', defaultsValue.lcoil), closedInductance = latching ? coilInductance : num(part, 'lcoil_closed', 1.5 * coilInductance);
+    const pickVoltage = num(part, 'vpick', 0.75 * coilVoltage), dropVoltage = latching ? 0 : num(part, 'vdrop', 0.1 * coilVoltage);
+    const contactOnResistance = num(part, 'ron', defaultsValue.ron), contactOffResistance = num(part, 'roff', 1e9), operateTime = num(part, 't_op', defaultsValue.t_op), releaseTime = latching ? operateTime : num(part, 't_rel', defaultsValue.t_rel);
     // datasheet operate time = the coil current's rise to ipick at rated voltage + the armature's travel
-    const tRise = lcoil <= 0 ? 0 : vpick < vcoil ? lcoil / rcoil * Math.log(vcoil / (vcoil - vpick)) : Infinity;
-    const tUp = Math.max(tOp - tRise, 0.1 * tOp), tDn = latch ? tUp : tRel;
-    const state0 = num(p, 'state', 0) >= 0.5, a0 = state0 ? 1 : 0;
-    this.coils = [new Coil(this.n[0], this.n[1], rcoilHot, lcoil)];
-    if (ncoils === 2) this.coils.push(new Coil(this.n[2], this.n[3], rcoilHot, lcoil));
+    const currentRiseTime = coilInductance <= 0 ? 0 : pickVoltage < coilVoltage ? coilInductance / coilResistance * Math.log(coilVoltage / (coilVoltage - pickVoltage)) : Infinity;
+    const armatureUpTime = Math.max(operateTime - currentRiseTime, 0.1 * operateTime), armatureDownTime = latching ? armatureUpTime : releaseTime;
+    const initialState = num(part, 'state', 0) >= 0.5, initialPosition = initialState ? 1 : 0;
+    this.coils = [new Coil(this.n[0], this.n[1], hotCoilResistance, coilInductance)];
+    if (coilCount === 2) this.coils.push(new Coil(this.n[2], this.n[3], hotCoilResistance, coilInductance));
     this.nBranch = this.coils.length;
-    const withDiode = !latch && num(p, 'diode', 0) >= 0.5;
+    const suppressionDiode = !latching && num(part, 'diode', 0) >= 0.5;
     // suppression diode: anode coil-, cathode coil+ (is 1e-12, n 1.8)
-    this.diode = withDiode ? new CLed(this.n[1], this.n[0], 1e-12, 1.8) : null;
-    this.nl = this.iter = this.rust = withDiode;
-    const per = form === 'co' ? 3 : 2;
+    this.diode = suppressionDiode ? new CLed(this.n[1], this.n[0], 1e-12, 1.8) : null;
+    this.nl = this.iter = this.rust = suppressionDiode;
+    const pinsPerPole = contactForm === 'co' ? 3 : 2;
     this.poles = [];
-    for (let k = 0; k < npoles; k++) {
-      const com = 2 * ncoils + per * k;
-      const mk = (o: number, isNo: boolean): Pole => ({ c: new Contact(this.n[com], this.n[o], ron, roff, T_EDGE, isNo ? a0 > NO_LEVEL : a0 < NC_LEVEL), isNo, com, other: o });
-      if (form === 'no') this.poles.push(mk(com + 1, true));
-      else if (form === 'nc') this.poles.push(mk(com + 1, false));
-      else { this.poles.push(mk(com + 1, true)); this.poles.push(mk(com + 2, false)); }
+    for (let poleIndex = 0; poleIndex < poleCount; poleIndex++) {
+      const commonPin = 2 * coilCount + pinsPerPole * poleIndex;
+      const makeContact = (otherPin: number, normallyOpen: boolean): Pole => ({ c: new Contact(this.n[commonPin], this.n[otherPin], contactOnResistance, contactOffResistance, T_EDGE, normallyOpen ? initialPosition > NO_LEVEL : initialPosition < NC_LEVEL), isNo: normallyOpen, com: commonPin, other: otherPin });
+      if (contactForm === 'no') this.poles.push(makeContact(commonPin + 1, true));
+      else if (contactForm === 'nc') this.poles.push(makeContact(commonPin + 1, false));
+      else { this.poles.push(makeContact(commonPin + 1, true)); this.poles.push(makeContact(commonPin + 2, false)); }
     }
-    this.lcExtra = lcc - lcoil;
-    this.arm = new Armature(a0, tUp, tDn);
-    this.single = form !== 'co';
-    this.vcoil = vcoil; this.ipick = vpick / rcoil; this.idrop = vdrop / rcoil;
-    this.signed = this.kind === 'latch2' || withDiode || (!latch && num(p, 'polar', 0) >= 0.5);
-    this.bounce = num(p, 'bounce', 0); this.pulseMin = num(p, 'pulse_min', 10e-3); this.imax = num(p, 'imax', d.imax); this.vmax = num(p, 'vmax', 250);
-    this.energized = [0, 0]; this.pulseT0 = 0; this.pulseT1 = 0; this.pulseFrom = state0; this.wantToggle = null; this.warned = [false, false, false, false];
-    if (prev) {
+    this.lcExtra = closedInductance - coilInductance;
+    this.arm = new Armature(initialPosition, armatureUpTime, armatureDownTime);
+    this.single = contactForm !== 'co';
+    this.vcoil = coilVoltage; this.ipick = pickVoltage / coilResistance; this.idrop = dropVoltage / coilResistance;
+    this.signed = this.kind === 'latch2' || suppressionDiode || (!latching && num(part, 'polar', 0) >= 0.5);
+    this.bounce = num(part, 'bounce', 0); this.pulseMin = num(part, 'pulse_min', 10e-3); this.imax = num(part, 'imax', defaultsValue.imax); this.vmax = num(part, 'vmax', 250);
+    this.energized = [0, 0]; this.pulseT0 = 0; this.pulseT1 = 0; this.pulseFrom = initialState; this.wantToggle = null; this.warned = [false, false, false, false];
+    if (previousState) {
       // the coils' flux history goes on (the engine keeps every node and branch value over a set value)
-      this.coils.forEach((c, k) => { const o = prevCoils[k]; if (o) { c.q1 = o.q1; c.q2 = o.q2; c.c1 = o.c1; } });
-      this.restore(prev);
-      if (this.kind !== 'mono' && state0 !== prevEnd) this.wantToggle = state0;
+      this.coils.forEach((coil, coilIndex) => { const oldCoil = previousCoils[coilIndex]; if (oldCoil) { coil.q1 = oldCoil.q1; coil.q2 = oldCoil.q2; coil.c1 = oldCoil.c1; } });
+      this.restore(previousState);
+      if (this.kind !== 'mono' && initialState !== previousEndPosition) this.wantToggle = initialState;
     }
     this.built = true;
   }
   /** the coils' branch rows follow from br (set by the engine after setup) */
-  wire() { this.coils.forEach((c, k) => { c.br = this.br + k; }); }
+  wire() { this.coils.forEach((coil, coilIndex) => { coil.br = this.br + coilIndex; }); }
   /** the hysteretic coil class at current i given the previous one */
-  cls(i0: number, prev: number) {
-    const i = this.signed ? Math.max(i0, 0) : i0, a = Math.abs(i), s = i >= 0 ? 1 : -1;
-    if (a >= this.ipick) return s;
-    if (a <= this.idrop || this.kind !== 'mono') return 0;
-    if (prev !== 0 && s !== prev) return 0;
-    return prev;
+  cls(rawCurrent: number, previousDrive: number) {
+    const coilCurrent = this.signed ? Math.max(rawCurrent, 0) : rawCurrent, currentMagnitude = Math.abs(coilCurrent), polarity = coilCurrent >= 0 ? 1 : -1;
+    if (currentMagnitude >= this.ipick) return polarity;
+    if (currentMagnitude <= this.idrop || this.kind !== 'mono') return 0;
+    if (previousDrive !== 0 && polarity !== previousDrive) return 0;
+    return previousDrive;
   }
-  driveDir(aNow: number) {
+  driveDir(positionNow: number) {
     if (this.kind === 'mono') return this.energized[0] !== 0 ? 1 : -1;
-    if (this.kind === 'latch1') return this.energized[0] === 0 ? (aNow >= 0.5 ? 1 : -1) : this.energized[0];
-    const s = this.energized[0] !== 0, r = this.energized[1] !== 0;
-    return s && r ? 0 : s ? 1 : r ? -1 : aNow >= 0.5 ? 1 : -1;
+    if (this.kind === 'latch1') return this.energized[0] === 0 ? (positionNow >= 0.5 ? 1 : -1) : this.energized[0];
+    const setCoilActive = this.energized[0] !== 0, resetCoilActive = this.energized[1] !== 0;
+    return setCoilActive && resetCoilActive ? 0 : setCoilActive ? 1 : resetCoilActive ? -1 : positionNow >= 0.5 ? 1 : -1;
   }
-  driven() { return this.energized.some(e => e !== 0); }
+  driven() { return this.energized.some(drive => drive !== 0); }
   /** the contacts follow the armature at t (at once when `now`) */
-  syncContacts(t: number, now: boolean) {
-    const a = this.arm.value(t);
-    let ch = false;
-    const [noBreak, ncBreak] = this.single ? [0, 1] : [NO_LEVEL, NC_LEVEL];
-    for (const p of this.poles) {
-      const cl = p.c.closed();
-      const want = p.isNo ? (cl ? a > (noBreak > 0 ? noBreak - 1e-9 : 1e-9) : a > 1 - 1e-9) : (cl ? a < ncBreak - 1e-9 : a < 1e-9);
-      if (now) { if (want !== cl) ch = true; p.c.setNow(want); }
-      else if (want !== cl) { p.c.go(t, want, want ? this.bounce : 0); ch = true; }
+  syncContacts(time: number, setNow: boolean) {
+    const position = this.arm.value(time);
+    let changed = false;
+    const [noBreakLevel, ncBreakLevel] = this.single ? [0, 1] : [NO_LEVEL, NC_LEVEL];
+    for (const pole of this.poles) {
+      const closed = pole.c.closed();
+      const shouldClose = pole.isNo ? (closed ? position > (noBreakLevel > 0 ? noBreakLevel - 1e-9 : 1e-9) : position > 1 - 1e-9) : (closed ? position < ncBreakLevel - 1e-9 : position < 1e-9);
+      if (setNow) { if (shouldClose !== closed) changed = true; pole.c.setNow(shouldClose); }
+      else if (shouldClose !== closed) { pole.c.go(time, shouldClose, shouldClose ? this.bounce : 0); changed = true; }
     }
-    return ch;
+    return changed;
   }
-  checkRatings(c: Ctx) {
-    const t = c.t;
+  checkRatings(ctx: Ctx) {
+    const time = ctx.t;
     if (!this.warned[0]) {
-      for (const co of this.coils) {
-        const v = Math.abs(nv(c, co.a) - nv(c, co.b));
-        if (v > 1.5 * this.vcoil) {
+      for (const coil of this.coils) {
+        const coilVoltage = Math.abs(nv(ctx, coil.a) - nv(ctx, coil.b));
+        if (coilVoltage > 1.5 * this.vcoil) {
           this.warned[0] = true;
-          this.diags.push({ code: 'W_RATING', message: `${this.id} coil voltage ${eng(v, 'V')} exceeds 1.5 x vcoil = ${eng(1.5 * this.vcoil, 'V')}.`, fix: `Drive ${this.id} with about ${eng(this.vcoil, 'V')} or pick a coil rated for the supply.`, severity: 'warning', time: t });
+          this.diags.push({ code: 'W_RATING', message: `${this.id} coil voltage ${eng(coilVoltage, 'V')} exceeds 1.5 x vcoil = ${eng(1.5 * this.vcoil, 'V')}.`, fix: `Drive ${this.id} with about ${eng(this.vcoil, 'V')} or pick a coil rated for the supply.`, severity: 'warning', time: time });
           break;
         }
       }
     }
     if (!this.warned[1]) {
-      for (const p of this.poles) {
-        const va = nv(c, p.c.a), i = Math.abs((va - nv(c, p.c.b)) * p.c.gx(t, va)[0]);
-        if (i > this.imax) { this.warned[1] = true; this.diags.push(rating(this.id, 'contact current', i, 'A', 'imax', this.imax, t)); break; }
+      for (const pole of this.poles) {
+        const contactVoltageA = nv(ctx, pole.c.a), contactCurrent = Math.abs((contactVoltageA - nv(ctx, pole.c.b)) * pole.c.gx(time, contactVoltageA)[0]);
+        if (contactCurrent > this.imax) { this.warned[1] = true; this.diags.push(rating(this.id, 'contact current', contactCurrent, 'A', 'imax', this.imax, time)); break; }
       }
     }
     if (!this.warned[2] && this.kind === 'mono') {
-      for (const p of this.poles) {
-        if (p.c.closed()) continue;
-        const v = Math.abs(nv(c, p.c.a) - nv(c, p.c.b));
-        if (v > this.vmax) { this.warned[2] = true; this.diags.push(rating(this.id, 'contact voltage', v, 'V', 'vmax', this.vmax, t)); break; }
+      for (const pole of this.poles) {
+        if (pole.c.closed()) continue;
+        const contactVoltage = Math.abs(nv(ctx, pole.c.a) - nv(ctx, pole.c.b));
+        if (contactVoltage > this.vmax) { this.warned[2] = true; this.diags.push(rating(this.id, 'contact voltage', contactVoltage, 'V', 'vmax', this.vmax, time)); break; }
       }
     }
   }
-  lAt(t: number) { return this.lcExtra !== 0 ? this.lcExtra * this.arm.value(t) : 0; }
-  stampA(c: Ctx) {
+  lAt(time: number) { return this.lcExtra !== 0 ? this.lcExtra * this.arm.value(time) : 0; }
+  stampA(ctx: Ctx) {
     if (!this.ok) return;
     if (this.coils[0].br < 0) this.wire();
-    const extra = this.lAt(c.t);
-    for (const co of this.coils) co.stampA(c, co.l + extra);
-    for (const p of this.poles) p.c.stamp(c);
+    const extraInductance = this.lAt(ctx.t);
+    for (const coil of this.coils) coil.stampA(ctx, coil.l + extraInductance);
+    for (const pole of this.poles) pole.c.stamp(ctx);
   }
-  stampZ(c: Ctx) { if (this.ok) for (const co of this.coils) co.stampZ(c); }
-  stampNL(c: Ctx) { if (this.diode) this.diode.stamp(c); }
-  limitLoad(c: Ctx, _pred: boolean) { return this.diode ? this.diode.limit(c) : false; }
-  converged(c: Ctx) { return this.diode ? this.diode.converged(c) : true; }
-  event(c: Ctx) {
-    if (!this.ok || c.dc) return false;
+  stampZ(ctx: Ctx) { if (this.ok) for (const coil of this.coils) coil.stampZ(ctx); }
+  stampNL(ctx: Ctx) { if (this.diode) this.diode.stamp(ctx); }
+  limitLoad(ctx: Ctx, _pred: boolean) { return this.diode ? this.diode.limit(ctx) : false; }
+  converged(ctx: Ctx) { return this.diode ? this.diode.converged(ctx) : true; }
+  event(ctx: Ctx) {
+    if (!this.ok || ctx.dc) return false;
     if (this.coils[0].br < 0) this.wire();
-    return this.coils.some((co, k) => this.cls(co.i(c), this.energized[k]) !== this.energized[k]);
+    return this.coils.some((coil, coilIndex) => this.cls(coil.i(ctx), this.energized[coilIndex]) !== this.energized[coilIndex]);
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     if (!this.ok) return;
     if (this.coils[0].br < 0) this.wire();
-    const t = c.t, dc = !!c.dc;
+    const time = ctx.t, dcOperatingPoint = !!ctx.dc;
     // the flux states at the solution, with the inductance the step's load used
-    const lx = this.lAt(t);
-    for (const co of this.coils) co.accept(c, co.l + lx);
+    const positionInductance = this.lAt(time);
+    for (const coil of this.coils) coil.accept(ctx, coil.l + positionInductance);
     // ratings at the solution just accepted (before any contact moves)
-    this.checkRatings(c);
+    this.checkRatings(ctx);
     let changed = false;
     const wasDriven = this.driven();
-    this.coils.forEach((co, k) => { const cl = this.cls(co.i(c), this.energized[k]); if (cl !== this.energized[k]) { this.energized[k] = cl; changed = true; } });
+    this.coils.forEach((coil, coilIndex) => { const driveClass = this.cls(coil.i(ctx), this.energized[coilIndex]); if (driveClass !== this.energized[coilIndex]) { this.energized[coilIndex] = driveClass; changed = true; } });
     if (this.wantToggle !== null) {
       // test lever: move at once
-      const st = this.wantToggle; this.wantToggle = null;
-      this.arm.setNow(st ? 1 : 0); this.pulseFrom = st; changed = true;
+      const toggledState = this.wantToggle; this.wantToggle = null;
+      this.arm.setNow(toggledState ? 1 : 0); this.pulseFrom = toggledState; changed = true;
     }
     if (changed) {
-      const both = this.kind === 'latch2' && this.energized[0] !== 0 && this.energized[1] !== 0;
-      if (both && !this.warned[3]) {
+      const bothCoilsActive = this.kind === 'latch2' && this.energized[0] !== 0 && this.energized[1] !== 0;
+      if (bothCoilsActive && !this.warned[3]) {
         this.warned[3] = true;
-        this.diags.push({ code: 'W_LATCH_BOTH', message: `Both coils of ${this.id} are energised at t = ${eng(t, 's')}. The armature does not move.`, fix: `Drive only one coil of ${this.id} at a time.`, severity: 'warning', time: t });
-      } else if (!both) this.warned[3] = false;
-      const dir = this.driveDir(this.arm.value(t));
-      if (dc) {
-        const aEnd = dir === 1 ? 1 : dir === -1 ? 0 : this.arm.value(t);
-        this.arm.setNow(aEnd); this.pulseFrom = aEnd >= 0.5;
+        this.diags.push({ code: 'W_LATCH_BOTH', message: `Both coils of ${this.id} are energised at t = ${eng(time, 's')}. The armature does not move.`, fix: `Drive only one coil of ${this.id} at a time.`, severity: 'warning', time: time });
+      } else if (!bothCoilsActive) this.warned[3] = false;
+      const direction = this.driveDir(this.arm.value(time));
+      if (dcOperatingPoint) {
+        const endPosition = direction === 1 ? 1 : direction === -1 ? 0 : this.arm.value(time);
+        this.arm.setNow(endPosition); this.pulseFrom = endPosition >= 0.5;
       } else {
-        if (!wasDriven && this.driven()) { this.pulseT0 = t; if (!this.arm.moving(t)) this.pulseFrom = this.arm.value(t) >= 0.5; }
-        if (wasDriven && !this.driven()) this.pulseT1 = t;
-        this.arm.drive(t, dir);
+        if (!wasDriven && this.driven()) { this.pulseT0 = time; if (!this.arm.moving(time)) this.pulseFrom = this.arm.value(time) >= 0.5; }
+        if (wasDriven && !this.driven()) this.pulseT1 = time;
+        this.arm.drive(time, direction);
       }
     }
-    if (this.kind !== 'mono' && !dc && !this.driven() && !this.arm.moving(t)) {
-      const st = this.arm.value(t) >= 0.5;
-      if (st !== this.pulseFrom) {
-        this.pulseFrom = st;
-        const w = this.pulseT1 - this.pulseT0;
-        if (w < this.pulseMin) {
-          const what = st ? 'set' : 'reset';
-          this.diags.push({ code: 'W_LATCH_MARGIN', message: `${this.id} ${what} on a ${eng(w, 's')} pulse. Datasheet minimum is ${eng(this.pulseMin, 's')}.`, fix: `Make the ${what} pulse of ${this.id} at least ${eng(this.pulseMin, 's')} long.`, severity: 'warning', time: t });
+    if (this.kind !== 'mono' && !dcOperatingPoint && !this.driven() && !this.arm.moving(time)) {
+      const armatureSet = this.arm.value(time) >= 0.5;
+      if (armatureSet !== this.pulseFrom) {
+        this.pulseFrom = armatureSet;
+        const pulseWidth = this.pulseT1 - this.pulseT0;
+        if (pulseWidth < this.pulseMin) {
+          const action = armatureSet ? 'set' : 'reset';
+          this.diags.push({ code: 'W_LATCH_MARGIN', message: `${this.id} ${action} on a ${eng(pulseWidth, 's')} pulse. Datasheet minimum is ${eng(this.pulseMin, 's')}.`, fix: `Make the ${action} pulse of ${this.id} at least ${eng(this.pulseMin, 's')} long.`, severity: 'warning', time: time });
         }
       }
     }
-    if (this.syncContacts(t, dc)) changed = true;
-    for (const p of this.poles) if (p.c.accept(t)) changed = true;
+    if (this.syncContacts(time, dcOperatingPoint)) changed = true;
+    for (const pole of this.poles) if (pole.c.accept(time)) changed = true;
     if (changed) { this.changed = true; }
-    this.pins(c);
+    this.pins(ctx);
   }
-  lte(c: Ctx, o: LteRec) {
+  lte(ctx: Ctx, record: LteRec) {
     if (!this.ok) return;
     if (this.coils[0].br < 0) this.wire();
-    const lx = this.lAt(c.t);
-    for (const co of this.coils) co.rec(c, o, co.l + lx);
+    const positionInductance = this.lAt(ctx.t);
+    for (const coil of this.coils) coil.rec(ctx, record, coil.l + positionInductance);
   }
-  pins(c: Ctx) {
-    const out = this.n.map(() => 0);
-    this.coils.forEach((co, k) => { const i = co.i(c); out[2 * k] += i; out[2 * k + 1] -= i; });
-    this.iCoil = this.coils[0].i(c);
-    if (this.diode) { const i = this.diode.current(c); out[1] += i; out[0] -= i; }
-    for (const p of this.poles) { const i = p.c.current(c); out[p.com] += i; out[p.other] -= i; }
-    this.pinI = out;
+  pins(ctx: Ctx) {
+    const pinCurrents = this.n.map(() => 0);
+    this.coils.forEach((coil, coilIndex) => { const coilCurrent = coil.i(ctx); pinCurrents[2 * coilIndex] += coilCurrent; pinCurrents[2 * coilIndex + 1] -= coilCurrent; });
+    this.iCoil = this.coils[0].i(ctx);
+    if (this.diode) { const diodeCurrent = this.diode.current(ctx); pinCurrents[1] += diodeCurrent; pinCurrents[0] -= diodeCurrent; }
+    for (const pole of this.poles) { const contactCurrent = pole.c.current(ctx); pinCurrents[pole.com] += contactCurrent; pinCurrents[pole.other] -= contactCurrent; }
+    this.pinI = pinCurrents;
   }
-  nextBreakpoint(t: number) {
-    let b = this.arm.nextBreakpoint(t);
-    for (const p of this.poles) b = Math.min(b, p.c.nextBreakpoint(t));
-    return b;
+  nextBreakpoint(time: number) {
+    let breakpoint = this.arm.nextBreakpoint(time);
+    for (const pole of this.poles) breakpoint = Math.min(breakpoint, pole.c.nextBreakpoint(time));
+    return breakpoint;
   }
-  uiState() { const no = this.poles.find(p => p.isNo); return no ? +no.c.closed() : +!this.poles[0].c.closed(); }
+  uiState() { const normallyOpenPole = this.poles.find(pole => pole.isNo); return normallyOpenPole ? +normallyOpenPole.c.closed() : +!this.poles[0].c.closed(); }
   iCoil = 0;
   extra() { return this.ok ? { state: this.uiState(), a: this.arm.value(this.poles[0]?.c.tAcc ?? 0), i_coil: this.iCoil } : null; }
   save() { return this.ok ? [this.arm.a0, this.arm.t0, this.arm.dir, this.energized[0], this.energized[1]] : null; }
-  restore(s: any) {
-    if (!this.ok || !Array.isArray(s) || s.length < 5) return;
-    this.arm.a0 = s[0]; this.arm.t0 = s[1]; this.arm.dir = s[2]; this.energized = [s[3], s[4]];
+  restore(state: any) {
+    if (!this.ok || !Array.isArray(state) || state.length < 5) return;
+    this.arm.a0 = state[0]; this.arm.t0 = state[1]; this.arm.dir = state[2]; this.energized = [state[3], state[4]];
     this.syncContacts(this.arm.t0, true);
   }
   /** a turned-down step goes back to the suppression diode's load point (the relay's state changes only at accept) */
   snap() { return this.diode ? this.diode.vd : 0; }
-  unsnap(s: any) { if (this.diode) this.diode.vd = s; }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
+  unsnap(loadPoint: any) { if (this.diode) this.diode.vd = loadPoint; }
+  takeDiags() { const diagnostics = this.diags; this.diags = []; return diagnostics; }
 }
 /** common.rs rating: W_RATING */
-function rating(id: string, what: string, value: number, unit: string, key: string, limit: number, t: number): Wd {
-  return { code: 'W_RATING', message: `${id} ${what} ${eng(value, unit)} exceeds ${key} = ${eng(limit, unit)}.`, fix: `Reduce the ${what} of ${id} or pick a part with a higher ${key}.`, severity: 'warning', time: t };
+function rating(id: string, what: string, value: number, unit: string, key: string, limit: number, time: number): Wd {
+  return { code: 'W_RATING', message: `${id} ${what} ${eng(value, unit)} exceeds ${key} = ${eng(limit, unit)}.`, fix: `Reduce the ${what} of ${id} or pick a part with a higher ${key}.`, severity: 'warning', time: time };
 }
 
 export const DEVICES: Record<string, DevCtor> = { relay: Relay, relay_latch: Relay };
@@ -315,10 +315,10 @@ export const DISCRETE = ['relay', 'relay_latch'];
 /** relay.rs dc_info: each coil's two pins, each pole's pins */
 export function dcGroups(part: BscPart): number[][] | null {
   if (part.type !== 'relay' && part.type !== 'relay_latch') return null;
-  const n = part.pins.length, [form, poles, coils] = layout(part.type, part.variant);
-  const g = [[0, 1]];
-  if (coils === 2) g.push([2, 3]);
-  const per = form === 'co' ? 3 : 2;
-  for (let k = 0; k < poles; k++) { const s = 2 * coils + per * k; if (s + per <= n) g.push(Array.from({ length: per }, (_, i) => s + i)); }
-  return g;
+  const pinCount = part.pins.length, [contactForm, poleCount, coilCount] = layout(part.type, part.variant);
+  const groups = [[0, 1]];
+  if (coilCount === 2) groups.push([2, 3]);
+  const pinsPerPole = contactForm === 'co' ? 3 : 2;
+  for (let poleIndex = 0; poleIndex < poleCount; poleIndex++) { const startPin = 2 * coilCount + pinsPerPole * poleIndex; if (startPin + pinsPerPole <= pinCount) groups.push(Array.from({ length: pinsPerPole }, (_, pinOffset) => startPin + pinOffset)); }
+  return groups;
 }

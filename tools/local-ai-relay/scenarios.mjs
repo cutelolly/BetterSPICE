@@ -38,6 +38,19 @@ export const SCENARIOS = {
   },
 };
 
+/** 定位 PSpice for TI 的加密测试模型库；路径属于本机环境，不写进可移植场景。 */
+export function resolvePspiceLibrary() {
+  const configured = process.env.BSPICE_PSPICE_LIB;
+  if (configured && fs.existsSync(configured)) return path.resolve(configured);
+  const executable = process.env.BSPICE_PSPICE;
+  if (executable) {
+    // BSPICE_PSPICE 指向 <安装根>/tools/bin/pspice.exe，模型库位于 <安装根>/tools/pspice/Library。
+    const candidate = path.resolve(path.dirname(executable), '../pspice/Library/cdn_psp_tipspice.lib');
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  throw new Error('PSpice 场景需要设置 BSPICE_PSPICE_LIB 指向 cdn_psp_tipspice.lib，或设置 BSPICE_PSPICE 指向 pspice.exe。');
+}
+
 /**
  * 从零绘制场景：每个步骤对应一次工具调用。
  *
@@ -151,7 +164,7 @@ export const DRAW_SCENARIOS = {
           { id: 'VIN', type: 'vsin', pins: [[0, 0], [0, 4]], p: { amp: 5, freq: 1000 } },
           { id: 'D1', type: 'subckt', pins: [[0, 0], [8, 0]], p: {
             model: 'BYV28-150',
-            lib: 'C:/Soft/Cadence/PSpiceTI/tools/pspice/Library/cdn_psp_tipspice.lib',
+            lib: resolvePspiceLibrary(),
           } },
           { id: 'RL', type: 'res', pins: [[8, 0], [0, 4]], p: { r: 1000 } },
           { id: 'G', type: 'gnd', pins: [[0, 4]] },
@@ -170,8 +183,8 @@ export const DRAW_SCENARIOS = {
 /** 返回场景摘要，供 /health 使用。 */
 export function listScenarios() {
   return [
-    ...Object.values(SCENARIOS).map(s => ({ id: s.id, title: s.title, example: s.example })),
-    ...Object.values(DRAW_SCENARIOS).map(s => ({ id: s.id, title: s.title, draw: true })),
+    ...Object.values(SCENARIOS).map(scenario => ({ id: scenario.id, title: scenario.title, example: scenario.example })),
+    ...Object.values(DRAW_SCENARIOS).map(scenario => ({ id: scenario.id, title: scenario.title, draw: true })),
   ];
 }
 
@@ -194,60 +207,66 @@ export function readAgentToken(explicit = '') {
 }
 
 /** 计算最小值、最大值、峰峰值、平均值与上升过零频率。 */
-export function analyzeWaveform(x, y, label = '') {
-  if (!Array.isArray(x) || !Array.isArray(y) || x.length < 2 || x.length !== y.length) {
+export function analyzeWaveform(timeValues, voltageValues, label = '') {
+  if (!Array.isArray(timeValues) || !Array.isArray(voltageValues) || timeValues.length < 2 || timeValues.length !== voltageValues.length) {
     throw new Error(`${label} 波形数据为空或采样点不完整`);
   }
   let min = Infinity;
   let max = -Infinity;
   let sum = 0;
-  for (const v of y) {
-    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-    if (v < min) min = v;
-    if (v > max) max = v;
-    sum += v;
+  for (const voltage of voltageValues) {
+    if (typeof voltage !== 'number' || !Number.isFinite(voltage)) continue;
+    if (voltage < min) min = voltage;
+    if (voltage > max) max = voltage;
+    sum += voltage;
   }
-  const mid = (min + max) / 2;
+  const midpoint = (min + max) / 2;
   const crossings = [];
-  for (let i = 1; i < y.length; i++) {
-    if (y[i - 1] < mid && y[i] >= mid && y[i] !== y[i - 1]) {
-      const k = (mid - y[i - 1]) / (y[i] - y[i - 1]);
-      crossings.push(x[i - 1] + k * (x[i] - x[i - 1]));
+  for (let sampleIndex = 1; sampleIndex < voltageValues.length; sampleIndex++) {
+    const previousVoltage = voltageValues[sampleIndex - 1];
+    const currentVoltage = voltageValues[sampleIndex];
+    if (previousVoltage < midpoint && currentVoltage >= midpoint && currentVoltage !== previousVoltage) {
+      const interpolationRatio = (midpoint - previousVoltage) / (currentVoltage - previousVoltage);
+      const previousTime = timeValues[sampleIndex - 1];
+      const currentTime = timeValues[sampleIndex];
+      crossings.push(previousTime + interpolationRatio * (currentTime - previousTime));
     }
   }
   let freqHz = null;
   if (crossings.length >= 2) {
-    const span = crossings[crossings.length - 1] - crossings[0];
-    if (span > 0) freqHz = (crossings.length - 1) / span;
+    const timeSpan = crossings[crossings.length - 1] - crossings[0];
+    if (timeSpan > 0) freqHz = (crossings.length - 1) / timeSpan;
   }
   return {
     label,
-    points: y.length,
+    points: voltageValues.length,
     min,
     max,
     pp: max - min,
-    mean: sum / y.length,
+    mean: sum / voltageValues.length,
     freqHz,
-    t0: x[0],
-    t1: x[x.length - 1],
+    t0: timeValues[0],
+    t1: timeValues[timeValues.length - 1],
   };
 }
 
 /** 将统计结果格式化为中文一行。 */
-export function formatMetric(s) {
-  const f = s.freqHz === null ? '频率无法由过零点确定' : `频率 ${s.freqHz.toFixed(2)} Hz`;
-  return `${s.label}：${f}，最小值 ${s.min.toFixed(3)} V，最大值 ${s.max.toFixed(3)} V，峰峰值 ${s.pp.toFixed(3)} V，平均值 ${s.mean.toFixed(3)} V（${s.points} 个显示采样点）`;
+export function formatMetric(analysis) {
+  const frequencyText = analysis.freqHz === null ? '频率无法由过零点确定' : `频率 ${analysis.freqHz.toFixed(2)} Hz`;
+  return `${analysis.label}：${frequencyText}，最小值 ${analysis.min.toFixed(3)} V，最大值 ${analysis.max.toFixed(3)} V，峰峰值 ${analysis.pp.toFixed(3)} V，平均值 ${analysis.mean.toFixed(3)} V（${analysis.points} 个显示采样点）`;
 }
 
 /** 保存波形 CSV，便于用户在表格软件中复核。 */
-export function saveWaveformCsv(outputDir, scenarioId, label, wave) {
+export function saveWaveformCsv(outputDir, scenarioId, label, waveform) {
   fs.mkdirSync(outputDir, { recursive: true });
-  const safe = label.replace(/[\\/:*?"<>|\s]+/g, '-');
-  const file = path.join(outputDir, `${scenarioId}-${safe}.csv`);
+  const safeLabel = label.replace(/[\\/:*?"<>|\s]+/g, '-');
+  const filePath = path.join(outputDir, `${scenarioId}-${safeLabel}.csv`);
   const lines = ['t_s,v'];
-  for (let i = 0; i < wave.x.length; i++) lines.push(`${wave.x[i]},${wave.y[i]}`);
-  fs.writeFileSync(file, lines.join('\n'), 'utf8');
-  return file;
+  for (let sampleIndex = 0; sampleIndex < waveform.x.length; sampleIndex++) {
+    lines.push(`${waveform.x[sampleIndex]},${waveform.y[sampleIndex]}`);
+  }
+  fs.writeFileSync(filePath, lines.join('\n'), 'utf8');
+  return filePath;
 }
 
 /** BetterSPICE 控制 API 的最小 JSON-RPC 客户端。 */
@@ -255,62 +274,65 @@ export class AppClient {
   constructor({ host = '127.0.0.1', port = 47801, token = '', timeoutMs = 180000 } = {}) {
     this.url = `ws://${host}:${port}/?token=${encodeURIComponent(token)}&agent=Local%20AI%20Relay`;
     this.timeoutMs = timeoutMs;
-    this.nextId = 1;
-    this.pending = new Map();
-    this.ws = null;
+    this.nextRequestId = 1;
+    this.pendingRequests = new Map();
+    this.webSocket = null;
   }
 
   /** 建立连接；失败时给出可操作的中文错误。 */
   async connect() {
-    if (this.ws) return;
-    const ws = new WebSocket(this.url);
-    this.ws = ws;
-    ws.addEventListener('message', ev => {
-      let msg;
-      try { msg = JSON.parse(String(ev.data)); } catch { return; }
-      const entry = this.pending.get(msg.id);
-      if (!entry) return;
-      this.pending.delete(msg.id);
-      clearTimeout(entry.timer);
-      if (msg.error) entry.reject(new Error(`${msg.error.code ?? ''} ${msg.error.message || '控制 API 返回错误'}`.trim()));
-      else entry.resolve(msg.result);
+    if (this.webSocket) return;
+    const webSocket = new WebSocket(this.url);
+    this.webSocket = webSocket;
+    webSocket.addEventListener('message', event => {
+      let message;
+      try { message = JSON.parse(String(event.data)); } catch { return; }
+      const pendingRequest = this.pendingRequests.get(message.id);
+      if (!pendingRequest) return;
+      this.pendingRequests.delete(message.id);
+      clearTimeout(pendingRequest.timer);
+      if (message.error) pendingRequest.reject(new Error(`${message.error.code ?? ''} ${message.error.message || '控制 API 返回错误'}`.trim()));
+      else pendingRequest.resolve(message.result);
     });
-    ws.addEventListener('close', () => {
-      for (const [, entry] of this.pending) { clearTimeout(entry.timer); entry.reject(new Error('控制 API 连接已关闭')); }
-      this.pending.clear();
-      this.ws = null;
+    webSocket.addEventListener('close', () => {
+      for (const pendingRequest of this.pendingRequests.values()) {
+        clearTimeout(pendingRequest.timer);
+        pendingRequest.reject(new Error('控制 API 连接已关闭'));
+      }
+      this.pendingRequests.clear();
+      this.webSocket = null;
     });
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('连接 BetterSPICE 控制 API 超时')), 8000);
-      ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
-      ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('无法连接 BetterSPICE 控制 API，请确认应用已启动并开启 MCP/控制 API')); }, { once: true });
+      webSocket.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+      webSocket.addEventListener('error', () => { clearTimeout(timer); reject(new Error('无法连接 BetterSPICE 控制 API，请确认应用已启动并开启 MCP/控制 API')); }, { once: true });
     });
   }
 
   /** 调用一个控制 API 方法。 */
   async rpc(method, params = {}) {
     await this.connect();
-    const id = this.nextId++;
+    const requestId = this.nextRequestId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.pending.delete(id);
+        this.pendingRequests.delete(requestId);
         reject(new Error(`${method} 执行超时（${Math.round(this.timeoutMs / 1000)} 秒）`));
       }, this.timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
-      this.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+      this.pendingRequests.set(requestId, { resolve, reject, timer });
+      this.webSocket.send(JSON.stringify({ jsonrpc: '2.0', id: requestId, method, params }));
     });
   }
 
-  close() { try { this.ws?.close(); } catch { /* 忽略关闭异常。 */ } this.ws = null; }
+  close() { try { this.webSocket?.close(); } catch { /* 忽略关闭异常。 */ } this.webSocket = null; }
 }
 
 /** 从对话历史中取最后一条用户文本。 */
 function lastUserText(messages) {
-  for (let i = (messages?.length || 0) - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role !== 'user') continue;
-    if (typeof m.content === 'string') return m.content;
-    if (Array.isArray(m.content)) return m.content.map(c => c?.text || '').join('\n');
+  for (let messageIndex = (messages?.length || 0) - 1; messageIndex >= 0; messageIndex--) {
+    const message = messages[messageIndex];
+    if (message?.role !== 'user') continue;
+    if (typeof message.content === 'string') return message.content;
+    if (Array.isArray(message.content)) return message.content.map(contentPart => contentPart?.text || '').join('\n');
   }
   return '';
 }
@@ -339,35 +361,39 @@ function parseToolJson(content) {
   try { return JSON.parse(content); } catch { return null; }
 }
 
-/** 电压数值格式化：4 位小数，绝对值较大时保留 1 位小数。 */
-function fmtVolt(v) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
-  return Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(4);
+function formatVoltage(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  return Math.abs(value) >= 100 ? value.toFixed(1) : value.toFixed(4);
 }
 
 /**
  * 从零绘制场景的最终答复：只引用当前轮次工具返回的真实数据，解析失败时明确说明，不编造数值。
  */
-function buildDrawFinal(def, turn) {
-  const parsed = turn.filter(m => m?.role === 'tool').map(m => parseToolJson(m.content)).filter(v => v && typeof v === 'object');
-  const lines = [`已从零绘制${def.title}（${def.summary}），并执行${def.analysisLabel}。`];
-  const analysisRes = parsed.find(v => v && typeof v.points === 'number' && (Array.isArray(v.signals) || v.measurements));
-  if (analysisRes) {
-    const ms = typeof analysisRes.elapsedMs === 'number' ? `，耗时约 ${Math.round(analysisRes.elapsedMs)} ms` : '';
-    lines.push(`- 分析结果：${analysisRes.points} 个计算点${ms}，结果已显示在分析视图。`);
+function buildDrawFinal(scenario, turn) {
+  const toolPayloads = [];
+  for (const message of turn) {
+    if (message?.role !== 'tool') continue;
+    const payload = parseToolJson(message.content);
+    if (payload && typeof payload === 'object') toolPayloads.push(payload);
   }
-  const measurements = (parsed.find(v => v?.last?.measurements)?.last?.measurements) || analysisRes?.measurements || {};
-  const key = Object.prototype.hasOwnProperty.call(measurements, def.probeSignal) ? def.probeSignal : Object.keys(measurements)[0];
-  const s = key ? measurements[key] : null;
-  if (s) {
-    lines.push(`- ${key}：最小值 ${fmtVolt(s.min)} V，最大值 ${fmtVolt(s.max)} V，峰峰值 ${fmtVolt(s.pp)} V，平均值 ${fmtVolt(s.mean)} V${s.rms !== undefined ? `，RMS ${fmtVolt(s.rms)} V` : ''}。`);
+  const lines = [`已从零绘制${scenario.title}（${scenario.summary}），并执行${scenario.analysisLabel}。`];
+  const analysisResult = toolPayloads.find(payload => typeof payload.points === 'number' && (Array.isArray(payload.signals) || payload.measurements));
+  if (analysisResult) {
+    const elapsedText = typeof analysisResult.elapsedMs === 'number' ? `，耗时约 ${Math.round(analysisResult.elapsedMs)} ms` : '';
+    lines.push(`- 分析结果：${analysisResult.points} 个计算点${elapsedText}，结果已显示在分析视图。`);
   }
-  const wave = parsed.map(tryParseWaveform).find(Boolean);
-  if (wave) {
-    const st = analyzeWaveform(wave.x, wave.y, def.probeSignal);
-    lines.push(`- 波形：${st.points} 个采样点，${st.freqHz === null ? '无法由过零点确定频率' : `上升过零频率约 ${st.freqHz.toFixed(2)} Hz`}。`);
+  const measurements = toolPayloads.find(payload => payload?.last?.measurements)?.last?.measurements || analysisResult?.measurements || {};
+  const measurementKey = Object.prototype.hasOwnProperty.call(measurements, scenario.probeSignal) ? scenario.probeSignal : Object.keys(measurements)[0];
+  const measurement = measurementKey ? measurements[measurementKey] : null;
+  if (measurement) {
+    lines.push(`- ${measurementKey}：最小值 ${formatVoltage(measurement.min)} V，最大值 ${formatVoltage(measurement.max)} V，峰峰值 ${formatVoltage(measurement.pp)} V，平均值 ${formatVoltage(measurement.mean)} V${measurement.rms !== undefined ? `，RMS ${formatVoltage(measurement.rms)} V` : ''}。`);
   }
-  if (!analysisRes && !s) lines.push('- 未能从工具结果中解析到仿真数值，请在分析视图与波形面板查看实际结果。');
+  const waveform = toolPayloads.map(tryParseWaveform).find(Boolean);
+  if (waveform) {
+    const waveformStats = analyzeWaveform(waveform.x, waveform.y, scenario.probeSignal);
+    lines.push(`- 波形：${waveformStats.points} 个采样点，${waveformStats.freqHz === null ? '无法由过零点确定频率' : `上升过零频率约 ${waveformStats.freqHz.toFixed(2)} Hz`}。`);
+  }
+  if (!analysisResult && !measurement) lines.push('- 未能从工具结果中解析到仿真数值，请在分析视图与波形面板查看实际结果。');
   lines.push('以上数值全部来自工具返回的真实仿真数据。');
   return { content: lines.join('\n') };
 }
@@ -376,13 +402,13 @@ function buildDrawFinal(def, turn) {
  * 从零绘制场景的状态机：按步骤顺序逐个发出工具调用。
  * 已完成调用数取自本轮 role=tool 的记录数，与 UI 的工具循环一一对应。
  */
-function buildDrawReply(def, turn, call) {
-  const finished = turn.filter(m => m?.role === 'tool').length;
-  if (finished < def.steps.length) {
-    const [name, argsFn] = def.steps[finished];
-    return { content: '', tool_calls: [call(name, argsFn(), 0)] };
+function buildDrawReply(scenario, turn, callTool) {
+  const completedToolCalls = turn.filter(message => message?.role === 'tool').length;
+  if (completedToolCalls < scenario.steps.length) {
+    const [toolName, createArguments] = scenario.steps[completedToolCalls];
+    return { content: '', tool_calls: [callTool(toolName, createArguments(), 0)] };
   }
-  return buildDrawFinal(def, turn);
+  return buildDrawFinal(scenario, turn);
 }
 
 /**
@@ -391,99 +417,101 @@ function buildDrawReply(def, turn, call) {
  * 返回 { content } 或 { tool_calls }，结构与 OpenAI chat.completion.message 一致。
  */
 export function buildLocalModelReply(messages) {
-  const all = messages || [];
-  const text = lastUserText(all);
+  const allMessages = messages || [];
+  const userText = lastUserText(allMessages);
   // 只处理最后一条用户消息之后的本轮工具记录，避免上一轮的同名工具让新任务被误判为已完成。
   let turnStart = 0;
-  for (let i = all.length - 1; i >= 0; i--) {
-    if (all[i]?.role === 'user') { turnStart = i; break; }
+  for (let messageIndex = allMessages.length - 1; messageIndex >= 0; messageIndex--) {
+    if (allMessages[messageIndex]?.role === 'user') { turnStart = messageIndex; break; }
   }
-  const turn = all.slice(turnStart);
-  const calls = [];
-  const nameById = new Map();
-  for (const m of turn) {
-    if (m?.role !== 'assistant' || !Array.isArray(m.tool_calls)) continue;
-    for (const c of m.tool_calls) {
-      calls.push(c);
-      nameById.set(c.id, c.function?.name || '');
+  const turnMessages = allMessages.slice(turnStart);
+  const assistantToolCalls = [];
+  const toolNameByCallId = new Map();
+  for (const message of turnMessages) {
+    if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) continue;
+    for (const toolCall of message.tool_calls) {
+      assistantToolCalls.push(toolCall);
+      toolNameByCallId.set(toolCall.id, toolCall.function?.name || '');
     }
   }
-  const done = new Set();
-  const failed = new Map();
-  const resultByName = new Map();
-  for (const m of turn) {
-    if (m?.role !== 'tool') continue;
-    const name = nameById.get(m.tool_call_id) || m.name || '';
-    done.add(name);
-    const raw = typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '');
-    if (!resultByName.has(name)) resultByName.set(name, []);
-    resultByName.get(name).push(raw);
+  const completedTools = new Set();
+  const failedTools = new Map();
+  const resultsByToolName = new Map();
+  for (const message of turnMessages) {
+    if (message?.role !== 'tool') continue;
+    const toolName = toolNameByCallId.get(message.tool_call_id) || message.name || '';
+    completedTools.add(toolName);
+    const rawResult = typeof message.content === 'string' ? message.content : JSON.stringify(message.content ?? '');
+    if (!resultsByToolName.has(toolName)) resultsByToolName.set(toolName, []);
+    resultsByToolName.get(toolName).push(rawResult);
     // 工具失败时立即结束，避免本地规则模型反复重试同一个失败调用。
-    if (/tool .* failed|^\s*Error\b|"error"\s*:\s*"/i.test(raw)) failed.set(name, raw.slice(0, 500));
+    if (/tool .* failed|^\s*Error\b|"error"\s*:\s*"/i.test(rawResult)) failedTools.set(toolName, rawResult.slice(0, 500));
   }
-  const call = (name, args, index = 0) => ({
-    id: `call_local_${calls.length + 1}_${index}`,
+  const callTool = (toolName, toolArguments, callIndex = 0) => ({
+    id: `call_local_${assistantToolCalls.length + 1}_${callIndex}`,
     type: 'function',
-    function: { name, arguments: JSON.stringify(args) },
+    function: { name: toolName, arguments: JSON.stringify(toolArguments) },
   });
 
-  if (failed.size) {
-    const [name, detail] = [...failed.entries()][0];
-    return { content: `执行中止：工具 ${name} 返回错误。\n${detail}\n请确认 BetterSPICE 已打开、控制 API 已启用后重试。` };
+  if (failedTools.size) {
+    const [toolName, detail] = [...failedTools.entries()][0];
+    return { content: `执行中止：工具 ${toolName} 返回错误。\n${detail}\n请确认 BetterSPICE 已打开、控制 API 已启用后重试。` };
   }
 
   // 从零绘制场景优先：本地模型按固定步骤真正调用 add_part / add_wire / run_analysis 等工具。
-  const draw = DRAW_SCENARIOS[detectDrawScenario(text)];
-  if (draw) return buildDrawReply(draw, turn, call);
+  const drawingScenario = DRAW_SCENARIOS[detectDrawScenario(userText)];
+  if (drawingScenario) return buildDrawReply(drawingScenario, turnMessages, callTool);
 
-  const scenario = detectScenario(text);
-  if (!scenario) {
+  const scenarioId = detectScenario(userText);
+  if (!scenarioId) {
     return { content: '本地测试模型支持两类请求：\n1. 从零绘制：例如「画一个 RC 低通滤波器，用 1kHz 正弦做瞬态仿真」或「画一个 10V、1k/3k 的电阻分压器」；\n2. 打开内置示例并仿真：555 方波、文氏桥正弦波、三角波/方波函数发生器。' };
   }
-  const def = SCENARIOS[scenario];
+  const scenario = SCENARIOS[scenarioId];
 
-  if (!done.has('open_example')) {
-    return { content: '', tool_calls: [call('open_example', { path: def.example, newTab: true })] };
+  if (!completedTools.has('open_example')) {
+    return { content: '', tool_calls: [callTool('open_example', { path: scenario.example, newTab: true })] };
   }
-  if (!done.has('simulate')) {
-    return { content: '', tool_calls: [call('simulate', { analysis: 'tran', stop: def.stop, maxStep: def.maxStep })] };
+  if (!completedTools.has('simulate')) {
+    return { content: '', tool_calls: [callTool('simulate', { analysis: 'tran', stop: scenario.stop, maxStep: scenario.maxStep })] };
   }
-  const alreadyAsked = name => calls.some(c => {
-    if (c.function?.name !== 'get_waveform') return false;
-    try { return JSON.parse(c.function.arguments || '{}').name === name; } catch { return false; }
+  const alreadyRequested = waveformName => assistantToolCalls.some(toolCall => {
+    if (toolCall.function?.name !== 'get_waveform') return false;
+    try { return JSON.parse(toolCall.function.arguments || '{}').name === waveformName; } catch { return false; }
   });
-  const pendingWaves = def.waveforms.filter(item => !alreadyAsked(item.name));
+  const pendingWaveforms = scenario.waveforms.filter(waveformSpec => !alreadyRequested(waveformSpec.name));
   // 仿真完成后一次性请求测量摘要和全部波形，减少模型往返次数。
-  const batch = [];
-  if (!done.has('get_measurements') && !calls.some(c => c.function?.name === 'get_measurements')) batch.push(call('get_measurements', {}, batch.length));
-  for (const item of pendingWaves) {
-    const args = { name: item.name, maxPoints: 64 };
-    if (item.from !== undefined) args.from = item.from;
-    batch.push(call('get_waveform', args, batch.length));
+  const toolBatch = [];
+  if (!completedTools.has('get_measurements') && !assistantToolCalls.some(toolCall => toolCall.function?.name === 'get_measurements')) {
+    toolBatch.push(callTool('get_measurements', {}, toolBatch.length));
   }
-  if (batch.length) return { content: '', tool_calls: batch };
+  for (const waveformSpec of pendingWaveforms) {
+    const waveformArguments = { name: waveformSpec.name, maxPoints: 64 };
+    if (waveformSpec.from !== undefined) waveformArguments.from = waveformSpec.from;
+    toolBatch.push(callTool('get_waveform', waveformArguments, toolBatch.length));
+  }
+  if (toolBatch.length) return { content: '', tool_calls: toolBatch };
 
   // 所有工具已完成：仅从真实工具结果中提取数值；解析失败时不编造测量值。
-  const lines = [`已完成 ${def.title}：示例已在当前窗口打开，瞬态仿真已执行，波形已读取。`];
-  const rawResults = turn.filter(m => m?.role === 'tool' && nameById.get(m.tool_call_id) === 'get_waveform');
-  let parsedCount = 0;
-  for (const m of rawResults) {
-    const wave = tryParseWaveform(m.content);
-    if (!wave) continue;
-    const stats = analyzeWaveform(wave.x, wave.y, wave.name || '输出');
-    lines.push(`- ${formatMetric(stats)}`);
-    parsedCount++;
+  const lines = [`已完成 ${scenario.title}：示例已在当前窗口打开，瞬态仿真已执行，波形已读取。`];
+  const waveformMessages = turnMessages.filter(message => message?.role === 'tool' && toolNameByCallId.get(message.tool_call_id) === 'get_waveform');
+  let parsedWaveformCount = 0;
+  for (const message of waveformMessages) {
+    const waveform = tryParseWaveform(message.content);
+    if (!waveform) continue;
+    const analysis = analyzeWaveform(waveform.x, waveform.y, waveform.name || '输出');
+    lines.push(`- ${formatMetric(analysis)}`);
+    parsedWaveformCount++;
   }
   // 测量接口包含频率、峰峰值等统计；直接引用文本，避免从少量降采样点误算频率。
-  const measurementTexts = resultByName.get('get_measurements') || [];
+  const measurementTexts = resultsByToolName.get('get_measurements') || [];
   for (const text of measurementTexts) {
     const summary = summarizeMeasurements(text);
     if (summary) lines.push(summary);
   }
-  const simText = (resultByName.get('simulate') || []).join('\n');
-  const pointMatch = simText.match(/"points"\s*:\s*(\d+)/);
+  const simulationText = (resultsByToolName.get('simulate') || []).join('\n');
+  const pointMatch = simulationText.match(/"points"\s*:\s*(\d+)/);
   if (pointMatch) lines.push(`- 本次仿真共生成 ${pointMatch[1]} 个计算点。`);
-  if (!parsedCount) lines.push('- 波形采样点较多时窗口可能截断了回填文本；可在界面示波器中查看完整曲线。');
+  if (!parsedWaveformCount) lines.push('- 波形采样点较多时窗口可能截断了回填文本；可在界面示波器中查看完整曲线。');
   lines.push('以上统计来自工具返回的真实波形数据。');
   return { content: lines.join('\n') };
 }
@@ -501,13 +529,13 @@ function summarizeMeasurements(content) {
     const label = row.label || row.name || row.signal || row.id || '';
     const inner = row.results || row.values || row;
     if (Array.isArray(inner)) {
-      for (const r of inner.slice(0, 4)) {
-        if (r && r.value !== undefined) parts.push(`${label ? label + ' ' : ''}${r.name || r.label || r.type || ''}=${r.value}${r.unit || ''}`);
+      for (const result of inner.slice(0, 4)) {
+        if (result && result.value !== undefined) parts.push(`${label ? label + ' ' : ''}${result.name || result.label || result.type || ''}=${result.value}${result.unit || ''}`);
       }
     } else if (typeof inner === 'object') {
-      for (const [k, v] of Object.entries(inner)) {
-        if (['label', 'name', 'signal', 'id', 'results', 'values'].includes(k)) continue;
-        if (typeof v === 'number' || typeof v === 'string') parts.push(`${label ? label + ' ' : ''}${k}=${v}`);
+      for (const [fieldName, fieldValue] of Object.entries(inner)) {
+        if (['label', 'name', 'signal', 'id', 'results', 'values'].includes(fieldName)) continue;
+        if (typeof fieldValue === 'number' || typeof fieldValue === 'string') parts.push(`${label ? label + ' ' : ''}${fieldName}=${fieldValue}`);
       }
     }
   }
@@ -527,14 +555,14 @@ function tryParseWaveform(content) {
     }
   }
   const seen = new Set();
-  function walk(v) {
-    if (!v || typeof v !== 'object' || seen.has(v)) return null;
-    seen.add(v);
-    if (Array.isArray(v.x) && Array.isArray(v.y) && v.x.length === v.y.length) {
-      return { x: v.x, y: v.y, name: typeof v.name === 'string' ? v.name : '' };
+  function walk(valueNode) {
+    if (!valueNode || typeof valueNode !== 'object' || seen.has(valueNode)) return null;
+    seen.add(valueNode);
+    if (Array.isArray(valueNode.x) && Array.isArray(valueNode.y) && valueNode.x.length === valueNode.y.length) {
+      return { x: valueNode.x, y: valueNode.y, name: typeof valueNode.name === 'string' ? valueNode.name : '' };
     }
-    for (const key of Object.keys(v)) {
-      const found = walk(v[key]);
+    for (const key of Object.keys(valueNode)) {
+      const found = walk(valueNode[key]);
       if (found) return found;
     }
     return null;
@@ -546,29 +574,31 @@ function tryParseWaveform(content) {
  * 按场景顺序执行：打开示例 → 瞬态仿真 → 读取波形并保存。
  * 该函数用于命令行自检和 HTTP 直连测试；真实 AI 对话走 server.mjs 的工具调用状态机。
  */
-export async function runLocalDrawingScenario({ scenario, appHost, appPort, token, outputDir }) {
-  const def = SCENARIOS[scenario];
-  if (!def) throw new Error(`未知场景：${scenario}`);
+export async function runLocalDrawingScenario({ scenario: scenarioId, appHost, appPort, token, outputDir }) {
+  const scenario = SCENARIOS[scenarioId];
+  if (!scenario) throw new Error(`未知场景：${scenarioId}`);
   const client = new AppClient({ host: appHost, port: appPort, token });
-  const diags = [];
+  const diagnostics = [];
   const metrics = [];
   const files = [];
   try {
     await client.rpc('ping');
-    await client.rpc('open_example', { path: def.example, newTab: true });
-    const sim = await client.rpc('simulate', { analysis: 'tran', stop: def.stop, maxStep: def.maxStep });
-    for (const d of Array.isArray(sim.diags) ? sim.diags : []) {
-      if (d && (d.severity === 'error' || d.level === 'error')) diags.push(d.message || d.code || String(d));
+    await client.rpc('open_example', { path: scenario.example, newTab: true });
+    const simulation = await client.rpc('simulate', { analysis: 'tran', stop: scenario.stop, maxStep: scenario.maxStep });
+    for (const diagnostic of Array.isArray(simulation.diags) ? simulation.diags : []) {
+      if (diagnostic && (diagnostic.severity === 'error' || diagnostic.level === 'error')) {
+        diagnostics.push(diagnostic.message || diagnostic.code || String(diagnostic));
+      }
     }
-    for (const item of def.waveforms) {
-      const params = { name: item.name, maxPoints: 6000 };
-      if (item.from !== undefined) params.from = item.from;
-      const wave = await client.rpc('get_waveform', params);
-      const stats = analyzeWaveform(wave.x, wave.y, item.label);
-      metrics.push(formatMetric(stats));
-      files.push(saveWaveformCsv(outputDir, def.id, item.label, wave));
+    for (const waveformSpec of scenario.waveforms) {
+      const waveformParams = { name: waveformSpec.name, maxPoints: 6000 };
+      if (waveformSpec.from !== undefined) waveformParams.from = waveformSpec.from;
+      const waveform = await client.rpc('get_waveform', waveformParams);
+      const analysis = analyzeWaveform(waveform.x, waveform.y, waveformSpec.label);
+      metrics.push(formatMetric(analysis));
+      files.push(saveWaveformCsv(outputDir, scenario.id, waveformSpec.label, waveform));
     }
-    return { title: def.title, metrics, diags, files, outputDir };
+    return { title: scenario.title, metrics, diagnostics, diags: diagnostics, files, outputDir };
   } finally {
     client.close();
   }

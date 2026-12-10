@@ -16,33 +16,33 @@
 // frame with `pullAsync`, without waiting: the round trip overlaps the stepping. frame() answers from the last reply.
 // Calls with the run stopped (paused Step, edits, the MCU debugger) stay synchronous, one per engine call.
 
-const dv = new DataView(new ArrayBuffer(8));
+const floatView = new DataView(new ArrayBuffer(8));
 /** A float as the hex string of its bits: exact through serde_json, whose float parser can be one unit off. */
-export function f64hex(x: number): string {
-  dv.setFloat64(0, x, true);
-  return 'x' + dv.getBigUint64(0, true).toString(16);
+export function f64hex(value: number): string {
+  floatView.setFloat64(0, value, true);
+  return 'x' + floatView.getBigUint64(0, true).toString(16);
 }
-const fx = (x: number) => (Number.isInteger(x) && Math.abs(x) < 2 ** 53 && !Object.is(x, -0) ? x : f64hex(x));
+const encodeNumber = (value: number) => (Number.isInteger(value) && Math.abs(value) < 2 ** 53 && !Object.is(value, -0) ? value : f64hex(value));
 
 export interface Decoded { head: any; smp: Float64Array; lg: Float64Array; dg: Float64Array; nums: Float64Array }
 
 /** Split a reply buffer (see the format above). */
 export function decodeReply(buf: ArrayBuffer): Decoded {
-  const u = new DataView(buf);
-  const hl = u.getUint32(0, true);
-  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
-  const start = 4 + hl + ((8 - ((4 + hl) % 8)) % 8);
-  const all = new Float64Array(buf.slice(start));
-  const a = head.smp | 0, b = head.lg | 0, c = 3 * (head.dg | 0);
-  return { head, smp: all.subarray(0, a), lg: all.subarray(a, a + b), dg: all.subarray(a + b, a + b + c), nums: all.subarray(a + b + c) };
+  const view = new DataView(buf);
+  const headerLength = view.getUint32(0, true);
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, headerLength)));
+  const dataStart = 4 + headerLength + ((8 - ((4 + headerLength) % 8)) % 8);
+  const numbers = new Float64Array(buf.slice(dataStart));
+  const sampleCount = header.smp | 0, logicCount = header.lg | 0, digitalCount = 3 * (header.dg | 0);
+  return { head: header, smp: numbers.subarray(0, sampleCount), lg: numbers.subarray(sampleCount, sampleCount + logicCount), dg: numbers.subarray(sampleCount + logicCount, sampleCount + logicCount + digitalCount), nums: numbers.subarray(sampleCount + logicCount + digitalCount) };
 }
 
 /** A failed call, shaped like the WASM build's EngineError (message + diags) so wasm.ts toDiags reads it the same. */
-function engineError(head: any): Error {
-  const e = new Error(String(head?.msg ?? 'The native live engine failed.'));
-  e.name = 'EngineError';
-  (e as any).diags = Array.isArray(head?.diags) ? head.diags : [];
-  return e;
+function engineError(header: any): Error {
+  const error = new Error(String(header?.msg ?? 'The native live engine failed.'));
+  error.name = 'EngineError';
+  (error as any).diags = Array.isArray(header?.diags) ? header.diags : [];
+  return error;
 }
 
 /** The transport failed (no app, scheme blocked, engine thread gone): LiveCore goes back to WASM. */
@@ -64,31 +64,31 @@ export function nativeBase(ua: string, protocol: string): string {
 /** Synchronous XHR (allowed in workers; the live worker is the only caller). */
 export function xhrTransport(base: string): Transport {
   return (op, body, sid) => {
-    const x = new XMLHttpRequest();
-    x.open('POST', base + op + (sid ? `?s=${sid}` : ''), false);
-    x.responseType = 'arraybuffer';
-    x.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
-    try { x.send(body); } catch (e) { nativeStats.ioErrors++; throw new NativeIoError(`native live engine unreachable: ${e instanceof Error ? e.message : String(e)}`); }
-    if (x.status !== 200 || !(x.response instanceof ArrayBuffer)) { nativeStats.ioErrors++; throw new NativeIoError(`native live engine answered ${x.status}`); }
-    return { buf: x.response, sid: Number(x.getResponseHeader('x-bslive-session') || sid) };
+    const request = new XMLHttpRequest();
+    request.open('POST', base + op + (sid ? `?s=${sid}` : ''), false);
+    request.responseType = 'arraybuffer';
+    request.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
+    try { request.send(body); } catch (error) { nativeStats.ioErrors++; throw new NativeIoError(`native live engine unreachable: ${error instanceof Error ? error.message : String(error)}`); }
+    if (request.status !== 200 || !(request.response instanceof ArrayBuffer)) { nativeStats.ioErrors++; throw new NativeIoError(`native live engine answered ${request.status}`); }
+    return { buf: request.response, sid: Number(request.getResponseHeader('x-bslive-session') || sid) };
   };
 }
 
 /** Asynchronous XHR on the same scheme (the same requests as xhrTransport, so the same headers and CORS answers). */
 export function xhrAsyncTransport(base: string): AsyncTransport {
-  return (op, body, sid) => new Promise((ok, fail) => {
-    const x = new XMLHttpRequest();
-    x.open('POST', base + op + (sid ? `?s=${sid}` : ''), true);
-    x.responseType = 'arraybuffer';
-    x.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
-    const bad = (why: string) => { nativeStats.ioErrors++; fail(new NativeIoError(why)); };
-    x.onload = () => {
-      if (x.status !== 200 || !(x.response instanceof ArrayBuffer)) bad(`native live engine answered ${x.status}`);
-      else ok({ buf: x.response, sid: Number(x.getResponseHeader('x-bslive-session') || sid) });
+  return (op, body, sid) => new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', base + op + (sid ? `?s=${sid}` : ''), true);
+    request.responseType = 'arraybuffer';
+    request.setRequestHeader('Content-Type', 'text/plain;charset=UTF-8');
+    const rejectIo = (reason: string) => { nativeStats.ioErrors++; reject(new NativeIoError(reason)); };
+    request.onload = () => {
+      if (request.status !== 200 || !(request.response instanceof ArrayBuffer)) rejectIo(`native live engine answered ${request.status}`);
+      else resolve({ buf: request.response, sid: Number(request.getResponseHeader('x-bslive-session') || sid) });
     };
-    x.onerror = () => bad('native live engine unreachable');
-    x.onabort = () => bad('native live engine call aborted');
-    try { x.send(body); } catch (e) { bad(`native live engine unreachable: ${e instanceof Error ? e.message : String(e)}`); }
+    request.onerror = () => rejectIo('native live engine unreachable');
+    request.onabort = () => rejectIo('native live engine call aborted');
+    try { request.send(body); } catch (error) { rejectIo(`native live engine unreachable: ${error instanceof Error ? error.message : String(error)}`); }
   });
 }
 
@@ -105,165 +105,165 @@ export const nativeStats = { calls: 0, rttMs: 0, advMs: 0, advRttMs: 0, steps: 0
 try { (globalThis as any).__bsNativeStats = nativeStats; } catch { /* no global */ }
 
 /** The `Engine` class of a WASM-package look-alike over a transport (pass it to `new WasmEngine(mod)`). */
-export function nativeModule(t: Transport, ta?: AsyncTransport, par = false): { Engine: new (json: string) => any; native: true } {
+export function nativeModule(transport: Transport, asyncTransport?: AsyncTransport, parallel = false): { Engine: new (json: string) => any; native: true } {
   class Engine {
-    private sid = 0;
-    private smp: Float64Array[] = [];
-    private smpLen = 0;
-    private lg: number[] = [];
-    private dg: { t: number[]; ch: number[]; value: number[] } = { t: [], ch: [], value: [] };
+    private sessionId = 0;
+    private sampleBuffers: Float64Array[] = [];
+    private samplesLength = 0;
+    private logicEdges: number[] = [];
+    private digitalEdges: { t: number[]; ch: number[]; value: number[] } = { t: [], ch: [], value: [] };
     private logs: { t: number; part: string; text: string }[] = [];
-    private nop: any = null;
-    /** this.f is the engine's current frame (no call since the reply it came from changed the engine) */
+    private netOfPointCache: any = null;
+    /** this.frameState is the engine's current frame (no call since the reply it came from changed the engine) */
     private fresh = false;
     /** the run is on in the app (go .. pull stop): frame() answers with the frame of the last reply, the newest known */
     private running = false;
     private hasFrame = false;
     // the frame object, refilled per call like the WASM one
-    private f: any = { t: 0, dt: 0, iters: 0, nodeV: new Float64Array(0), pinI: new Float64Array(0), pinIFlat: new Float64Array(0), pinOffsets: new Uint32Array(1), extra: {} };
+    private frameState: any = { t: 0, dt: 0, iters: 0, nodeV: new Float64Array(0), pinI: new Float64Array(0), pinIFlat: new Float64Array(0), pinOffsets: new Uint32Array(1), extra: {} };
 
     constructor(json: string) {
-      // `par`: the engine may load its devices on several threads (live_native.rs spawn; one thread by default)
-      const r = this.call(par ? 'new?par=1' : 'new', json);
+      // `parallel`: the engine may load its devices on several threads (live_native.rs spawn; one thread by default)
+      const response = this.call(parallel ? 'new?par=1' : 'new', json);
       // a document the engine refuses: end the session at once (its thread) and throw like WASM
-      if (!r.head.ok) { this.free(); throw engineError(r.head); }
+      if (!response.head.ok) { this.free(); throw engineError(response.head); }
     }
 
-    private call(op: string, body: string): Decoded {
-      const t0 = performance.now();
+    private call(operation: string, requestBody: string): Decoded {
+      const startTime = performance.now();
       this.fresh = false;
-      const { buf, sid } = t(op, body, this.sid);
-      return this.take(op, buf, sid, performance.now() - t0);
+      const { buf, sid } = transport(operation, requestBody, this.sessionId);
+      return this.take(operation, buf, sid, performance.now() - startTime);
     }
     /** A reply: its statistics, and the rows, edges and console lines it drained, kept in arrival order. That is the
      *  engine's order: core.ts never makes a call while a pull is on its way (it waits for it first). */
-    private take(op: string, buf: ArrayBuffer, sid: number, ms: number): Decoded {
-      nativeStats.calls++; nativeStats.rttMs += ms;
-      if (sid) this.sid = sid;
-      const r = decodeReply(buf);
-      const st = nativeStats.ops[op] ??= { n: 0, ms: 0, engMs: 0, kb: 0 };
-      st.n++; st.ms += ms; st.engMs += (Number(r.head.us) || 0) / 1000; st.kb += buf.byteLength / 1024;
-      if (r.smp.length) { this.smp.push(r.smp.slice()); this.smpLen += r.smp.length; }
-      for (let k = 0; k < r.lg.length; k++) this.lg.push(r.lg[k]);
-      for (let k = 0; k + 2 < r.dg.length; k += 3) { this.dg.t.push(r.dg[k]); this.dg.ch.push(r.dg[k + 1]); this.dg.value.push(r.dg[k + 2]); }
-      if (Array.isArray(r.head.logs)) for (const l of r.head.logs) this.logs.push({ t: Number(l.t), part: String(l.part ?? ''), text: String(l.text ?? '') });
-      return r;
+    private take(operation: string, buf: ArrayBuffer, sid: number, elapsedMs: number): Decoded {
+      nativeStats.calls++; nativeStats.rttMs += elapsedMs;
+      if (sid) this.sessionId = sid;
+      const response = decodeReply(buf);
+      const operationStats = nativeStats.ops[operation] ??= { n: 0, ms: 0, engMs: 0, kb: 0 };
+      operationStats.n++; operationStats.ms += elapsedMs; operationStats.engMs += (Number(response.head.us) || 0) / 1000; operationStats.kb += buf.byteLength / 1024;
+      if (response.smp.length) { this.sampleBuffers.push(response.smp.slice()); this.samplesLength += response.smp.length; }
+      for (let edgeIndex = 0; edgeIndex < response.lg.length; edgeIndex++) this.logicEdges.push(response.lg[edgeIndex]);
+      for (let edgeIndex = 0; edgeIndex + 2 < response.dg.length; edgeIndex += 3) { this.digitalEdges.t.push(response.dg[edgeIndex]); this.digitalEdges.ch.push(response.dg[edgeIndex + 1]); this.digitalEdges.value.push(response.dg[edgeIndex + 2]); }
+      if (Array.isArray(response.head.logs)) for (const log of response.head.logs) this.logs.push({ t: Number(log.t), part: String(log.part ?? ''), text: String(log.text ?? '') });
+      return response;
     }
-    private args(op: string, a: unknown[]): Decoded { return this.call(op, JSON.stringify(a)); }
-    private must(op: string, a: unknown[]): Decoded { const r = this.args(op, a); if (!r.head.ok) throw engineError(r.head); return r; }
+    private args(operation: string, args: unknown[]): Decoded { return this.call(operation, JSON.stringify(args)); }
+    private must(operation: string, args: unknown[]): Decoded { const response = this.args(operation, args); if (!response.head.ok) throw engineError(response.head); return response; }
 
     advance(simSec: number, maxSteps: number) {
-      const t0 = performance.now();
-      const r = this.args('advance', [f64hex(simSec), fx(maxSteps)]);
-      const h = r.head;
-      if (h.ok) { nativeStats.advRttMs += performance.now() - t0; nativeStats.advMs += Number(h.wall_ms) || 0; nativeStats.steps += Number(h.steps) || 0; }
-      if (!h.ok) throw engineError(h);
-      return { steps: h.steps, rejected: h.rejected, t: h.t, advanced: h.advanced, budget_hit: h.budget_hit, wall_ms: h.wall_ms, stopped: h.stopped, diags: h.diags ?? [] };
+      const startTime = performance.now();
+      const response = this.args('advance', [f64hex(simSec), encodeNumber(maxSteps)]);
+      const header = response.head;
+      if (header.ok) { nativeStats.advRttMs += performance.now() - startTime; nativeStats.advMs += Number(header.wall_ms) || 0; nativeStats.steps += Number(header.steps) || 0; }
+      if (!header.ok) throw engineError(header);
+      return { steps: header.steps, rejected: header.rejected, t: header.t, advanced: header.advanced, budget_hit: header.budget_hit, wall_ms: header.wall_ms, stopped: header.stopped, diags: header.diags ?? [] };
     }
     setDt(dt: number) { this.args('setDt', [f64hex(dt)]); }
-    /** The frame numbers of a reply (from `at` in its own numbers) into this.f. */
-    private keepFrame(r: Decoded, at: number) {
-      const h = r.head, f = this.f, n = r.nums;
-      const nv = h.nv | 0, np = h.np | 0, nparts = h.nparts | 0;
-      if (f.nodeV.length !== nv) f.nodeV = new Float64Array(nv);
-      f.nodeV.set(n.subarray(at, at + nv));
-      if (f.pinIFlat.length !== np) { f.pinIFlat = new Float64Array(np); f.pinI = f.pinIFlat; }
-      f.pinIFlat.set(n.subarray(at + nv, at + nv + np));
-      if (f.pinOffsets.length !== nparts + 1) f.pinOffsets = new Uint32Array(nparts + 1);
-      for (let k = 0; k <= nparts; k++) f.pinOffsets[k] = n[at + nv + np + k];
-      f.t = h.t; f.dt = h.dt; f.iters = h.iters; f.extra = h.extra ?? {};
+    /** The frame numbers of a reply (from `at` in its own numbers) into this.frameState. */
+    private keepFrame(response: Decoded, numbersOffset: number) {
+      const header = response.head, frame = this.frameState, numbers = response.nums;
+      const nodeVoltageCount = header.nv | 0, pinCurrentCount = header.np | 0, partCount = header.nparts | 0;
+      if (frame.nodeV.length !== nodeVoltageCount) frame.nodeV = new Float64Array(nodeVoltageCount);
+      frame.nodeV.set(numbers.subarray(numbersOffset, numbersOffset + nodeVoltageCount));
+      if (frame.pinIFlat.length !== pinCurrentCount) { frame.pinIFlat = new Float64Array(pinCurrentCount); frame.pinI = frame.pinIFlat; }
+      frame.pinIFlat.set(numbers.subarray(numbersOffset + nodeVoltageCount, numbersOffset + nodeVoltageCount + pinCurrentCount));
+      if (frame.pinOffsets.length !== partCount + 1) frame.pinOffsets = new Uint32Array(partCount + 1);
+      for (let partIndex = 0; partIndex <= partCount; partIndex++) frame.pinOffsets[partIndex] = numbers[numbersOffset + nodeVoltageCount + pinCurrentCount + partIndex];
+      frame.t = header.t; frame.dt = header.dt; frame.iters = header.iters; frame.extra = header.extra ?? {};
       this.fresh = true; this.hasFrame = true;
     }
     frame() {
-      if (this.fresh || (this.running && this.hasFrame)) return this.f;
+      if (this.fresh || (this.running && this.hasFrame)) return this.frameState;
       this.keepFrame(this.must('frame', []), 0);
-      return this.f;
+      return this.frameState;
     }
     /** One slice of the live loop in one call (bs_live `run`): advance in chunks of `chunk` until `acc` is covered or
      *  `maxMs` is used; the rows and edges come with it; `snaps` whole frames (t, nodeV, pins in engine order) for the
      *  playhead, `offs` the engine's pin offsets; with `frame` the frame to show (frame() then costs no call). */
-    runSlice(o: { acc: number; chunk: number; maxMs: number; snapSim: number; snapHalf: number; maxSnaps: number; frame: boolean; tRows: boolean }) {
-      const t0 = performance.now();
-      const r = this.args('run', [f64hex(o.acc), f64hex(o.chunk), f64hex(o.maxMs), f64hex(o.snapSim), f64hex(o.snapHalf), fx(o.maxSnaps), !!o.frame, !!o.tRows]);
-      const h = r.head;
-      if (!h.ok) throw engineError(h);
-      nativeStats.advRttMs += performance.now() - t0; nativeStats.steps += Number(h.steps) || 0;
-      const nv = h.nv | 0, np = h.np | 0, nparts = h.nparts | 0, k = h.snaps | 0, rec = 1 + nv + np;
-      const data = r.nums.slice(0, k * rec), at = k * rec + (h.trows | 0);
-      const trows = r.nums.slice(k * rec, at);
-      let offs: Float64Array;
-      if (h.frame) { this.keepFrame(r, at); offs = r.nums.slice(at + nv + np, at + nv + np + nparts + 1); }
-      else offs = r.nums.slice(at, at + nparts + 1);
-      return { steps: Number(h.steps) || 0, t: Number(h.tr), busy: !!h.busy, stopped: !!h.stopped, diags: h.diags ?? [], snapSim: Number(h.snap_sim), snaps: { n: k, nv, np, data, offs }, trows };
+    runSlice(options: { acc: number; chunk: number; maxMs: number; snapSim: number; snapHalf: number; maxSnaps: number; frame: boolean; tRows: boolean }) {
+      const startTime = performance.now();
+      const response = this.args('run', [f64hex(options.acc), f64hex(options.chunk), f64hex(options.maxMs), f64hex(options.snapSim), f64hex(options.snapHalf), encodeNumber(options.maxSnaps), !!options.frame, !!options.tRows]);
+      const header = response.head;
+      if (!header.ok) throw engineError(header);
+      nativeStats.advRttMs += performance.now() - startTime; nativeStats.steps += Number(header.steps) || 0;
+      const nodeVoltageCount = header.nv | 0, pinCurrentCount = header.np | 0, partCount = header.nparts | 0, snapshotCount = header.snaps | 0, snapshotLength = 1 + nodeVoltageCount + pinCurrentCount;
+      const snapshotData = response.nums.slice(0, snapshotCount * snapshotLength), frameOffset = snapshotCount * snapshotLength + (header.trows | 0);
+      const timeRows = response.nums.slice(snapshotCount * snapshotLength, frameOffset);
+      let pinOffsets: Float64Array;
+      if (header.frame) { this.keepFrame(response, frameOffset); pinOffsets = response.nums.slice(frameOffset + nodeVoltageCount + pinCurrentCount, frameOffset + nodeVoltageCount + pinCurrentCount + partCount + 1); }
+      else pinOffsets = response.nums.slice(frameOffset, frameOffset + partCount + 1);
+      return { steps: Number(header.steps) || 0, t: Number(header.tr), busy: !!header.busy, stopped: !!header.stopped, diags: header.diags ?? [], snapSim: Number(header.snap_sim), snaps: { n: snapshotCount, nv: nodeVoltageCount, np: pinCurrentCount, data: snapshotData, offs: pinOffsets }, trows: timeRows };
     }
     /** Run in the app on its own (bs_live `go`): speed (timebase), chunk (sim seconds per advance while a frame copy
      *  or a time-only row is due), snapHalf (run time between copies), maxSnaps (copies per pull), tRows (a time-only
      *  row per chunk: no probes), snapSim (run time since the last copy). Called while running: new settings only. */
-    go(o: { speed: number; chunk: number; snapHalf: number; maxSnaps: number; tRows: boolean; snapSim: number }) {
-      this.must('go', [f64hex(o.speed), f64hex(o.chunk), f64hex(o.snapHalf), fx(o.maxSnaps), !!o.tRows, f64hex(o.snapSim)]);
+    go(options: { speed: number; chunk: number; snapHalf: number; maxSnaps: number; tRows: boolean; snapSim: number }) {
+      this.must('go', [f64hex(options.speed), f64hex(options.chunk), f64hex(options.snapHalf), encodeNumber(options.maxSnaps), !!options.tRows, f64hex(options.snapSim)]);
       this.running = true;
     }
     /** What the run did since the last pull, waiting for it; `stop` ends the run. */
     pull(stop: boolean): PullReply {
-      const t0 = performance.now();
-      const r = this.args('pull', [!!stop, true]);
+      const startTime = performance.now();
+      const response = this.args('pull', [!!stop, true]);
       if (stop) this.running = false;
-      return this.pullReply(r, t0);
+      return this.pullReply(response, startTime);
     }
     /** The same without waiting (once per screen frame while running). */
     pullAsync(): Promise<PullReply> {
-      if (!ta) return Promise.reject(new NativeIoError('no asynchronous transport'));
-      const t0 = performance.now();
-      return ta('pull', '[false,true]', this.sid).then(({ buf, sid }) => this.pullReply(this.take('pull', buf, sid, performance.now() - t0), t0));
+      if (!asyncTransport) return Promise.reject(new NativeIoError('no asynchronous transport'));
+      const startTime = performance.now();
+      return asyncTransport('pull', '[false,true]', this.sessionId).then(({ buf, sid }) => this.pullReply(this.take('pull', buf, sid, performance.now() - startTime), startTime));
     }
-    private pullReply(r: Decoded, t0: number): PullReply {
-      const h = r.head;
-      if (!h.ok) { this.running = false; throw engineError(h); }
-      if (!h.on) this.running = false;
-      nativeStats.advRttMs += performance.now() - t0; nativeStats.steps += Number(h.steps) || 0; nativeStats.advMs += Number(h.wall_ms) || 0;
-      const nv = h.nv | 0, np = h.np | 0, nparts = h.nparts | 0, k = h.snaps | 0, rec = 1 + nv + np;
-      const data = r.nums.slice(0, k * rec), at = k * rec + (h.trows | 0);
-      const trows = r.nums.slice(k * rec, at);
-      this.keepFrame(r, at);
-      const offs = r.nums.slice(at + nv + np, at + nv + np + nparts + 1);
-      return { steps: Number(h.steps) || 0, t: Number(h.tr), sim: Number(h.sim) || 0, wallMs: Number(h.wall_ms) || 0, lag: !!h.lag, stopped: !!h.stopped, on: !!h.on, diags: h.diags ?? [], snapSim: Number(h.snap_sim), snaps: { n: k, nv, np, data, offs }, trows };
+    private pullReply(response: Decoded, startTime: number): PullReply {
+      const header = response.head;
+      if (!header.ok) { this.running = false; throw engineError(header); }
+      if (!header.on) this.running = false;
+      nativeStats.advRttMs += performance.now() - startTime; nativeStats.steps += Number(header.steps) || 0; nativeStats.advMs += Number(header.wall_ms) || 0;
+      const nodeVoltageCount = header.nv | 0, pinCurrentCount = header.np | 0, partCount = header.nparts | 0, snapshotCount = header.snaps | 0, snapshotLength = 1 + nodeVoltageCount + pinCurrentCount;
+      const snapshotData = response.nums.slice(0, snapshotCount * snapshotLength), frameOffset = snapshotCount * snapshotLength + (header.trows | 0);
+      const timeRows = response.nums.slice(snapshotCount * snapshotLength, frameOffset);
+      this.keepFrame(response, frameOffset);
+      const pinOffsets = response.nums.slice(frameOffset + nodeVoltageCount + pinCurrentCount, frameOffset + nodeVoltageCount + pinCurrentCount + partCount + 1);
+      return { steps: Number(header.steps) || 0, t: Number(header.tr), sim: Number(header.sim) || 0, wallMs: Number(header.wall_ms) || 0, lag: !!header.lag, stopped: !!header.stopped, on: !!header.on, diags: header.diags ?? [], snapSim: Number(header.snap_sim), snaps: { n: snapshotCount, nv: nodeVoltageCount, np: pinCurrentCount, data: snapshotData, offs: pinOffsets }, trows: timeRows };
     }
     sample(nets: ArrayLike<number>, parts: ArrayLike<number>, out: Float64Array) {
-      const r = this.must('sample', [Array.from(nets), Array.from(parts)]);
-      out.set(r.nums.subarray(0, Math.min(out.length, r.nums.length)));
+      const response = this.must('sample', [Array.from(nets), Array.from(parts)]);
+      out.set(response.nums.subarray(0, Math.min(out.length, response.nums.length)));
     }
     setSampler(nets: ArrayLike<number>, parts: ArrayLike<number>, bin: number) {
       // a new sampler drops the rows of the old one (Live::set_sampler): so do the ones kept here
-      this.smp = []; this.smpLen = 0;
+      this.sampleBuffers = []; this.samplesLength = 0;
       this.must('setSampler', [Array.from(nets), Array.from(parts), f64hex(bin)]);
     }
     setSamplerBin(bin: number) { this.must('setSamplerBin', [f64hex(bin)]); }
-    setLogic(nets: ArrayLike<number>, thr: ArrayLike<number>) {
+    setLogic(nets: ArrayLike<number>, thresholds: ArrayLike<number>) {
       // a new watch starts a new log (Live::set_logic)
-      this.lg = [];
-      this.must('setLogic', [Array.from(nets), Array.from(thr, x => f64hex(x))]);
+      this.logicEdges = [];
+      this.must('setLogic', [Array.from(nets), Array.from(thresholds, threshold => f64hex(threshold))]);
     }
-    takeLogic(): Float64Array { const out = Float64Array.from(this.lg); this.lg = []; return out; }
-    sampledLen(): number { return this.smpLen; }
+    takeLogic(): Float64Array { const edges = Float64Array.from(this.logicEdges); this.logicEdges = []; return edges; }
+    sampledLen(): number { return this.samplesLength; }
     takeSamples(out: Float64Array): number {
-      let n = 0;
-      while (this.smp.length && n < out.length) {
-        const c = this.smp[0], k = Math.min(c.length, out.length - n);
-        out.set(c.subarray(0, k), n);
-        n += k;
-        if (k === c.length) this.smp.shift(); else this.smp[0] = c.subarray(k);
+      let copiedCount = 0;
+      while (this.sampleBuffers.length && copiedCount < out.length) {
+        const sampleBuffer = this.sampleBuffers[0], count = Math.min(sampleBuffer.length, out.length - copiedCount);
+        out.set(sampleBuffer.subarray(0, count), copiedCount);
+        copiedCount += count;
+        if (count === sampleBuffer.length) this.sampleBuffers.shift(); else this.sampleBuffers[0] = sampleBuffer.subarray(count);
       }
-      this.smpLen -= n;
-      return n;
+      this.samplesLength -= copiedCount;
+      return copiedCount;
     }
     digitalChannels() { return this.must('digitalChannels', []).head.v ?? []; }
     takeDigital() {
-      const d = this.dg;
-      this.dg = { t: [], ch: [], value: [] };
-      return { t: Float64Array.from(d.t), ch: Uint32Array.from(d.ch), value: Float64Array.from(d.value) };
+      const edges = this.digitalEdges;
+      this.digitalEdges = { t: [], ch: [], value: [] };
+      return { t: Float64Array.from(edges.t), ch: Uint32Array.from(edges.ch), value: Float64Array.from(edges.value) };
     }
-    takeLogs() { const l = this.logs; this.logs = []; return l; }
-    netOfPoint() { if (this.nop === null) this.nop = this.must('netOfPoint', []).head.v ?? {}; return this.nop; }
+    takeLogs() { const logs = this.logs; this.logs = []; return logs; }
+    netOfPoint() { if (this.netOfPointCache === null) this.netOfPointCache = this.must('netOfPoint', []).head.v ?? {}; return this.netOfPointCache; }
     netNames() { return this.must('netNames', []).head.v ?? []; }
     partIds() { return this.must('partIds', []).head.v ?? []; }
     setParam(id: string, key: string, value: number) { this.must('setParam', [id, key, f64hex(value)]); }
@@ -272,12 +272,12 @@ export function nativeModule(t: Transport, ta?: AsyncTransport, par = false): { 
     debug(id: string, cmdJson: string) { return this.must('debug', [id, cmdJson]).head.v; }
     debugHalted(): string { return String(this.must('debugHalted', []).head.v ?? ''); }
     edit(json: string) {
-      this.nop = null;
-      const r = this.call('edit', json);
-      if (!r.head.ok) throw engineError(r.head);
+      this.netOfPointCache = null;
+      const response = this.call('edit', json);
+      if (!response.head.ok) throw engineError(response.head);
     }
     diags() { return this.must('diags', []).head.v ?? []; }
-    free() { if (this.sid) { try { this.args('free', []); } catch { /* the app is gone */ } this.sid = 0; } }
+    free() { if (this.sessionId) { try { this.args('free', []); } catch { /* the app is gone */ } this.sessionId = 0; } }
   }
   return { Engine, native: true };
 }

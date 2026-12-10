@@ -7,80 +7,80 @@ const MAX_FLOATS = 8e6;
 const MAX_FRAMES = 1 << 18;
 
 export class SnapRing {
-  private buf = new Float64Array(0);
-  private rec = 0;
-  private nv = 0;
-  private cap = 0;
-  private n = 0;
+  private buffer = new Float64Array(0);
+  private recordLength = 0;
+  private nodeVoltageCount = 0;
+  private capacity = 0;
+  private frameCount = 0;
   private stride = 1;
-  private skip = 0;
-  private lastT = -Infinity;
+  private skippedFrames = 0;
+  private lastTime = -Infinity;
   /** `tail`: a short memory of the newest frames at a fixed spacing (the Energy view): when full the oldest half goes and the
    *  spacing stays, where the playhead's ring thins itself and doubles the spacing */
   private tail: boolean;
   constructor(tail = false) { this.tail = tail; }
 
-  reset() { this.n = 0; this.stride = 1; this.skip = 0; this.lastT = -Infinity; this.rec = 0; this.buf = new Float64Array(0); }
-  get count() { return this.n; }
+  reset() { this.frameCount = 0; this.stride = 1; this.skippedFrames = 0; this.lastTime = -Infinity; this.recordLength = 0; this.buffer = new Float64Array(0); }
+  get count() { return this.frameCount; }
   get spacing() { return this.stride; }
 
-  push(t: number, nodeV: Float64Array, pinI: Float64Array) {
-    const rec = 1 + nodeV.length + pinI.length;
+  push(time: number, nodeV: Float64Array, pinI: Float64Array) {
+    const recordLength = 1 + nodeV.length + pinI.length;
     // the circuit changed shape, or the run went back in time: what is stored belongs to another run
-    if (rec !== this.rec || t < this.lastT) {
+    if (recordLength !== this.recordLength || time < this.lastTime) {
       this.reset();
-      this.rec = rec; this.nv = nodeV.length;
-      this.cap = Math.max(64, Math.min(MAX_FRAMES, Math.floor((this.tail ? 3e6 : MAX_FLOATS) / rec)));
+      this.recordLength = recordLength; this.nodeVoltageCount = nodeV.length;
+      this.capacity = Math.max(64, Math.min(MAX_FRAMES, Math.floor((this.tail ? 3e6 : MAX_FLOATS) / recordLength)));
     }
-    if (t === this.lastT) return;
-    if (this.skip > 0) { this.skip--; return; }
-    this.skip = this.stride - 1;
-    if (this.n === this.cap && this.tail) {
-      const keep = this.n >> 1;
-      this.buf.copyWithin(0, (this.n - keep) * rec, this.n * rec);
-      this.n = keep;
-    } else if (this.n === this.cap) {
-      for (let k = 1; 2 * k < this.n; k++) this.buf.copyWithin(k * rec, 2 * k * rec, (2 * k + 1) * rec);
-      this.n = (this.n + 1) >> 1;
-      this.stride *= 2; this.skip = this.stride - 1;
+    if (time === this.lastTime) return;
+    if (this.skippedFrames > 0) { this.skippedFrames--; return; }
+    this.skippedFrames = this.stride - 1;
+    if (this.frameCount === this.capacity && this.tail) {
+      const keep = this.frameCount >> 1;
+      this.buffer.copyWithin(0, (this.frameCount - keep) * recordLength, this.frameCount * recordLength);
+      this.frameCount = keep;
+    } else if (this.frameCount === this.capacity) {
+      for (let sourceIndex = 1; 2 * sourceIndex < this.frameCount; sourceIndex++) this.buffer.copyWithin(sourceIndex * recordLength, 2 * sourceIndex * recordLength, (2 * sourceIndex + 1) * recordLength);
+      this.frameCount = (this.frameCount + 1) >> 1;
+      this.stride *= 2; this.skippedFrames = this.stride - 1;
     }
-    if ((this.n + 1) * rec > this.buf.length) {
-      const grown = new Float64Array(Math.min(this.cap, Math.max(256, this.n * 2)) * rec);
-      grown.set(this.buf.subarray(0, this.n * rec));
-      this.buf = grown;
+    if ((this.frameCount + 1) * recordLength > this.buffer.length) {
+      const grown = new Float64Array(Math.min(this.capacity, Math.max(256, this.frameCount * 2)) * recordLength);
+      grown.set(this.buffer.subarray(0, this.frameCount * recordLength));
+      this.buffer = grown;
     }
-    const o = this.n * rec;
-    this.buf[o] = t; this.buf.set(nodeV, o + 1); this.buf.set(pinI, o + 1 + nodeV.length);
-    this.n++; this.lastT = t;
+    const recordOffset = this.frameCount * recordLength;
+    this.buffer[recordOffset] = time; this.buffer.set(nodeV, recordOffset + 1); this.buffer.set(pinI, recordOffset + 1 + nodeV.length);
+    this.frameCount++; this.lastTime = time;
   }
 
   /** The stored frames after run time `from`, at most about `max` of them (every k-th, the newest always), as one flat copy:
    *  per frame [t, node voltages, pin currents]. For the Energy view, which averages over what the engine really did
    *  between two UI frames instead of the one frame it was shown. */
   range(from: number, max: number): { n: number; rec: number; nv: number; data: Float64Array } | null {
-    if (!this.n) return null;
-    const rec = this.rec, b = this.buf;
-    let lo = 0, hi = this.n;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (b[m * rec] <= from) lo = m + 1; else hi = m; }
-    const count = this.n - lo;
+    if (!this.frameCount) return null;
+    const recordLength = this.recordLength, buffer = this.buffer;
+    let low = 0, high = this.frameCount;
+    while (low < high) { const middle = (low + high) >> 1; if (buffer[middle * recordLength] <= from) low = middle + 1; else high = middle; }
+    const count = this.frameCount - low;
     if (count <= 0) return null;
     const step = Math.max(1, Math.ceil(count / Math.max(2, max)));
-    const picks: number[] = [];
-    for (let k = lo; k < this.n; k += step) picks.push(k);
-    if (picks[picks.length - 1] !== this.n - 1) picks.push(this.n - 1);
-    const data = new Float64Array(picks.length * rec);
-    picks.forEach((k, i) => data.set(b.subarray(k * rec, (k + 1) * rec), i * rec));
-    return { n: picks.length, rec, nv: this.nv, data };
+    const pickedFrameIndexes: number[] = [];
+    for (let frameIndex = low; frameIndex < this.frameCount; frameIndex += step) pickedFrameIndexes.push(frameIndex);
+    if (pickedFrameIndexes[pickedFrameIndexes.length - 1] !== this.frameCount - 1) pickedFrameIndexes.push(this.frameCount - 1);
+    const data = new Float64Array(pickedFrameIndexes.length * recordLength);
+    pickedFrameIndexes.forEach((frameIndex, pickIndex) => data.set(buffer.subarray(frameIndex * recordLength, (frameIndex + 1) * recordLength), pickIndex * recordLength));
+    return { n: pickedFrameIndexes.length, rec: recordLength, nv: this.nodeVoltageCount, data };
   }
 
-  /** The stored frame nearest to run time t (copies, ready to transfer). */
-  at(t: number): { time: number; nodeV: Float64Array; pinI: Float64Array } | null {
-    if (!this.n) return null;
-    const rec = this.rec, b = this.buf;
-    let lo = 0, hi = this.n - 1;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (b[m * rec] < t) lo = m + 1; else hi = m; }
-    if (lo > 0 && Math.abs(b[(lo - 1) * rec] - t) < Math.abs(b[lo * rec] - t)) lo--;
-    const o = lo * rec;
-    return { time: b[o], nodeV: b.slice(o + 1, o + 1 + this.nv), pinI: b.slice(o + 1 + this.nv, o + rec) };
+  /** The stored frame nearest to run time `time` (copies, ready to transfer). */
+  at(time: number): { time: number; nodeV: Float64Array; pinI: Float64Array } | null {
+    if (!this.frameCount) return null;
+    const recordLength = this.recordLength, buffer = this.buffer;
+    let low = 0, high = this.frameCount - 1;
+    while (low < high) { const middle = (low + high) >> 1; if (buffer[middle * recordLength] < time) low = middle + 1; else high = middle; }
+    if (low > 0 && Math.abs(buffer[(low - 1) * recordLength] - time) < Math.abs(buffer[low * recordLength] - time)) low--;
+    const recordOffset = low * recordLength;
+    return { time: buffer[recordOffset], nodeV: buffer.slice(recordOffset + 1, recordOffset + 1 + this.nodeVoltageCount), pinI: buffer.slice(recordOffset + 1 + this.nodeVoltageCount, recordOffset + recordLength) };
   }
 }

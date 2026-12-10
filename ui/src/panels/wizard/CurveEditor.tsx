@@ -10,7 +10,7 @@ import { defaultXScale, liveDefs, numText, readNum, condUnit, dispUnit, type Res
 import { tr, trf } from '@/i18n/tr';
 import { wizMsg } from './messages';
 import {
-  checkCurve, parseTable, pointsToRows, readAxis, emptyCurve, cleanTrace, resample, interp, pixelToValue, valueToPixel, axisIssue, traceByColour,
+  checkCurve, parseTable, pointsToRows, readAxis, emptyCurve, cleanTrace, resample, pixelToValue, axisIssue, traceByColour,
   fitterFor, runFit, sampleModel, type CurveDoc, type Scale, type AxisCal, type ParsedTable, type FitResult, type PointIssue,
 } from './curves';
 
@@ -280,7 +280,7 @@ function PasteBox({ c, onUse, onClose }: { c: TCurve; onUse: (t: ParsedTable, ap
 }
 
 /* ------------------------------------------------------------ fit */
-function FitCard({ c, t, r, pts, xs }: { c: TCurve; t: Template; r: Resolved; pts: [number, number][]; xs: Scale }) {
+function FitCard({ c, t, r, pts }: { c: TCurve; t: Template; r: Resolved; pts: [number, number][]; xs: Scale }) {
   const st = wiz.value;
   const f = fitterFor(t.kind, c.key);
   const ctx = useMemo(() => {

@@ -9,8 +9,7 @@ import { proposeModule, type ModuleProposal, dirOf, pinNamed } from '@/editor/mo
 import type { ModPinSpec, PinSide, PlanSpec } from '@/editor/docops';
 import { openDialog, showPane, viewMode } from '@/state/ui';
 import { dockExtra } from '@/panels/dock-state';
-import { addScope, scopesShown } from '@/panels/scope/scopes';
-import { showToast } from '@/state/ui';
+import { addScope } from '@/panels/scope/scopes';
 
 /* ------------------------------------------------------------ create dialog */
 export interface ModuleDraft { ids: string[]; proposal: ModuleProposal | null; error: string }

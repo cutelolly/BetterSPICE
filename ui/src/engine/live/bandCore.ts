@@ -20,9 +20,9 @@ const POST_MS = 40;
 
 /** core.ts circuitDt for the WASM engine. */
 export function circuitDtWasm(doc: BscDoc): number {
-  const dt = doc.sim?.dt, sp = doc.sim?.speed;
-  if (dt && dt > 0) return dt;
-  return sp && sp > 0 ? Math.min(1e-2, Math.max(1e-12, sp / 600)) : 1e-5;
+  const timeStep = doc.sim?.dt, speed = doc.sim?.speed;
+  if (timeStep && timeStep > 0) return timeStep;
+  return speed && speed > 0 ? Math.min(1e-2, Math.max(1e-12, speed / 600)) : 1e-5;
 }
 
 /** A nominal command, as the band repeats it in a corner engine. */
@@ -60,151 +60,151 @@ export type BandEngine = LiveEngine & {
 
 type Item = { t: 'ev'; time: number; ev: BandEv } | { t: 'to'; time: number };
 
-const errText = (ds: Diag[]) => ds.filter(d => d.severity === 'error').map(d => d.message).join(' ') || null;
+const errText = (diags: Diag[]) => diags.filter(diag => diag.severity === 'error').map(diag => diag.message).join(' ') || null;
 
 export class BandCore {
   private engine: BandEngine | null = null;
-  private gen = 0;
+  private generation = 0;
   private doc: BscDoc | null = null;
   private speed = 0.01;
-  private dtSet = NaN;
+  private appliedDt = NaN;
   private sampleDt = 1e-5;
-  private spec: SamplerSpec = { sv: 0, pts: [], parts: [] };
-  private nets = new Int32Array(0);
-  private eparts: Uint32Array<ArrayBufferLike> = new Uint32Array(0);
+  private samplerSpec: SamplerSpec = { sv: 0, pts: [], parts: [] };
+  private sampleNets = new Int32Array(0);
+  private engineParts: Uint32Array<ArrayBufferLike> = new Uint32Array(0);
   private stride = 1;
   private rows = new Float64Array(0);
-  private nRows = 0;
+  private rowCount = 0;
   private queue: Item[] = [];
   private error: string | null = null;
-  private lastPost = 0;
+  private lastPostTime = 0;
   private busy = false;
   private stopped = false;
 
   /** `make`: a fresh engine (WasmEngine on the module the nominal view uses); `yieldNow`: lets the worker read its
    *  messages (setTimeout 0 in the worker; tests pass one that never yields to run offline). */
-  constructor(private post: (m: FromBand, transfer: Transferable[]) => void, private make: () => BandEngine,
-    private yieldNow: (() => Promise<void>) | null = () => new Promise(r => setTimeout(r, 0))) {}
+  constructor(private post: (message: FromBand, transfer: Transferable[]) => void, private make: () => BandEngine,
+    private yieldNow: (() => Promise<void>) | null = () => new Promise(resolve => setTimeout(resolve, 0))) {}
 
   /** Engine time of this corner (NaN before a load). */
-  time(): number { const e = this.engine as any; return e ? (typeof e.tNow === 'number' ? e.tNow : e.frame().t) : NaN; }
+  time(): number { const engine = this.engine as any; return engine ? (typeof engine.tNow === 'number' ? engine.tNow : engine.frame().t) : NaN; }
 
-  handle(m: ToBand) {
-    switch (m.t) {
+  handle(message: ToBand) {
+    switch (message.t) {
       case 'stop': this.stopped = true; this.queue = []; this.engine?.dispose?.(); this.engine = null; return;
-      case 'load': this.load(m); return;
-      case 'sampleDt': this.sampleDt = m.dt > 0 ? m.dt : 1e-5; this.engine?.setSamplerBin(2 * this.sampleDt); return;
-      case 'sampler': if (m.gen === this.gen) { this.flushRows(); this.setSampler(m.sampler); } return;
+      case 'load': this.load(message); return;
+      case 'sampleDt': this.sampleDt = message.dt > 0 ? message.dt : 1e-5; this.engine?.setSamplerBin(2 * this.sampleDt); return;
+      case 'sampler': if (message.gen === this.generation) { this.flushRows(); this.setSampler(message.sampler); } return;
       case 'ev': case 'to':
-        if (m.gen !== this.gen) return;
+        if (message.gen !== this.generation) return;
         // consecutive targets: only the newest matters
-        if (m.t === 'to' && this.queue.length && this.queue[this.queue.length - 1].t === 'to') this.queue[this.queue.length - 1] = { t: 'to', time: m.time };
-        else this.queue.push(m.t === 'to' ? { t: 'to', time: m.time } : { t: 'ev', time: m.time, ev: m.ev });
+        if (message.t === 'to' && this.queue.length && this.queue[this.queue.length - 1].t === 'to') this.queue[this.queue.length - 1] = { t: 'to', time: message.time };
+        else this.queue.push(message.t === 'to' ? { t: 'to', time: message.time } : { t: 'ev', time: message.time, ev: message.ev });
         void this.pump();
         return;
     }
   }
 
-  private load(m: Extract<ToBand, { t: 'load' }>) {
-    this.gen = m.gen; this.queue = []; this.error = null; this.stopped = false;
+  private load(message: Extract<ToBand, { t: 'load' }>) {
+    this.generation = message.gen; this.queue = []; this.error = null; this.stopped = false;
     this.engine?.dispose?.();
-    const e = this.make();
-    this.engine = e;
-    this.doc = m.doc; this.speed = m.speed; this.sampleDt = m.sampleDt > 0 ? m.sampleDt : 1e-5;
-    const ds = e.load(m.doc);
-    this.error = errText(ds) ?? (e.runnable() ? null : 'The corner circuit does not run.');
-    this.setSampler(m.sampler);
+    const engine = this.make();
+    this.engine = engine;
+    this.doc = message.doc; this.speed = message.speed; this.sampleDt = message.sampleDt > 0 ? message.sampleDt : 1e-5;
+    const diags = engine.load(message.doc);
+    this.error = errText(diags) ?? (engine.runnable() ? null : 'The corner circuit does not run.');
+    this.setSampler(message.sampler);
     this.applyDt(true);
-    this.nRows = 0;
+    this.rowCount = 0;
     if (!this.error) this.record();
-    this.post({ t: 'loaded', gen: m.gen, ok: !this.error, error: this.error }, []);
+    this.post({ t: 'loaded', gen: message.gen, ok: !this.error, error: this.error }, []);
     this.flushRows();
   }
 
   /** core.ts applyDt (Live quality Exact): the same calls, so the same steps. */
   private applyDt(reset: boolean) {
-    const e = this.engine;
-    if (!e || !this.doc) return;
-    const base = circuitDtWasm(this.doc);
-    if (reset) this.dtSet = base;
-    const want = Math.min(base, this.speed / STEPS_PER_TIMEBASE);
-    if (want > 0 && want !== this.dtSet) { e.setDt(want); this.dtSet = want; }
+    const engine = this.engine;
+    if (!engine || !this.doc) return;
+    const baseTimeStep = circuitDtWasm(this.doc);
+    if (reset) this.appliedDt = baseTimeStep;
+    const wantedTimeStep = Math.min(baseTimeStep, this.speed / STEPS_PER_TIMEBASE);
+    if (wantedTimeStep > 0 && wantedTimeStep !== this.appliedDt) { engine.setDt(wantedTimeStep); this.appliedDt = wantedTimeStep; }
   }
 
-  private setSampler(s: SamplerSpec) {
-    const e = this.engine;
-    this.spec = s;
-    if (!e) return;
-    const nop = e.frame().netOfPoint, np = s.pts.length >> 1;
-    this.nets = new Int32Array(np);
-    for (let k = 0; k < np; k++) { const n = nop.get(pkey(s.pts[2 * k], s.pts[2 * k + 1])); this.nets[k] = n === undefined ? -1 : n; }
-    const pe = e.engineParts(Uint32Array.from(s.parts)), re = typeof e.readoutEntries === 'function' ? e.readoutEntries(s.ro ?? []) : new Uint32Array((s.ro ?? []).length).fill(0xFFFFFFFF);
-    this.eparts = new Uint32Array(pe.length + re.length); this.eparts.set(pe); this.eparts.set(re, pe.length);
-    this.stride = 1 + np + s.parts.length + re.length;
-    this.nRows = 0;
-    e.setSampler(this.nets, this.eparts, 2 * this.sampleDt);
+  private setSampler(sampler: SamplerSpec) {
+    const engine = this.engine;
+    this.samplerSpec = sampler;
+    if (!engine) return;
+    const netOfPoint = engine.frame().netOfPoint, netCount = sampler.pts.length >> 1;
+    this.sampleNets = new Int32Array(netCount);
+    for (let pointIndex = 0; pointIndex < netCount; pointIndex++) { const net = netOfPoint.get(pkey(sampler.pts[2 * pointIndex], sampler.pts[2 * pointIndex + 1])); this.sampleNets[pointIndex] = net === undefined ? -1 : net; }
+    const sampledEngineParts = engine.engineParts(Uint32Array.from(sampler.parts)), readoutEntries = typeof engine.readoutEntries === 'function' ? engine.readoutEntries(sampler.ro ?? []) : new Uint32Array((sampler.ro ?? []).length).fill(0xFFFFFFFF);
+    this.engineParts = new Uint32Array(sampledEngineParts.length + readoutEntries.length); this.engineParts.set(sampledEngineParts); this.engineParts.set(readoutEntries, sampledEngineParts.length);
+    this.stride = 1 + netCount + sampler.parts.length + readoutEntries.length;
+    this.rowCount = 0;
+    engine.setSampler(this.sampleNets, this.engineParts, 2 * this.sampleDt);
   }
 
-  private room(n: number) {
-    const need = (this.nRows + n) * this.stride;
-    if (need > this.rows.length) { const g = new Float64Array(Math.max(need, this.rows.length * 2, 256)); g.set(this.rows.subarray(0, this.nRows * this.stride)); this.rows = g; }
+  private room(extraRows: number) {
+    const requiredLength = (this.rowCount + extraRows) * this.stride;
+    if (requiredLength > this.rows.length) { const enlargedRows = new Float64Array(Math.max(requiredLength, this.rows.length * 2, 256)); enlargedRows.set(this.rows.subarray(0, this.rowCount * this.stride)); this.rows = enlargedRows; }
   }
   private record() {
-    const e = this.engine; if (!e) return;
+    const engine = this.engine; if (!engine) return;
     this.room(1);
-    e.sample(this.nets, this.eparts, this.rows, this.nRows * this.stride);
-    this.nRows++;
+    engine.sample(this.sampleNets, this.engineParts, this.rows, this.rowCount * this.stride);
+    this.rowCount++;
   }
   private pull() {
-    const e = this.engine; if (!e) return;
-    const n = e.sampledLen(); if (!n) return;
-    const add = Math.floor(n / this.stride);
-    this.room(add);
-    const got = e.takeSamples(this.rows.subarray(this.nRows * this.stride, (this.nRows + add) * this.stride));
-    this.nRows += Math.floor(got / this.stride);
+    const engine = this.engine; if (!engine) return;
+    const sampleLength = engine.sampledLen(); if (!sampleLength) return;
+    const additionalRows = Math.floor(sampleLength / this.stride);
+    this.room(additionalRows);
+    const taken = engine.takeSamples(this.rows.subarray(this.rowCount * this.stride, (this.rowCount + additionalRows) * this.stride));
+    this.rowCount += Math.floor(taken / this.stride);
   }
   private flushRows() {
     this.pull();
-    const rows = this.rows.slice(0, this.nRows * this.stride);
-    this.post({ t: 'rows', gen: this.gen, sv: this.spec.sv, stride: this.stride, n: this.nRows, rows, time: this.time(), error: this.error }, [rows.buffer]);
-    this.nRows = 0;
-    this.lastPost = performance.now();
+    const rows = this.rows.slice(0, this.rowCount * this.stride);
+    this.post({ t: 'rows', gen: this.generation, sv: this.samplerSpec.sv, stride: this.stride, n: this.rowCount, rows, time: this.time(), error: this.error }, [rows.buffer]);
+    this.rowCount = 0;
+    this.lastPostTime = performance.now();
   }
 
   /** Advance toward `goal` for at most SLICE_MS; true when the engine is there (its time at or past the goal). */
   private advanceTo(goal: number): boolean {
-    const e = this.engine!;
-    const t0 = performance.now();
+    const engine = this.engine!;
+    const startTime = performance.now();
     for (;;) {
-      const t = this.time();
+      const currentTime = this.time();
       // the engine's own stop rule (live.rs advance): within 1e-15 relative of the target counts as there
-      if (!(t < goal - 1e-15 * Math.max(Math.abs(goal), 1e-30))) return true;
-      const left = SLICE_MS - (performance.now() - t0);
-      if (left <= 0.25 && this.yieldNow) return false;
-      const rep = e.advance(goal - t, Math.max(1, left));
-      if (rep.halted || rep.diags.some(d => d.severity === 'error')) { this.error = errText(rep.diags) ?? 'The corner engine stopped.'; return true; }
-      if (!(rep.simTime > 0) && !rep.steps) { this.error = 'The corner engine did not advance.'; return true; }
+      if (!(currentTime < goal - 1e-15 * Math.max(Math.abs(goal), 1e-30))) return true;
+      const remainingMs = SLICE_MS - (performance.now() - startTime);
+      if (remainingMs <= 0.25 && this.yieldNow) return false;
+      const report = engine.advance(goal - currentTime, Math.max(1, remainingMs));
+      if (report.halted || report.diags.some(diag => diag.severity === 'error')) { this.error = errText(report.diags) ?? 'The corner engine stopped.'; return true; }
+      if (!(report.simTime > 0) && !report.steps) { this.error = 'The corner engine did not advance.'; return true; }
     }
   }
 
-  private apply(ev: BandEv) {
-    const e = this.engine!;
-    switch (ev.k) {
+  private apply(event: BandEv) {
+    const engine = this.engine!;
+    switch (event.k) {
       case 'edit': {
-        this.doc = ev.doc;
-        const ds = e.edit(ev.doc);
-        const err = errText(ds);
-        if (err) { this.error = err; return; }
+        this.doc = event.doc;
+        const diags = engine.edit(event.doc);
+        const errorText = errText(diags);
+        if (errorText) { this.error = errorText; return; }
         this.flushRows();
-        this.setSampler(ev.sampler);
+        this.setSampler(event.sampler);
         this.applyDt(true);
         return;
       }
       // a dragged slider ramps in the corners as in the nominal engine (the same spans, from the same engine time)
-      case 'params': for (const op of ev.ops) { if (ev.ramp && typeof op.value === 'number' && e.rampParam) e.rampParam(op.id, op.key, op.value, ev.ramp[0], ev.ramp[1]); else e.setParam(op.id, op.key, op.value); } if (!e.runnable()) this.error = 'The corner circuit stopped running after a parameter change.'; return;
-      case 'press': e.setParam(ev.part, ev.key, ev.value); return;
-      case 'text': e.sendText?.(ev.part, ev.text); return;
-      case 'speed': this.speed = ev.speed; this.applyDt(false); return;
+      case 'params': for (const op of event.ops) { if (event.ramp && typeof op.value === 'number' && engine.rampParam) engine.rampParam(op.id, op.key, op.value, event.ramp[0], event.ramp[1]); else engine.setParam(op.id, op.key, op.value); } if (!engine.runnable()) this.error = 'The corner circuit stopped running after a parameter change.'; return;
+      case 'press': engine.setParam(event.part, event.key, event.value); return;
+      case 'text': engine.sendText?.(event.part, event.text); return;
+      case 'speed': this.speed = event.speed; this.applyDt(false); return;
     }
   }
 
@@ -214,17 +214,17 @@ export class BandCore {
     this.busy = true;
     try {
       while (this.queue.length && this.engine && !this.error && !this.stopped) {
-        const it = this.queue[0];
-        const there = this.advanceTo(it.time);
+        const item = this.queue[0];
+        const reachedGoal = this.advanceTo(item.time);
         if (this.error) break;
-        if (!there) {
-          if (performance.now() - this.lastPost > POST_MS) this.flushRows();
+        if (!reachedGoal) {
+          if (performance.now() - this.lastPostTime > POST_MS) this.flushRows();
           await this.yieldNow!();
           continue;
         }
         this.queue.shift();
-        if (it.t === 'ev') this.apply(it.ev);
-        if (!this.queue.length || performance.now() - this.lastPost > POST_MS) this.flushRows();
+        if (item.t === 'ev') this.apply(item.ev);
+        if (!this.queue.length || performance.now() - this.lastPostTime > POST_MS) this.flushRows();
       }
       if (this.error) { this.queue = []; this.flushRows(); }
     } finally { this.busy = false; }

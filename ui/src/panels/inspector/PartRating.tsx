@@ -5,7 +5,6 @@
 import { readingOf, type Part } from '@/shell/adapters';
 import { applyOps } from '@/state/circuit';
 import { eng } from '@/shell/format';
-import { floored } from '@/state/sim';
 import { CUSTOM_PKG, kindOf, ratingOf, isRated, overOf, pkgAfterRating, fmtRating, type Kind, type Limit } from '@/editor/rating';
 import { ParamInput } from './ParamInput';
 import type { ParamDef } from './params';

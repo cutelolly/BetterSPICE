@@ -23,37 +23,37 @@ class Module extends Dev {
   touch = false; tResp = 60e-3; toggled = false; pend: [number, boolean] | null = null; io: [number, number] = [-1, -1];
   tAcc = 0; built = false;
   setup() {
-    const p = this.part, names = PINS[p.type];
-    if (this.built) { this.applyUpdate(p); return; }
+    const part = this.part, names = PINS[part.type];
+    if (this.built) { this.applyUpdate(part); return; }
     this.ok = this.n.length === names.length;
     if (!this.ok) {
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ${p.type} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ${part.type} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       this.open = true; return;
     }
-    const i = (s: string) => names.indexOf(s);
-    if (p.type === 'pir') { this.kind = 'pir'; this.outPin = i('OUT'); this.vcc = i('VCC'); this.gnd = i('GND'); this.icc = num(p, 'icc', 65e-6); }
-    else if (p.type === 'ultrasonic') { this.kind = 'sonar'; this.outPin = i('ECHO'); this.vcc = i('VCC'); this.gnd = i('GND'); this.icc = num(p, 'icc', 2e-3); }
-    else { this.kind = 'touch'; this.outPin = i('Q'); this.vcc = i('VDD'); this.gnd = i('VSS'); this.icc = 2e-6; }
-    this.motion = num(p, 'motion', 0) >= 0.5;
-    this.tHold = num(p, 't_hold', 2);
+    const pinIndex = (s: string) => names.indexOf(s);
+    if (part.type === 'pir') { this.kind = 'pir'; this.outPin = pinIndex('OUT'); this.vcc = pinIndex('VCC'); this.gnd = pinIndex('GND'); this.icc = num(part, 'icc', 65e-6); }
+    else if (part.type === 'ultrasonic') { this.kind = 'sonar'; this.outPin = pinIndex('ECHO'); this.vcc = pinIndex('VCC'); this.gnd = pinIndex('GND'); this.icc = num(part, 'icc', 2e-3); }
+    else { this.kind = 'touch'; this.outPin = pinIndex('Q'); this.vcc = pinIndex('VDD'); this.gnd = pinIndex('VSS'); this.icc = 2e-6; }
+    this.motion = num(part, 'motion', 0) >= 0.5;
+    this.tHold = num(part, 't_hold', 2);
     this.tOff = this.motion ? Infinity : -1;
-    this.trig = this.kind === 'sonar' ? i('TRIG') : -1;
-    this.dist = num(p, 'dist', 0.5);
-    this.touch = num(p, 'touch', 0) >= 0.5;
-    this.tResp = num(p, 't_resp', 60e-3);
-    this.io = this.kind === 'touch' ? [i('AHLB'), i('TOG')] : [-1, -1];
+    this.trig = this.kind === 'sonar' ? pinIndex('TRIG') : -1;
+    this.dist = num(part, 'dist', 0.5);
+    this.touch = num(part, 'touch', 0) >= 0.5;
+    this.tResp = num(part, 't_resp', 60e-3);
+    this.io = this.kind === 'touch' ? [pinIndex('AHLB'), pinIndex('TOG')] : [-1, -1];
     this.built = true;
   }
   /** Module::update: a value set while running */
-  applyUpdate(p: BscPart) {
+  applyUpdate(part: BscPart) {
     if (!this.ok) return;
     if (this.kind === 'pir') {
-      const m = num(p, 'motion', 0) >= 0.5;
-      if (m !== this.motion) { this.motion = m; this.tOff = m ? Infinity : this.tAcc + this.tHold; }
-    } else if (this.kind === 'sonar') this.dist = num(p, 'dist', this.dist);
+      const motionNow = num(part, 'motion', 0) >= 0.5;
+      if (motionNow !== this.motion) { this.motion = motionNow; this.tOff = motionNow ? Infinity : this.tAcc + this.tHold; }
+    } else if (this.kind === 'sonar') this.dist = num(part, 'dist', this.dist);
     else {
-      const t = num(p, 'touch', 0) >= 0.5;
-      if (t !== this.touch) this.pend = [this.tAcc + this.tResp, t];
+      const touchNow = num(part, 'touch', 0) >= 0.5;
+      if (touchNow !== this.touch) this.pend = [this.tAcc + this.tResp, touchNow];
     }
   }
   v(c: Ctx, pin: number) { return nv(c, this.n[pin]) - nv(c, this.n[this.gnd]); }
@@ -66,24 +66,24 @@ class Module extends Dev {
   levelNow(t: number, c: Ctx): boolean {
     if (this.kind === 'pir') return this.motion || t < this.tOff;
     if (this.kind === 'sonar') return t >= this.echo[0] && t < this.echo[1];
-    const half = 0.5 * this.v(c, this.vcc);
-    const activeLow = this.io[0] >= 0 && this.v(c, this.io[0]) > half, tog = this.io[1] >= 0 && this.v(c, this.io[1]) > half;
-    return (tog ? this.toggled : this.touch) !== activeLow;
+    const halfSupply = 0.5 * this.v(c, this.vcc);
+    const activeLowPin = this.io[0] >= 0 && this.v(c, this.io[0]) > halfSupply, togglePin = this.io[1] >= 0 && this.v(c, this.io[1]) > halfSupply;
+    return (togglePin ? this.toggled : this.touch) !== activeLowPin;
   }
   stampA(c: Ctx) {
     if (!this.ok) return;
     // common.rs Drive::load's matrix part: i = g (vo - w vh - (1 - w) vl - k)
-    const [g, w] = this.drive(c.t), nd = [this.n[this.outPin], this.n[this.vcc], this.n[this.gnd]], jrow = [g, -g * w, -g * (1 - w)], wr = [1, -w, -(1 - w)];
-    for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) at(c, nd[r] - 1, nd[q] - 1, wr[r] * jrow[q]);
+    const [g, w] = this.drive(c.t), nodes = [this.n[this.outPin], this.n[this.vcc], this.n[this.gnd]], jrow = [g, -g * w, -g * (1 - w)], wr = [1, -w, -(1 - w)];
+    for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) at(c, nodes[r] - 1, nodes[q] - 1, wr[r] * jrow[q]);
     if (this.trig >= 0) stG(c, this.n[this.trig], this.n[this.gnd], 1e-6);
   }
   stampZ(c: Ctx) {
     if (!this.ok) return;
-    const [g, w, k] = this.drive(c.t), i0 = -g * k, o = this.n[this.outPin], h = this.n[this.vcc], l = this.n[this.gnd];
+    const [g, w, k] = this.drive(c.t), i0 = -g * k, outNode = this.n[this.outPin], hiNode = this.n[this.vcc], loNode = this.n[this.gnd];
     if (i0 === 0) return;
-    if (o > 0) c.z[o - 1] -= i0;
-    if (h > 0) c.z[h - 1] += w * i0;
-    if (l > 0) c.z[l - 1] += (1 - w) * i0;
+    if (outNode > 0) c.z[outNode - 1] -= i0;
+    if (hiNode > 0) c.z[hiNode - 1] += w * i0;
+    if (loNode > 0) c.z[loNode - 1] += (1 - w) * i0;
   }
   stampNL(c: Ctx) { if (this.ok) supplyStamp(c, this.n[this.vcc], this.n[this.gnd], this.icc); }
   event(c: Ctx) { return this.ok && this.trig >= 0 && !c.dc && (this.v(c, this.trig) > 1.5) !== this.trigHi; }
@@ -101,9 +101,9 @@ class Module extends Dev {
       }
     }
     if (this.pend && t >= this.pend[0] - 1e-12) {
-      const v = this.pend[1];
-      this.pend = null; this.touch = v;
-      if (v) this.toggled = !this.toggled;
+      const touchValue = this.pend[1];
+      this.pend = null; this.touch = touchValue;
+      if (touchValue) this.toggled = !this.toggled;
       ch = true;
     }
     const want = this.levelNow(t + 1e-12, c) ? 1 : 0;
@@ -115,17 +115,17 @@ class Module extends Dev {
     this.pins(c);
   }
   nextBreakpoint(t: number) {
-    let b = this.lvl.nextBreakpoint(t);
-    for (const x of [this.tOff, this.echo[0], this.echo[1], this.pend ? this.pend[0] : Infinity]) if (x > t && x < b) b = x;
-    return b;
+    let earliest = this.lvl.nextBreakpoint(t);
+    for (const candidate of [this.tOff, this.echo[0], this.echo[1], this.pend ? this.pend[0] : Infinity]) if (candidate > t && candidate < earliest) earliest = candidate;
+    return earliest;
   }
   pins(c: Ctx) {
     const out = this.n.map(() => 0);
     const [g, w, k] = this.drive(this.tAcc), [i, ih, il] = driveI(c, this.n[this.outPin], this.n[this.vcc], this.n[this.gnd], g, w, k);
     out[this.outPin] += i; out[this.vcc] += ih; out[this.gnd] += il;
-    const is = supplyI(c, this.n[this.vcc], this.n[this.gnd], this.icc);
-    out[this.vcc] += is; out[this.gnd] -= is;
-    if (this.trig >= 0) { const ip = this.v(c, this.trig) * 1e-6; out[this.trig] += ip; out[this.gnd] -= ip; }
+    const iSupply = supplyI(c, this.n[this.vcc], this.n[this.gnd], this.icc);
+    out[this.vcc] += iSupply; out[this.gnd] -= iSupply;
+    if (this.trig >= 0) { const iPull = this.v(c, this.trig) * 1e-6; out[this.trig] += iPull; out[this.gnd] -= iPull; }
     this.pinI = out;
   }
   extra(): Record<string, number> | null { return this.ok ? { out: this.lvl.target } : null; }
@@ -135,5 +135,5 @@ export const DEVICES: Record<string, DevCtor> = { pir: Module, ultrasonic: Modul
 export const DISCRETE = ['pir', 'ultrasonic', 'touch'];
 /** modules.rs dc_info: every pin in one group */
 export function dcGroups(part: BscPart): number[][] | null {
-  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, i) => i)] : null;
+  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, pin) => pin)] : null;
 }

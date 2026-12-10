@@ -7,6 +7,7 @@ import type { CalcContext, CalcOpen } from '../../types';
 import type { Op as EditOp } from '../../../editor/docops';
 import * as M from './model';
 import type { Design, Result, Reg } from './model';
+import { normalizeAdvancedBuckDesign } from './keys';
 import { pinsOf } from './place';
 
 const { eng } = M;
@@ -49,9 +50,10 @@ export function regPlaceable(q: Reg, stage: 'buck' | 'boost', vref: number | nul
 
 /** The circuit around the part. Returns null when it cannot be placed (see regPlaceable). */
 export function regPlacement(d: Design, r: Result, q: Reg, vref: number | null) {
+  d = normalizeAdvancedBuckDesign(d);
   const chk = regPlaceable(q, d.stage, vref);
   if (!chk.ok) return null;
-  const B = d.stage === 'boost', p = d.p, vin = p.vinNom, vout = p.vout, rl = vout / p.ioutMax;
+  const B = d.stage === 'boost', p = d.p, vin = p.inputVoltageNominal, vout = p.outputVoltage, rl = vout / p.outputCurrentMax;
   const roles = chk.roles;
   // sides: input and enable on top (the boot pin last, rightmost), ground at the bottom, switch node, output sense and
   // feedback on the right (the boost output pin under the switch node), the rest on the left

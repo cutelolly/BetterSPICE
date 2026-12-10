@@ -111,11 +111,11 @@ where
     let mut positional = Vec::new();
     let mut strip = 0usize;
     let mut limits = Limits::default();
-    let mut it = args.into_iter();
-    while let Some(arg) = it.next() {
+    let mut arguments = args.into_iter();
+    while let Some(arg) = arguments.next() {
         match arg.as_str() {
             "--strip" => {
-                let value = it
+                let value = arguments
                     .next()
                     .ok_or_else(|| "--strip 需要一个非负整数".to_string())?;
                 strip = value
@@ -123,7 +123,7 @@ where
                     .map_err(|_| format!("--strip 需要非负整数，收到 {value:?}"))?;
             }
             "--max-files" => {
-                let value = it
+                let value = arguments
                     .next()
                     .ok_or_else(|| "--max-files 需要一个非负整数".to_string())?;
                 limits.max_files = value
@@ -132,7 +132,7 @@ where
             }
             "--max-entry-bytes" | "--max-entry" => {
                 let option = arg.clone();
-                let value = it
+                let value = arguments
                     .next()
                     .ok_or_else(|| format!("{option} 需要一个字节数"))?;
                 limits.max_entry_bytes = value
@@ -141,7 +141,7 @@ where
             }
             "--max-total-bytes" | "--max-total" => {
                 let option = arg.clone();
-                let value = it
+                let value = arguments
                     .next()
                     .ok_or_else(|| format!("{option} 需要一个字节数"))?;
                 limits.max_total_bytes = value
@@ -165,18 +165,18 @@ where
 }
 
 /// A path Windows accepts at any length. Elsewhere, the absolute path.
-fn long_path(dest: &Path) -> io::Result<PathBuf> {
-    let abs = std::path::absolute(dest)?;
+fn long_path(destination: &Path) -> io::Result<PathBuf> {
+    let absolute_destination = std::path::absolute(destination)?;
     if !cfg!(windows) {
-        return Ok(abs);
+        return Ok(absolute_destination);
     }
-    let s = abs.to_string_lossy();
-    Ok(PathBuf::from(if s.starts_with(r"\\?\") {
-        s.into_owned()
-    } else if let Some(unc) = s.strip_prefix(r"\\") {
-        format!(r"\\?\UNC\{unc}")
+    let path_text = absolute_destination.to_string_lossy();
+    Ok(PathBuf::from(if path_text.starts_with(r"\\?\") {
+        path_text.into_owned()
+    } else if let Some(unc_path) = path_text.strip_prefix(r"\\") {
+        format!(r"\\?\UNC\{unc_path}")
     } else {
-        format!(r"\\?\{s}")
+        format!(r"\\?\{path_text}")
     }))
 }
 
@@ -195,8 +195,8 @@ fn long_path(dest: &Path) -> io::Result<PathBuf> {
 fn safe_existing_dir(path: &Path) -> io::Result<bool> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(e),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
     };
     let file_type = metadata.file_type();
     if file_type.is_symlink() {
@@ -259,8 +259,8 @@ fn ensure_safe_dirs(root: &Path, target: &Path) -> io::Result<()> {
         if !safe_existing_dir(&current)? {
             match fs::create_dir(&current) {
                 Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(e),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
             }
             if !safe_existing_dir(&current)? {
                 return Err(io::Error::other(format!(
@@ -276,11 +276,11 @@ fn ensure_safe_dirs(root: &Path, target: &Path) -> io::Result<()> {
 /// Names can hold anything; the setup's log window gets plain ASCII.
 fn printable(name: &str) -> String {
     name.chars()
-        .map(|c| {
-            if c.is_ascii() && !c.is_ascii_control() {
-                c.to_string()
+        .map(|character| {
+            if character.is_ascii() && !character.is_ascii_control() {
+                character.to_string()
             } else {
-                c.escape_unicode().to_string()
+                character.escape_unicode().to_string()
             }
         })
         .collect()
@@ -315,51 +315,53 @@ fn write_file<R: io::Read>(
             .write(true)
             .create_new(true)
             .open(&temp)?;
-        let mut n = 0u64;
-        let mut buf = [0u8; 64 * 1024];
+        let mut written_bytes = 0u64;
+        let mut buffer = [0u8; 64 * 1024];
         loop {
-            let got = match entry.read(&mut buf) {
+            let bytes_read = match entry.read(&mut buffer) {
                 Ok(0) => break,
-                Ok(got) => got,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Ok(bytes_read) => bytes_read,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 // zip 9 的 Crc32Reader 会在输出超过中央目录声明时提前报错。这是大小声明与实际内容
                 // 不一致，而不是普通 CRC 失败；沿用旧版“actual content exceeds declared size”的致命
                 // 限额语义，防止伪造声明绕过总额检查。
-                Err(e)
-                    if e.kind() == io::ErrorKind::InvalidData
-                        && e.to_string().contains("larger than its declared uncompressed size") =>
+                Err(error)
+                    if error.kind() == io::ErrorKind::InvalidData
+                        && error
+                            .to_string()
+                            .contains("larger than its declared uncompressed size") =>
                 {
                     return Err(UnpackError::Limit(format!(
-                        "actual content exceeds declared size {declared} bytes: {e}"
+                        "actual content exceeds declared size {declared} bytes: {error}"
                     )));
                 }
-                Err(e) => return Err(UnpackError::Io(e)),
+                Err(error) => return Err(UnpackError::Io(error)),
             };
-            let next = n
-                .checked_add(got as u64)
+            let next_written_bytes = written_bytes
+                .checked_add(bytes_read as u64)
                 .ok_or_else(|| UnpackError::Limit("actual entry size overflows u64".into()))?;
             // 在写这一块之前检查，超限文件不会继续落盘；已写部分仅存在于本次临时文件。
-            if next > entry_limit {
+            if next_written_bytes > entry_limit {
                 return Err(UnpackError::Limit(format!(
                     "single file exceeds {entry_limit} bytes"
                 )));
             }
-            if next > remaining_total {
+            if next_written_bytes > remaining_total {
                 return Err(UnpackError::Limit(format!(
                     "total expanded size exceeds the remaining {remaining_total} bytes"
                 )));
             }
-            if next > declared {
+            if next_written_bytes > declared {
                 return Err(UnpackError::Limit(format!(
                     "actual content exceeds declared size {declared} bytes"
                 )));
             }
-            file.write_all(&buf[..got])?;
-            n = next;
+            file.write_all(&buffer[..bytes_read])?;
+            written_bytes = next_written_bytes;
         }
-        if n != declared {
+        if written_bytes != declared {
             return Err(UnpackError::Limit(format!(
-                "actual size {n} differs from declared size {declared}"
+                "actual size {written_bytes} differs from declared size {declared}"
             )));
         }
         // `io::copy` 通常以 Read 返回 0 结束，但 zip 的 CRC 校验可能在下一次 read 的 EOF 路径才报告错误；
@@ -370,25 +372,27 @@ fn write_file<R: io::Read>(
                 Ok(0) => break,
                 Ok(_) => {
                     return Err(UnpackError::Limit(format!(
-                        "actual content exceeds the declared {n} bytes"
+                        "actual content exceeds the declared {written_bytes} bytes"
                     )));
                 }
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e)
-                    if e.kind() == io::ErrorKind::InvalidData
-                        && e.to_string().contains("larger than its declared uncompressed size") =>
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error)
+                    if error.kind() == io::ErrorKind::InvalidData
+                        && error
+                            .to_string()
+                            .contains("larger than its declared uncompressed size") =>
                 {
                     return Err(UnpackError::Limit(format!(
-                        "actual content exceeds the declared {n} bytes: {e}"
+                        "actual content exceeds the declared {written_bytes} bytes: {error}"
                     )));
                 }
-                Err(e) => return Err(UnpackError::Io(e)),
+                Err(error) => return Err(UnpackError::Io(error)),
             }
         }
         file.flush()?;
         drop(file);
         fs::rename(&temp, target)?;
-        Ok(n)
+        Ok(written_bytes)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temp);

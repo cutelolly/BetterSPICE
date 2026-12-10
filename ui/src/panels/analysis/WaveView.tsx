@@ -9,7 +9,7 @@ import { parseEng } from '@/engine/format';
 
 import { digitsFor, frequencyRangeLabels, tickDigits, tickLabels, type AxisLabels } from './axisLabels';
 import { readout as readVal } from '@/shell/readDigits';
-import { theme, themeId, voltageColours } from '@/state/ui';
+import { themeId, voltageColours } from '@/state/ui';
 import { effect } from '@preact/signals';
 import { fitRange } from './fit';
 import { lowerBound, interpAt, niceTicks, logTicks, columnRange, timeColumns } from './decimate';

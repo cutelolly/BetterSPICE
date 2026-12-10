@@ -74,7 +74,7 @@ export function edgeBound(s: StepFacts): boolean {
  * @example
  * stepClause(facts, 'Balanced'); // 'step 50 µs (circuit 200 ns)'
  */
-export function stepClause(s: StepFacts, qualityLabel: string): string {
+export function stepClause(s: StepFacts, _qualityLabel: string): string {
   if (edgeBound(s)) return trf('step {time}', { time: eng(s.mean, 's', 2) });
   if (s.raised) return trf('step {step} (circuit {base})', { step: eng(s.d, 's', 3), base: eng(s.b, 's', 3) });
   return '';

@@ -6,7 +6,7 @@ import type { AdvViewProps } from '../../types';
 import type { Op } from '../../../editor/docops';
 import { AdvShell, Card, Group, F3, Sub, Pills, Tiles, Checks, StateWord, Spec, Warn, Note, Table, Legend, Plot, Acts, Btn, HeadPills, type Tile } from '../kit';
 import { Budget, VerifyTable, binder, rows } from '../timing/parts';
-import { eng, sp, range, clamp, cx, DIEL, stdVolt, neighbours, fin } from '../timing/common';
+import { eng, sp, range, clamp, cx, DIEL, stdVolt, neighbours } from '../timing/common';
 import { lcSolve, lcModel, lcIdealZ } from './model';
 import { placeLC, openLC, tolOpsLC, tolOpenLC } from './place';
 import { tr, trf } from '@/i18n/tr';

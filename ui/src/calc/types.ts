@@ -150,6 +150,9 @@ export interface CalcDef {
   source?: string;
   /** the field solved when the calculator first opens (default: the last solvable field) */
   solveDefault?: string;
+  /** normalizes a saved state before unknown values are filtered and the solved field is validated. New keys win over
+   *  legacy aliases. The optional call mode is only for direct solve/actions compatibility, not session loading. */
+  migrateState?: (raw: CalcState, directCall?: boolean) => CalcState;
   /** "From your selection" in the picker: what this calculator makes of the selected parts (null: nothing). Without it
    *  the picker fills fields whose `from` is 'part:<key>' from a selected part with that parameter, or offers the
    *  calculator when a selected part's type is one of its keywords. */
@@ -175,6 +178,8 @@ export interface AdvancedDef {
   load: () => Promise<{ default: AdvView }>;
   /** the Advanced state a calculator starts from */
   defaults: () => AdvState;
+  /** normalizes a saved Advanced state before it is deep-merged with the defaults */
+  migrate?: (raw: AdvState) => AdvState;
   links?: AdvLink[];
   choiceLinks?: AdvChoiceLink[];
 }
@@ -207,7 +212,8 @@ export function register(d: CalcDef) { if (!CALCS.some(x => x.id === d.id)) CALC
  *  unknown choice the default choice; a calculator that still cannot work the values out gives no results and a plain
  *  warning, and a result with a value that is not defined says so. The calculator files keep their formulas as they are. */
 function guard(d: CalcDef): CalcDef {
-  const clean = (s: CalcState): CalcState => {
+  const clean = (s0: CalcState): CalcState => {
+    const s = d.migrateState?.(s0, true) ?? s0;
     const v: Record<string, number> = {}, c: Record<string, string> = {};
     for (const f of d.fields) { const x = (s?.v as any)?.[f.key]; v[f.key] = typeof x === 'number' ? x : f.value; }
     for (const ch of d.choices ?? []) { const x = (s?.c as any)?.[ch.key]; c[ch.key] = typeof x === 'string' && ch.options.some(o => o.value === x) ? x : ch.value; }

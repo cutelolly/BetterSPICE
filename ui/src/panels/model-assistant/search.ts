@@ -226,13 +226,12 @@ function assistantHaystacks(model: AssistantModel): { hay: string; compactHay: s
  *
  * @param model 被评分的目录模型。
  * @param understanding understandQuery 的返回值。
- * @param query 原始规范化查询，用于整句和精确 MPN 比较。
  * @returns 分数、命中依据和警告；类别明显不符且没有型号/术语依据时返回 null。
  * @throws 不抛异常。
  * @example
- * scoreAssistantModel(lm358, understandQuery('LM358'), 'lm358');
+ * scoreAssistantModel(lm358, understandQuery('LM358'));
  */
-function scoreAssistantModel<T extends AssistantModel>(model: T, understanding: QueryUnderstanding, query: string): ScoredModel<T> | null {
+function scoreAssistantModel<T extends AssistantModel>(model: T, understanding: QueryUnderstanding): ScoredModel<T> | null {
   const { hay, compactHay } = assistantHaystacks(model);
   const mpn = squashAssistantMpn(model.mpn);
   const queryMpn = understanding.mpnQuery ?? '';
@@ -336,7 +335,7 @@ export function searchAssistantModels<T extends AssistantModel>(query: string, m
   const scored: ScoredModel<T>[] = [];
   for (const model of models) {
     if (!model || typeof model !== 'object' || typeof model.mpn !== 'string') continue;
-    const candidate = scoreAssistantModel(model, understanding, understanding.normalized);
+    const candidate = scoreAssistantModel(model, understanding);
     if (candidate) scored.push(candidate);
   }
   scored.sort((a, b) => b.score - a.score || a.model.mpn.localeCompare(b.model.mpn, 'en', { numeric: true }));

@@ -8,6 +8,7 @@ import { applyOp, emptyDoc } from '../../../editor/docops';
 import { placeStage, type StageSpec } from '../../defs/buck';
 import * as M from './model';
 import type { Design, Result, LibInd } from './model';
+import { normalizeAdvancedBuckDesign } from './keys';
 
 const { eng } = M;
 type Meas = NonNullable<CalcOpen['measurements']>[number];
@@ -15,7 +16,8 @@ export interface Placement { ops: (ctx: CalcContext) => EditOp[]; open: CalcOpen
 
 /** the design the model works on, from the Advanced state */
 export function designOf(a: any): Design {
-  return { stage: a.stage === 'boost' ? 'boost' : 'buck', rect: a.rect === 'diode' ? 'diode' : 'sync', ctl: a.ctl === 'vm' || a.ctl === 'cot' ? a.ctl : 'pcm', p: a.p, ind: a.ind, cout: a.cout, cin: a.cin, sw: a.sw };
+  const normalized = normalizeAdvancedBuckDesign(a);
+  return { stage: normalized.stage === 'boost' ? 'boost' : 'buck', rect: normalized.rect === 'diode' ? 'diode' : 'sync', ctl: normalized.ctl === 'vm' || normalized.ctl === 'cot' ? normalized.ctl : 'pcm', p: normalized.p, ind: normalized.ind, cout: normalized.cout, cin: normalized.cin, sw: normalized.sw };
 }
 
 /* ---------------------------------------------------------------- geometry of a part, from the editor's own rules */
@@ -62,7 +64,7 @@ export function placeSpec(d: Design, r: Result, corner: 0 | 1 | 2, opt: StageOpt
   if (pl.ind.lisat) ind.lisat = pl.ind.lisat; else if (pl.ind.isat) ind.isat = pl.ind.isat;
   const cap: Record<string, any> = { c: pl.cap.c, esr: pl.cap.esr, cbias: pl.cap.cbias, ic: pl.cap.ic };
   if (pl.cap.esl) cap.esl = pl.cap.esl;
-  const spec: StageSpec = { boost: pl.boost, sync: pl.sync, vin: pl.vin, d: pl.d, fs: pl.fs, rload: pl.rload, ind, cap, rhs: pl.sync ? pl.rhs : undefined, rls: pl.rls, tag: opt.tag, probeSw: opt.probeSw, isense: !!q, bodyDiode: pl.sync, edge: q ? EDGE_VENDOR : undefined };
+  const spec: StageSpec = { boost: pl.boost, sync: pl.sync, inputVoltage: pl.vin, dutyCycle: pl.d, switchingFrequency: pl.fs, loadResistance: pl.rload, ind, cap, rhs: pl.sync ? pl.rhs : undefined, rls: pl.rls, tag: opt.tag, probeSw: opt.probeSw, isense: !!q, bodyDiode: pl.sync, edge: q ? EDGE_VENDOR : undefined };
   if (q) {
     const v = vendorInd(q); spec.lPart = { type: v.type, p: v.p }; spec.lw = v.lw;
     // with a vendor model in the circuit, bspice 0.8.0 crashes (access violation) when a capacitor has a cbias curve

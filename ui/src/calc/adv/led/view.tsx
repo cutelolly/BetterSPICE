@@ -70,7 +70,7 @@ function mcPlot(r: LedResult, fill: boolean) {
       vl: [{ x: r.mn.I, c: '#3B82F6', t: trf("min {p0}", { p0: eng(r.mn.I, 'A', 3) }) }, { x: r.mx.I, c: '#3B82F6', t: trf("max {p0}", { p0: eng(r.mx.I, 'A', 3) }) }, { x: r.mc.lo, c: '#22C55E', t: eng(r.mc.lo, 'A', 3), dy: 28 }, { x: r.mc.hi, c: '#22C55E', t: eng(r.mc.hi, 'A', 3), dy: 28 }] }} />
     {!fill && <Note>{tr('Supply and ambient uniform over their ranges, Vf normal inside the bin (bin = ±3σ), tolerances ±3σ. The corners combine all limits at once.')}</Note>}</>;
 }
-function Strings({ r, full }: { r: LedResult; full: boolean }) {
+function Strings({ r }: { r: LedResult; full: boolean }) {
   const L = r.L, s = r.str;
   if (s.m < 2) return <Note>{tr('One string. Sharing applies from two strings in parallel.')}</Note>;
   const bars: any[] = [], marks: any[] = [];

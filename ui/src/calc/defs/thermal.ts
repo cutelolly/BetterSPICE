@@ -9,64 +9,70 @@ import { thDefaults } from '../adv/thermal/model';
 import { tr, trf } from '@/i18n/tr';
 
 const PREFIX: [number, string][] = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'u']];
-function fmt(v: number, unit = ''): string {
-  if (!isFinite(v)) return '-';
-  if (v === 0) return '0 ' + unit;
-  const a = Math.abs(v);
-  const [m, p] = PREFIX.find(([k]) => a >= k * 0.9995) ?? PREFIX[PREFIX.length - 1];
-  return `${+(v / m).toPrecision(3)} ${p}${unit}`;
+function formatValue(value: number, unit = ''): string {
+  if (!isFinite(value)) return '-';
+  if (value === 0) return '0 ' + unit;
+  const absoluteValue = Math.abs(value);
+  const [scale, prefix] = PREFIX.find(([threshold]) => absoluteValue >= threshold * 0.9995) ?? PREFIX[PREFIX.length - 1];
+  return `${+(value / scale).toPrecision(3)} ${prefix}${unit}`;
 }
 
 /** The temperatures of the ladder for a power and the three thermal resistances. */
-export function ladder(p: number, ta: number, rjc: number, rcs: number, rsa: number) {
-  return { ts: ta + p * rsa, tc: ta + p * (rcs + rsa), tj: ta + p * (rjc + rcs + rsa) };
+export function thermalLadder(power: number, ambientTemperature: number, junctionCaseResistance: number, caseHeatsinkResistance: number, heatsinkAmbientResistance: number) {
+  return { ts: ambientTemperature + power * heatsinkAmbientResistance, tc: ambientTemperature + power * (caseHeatsinkResistance + heatsinkAmbientResistance), tj: ambientTemperature + power * (junctionCaseResistance + caseHeatsinkResistance + heatsinkAmbientResistance) };
 }
-/** The heatsink thermal resistance that keeps the junction at tjmax. */
-export const rsaFor = (p: number, ta: number, tjmax: number, rjc: number, rcs: number) => (tjmax - ta) / p - rjc - rcs;
-/** The power a given ladder can dissipate before the junction reaches tjmax. */
-export const powerFor = (ta: number, tjmax: number, rjc: number, rcs: number, rsa: number) => (tjmax - ta) / (rjc + rcs + rsa);
+/** @deprecated Use thermalLadder. */
+export const ladder = thermalLadder;
+/** The heatsink thermal resistance that keeps the junction at the maximum. */
+export const heatsinkResistanceForLimit = (power: number, ambientTemperature: number, maximumJunctionTemperature: number, junctionCaseResistance: number, caseHeatsinkResistance: number) => (maximumJunctionTemperature - ambientTemperature) / power - junctionCaseResistance - caseHeatsinkResistance;
+/** @deprecated Use heatsinkResistanceForLimit. */
+export const rsaFor = heatsinkResistanceForLimit;
+/** The power a given ladder can dissipate before the junction reaches the limit. */
+export const maximumDissipation = (ambientTemperature: number, maximumJunctionTemperature: number, junctionCaseResistance: number, caseHeatsinkResistance: number, heatsinkAmbientResistance: number) => (maximumJunctionTemperature - ambientTemperature) / (junctionCaseResistance + caseHeatsinkResistance + heatsinkAmbientResistance);
+/** @deprecated Use maximumDissipation. */
+export const powerFor = maximumDissipation;
 
-function solve(s: CalcState): Solved {
-  const v: Record<string, number> = { ...s.v };
+function solve(state: CalcState): Solved {
+  const values: Record<string, number> = { ...state.v };
   const warnings: string[] = [];
-  const { p, ta, rjc, rcs, tjmax } = s.v;
-  if (s.solve === 'rsa') v.rsa = rsaFor(p, ta, tjmax, rjc, rcs);
-  const rsa = v.rsa;
-  if (s.solve === 'rsa' && rsa <= 0) warnings.push(trf('θJC and θCS alone give Tj {tj} at {p}. No heatsink holds {limit} °C. Lower the power, the ambient or the resistances.', { tj: fmt(ta + p * (rjc + rcs), '°C'), p: fmt(p, 'W'), limit: tjmax }));
-  const t = ladder(p, ta, rjc, rcs, Math.max(rsa, 0));
-  const pMax = powerFor(ta, tjmax, rjc, rcs, Math.max(rsa, 0));
-  if (s.solve !== 'rsa' && t.tj > tjmax) warnings.push(trf('Tj {tj} °C is above the {limit} °C limit. Use θSA ≤ {rsa} °C/W or lower the power.', { tj: +t.tj.toFixed(1), limit: tjmax, rsa: +rsaFor(p, ta, tjmax, rjc, rcs).toFixed(2) }));
-  else if (s.solve !== 'rsa' && t.tj > tjmax - 15) warnings.push('Tj is within 15 °C of the limit. Keep margin for hot days and for θ rising with age.');
-  if (t.ts > 90) warnings.push('Heatsink above 90 °C, hot enough to burn skin and to heat nearby parts.');
-  if (rcs > 2) warnings.push('θCS above 2 °C/W points to a poor interface. Check the pad or paste and the mounting torque.');
+  const { p: power, ta: ambientTemperature, rjc: junctionCaseResistance, rcs: caseHeatsinkResistance, tjmax: maximumJunctionTemperature } = state.v;
+  if (state.solve === 'rsa') values.rsa = heatsinkResistanceForLimit(power, ambientTemperature, maximumJunctionTemperature, junctionCaseResistance, caseHeatsinkResistance);
+  const heatsinkResistance = values.rsa;
+  if (state.solve === 'rsa' && heatsinkResistance <= 0) warnings.push(trf('θJC and θCS alone give Tj {tj} at {p}. No heatsink holds {limit} °C. Lower the power, the ambient or the resistances.', { tj: formatValue(ambientTemperature + power * (junctionCaseResistance + caseHeatsinkResistance), '°C'), p: formatValue(power, 'W'), limit: maximumJunctionTemperature }));
+  const temperatures = thermalLadder(power, ambientTemperature, junctionCaseResistance, caseHeatsinkResistance, Math.max(heatsinkResistance, 0));
+  const maximumPower = maximumDissipation(ambientTemperature, maximumJunctionTemperature, junctionCaseResistance, caseHeatsinkResistance, Math.max(heatsinkResistance, 0));
+  if (state.solve !== 'rsa' && temperatures.tj > maximumJunctionTemperature) warnings.push(trf('Tj {tj} °C is above the {limit} °C limit. Use θSA ≤ {rsa} °C/W or lower the power.', { tj: +temperatures.tj.toFixed(1), limit: maximumJunctionTemperature, rsa: +heatsinkResistanceForLimit(power, ambientTemperature, maximumJunctionTemperature, junctionCaseResistance, caseHeatsinkResistance).toFixed(2) }));
+  else if (state.solve !== 'rsa' && temperatures.tj > maximumJunctionTemperature - 15) warnings.push('Tj is within 15 °C of the limit. Keep margin for hot days and for θ rising with age.');
+  if (temperatures.ts > 90) warnings.push('Heatsink above 90 °C, hot enough to burn skin and to heat nearby parts.');
+  if (caseHeatsinkResistance > 2) warnings.push('θCS above 2 °C/W points to a poor interface. Check the pad or paste and the mounting torque.');
   const outputs: Solved['outputs'] = [
-    s.solve === 'rsa' ? { label: 'Heatsink needed', value: rsa, unit: '°C/W', accent: true } : { label: 'Junction Tj', value: t.tj, unit: '°C', accent: true },
-    ...(s.solve === 'rsa' ? [{ label: 'Junction Tj', value: t.tj, unit: '°C' }] : []),
-    { label: 'Case Tc', value: t.tc, unit: '°C' },
-    { label: 'Heatsink Ts', value: t.ts, unit: '°C' },
-    { label: 'Total θ', value: rjc + rcs + Math.max(rsa, 0), unit: '°C/W' },
-    { label: 'Power limit', value: pMax, unit: 'W' },
+    state.solve === 'rsa' ? { label: 'Heatsink needed', value: heatsinkResistance, unit: '°C/W', accent: true } : { label: 'Junction Tj', value: temperatures.tj, unit: '°C', accent: true },
+    ...(state.solve === 'rsa' ? [{ label: 'Junction Tj', value: temperatures.tj, unit: '°C' }] : []),
+    { label: 'Case Tc', value: temperatures.tc, unit: '°C' },
+    { label: 'Heatsink Ts', value: temperatures.ts, unit: '°C' },
+    { label: 'Total θ', value: junctionCaseResistance + caseHeatsinkResistance + Math.max(heatsinkResistance, 0), unit: '°C/W' },
+    { label: 'Power limit', value: maximumPower, unit: 'W' },
   ];
-  return { v, outputs, warnings, extra: { ...t, rsa, p, ta, rjc, rcs, tjmax, pMax } };
+  return { v: values, outputs, warnings, extra: { ...temperatures, rsa: heatsinkResistance, p: power, ta: ambientTemperature, rjc: junctionCaseResistance, rcs: caseHeatsinkResistance, tjmax: maximumJunctionTemperature, pMax: maximumPower } };
 }
 
-function ladderSvg(e: any): string {
-  const t = (x: number, y: number, txt: string, col = '#D0D0D0', a = 'middle', sz = 12) => `<text x="${x}" y="${y}" fill="${col}" font-size="${sz}" font-family="monospace" text-anchor="${a}">${txt}</text>`;
-  const nodes = [{ x: 40, n: 'Tj', v: e.tj, c: '#FF6B00' }, { x: 130, n: 'Tc', v: e.tc, c: '#FFE14D' }, { x: 220, n: 'Ts', v: e.ts, c: '#FFE14D' }, { x: 310, n: 'Ta', v: e.ta, c: '#3B82F6' }];
-  const rs = [{ a: 40, b: 130, n: 'θJC', v: e.rjc }, { a: 130, b: 220, n: 'θCS', v: e.rcs }, { a: 220, b: 310, n: 'θSA', v: e.rsa }];
-  let s = `<g fill="none" stroke="#888" stroke-width="2" stroke-linecap="square">`;
-  for (const r of rs) s += `<path d="M${r.a} 60H${r.a + 22}M${r.b - 22} 60H${r.b}"/><rect x="${r.a + 22}" y="52" width="46" height="16" stroke="#888"/>`;
-  s += `<path d="M40 60V30M32 36l8-8 8 8" stroke="#FF6B00"/>`;
-  s += '</g>';
-  for (const n of nodes) s += `<circle cx="${n.x}" cy="60" r="5" fill="${n.c}"/>` + t(n.x, 92, `${n.n} ${+n.v.toFixed(1)} °C`, n.c);
-  for (const r of rs) s += t((r.a + r.b) / 2, 44, r.n, '#888') + t((r.a + r.b) / 2, 77, `${+r.v.toPrecision(3)}`, '#D0D0D0', 'middle', 10);
-  s += t(52, 22, `${fmt(e.p, 'W')}`, '#FF6B00', 'start');
-  s += t(175, 116, tr('Heat flows left to right: each resistance drops P × θ degrees'), '#6E6E6E', 'middle', 10);
-  return s;
+function ladderSvg(thermalResult: any): string {
+  const textElement = (xCoordinate: number, yCoordinate: number, text: string, colour = '#D0D0D0', anchor = 'middle', fontSize = 12) => `<text x="${xCoordinate}" y="${yCoordinate}" fill="${colour}" font-size="${fontSize}" font-family="monospace" text-anchor="${anchor}">${text}</text>`;
+  const temperatureNodes = [{ x: 40, n: 'Tj', v: thermalResult.tj, c: '#FF6B00' }, { x: 130, n: 'Tc', v: thermalResult.tc, c: '#FFE14D' }, { x: 220, n: 'Ts', v: thermalResult.ts, c: '#FFE14D' }, { x: 310, n: 'Ta', v: thermalResult.ta, c: '#3B82F6' }];
+  const resistanceNodes = [{ a: 40, b: 130, n: 'θJC', v: thermalResult.rjc }, { a: 130, b: 220, n: 'θCS', v: thermalResult.rcs }, { a: 220, b: 310, n: 'θSA', v: thermalResult.rsa }];
+  let svg = `<g fill="none" stroke="#888" stroke-width="2" stroke-linecap="square">`;
+  for (const resistanceNode of resistanceNodes) svg += `<path d="M${resistanceNode.a} 60H${resistanceNode.a + 22}M${resistanceNode.b - 22} 60H${resistanceNode.b}"/><rect x="${resistanceNode.a + 22}" y="52" width="46" height="16" stroke="#888"/>`;
+  svg += `<path d="M40 60V30M32 36l8-8 8 8" stroke="#FF6B00"/>`;
+  svg += '</g>';
+  for (const temperatureNode of temperatureNodes) svg += `<circle cx="${temperatureNode.x}" cy="60" r="5" fill="${temperatureNode.c}"/>` + textElement(temperatureNode.x, 92, `${temperatureNode.n} ${+temperatureNode.v.toFixed(1)} °C`, temperatureNode.c);
+  for (const resistanceNode of resistanceNodes) svg += textElement((resistanceNode.a + resistanceNode.b) / 2, 44, resistanceNode.n, '#888') + textElement((resistanceNode.a + resistanceNode.b) / 2, 77, `${+resistanceNode.v.toPrecision(3)}`, '#D0D0D0', 'middle', 10);
+  svg += textElement(52, 22, `${formatValue(thermalResult.p, 'W')}`, '#FF6B00', 'start');
+  svg += textElement(175, 116, tr('Heat flows left to right: each resistance drops P × θ degrees'), '#6E6E6E', 'middle', 10);
+  return svg;
 }
 
-function visuals(_s: CalcState, r: Solved): Visual[] {
-  return [{ kind: 'svg', title: 'Thermal ladder', svg: ladderSvg(r.extra), w: 350, h: 125 }];
+function visuals(_state: CalcState, solved: Solved): Visual[] {
+  return [{ kind: 'svg', title: 'Thermal ladder', svg: ladderSvg(solved.extra), w: 350, h: 125 }];
 }
 
 const def: CalcDef = {
@@ -96,11 +102,11 @@ const def: CalcDef = {
   visuals,
   actions: [{
     id: 'note', label: 'Add the result as a note', primary: true,
-    ops: (s, r, c) => {
-      const e = r.extra;
-      const text = trf('Thermal: {p} at {ta} °C ambient\nTj {tj} °C, Tc {tc} °C, Ts {ts} °C\nθJC {rjc} + θCS {rcs} + θSA {rsa} °C/W', { p: fmt(e.p, 'W'), ta: e.ta, tj: +e.tj.toFixed(1), tc: +e.tc.toFixed(1), ts: +e.ts.toFixed(1), rjc: e.rjc, rcs: e.rcs, rsa: +e.rsa.toFixed(2) });
-      void s;
-      return [{ op: 'graphic', g: { kind: 'text', at: c.placeAt, text } } as Op];
+    ops: (state, solved, context) => {
+      const thermalResult = solved.extra;
+      const noteText = trf('Thermal: {p} at {ta} °C ambient\nTj {tj} °C, Tc {tc} °C, Ts {ts} °C\nθJC {rjc} + θCS {rcs} + θSA {rsa} °C/W', { p: formatValue(thermalResult.p, 'W'), ta: thermalResult.ta, tj: +thermalResult.tj.toFixed(1), tc: +thermalResult.tc.toFixed(1), ts: +thermalResult.ts.toFixed(1), rjc: thermalResult.rjc, rcs: thermalResult.rcs, rsa: +thermalResult.rsa.toFixed(2) });
+      void state;
+      return [{ op: 'graphic', g: { kind: 'text', at: context.placeAt, text: noteText } } as Op];
     },
   }],
   advanced: {

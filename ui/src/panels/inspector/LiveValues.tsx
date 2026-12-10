@@ -58,9 +58,9 @@ function deviceRows(part: BscPart, V: number[], I: number[]): Row[] {
   }
   if (t === 'reg') {
     // in, out, gnd (, gnd2 on the isolated DC/DC: the output's return): efficiency from the power in and out (Iq included)
-    const vin = V[0] - V[2], vout = V[1] - V[V.length > 3 ? 3 : 2], iout = -I[1], pin = vin * I[0], pout = vout * iout;
-    return [{ label: 'Vin', value: vin, unit: 'V' }, { label: 'Vout', value: vout, unit: 'V' }, { label: 'Iout', value: iout, unit: 'A' }, { label: 'Iin', value: I[0], unit: 'A' },
-      { label: 'Efficiency', value: pin > 1e-12 && pout > 0 ? `${(100 * pout / pin).toFixed(1)} %` : '–' }, { label: 'Dissipation', value: pin - pout, unit: 'W', title: tr('Power in minus power out') }];
+    const inputVoltage = V[0] - V[2], outputVoltage = V[1] - V[V.length > 3 ? 3 : 2], outputCurrent = -I[1], inputPower = inputVoltage * I[0], outputPower = outputVoltage * outputCurrent;
+    return [{ label: 'Vin', value: inputVoltage, unit: 'V' }, { label: 'Vout', value: outputVoltage, unit: 'V' }, { label: 'Iout', value: outputCurrent, unit: 'A' }, { label: 'Iin', value: I[0], unit: 'A' },
+      { label: 'Efficiency', value: inputPower > 1e-12 && outputPower > 0 ? `${(100 * outputPower / inputPower).toFixed(1)} %` : '–' }, { label: 'Dissipation', value: inputPower - outputPower, unit: 'W', title: tr('Power in minus power out') }];
   }
   if (t === 'vref') return [{ label: part.variant === 'shunt' ? 'Vka' : 'Vout', value: V[0] - V[1], unit: 'V' }, { label: part.variant === 'shunt' ? 'Ika' : 'Iout', value: part.variant === 'shunt' ? I[0] : -I[0], unit: 'A' }];
   return [];

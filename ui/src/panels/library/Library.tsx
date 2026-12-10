@@ -241,8 +241,6 @@ function SubBody({ fam, sub }: { fam: Family; sub: Subcategory }) {
 const openedNow = new Set<string>();
 /** The group picked with a family's chips ('' or absent: every group). */
 const famPick = signal<Record<string, string>>({});
-/** Chip text of a group: "Instrumentation and difference amps" -> "Instrumentation", "Thyristors (SCR, ...)" -> "Thyristors" */
-const chipName = (l: string) => l.replace(/ and .*$/, '').split(/[,(]/)[0].trim();
 /** A row of chips that does not wrap scrolls sideways with the mouse wheel too. */
 const wheelX = (e: WheelEvent) => {
   const el = e.currentTarget as HTMLElement, max = el.scrollWidth - el.clientWidth;

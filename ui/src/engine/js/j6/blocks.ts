@@ -15,9 +15,9 @@ type Diag = { code: string; message: string; fix: string; severity?: 'error' | '
 const perr = (message: string, fix: string): Diag => ({ code: 'E_PARAM', message, fix });
 
 /** blocks.rs StaticErr::adc: the input in LSB (x, ideal v / LSB) as the converter sees it, before rounding */
-function errAdc(e: StaticErr, x: number, nCodes: number) {
-  const y = x * (1 + e.gain) + e.off;
-  return y + e.shape(rround(y), x / nCodes);
+function errAdc(err: StaticErr, lsbIn: number, nCodes: number) {
+  const corrected = lsbIn * (1 + err.gain) + err.off;
+  return corrected + err.shape(rround(corrected), lsbIn / nCodes);
 }
 const ADC_SPEC = specOf({ bits: range(1, 32), fs: ge0, vref: gt0, tconv: ge0, osr: range(2, 1e6), vhi: any, vth: any, hyst: ge0, rout: gt0, tr: gt0, ofs_lsb: any, gain_err: any, inl: any, dnl: ge0 });
 
@@ -35,8 +35,8 @@ class Adc extends Dev {
   integ = 0; bit = false; ones = 0; ticks = 0; t = 0;
   ok = false; built = false;
   setup() {
-    const p = this.part, prev = this.built && this.ok ? this.save() : null;
-    this.bits = Math.trunc(clampf(rround(num(p, 'bits', 8)), 1, 32));
+    const part = this.part, prev = this.built && this.ok ? this.save() : null;
+    this.bits = Math.trunc(clampf(rround(num(part, 'bits', 8)), 1, 32));
     this.ok = this.n.length === this.bits + 3;
     if (!this.ok) {
       this.loadDiags = [perr(`${this.id} (adc) has ${this.n.length} pins. With bits = ${this.bits} it needs ${this.bits + 3} (ain, clk, d0..d${this.bits - 1}, gnd).`,
@@ -44,18 +44,18 @@ class Adc extends Dev {
       return;
     }
     this.loadDiags = [];
-    const o = this.o = io(p);
-    this.fs = Math.max(num(p, 'fs', 1e5), 0);
-    const arch = str(p, 'arch');
+    const ioDef = this.o = io(part);
+    this.fs = Math.max(num(part, 'fs', 1e5), 0);
+    const arch = str(part, 'arch');
     this.sd = arch === 'sigma_delta' || arch === 'sd';
-    const gnd = this.gnd;
-    this.outs = Array.from({ length: this.bits }, (_, k) => new LvlOut(this.n[2 + k], gnd, o.rout, o.tr));
-    this.err = StaticErr.read(p.p ?? {});
-    this.vref = Math.max(num(p, 'vref', o.vhi), 1e-9);
-    this.tconv = Math.max(num(p, 'tconv', this.fs > 0 ? 0.5 / this.fs : 0), 0);
-    this.osr = Math.trunc(clampf(num(p, 'osr', 64), 2, 1e6));
-    this.lk = [new Leak(this.n[0], gnd, 1e9), new Leak(this.n[1], gnd, 1e9)];
-    this.clkIn = ioThresh(o);
+    const gndPin = this.gnd;
+    this.outs = Array.from({ length: this.bits }, (_, bit) => new LvlOut(this.n[2 + bit], gndPin, ioDef.rout, ioDef.tr));
+    this.err = StaticErr.read(part.p ?? {});
+    this.vref = Math.max(num(part, 'vref', ioDef.vhi), 1e-9);
+    this.tconv = Math.max(num(part, 'tconv', this.fs > 0 ? 0.5 / this.fs : 0), 0);
+    this.osr = Math.trunc(clampf(num(part, 'osr', 64), 2, 1e6));
+    this.lk = [new Leak(this.n[0], gndPin, 1e9), new Leak(this.n[1], gndPin, 1e9)];
+    this.clkIn = ioThresh(ioDef);
     this.code = 0; this.nextSample = 0; this.pending = null; this.vin = 0; this.integ = 0; this.bit = false; this.ones = 0; this.ticks = 0; this.t = 0;
     if (prev) this.restore(prev);
     this.built = true;
@@ -63,79 +63,79 @@ class Adc extends Dev {
   get gnd() { return this.n[this.bits + 2]; }
   maxCode() { return Math.pow(2, this.bits) - 1; }
   /** mid-tread: code = floor(v / LSB + 1/2) */
-  quantize(v: number) {
-    const n = this.maxCode() + 1, lsb = this.vref / n;
-    const c = this.err ? Math.floor(errAdc(this.err, v / lsb, n) + 0.5) : Math.floor(v / lsb + 0.5);
-    return clampf(c, 0, this.maxCode());
+  quantize(volt: number) {
+    const levels = this.maxCode() + 1, lsb = this.vref / levels;
+    const code = this.err ? Math.floor(errAdc(this.err, volt / lsb, levels) + 0.5) : Math.floor(volt / lsb + 0.5);
+    return clampf(code, 0, this.maxCode());
   }
   tickPeriod() { return this.sd ? 1 / (this.fs * this.osr) : 1 / this.fs; }
   publish(t: number, code: number, dc: boolean) {
     if (code === this.code && !dc) return false;
     this.code = code;
     const vhi = this.o.vhi;
-    this.outs.forEach((o, k) => o.set(t, Math.floor(code / Math.pow(2, k)) % 2 === 1 ? vhi : 0, dc));
+    this.outs.forEach((lvl, bit) => lvl.set(t, Math.floor(code / Math.pow(2, bit)) % 2 === 1 ? vhi : 0, dc));
     return true;
   }
   sample(c: Ctx, t: number, dc: boolean) {
-    const v = vrel(c, this.n[0], this.gnd);
-    this.vin = v;
+    const volt = vrel(c, this.n[0], this.gnd);
+    this.vin = volt;
     if (this.sd) {
       // first-order modulator, sinc1 decimation over osr ticks
-      const n = this.maxCode() + 1;
-      const u = this.err ? clampf(errAdc(this.err, v / this.vref * n, n) / n, 0, 1) : clampf(v / this.vref, 0, 1);
+      const levels = this.maxCode() + 1;
+      const u = this.err ? clampf(errAdc(this.err, volt / this.vref * levels, levels) / levels, 0, 1) : clampf(volt / this.vref, 0, 1);
       this.integ += u - (this.bit ? 1 : 0);
       this.bit = this.integ > 0;
       this.ones += this.bit ? 1 : 0;
       this.ticks += 1;
       if (this.ticks >= this.osr) {
-        const code = Math.min(Math.floor((this.ones / this.osr) * n), this.maxCode());
+        const code = Math.min(Math.floor((this.ones / this.osr) * levels), this.maxCode());
         this.ones = 0; this.ticks = 0;
         return this.publish(t, code, dc);
       }
       return false;
     }
-    const code = this.quantize(v);
+    const code = this.quantize(volt);
     if (this.tconv <= 0 || dc) return this.publish(t, code, dc);
     this.pending = [t + this.tconv, code];
     return false;
   }
-  stampA(c: Ctx) { if (!this.ok) return; for (const l of this.lk) l.stamp(c); for (const o of this.outs) o.stampA(c); }
-  stampZ(c: Ctx) { if (!this.ok) return; for (const o of this.outs) o.stampZ(c); }
+  stampA(c: Ctx) { if (!this.ok) return; for (const lk of this.lk) lk.stamp(c); for (const lvl of this.outs) lvl.stampA(c); }
+  stampZ(c: Ctx) { if (!this.ok) return; for (const lvl of this.outs) lvl.stampZ(c); }
   event(c: Ctx) { return this.ok && this.fs <= 0 && this.clkIn.want(vrel(c, this.n[1], this.gnd)) !== this.clkIn.state; }
   accept(c: Ctx) {
     if (!this.ok) return;
     this.t = c.t;
     const dc = !!c.dc;
-    let ch = false;
-    if (this.pending && reached(c.t, this.pending[0])) { const code = this.pending[1]; this.pending = null; ch = this.publish(c.t, code, dc) || ch; }
+    let changed = false;
+    if (this.pending && reached(c.t, this.pending[0])) { const code = this.pending[1]; this.pending = null; changed = this.publish(c.t, code, dc) || changed; }
     if (this.fs > 0) {
       if (reached(c.t, this.nextSample)) {
-        ch = this.sample(c, c.t, dc) || ch;
-        const tp = this.tickPeriod(), k = Math.floor((c.t + 1e-12) / tp) + 1;
-        this.nextSample = k * tp;
+        changed = this.sample(c, c.t, dc) || changed;
+        const period = this.tickPeriod(), tick = Math.floor((c.t + 1e-12) / period) + 1;
+        this.nextSample = tick * period;
       }
     } else {
-      const v = vrel(c, this.n[1], this.gnd);
-      if (dc) { this.clkIn.init(v); ch = this.sample(c, c.t, true) || ch; }
-      else if (this.clkIn.update(v) === true) ch = this.sample(c, c.t, false) || ch;
+      const level = vrel(c, this.n[1], this.gnd);
+      if (dc) { this.clkIn.init(level); changed = this.sample(c, c.t, true) || changed; }
+      else if (this.clkIn.update(level) === true) changed = this.sample(c, c.t, false) || changed;
     }
-    if (ch) this.changed = true;
+    if (changed) this.changed = true;
     this.pins(c);
   }
   pins(c: Ctx) {
     const n = this.n.length, out = new Array<number>(n).fill(0);
     out[0] = this.lk[0].current(c); out[1] = this.lk[1].current(c);
-    let ig = -(out[0] + out[1]);
-    this.outs.forEach((o, k) => { const i = o.current(c, this.t); out[2 + k] = i; ig -= i; });
-    out[n - 1] = ig;
+    let gndI = -(out[0] + out[1]);
+    this.outs.forEach((lvl, bit) => { const i = lvl.current(c, this.t); out[2 + bit] = i; gndI -= i; });
+    out[n - 1] = gndI;
     this.pinI = out;
   }
   nextBreakpoint(t: number) {
     if (!this.ok) return Infinity;
-    let b = this.fs > 0 ? nextAfter(t, [this.nextSample, this.nextSample + this.tickPeriod()]) : Infinity;
-    if (this.pending && this.pending[0] > t) b = Math.min(b, this.pending[0]);
-    for (const o of this.outs) b = Math.min(b, o.edge.nextBreakpoint(t));
-    return b;
+    let bp = this.fs > 0 ? nextAfter(t, [this.nextSample, this.nextSample + this.tickPeriod()]) : Infinity;
+    if (this.pending && this.pending[0] > t) bp = Math.min(bp, this.pending[0]);
+    for (const lvl of this.outs) bp = Math.min(bp, lvl.edge.nextBreakpoint(t));
+    return bp;
   }
   digital(out: [string, number, number][]) { if (!this.ok) return; out.push(['d', Math.min(this.bits, 64), this.code]); if (this.sd) out.push(['bs', 1, this.bit ? 1 : 0]); }
   extra() { return this.ok ? { code: this.code, vin: this.vin } : null; }
@@ -146,7 +146,7 @@ class Adc extends Dev {
     this.nextSample = s[1]; this.integ = s[2]; this.bit = s[3] !== 0; this.ones = Math.max(Math.trunc(s[4]), 0); this.ticks = Math.max(Math.trunc(s[5]), 0);
     this.clkIn.state = s[6] !== 0; this.vin = s[7];
     const vhi = this.o.vhi;
-    this.outs.forEach((o, k) => o.hold(Math.floor(this.code / Math.pow(2, k)) % 2 === 1 ? vhi : 0));
+    this.outs.forEach((lvl, bit) => lvl.hold(Math.floor(this.code / Math.pow(2, bit)) % 2 === 1 ? vhi : 0));
   }
 }
 
@@ -164,17 +164,17 @@ class Sh extends Dev {
   private c2: Cap2 | null = null; lk: Leak[] = []; t = 0; held = 0; built = false;
   /** device.rs Cap2 between the hold node and gnd (made once the internal node is numbered, its state kept) */
   get cap(): Cap2 {
-    const nh = this.nh, g = this.n[3];
-    if (!this.c2 || this.c2.a !== nh || this.c2.b !== g) { const s0 = this.c2?.s; this.c2 = new Cap2(nh, g); if (s0) this.c2.s = s0; }
+    const nh = this.nh, gndPin = this.n[3];
+    if (!this.c2 || this.c2.a !== nh || this.c2.b !== gndPin) { const prevState = this.c2?.s; this.c2 = new Cap2(nh, gndPin); if (prevState) this.c2.s = prevState; }
     return this.c2;
   }
   setup() {
-    const p = this.part, prev = this.built ? this.save() : null, o = io(p);
-    const tacq = Math.max(num(p, 'tacq', 1e-6), 1e-12);
+    const part = this.part, prev = this.built ? this.save() : null, ioDef = io(part);
+    const tacq = Math.max(num(part, 'tacq', 1e-6), 1e-12);
     this.gt = 7 * CH / tacq;
-    this.droop = Math.max(num(p, 'droop', 0), 0);
-    this.rout = Math.max(num(p, 'rout', 1), 1e-6);
-    this.ctrl = ioThresh(o);
+    this.droop = Math.max(num(part, 'droop', 0), 0);
+    this.rout = Math.max(num(part, 'rout', 1), 1e-6);
+    this.ctrl = ioThresh(ioDef);
     this.track = new Edge(1, Math.max(0.05 * tacq, 1e-10));
     this.nl = this.iter = this.droop > 0;
     if (prev) this.restore(prev);
@@ -183,8 +183,8 @@ class Sh extends Dev {
   get nh() { return this.internal[0]; }
   stampA(c: Ctx) {
     const [inp, ctrl, out, gnd] = this.n, nh = this.nh;
-    const s = this.track.value(c.t);
-    stGm(c, gnd, nh, inp, nh, this.gt * s + 1e-15);
+    const trackOn = this.track.value(c.t);
+    stGm(c, gnd, nh, inp, nh, this.gt * trackOn + 1e-15);
     stGm(c, out, gnd, out, nh, 1 / this.rout);
     this.cap.stampA(c, CH);
     stG(c, inp, gnd, 1e-9); stG(c, ctrl, gnd, 1e-9);
@@ -193,7 +193,7 @@ class Sh extends Dev {
   }
   stampZ(c: Ctx) { this.cap.stampZ(c, CH); }
   private lv: number[] = []; private lw: number[] = []; private kNow = 0;
-  private fd = (v: number[], i: FdOut) => { const d = this.kNow * Math.tanh((v[0] - v[1]) / 0.01); i[0] = d; i[1] = -d; };
+  private fd = (volt: number[], cur: FdOut) => { const droopI = this.kNow * Math.tanh((volt[0] - volt[1]) / 0.01); cur[0] = droopI; cur[1] = -droopI; };
   stampNL(c: Ctx) {
     if (this.droop <= 0) return;
     this.kNow = this.droop * CH * (1 - this.track.value(c.t));
@@ -205,18 +205,18 @@ class Sh extends Dev {
   event(c: Ctx) { return this.ctrl.want(vrel(c, this.n[1], this.n[3])) !== this.ctrl.state; }
   accept(c: Ctx) {
     this.t = c.t;
-    const v = vrel(c, this.n[1], this.n[3]);
+    const level = vrel(c, this.n[1], this.n[3]);
     if (c.dc) {
-      this.ctrl.init(v);
+      this.ctrl.init(level);
       // DC: hold node equals the input (tracked before t = 0)
       if (this.track.target !== 1) { this.track = new Edge(1, this.track.tr); this.changed = true; }
-    } else if (this.ctrl.update(v) !== null) {
+    } else if (this.ctrl.update(level) !== null) {
       this.track.go(c.t, this.ctrl.state ? 1 : 0);
       this.changed = true;
     }
     this.cap.accept(c, CH);
-    const i0 = (nv(c, this.n[0]) - nv(c, this.n[3])) * 1e-9, i1 = (nv(c, this.n[1]) - nv(c, this.n[3])) * 1e-9, ib = (nv(c, this.n[2]) - nv(c, this.nh)) / this.rout;
-    this.pinI = [i0, i1, ib, -(i0 + i1 + ib)];
+    const iIn = (nv(c, this.n[0]) - nv(c, this.n[3])) * 1e-9, iCtrl = (nv(c, this.n[1]) - nv(c, this.n[3])) * 1e-9, iOut = (nv(c, this.n[2]) - nv(c, this.nh)) / this.rout;
+    this.pinI = [iIn, iCtrl, iOut, -(iIn + iCtrl + iOut)];
     this.held = nv(c, this.nh) - nv(c, this.n[3]);
   }
   lte(c: Ctx, o: LteRec) { this.cap.rec(c, o, CH); }
@@ -237,35 +237,35 @@ class Sh extends Dev {
 class Section {
   b: number[]; a: number[]; z: number[];
   constructor(b: number[], a: number[]) {
-    const a0 = a.length ? a[0] : 1;
-    this.b = b.map(x => x / a0); this.a = a.map(x => x / a0);
+    const aNorm = a.length ? a[0] : 1;
+    this.b = b.map(coef => coef / aNorm); this.a = a.map(coef => coef / aNorm);
     this.z = new Array<number>(Math.max(b.length, a.length, 1)).fill(0);
   }
   bk(k: number) { return k < this.b.length ? this.b[k] : 0; }
   ak(k: number) { return k < this.a.length ? this.a[k] : 0; }
-  step(x: number) {
-    const n = this.z.length;
-    const y = this.bk(0) * x + (n > 1 ? this.z[0] : 0);
-    for (let k = 0; k < Math.max(n - 1, 0); k++) {
-      const next = k + 1 < n - 1 ? this.z[k + 1] : 0;
-      this.z[k] = this.bk(k + 1) * x - this.ak(k + 1) * y + next;
+  step(input: number) {
+    const len = this.z.length;
+    const out = this.bk(0) * input + (len > 1 ? this.z[0] : 0);
+    for (let k = 0; k < Math.max(len - 1, 0); k++) {
+      const nextState = k + 1 < len - 1 ? this.z[k + 1] : 0;
+      this.z[k] = this.bk(k + 1) * input - this.ak(k + 1) * out + nextState;
     }
-    return y;
+    return out;
   }
   /** steady-state input x (DC): the state for y = H(1) x */
-  settle(x: number) {
-    const n = this.z.length;
-    let sb = 0, sa = 0, sabs = 0;
-    for (const v of this.b) sb += v;
-    for (const v of this.a) { sa += v; sabs += Math.abs(v); }
-    if (Math.abs(sa) > 1e-9 * Math.max(sabs, 1e-300)) {
+  settle(input: number) {
+    const len = this.z.length;
+    let sumB = 0, sumA = 0, sumAbs = 0;
+    for (const coef of this.b) sumB += coef;
+    for (const coef of this.a) { sumA += coef; sumAbs += Math.abs(coef); }
+    if (Math.abs(sumA) > 1e-9 * Math.max(sumAbs, 1e-300)) {
       // closed form: y = H(1) x and z[k] = sum over j > k of (b_j x - a_j y)
-      const y = sb / sa * x;
+      const out = sumB / sumA * input;
       let acc = 0;
-      for (let k = Math.max(n - 1, 0) - 1; k >= 0; k--) { acc += this.bk(k + 1) * x - this.ak(k + 1) * y; this.z[k] = acc; }
+      for (let k = Math.max(len - 1, 0) - 1; k >= 0; k--) { acc += this.bk(k + 1) * input - this.ak(k + 1) * out; this.z[k] = acc; }
     } else {
       // an integrator has no steady state: run it
-      for (let k = 0; k < Math.max(n * 200, 200); k++) this.step(x);
+      for (let k = 0; k < Math.max(len * 200, 200); k++) this.step(input);
     }
   }
 }
@@ -277,32 +277,32 @@ class Filter extends Dev {
   spec = specOf({ fs: gt0, rout: gt0, tr: gt0 });
   secs: Section[] = []; clk = new SampleClock(1e4); out!: LvlOut; lk!: Leak; y = 0; t = 0; ok = false; built = false;
   setup() {
-    const p = this.part, prev = this.built && this.ok ? this.save() : null;
-    const kind = str(p, 'kind') ?? 'fir';
+    const part = this.part, prev = this.built && this.ok ? this.save() : null;
+    const kind = str(part, 'kind') ?? 'fir';
     const bad = (what: string): Diag => perr(`${this.id} (filter, kind ${kind}) coeffs ${what}.`,
       kind === 'fir' ? `Set ${this.id} coeffs to a list of taps, e.g. [0.25, 0.5, 0.25].` : kind === 'iir' ? `Set ${this.id} coeffs to {"b": [...], "a": [1, ...]}.` : `Set ${this.id} coeffs to [b0, b1, b2, a1, a2] or a list of such sections.`);
-    const cv = jsonParam(p, 'coeffs');
+    const coeffs = jsonParam(part, 'coeffs');
     let secs: Section[] | null = null, err: Diag | null = null;
-    if (cv === undefined) secs = [new Section([1], [1])];
-    else if (kind === 'fir') { const t = nums(cv); if (t) secs = [new Section(t, [1])]; else err = bad('must be a list of numbers'); }
+    if (coeffs === undefined) secs = [new Section([1], [1])];
+    else if (kind === 'fir') { const taps = nums(coeffs); if (taps) secs = [new Section(taps, [1])]; else err = bad('must be a list of numbers'); }
     else if (kind === 'iir') {
-      let b: number[] | null = null, a: number[] | null = null;
-      if (cv && typeof cv === 'object' && !Array.isArray(cv)) { b = nums((cv as any).b); a = nums((cv as any).a); }
-      else if (Array.isArray(cv)) { b = cv.length > 0 ? nums(cv[0]) : null; a = cv.length > 1 ? nums(cv[1]) : null; }
-      if (b && a && a.length && a[0] !== 0) secs = [new Section(b, a)]; else err = bad('need b and a lists with a[0] != 0');
+      let bCoeffs: number[] | null = null, aCoeffs: number[] | null = null;
+      if (coeffs && typeof coeffs === 'object' && !Array.isArray(coeffs)) { bCoeffs = nums((coeffs as any).b); aCoeffs = nums((coeffs as any).a); }
+      else if (Array.isArray(coeffs)) { bCoeffs = coeffs.length > 0 ? nums(coeffs[0]) : null; aCoeffs = coeffs.length > 1 ? nums(coeffs[1]) : null; }
+      if (bCoeffs && aCoeffs && aCoeffs.length && aCoeffs[0] !== 0) secs = [new Section(bCoeffs, aCoeffs)]; else err = bad('need b and a lists with a[0] != 0');
     } else if (kind === 'biquad') {
-      const single = nums(cv);
-      const list: number[][] = single ? [single] : Array.isArray(cv) ? cv.map(nums).filter((x): x is number[] => x !== null) : [];
-      if (!list.length || list.some(s => s.length !== 5)) err = bad('must be [b0, b1, b2, a1, a2] (or a list of them)');
-      else secs = list.map(s => new Section([s[0], s[1], s[2]], [1, s[3], s[4]]));
+      const single = nums(coeffs);
+      const sectionList: number[][] = single ? [single] : Array.isArray(coeffs) ? coeffs.map(nums).filter((cand): cand is number[] => cand !== null) : [];
+      if (!sectionList.length || sectionList.some(sec => sec.length !== 5)) err = bad('must be [b0, b1, b2, a1, a2] (or a list of them)');
+      else secs = sectionList.map(sec => new Section([sec[0], sec[1], sec[2]], [1, sec[3], sec[4]]));
     } else err = perr(`${this.id} (filter) kind ${kind} is unknown. Allowed values: fir, iir, biquad.`, `Set ${this.id} kind to fir, iir or biquad.`);
     this.ok = !err;
     this.loadDiags = err ? [err] : [];
     if (!secs) return;
     this.secs = secs;
-    const fs = num(p, 'fs', 1e4);
+    const fs = num(part, 'fs', 1e4);
     this.clk = new SampleClock(fs);
-    this.out = new LvlOut(this.n[1], this.n[2], num(p, 'rout', 1), num(p, 'tr', Math.min(0.01 / Math.max(fs, 1e-9), 1e-7)));
+    this.out = new LvlOut(this.n[1], this.n[2], num(part, 'rout', 1), num(part, 'tr', Math.min(0.01 / Math.max(fs, 1e-9), 1e-7)));
     this.lk = new Leak(this.n[0], this.n[2], 1e9);
     this.y = 0; this.t = 0;
     if (prev) this.restore(prev);
@@ -314,27 +314,27 @@ class Filter extends Dev {
     if (!this.ok) return;
     this.t = c.t;
     if (this.clk.due(c.t)) {
-      let v = vrel(c, this.n[0], this.n[2]);
-      for (const s of this.secs) { if (c.dc) s.settle(v); v = s.step(v); }
-      this.y = v;
-      this.out.set(c.t, v, !!c.dc);
+      let sample = vrel(c, this.n[0], this.n[2]);
+      for (const sec of this.secs) { if (c.dc) sec.settle(sample); sample = sec.step(sample); }
+      this.y = sample;
+      this.out.set(c.t, sample, !!c.dc);
       this.changed = true;
     }
-    const a = this.lk.current(c), o = this.out.current(c, this.t);
-    this.pinI = [a, o, -(a + o)];
+    const leakI = this.lk.current(c), outI = this.out.current(c, this.t);
+    this.pinI = [leakI, outI, -(leakI + outI)];
   }
   nextBreakpoint(t: number) { return this.ok ? Math.min(this.clk.nextBp(t), this.out.edge.nextBreakpoint(t)) : Infinity; }
   // a sample every 1 / fs already ends a step
   maxStep() { return this.ok ? 1 / this.clk.fs : Infinity; }
   extra() { return this.ok ? { y: this.y } : null; }
-  save() { const v = [this.y, this.clk.next]; for (const s of this.secs) v.push(...s.z); return v; }
+  save() { const v = [this.y, this.clk.next]; for (const sec of this.secs) v.push(...sec.z); return v; }
   // same filter order: keep the delay line, the output level and the sample grid
   restore(s: any) {
-    const n = this.secs.reduce((m, x) => m + x.z.length, 0);
-    if (!this.ok || !Array.isArray(s) || s.length !== 2 + n) return;
+    const total = this.secs.reduce((sum, sec) => sum + sec.z.length, 0);
+    if (!this.ok || !Array.isArray(s) || s.length !== 2 + total) return;
     this.y = s[0]; this.clk.next = s[1];
-    let k = 2;
-    for (const sec of this.secs) { for (let j = 0; j < sec.z.length; j++) sec.z[j] = s[k + j]; k += sec.z.length; }
+    let pos = 2;
+    for (const sec of this.secs) { for (let idx = 0; idx < sec.z.length; idx++) sec.z[idx] = s[pos + idx]; pos += sec.z.length; }
     this.out.hold(this.y);
   }
 }
@@ -349,12 +349,12 @@ class Deadtime extends Dev {
   spec = LOGIC_SPEC;
   td = 1e-7; o!: Io; th = new Thresh(2.5, 0.1); a!: LvlOut; b!: LvlOut; lk!: Leak; t = 0; built = false;
   setup() {
-    const p = this.part, prev = this.built ? this.save() : null, o = this.o = io(p), g = this.n[3];
-    this.td = Math.max(num(p, 'td', 1e-7), 0);
-    this.th = ioThresh(o);
-    this.a = new LvlOut(this.n[1], g, o.rout, o.tr);
-    this.b = new LvlOut(this.n[2], g, o.rout, o.tr);
-    this.lk = new Leak(this.n[0], g, 1e9);
+    const part = this.part, prev = this.built ? this.save() : null, ioDef = this.o = io(part), gndPin = this.n[3];
+    this.td = Math.max(num(part, 'td', 1e-7), 0);
+    this.th = ioThresh(ioDef);
+    this.a = new LvlOut(this.n[1], gndPin, ioDef.rout, ioDef.tr);
+    this.b = new LvlOut(this.n[2], gndPin, ioDef.rout, ioDef.tr);
+    this.lk = new Leak(this.n[0], gndPin, 1e9);
     if (prev) this.restore(prev);
     this.built = true;
   }
@@ -363,24 +363,24 @@ class Deadtime extends Dev {
   event(c: Ctx) { return this.th.want(vrel(c, this.n[0], this.n[3])) !== this.th.state; }
   accept(c: Ctx) {
     this.t = c.t;
-    const v = vrel(c, this.n[0], this.n[3]), vhi = this.o.vhi;
+    const volt = vrel(c, this.n[0], this.n[3]), vhi = this.o.vhi;
     if (c.dc) {
-      this.th.init(v);
-      const h = this.th.state, la = h ? vhi : 0, lb = h ? 0 : vhi;
+      this.th.init(volt);
+      const state = this.th.state, lvlA = state ? vhi : 0, lvlB = state ? 0 : vhi;
       // a level that moved changes the solution: the operating point is solved again
-      const ch = this.a.edge.target !== la || this.b.edge.target !== lb;
-      this.a.set(c.t, la, true); this.b.set(c.t, lb, true);
-      if (ch) this.changed = true;
+      const moved = this.a.edge.target !== lvlA || this.b.edge.target !== lvlB;
+      this.a.set(c.t, lvlA, true); this.b.set(c.t, lvlB, true);
+      if (moved) this.changed = true;
     } else {
       const xp = c.xp, tp = c.tp ?? c.t;
-      const xv = (n: number) => (n > 0 ? (xp ? xp[n - 1] : NaN) : 0);
+      const xv = (node: number) => (node > 0 ? (xp ? xp[node - 1] : NaN) : 0);
       // the edges start at the input's crossing, interpolated between the last two accepted points
-      const cross = (lvl: number) => {
-        const p = (this.n[0] > 0 ? (xp ? xp[this.n[0] - 1] : NaN) : 0) - xv(this.n[3]);
-        if (!Number.isFinite(p) || p === v || (p >= lvl) === (v >= lvl)) return c.t;
-        return Math.min(tp + (c.t - tp) * clampf((lvl - p) / (v - p), 0, 1), c.t);
+      const cross = (level: number) => {
+        const prevV = (this.n[0] > 0 ? (xp ? xp[this.n[0] - 1] : NaN) : 0) - xv(this.n[3]);
+        if (!Number.isFinite(prevV) || prevV === volt || (prevV >= level) === (volt >= level)) return c.t;
+        return Math.min(tp + (c.t - tp) * clampf((level - prevV) / (volt - prevV), 0, 1), c.t);
       };
-      const u = this.th.update(v);
+      const u = this.th.update(volt);
       if (u === true) {
         const tc = cross(this.th.hi);
         this.b.edge.go(tc, 0);
@@ -413,12 +413,12 @@ class SoftStart extends Dev {
    *  set from the max step without it, as engine.rs start_tran */
   running = false;
   setup() {
-    const p = this.part, prev = this.built ? this.save() : null, o = io(p);
-    this.vset = num(p, 'vset', 1);
-    this.tss = Math.max(num(p, 'tss', 1e-3), 1e-12);
-    this.tdis = Math.max(num(p, 'tdis', 1e-5), 1e-12);
-    this.th = ioThresh(o);
-    this.out = new LvlOut(this.n[1], this.n[2], o.rout, o.tr);
+    const part = this.part, prev = this.built ? this.save() : null, ioDef = io(part);
+    this.vset = num(part, 'vset', 1);
+    this.tss = Math.max(num(part, 'tss', 1e-3), 1e-12);
+    this.tdis = Math.max(num(part, 'tdis', 1e-5), 1e-12);
+    this.th = ioThresh(ioDef);
+    this.out = new LvlOut(this.n[1], this.n[2], ioDef.rout, ioDef.tr);
     this.lk = new Leak(this.n[0], this.n[2], 1e9);
     if (prev) this.restore(prev);
     this.built = true;
@@ -430,27 +430,27 @@ class SoftStart extends Dev {
   event(c: Ctx) { return this.th.want(vrel(c, this.n[0], this.n[2])) !== this.th.state; }
   accept(c: Ctx) {
     this.t = c.t;
-    const v = vrel(c, this.n[0], this.n[2]);
+    const volt = vrel(c, this.n[0], this.n[2]);
     if (c.dc) {
       // starts from 0 V at t = 0 (the ramp begins with the transient)
-      this.th.init(v);
+      this.th.init(volt);
       this.out.edge = this.th.state ? this.edge(0, this.vset, 0, this.tss) : new Edge(0, this.tss);
     } else {
       this.running = true;
-      const u = this.th.update(v);
+      const u = this.th.update(volt);
       if (u === true) { this.ramp(c.t, this.vset, this.tss); this.changed = true; }
       else if (u === false) { this.ramp(c.t, 0, this.tdis); this.changed = true; }
     }
-    const i = this.lk.current(c), o = this.out.current(c, this.t);
-    this.pinI = [i, o, -(i + o)];
+    const leakI = this.lk.current(c), outI = this.out.current(c, this.t);
+    this.pinI = [leakI, outI, -(leakI + outI)];
   }
   nextBreakpoint(t: number) { return this.out.edge.nextBreakpoint(t); }
   // the ramp is resolved with 20 steps while it runs; afterwards the output is flat and the step is free
   maxStep() {
-    const e = this.out.edge;
-    return this.running && this.t < e.t0 + e.tr && e.from !== e.target ? e.tr / 20 : Infinity;
+    const edge = this.out.edge;
+    return this.running && this.t < edge.t0 + edge.tr && edge.from !== edge.target ? edge.tr / 20 : Infinity;
   }
-  save() { const e = this.out.edge; return [this.th.state ? 1 : 0, e.from, e.target, e.t0, e.tr]; }
+  save() { const edge = this.out.edge; return [this.th.state ? 1 : 0, edge.from, edge.target, edge.t0, edge.tr]; }
   // a ramp in progress continues (its start time is absolute)
   restore(s: any) { if (Array.isArray(s) && s.length === 5) { this.th.state = s[0] !== 0; this.out.edge = this.edge(s[1], s[2], s[3], s[4]); } }
 }
@@ -462,11 +462,11 @@ class Uvlo extends Dev {
   spec = LOGIC_SPEC;
   o!: Io; th = Thresh.with(4, 4.5); tpd = 1e-7; out!: LvlOut; lk!: Leak; t = 0; built = false;
   setup() {
-    const p = this.part, prev = this.built ? this.save() : null, o = this.o = io(p);
-    const von = num(p, 'von', 4.5), voff = num(p, 'voff', von - 0.5);
+    const part = this.part, prev = this.built ? this.save() : null, ioDef = this.o = io(part);
+    const von = num(part, 'von', 4.5), voff = num(part, 'voff', von - 0.5);
     this.th = Thresh.with(voff, von);
-    this.tpd = Math.max(num(p, 'tpd', 1e-7), 0);
-    this.out = new LvlOut(this.n[1], this.n[2], o.rout, o.tr);
+    this.tpd = Math.max(num(part, 'tpd', 1e-7), 0);
+    this.out = new LvlOut(this.n[1], this.n[2], ioDef.rout, ioDef.tr);
     this.lk = new Leak(this.n[0], this.n[2], 1e9);
     if (prev) this.restore(prev);
     this.built = true;
@@ -476,18 +476,18 @@ class Uvlo extends Dev {
   event(c: Ctx) { return this.th.want(vrel(c, this.n[0], this.n[2])) !== this.th.state; }
   accept(c: Ctx) {
     this.t = c.t;
-    const v = vrel(c, this.n[0], this.n[2]), vhi = this.o.vhi;
+    const volt = vrel(c, this.n[0], this.n[2]), vhi = this.o.vhi;
     if (c.dc) {
-      this.th.state = v >= this.th.hi;
-      const lv = this.th.state ? vhi : 0;
-      if (this.out.edge.target !== lv) this.changed = true;
-      this.out.set(c.t, lv, true);
+      this.th.state = volt >= this.th.hi;
+      const level = this.th.state ? vhi : 0;
+      if (this.out.edge.target !== level) this.changed = true;
+      this.out.set(c.t, level, true);
     } else {
-      const h = this.th.update(v);
-      if (h !== null) { this.out.edge.goDelayed(c.t, this.tpd, h ? vhi : 0); this.changed = true; }
+      const above = this.th.update(volt);
+      if (above !== null) { this.out.edge.goDelayed(c.t, this.tpd, above ? vhi : 0); this.changed = true; }
     }
-    const i = this.lk.current(c), o = this.out.current(c, this.t);
-    this.pinI = [i, o, -(i + o)];
+    const leakI = this.lk.current(c), outI = this.out.current(c, this.t);
+    this.pinI = [leakI, outI, -(leakI + outI)];
   }
   nextBreakpoint(t: number) { return this.out.edge.nextBreakpoint(t); }
   digital(out: [string, number, number][]) { out.push(['ok', 1, this.th.state ? 1 : 0]); }
@@ -504,14 +504,14 @@ class Ocp extends Dev {
   o!: Io; vth = 0.1; tdelay = 1e-6; latch = true; tretry = 1e-3; invert = false; out!: LvlOut; lk!: Leak;
   overSince: number | null = null; fault = false; retryAt = Infinity; t = 0; built = false;
   setup() {
-    const p = this.part, o = this.o = io(p);
-    this.vth = num(p, 'vth', 0.1);
-    this.tdelay = Math.max(num(p, 'tdelay', 1e-6), 0);
-    this.latch = num(p, 'latch', 1) !== 0;
-    this.tretry = Math.max(num(p, 'tretry', 1e-3), 1e-9);
-    this.invert = num(p, 'invert', 0) !== 0;
+    const part = this.part, ioDef = this.o = io(part);
+    this.vth = num(part, 'vth', 0.1);
+    this.tdelay = Math.max(num(part, 'tdelay', 1e-6), 0);
+    this.latch = num(part, 'latch', 1) !== 0;
+    this.tretry = Math.max(num(part, 'tretry', 1e-3), 1e-9);
+    this.invert = num(part, 'invert', 0) !== 0;
     // Ocp::update: a new block in place, the output and its edge kept
-    if (!this.built) this.out = new LvlOut(this.n[1], this.n[2], o.rout, o.tr);
+    if (!this.built) this.out = new LvlOut(this.n[1], this.n[2], ioDef.rout, ioDef.tr);
     this.lk = new Leak(this.n[0], this.n[2], 1e9);
     this.overSince = null; this.fault = false; this.retryAt = Infinity;
     this.built = true;
@@ -526,23 +526,23 @@ class Ocp extends Dev {
     const over = this.over(c);
     if (c.dc) this.out.set(c.t, this.level(), true);
     else {
-      let ch = false;
+      let changed = false;
       if (over && this.overSince === null) this.overSince = c.t;
       else if (!over && this.overSince !== null) this.overSince = null;
       if (this.overSince !== null && !this.fault && reached(c.t, this.overSince + this.tdelay)) {
         this.fault = true;
         this.retryAt = this.latch ? Infinity : c.t + this.tretry;
-        ch = true;
+        changed = true;
       }
       if (this.fault && reached(c.t, this.retryAt)) {
         this.fault = false; this.retryAt = Infinity;
         this.overSince = over ? c.t : null;
-        ch = true;
+        changed = true;
       }
-      if (ch) { this.out.set(c.t, this.level(), false); this.changed = true; }
+      if (changed) { this.out.set(c.t, this.level(), false); this.changed = true; }
     }
-    const i = this.lk.current(c), o = this.out.current(c, this.t);
-    this.pinI = [i, o, -(i + o)];
+    const leakI = this.lk.current(c), outI = this.out.current(c, this.t);
+    this.pinI = [leakI, outI, -(leakI + outI)];
   }
   nextBreakpoint(t: number) {
     const cand = [Infinity, Infinity];

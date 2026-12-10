@@ -181,27 +181,27 @@ export interface LiveEngine {
 }
 
 export const pkey = (x: number, y: number) => x + ',' + y;
-export const ptKey = (p: Pt) => p[0] + ',' + p[1];
+export const ptKey = (point: Pt) => point[0] + ',' + point[1];
 
 /** Grid point of a sheet pin. */
-export function sheetPinAt(sh: BscSheet, p: BscSheetPin): Pt {
-  const [x, y] = sh.at, [w, h] = sh.size;
-  switch (p.side) {
-    case 'r': return [x + w, y + p.offset];
-    case 't': return [x + p.offset, y];
-    case 'b': return [x + p.offset, y + h];
-    default: return [x, y + p.offset];
+export function sheetPinAt(sheet: BscSheet, sheetPin: BscSheetPin): Pt {
+  const [x, y] = sheet.at, [width, height] = sheet.size;
+  switch (sheetPin.side) {
+    case 'r': return [x + width, y + sheetPin.offset];
+    case 't': return [x + sheetPin.offset, y];
+    case 'b': return [x + sheetPin.offset, y + height];
+    default: return [x, y + sheetPin.offset];
   }
 }
-export const isGroundPower = (p: BscPower) => p.style === 'gnd' || /^(gnd|0)$/i.test(p.net);
+export const isGroundPower = (powerFlag: BscPower) => powerFlag.style === 'gnd' || /^(gnd|0)$/i.test(powerFlag.net);
 /** Isolated ground domain of a gnd part (its `net` parameter, e.g. "ISO1"); '' for the main ground (no name, GND or 0).
  *  Rule 3a of SYMBOLS.md; bs-engine circuit.rs gnd_domain agrees. */
-export const gndDomain = (p?: Record<string, any>) => { const n = String(p?.net ?? '').trim(); return !n || n === '0' || /^gnd$/i.test(n) ? '' : n; };
+export const gndDomain = (parameters?: Record<string, any>) => { const domainName = String(parameters?.net ?? '').trim(); return !domainName || domainName === '0' || /^gnd$/i.test(domainName) ? '' : domainName; };
 /** The kind of a `reg` block as both engines read it (bs-engine devices/ics.rs reg_kind): its `kind` parameter, else its
  *  variant (a block placed or imported as variant buck with no `kind` is a buck, D07), else ldo. */
 export const regKind = (part: { variant?: string; p?: Record<string, any> }) => {
-  const k = typeof part.p?.kind === 'string' ? part.p.kind.trim() : '';
-  return k || part.variant || 'ldo';
+  const kind = typeof part.p?.kind === 'string' ? part.p.kind.trim() : '';
+  return kind || part.variant || 'ldo';
 };
 
 const BUS_RE = /^(.*?)\[(\d+)(?:\.\.|:)(\d+)\]$/;
@@ -210,12 +210,12 @@ export const MAX_BUS_WIDTH = 1024;
 
 /** Vector (bus) label name like D[0..7] or D[7:0] -> member names (D0..D7), else null (also for a bus wider than MAX_BUS_WIDTH). */
 export function busMembers(name: string): string[] | null {
-  const m = BUS_RE.exec(name.trim());
-  if (!m) return null;
-  const a = +m[2], b = +m[3], out: string[] = [];
-  if (Math.abs(a - b) >= MAX_BUS_WIDTH) return null;
-  for (let k = Math.min(a, b); k <= Math.max(a, b); k++) out.push(m[1] + k);
-  return out;
+  const busMatch = BUS_RE.exec(name.trim());
+  if (!busMatch) return null;
+  const firstIndex = +busMatch[2], lastIndex = +busMatch[3], members: string[] = [];
+  if (Math.abs(firstIndex - lastIndex) >= MAX_BUS_WIDTH) return null;
+  for (let memberIndex = Math.min(firstIndex, lastIndex); memberIndex <= Math.max(firstIndex, lastIndex); memberIndex++) members.push(busMatch[1] + memberIndex);
+  return members;
 }
 /** A vector label names a bus, never a net, whatever its width. */
 export const isBusName = (name: string) => BUS_RE.test(name.trim());

@@ -12,10 +12,10 @@ export const MODEL_TEXT_KEYS = new Set(['model', 'modelId', 'modelLine', 'modelT
  *  engineValue). `numeric`: the part's catalog has the key as a number; `text`: some part keeps text under this key.
  *  Text that is not a number is refused for a numeric parameter and kept for any other key; "auto" is kept (the word some
  *  numeric parameters take for "work it out": a gate's tpd, a diode's is, a winding ratio). Non-text values pass. */
-export function storedParam(v: unknown, numeric: boolean, text: boolean, id: string, key: string, kind?: string): unknown {
-  if (typeof v !== 'string' || /^auto$/i.test(v.trim()) || MODEL_TEXT_KEYS.has(key)) return v;
-  if (!numeric && (text || !SPICE_NUM.test(v.trim()))) return v;
-  const x = engineValue(v, kind, key);
-  if (isFinite(x)) return x;
-  throw new Error(`${id}.${key} is a number: "${v}" is not one. Write it as 10n, 100k, 4.7u, 2.2meg or 1e-9 (SPICE scale letters), or null to clear it.`);
+export function storedParam(value: unknown, numeric: boolean, text: boolean, id: string, key: string, kind?: string): unknown {
+  if (typeof value !== 'string' || /^auto$/i.test(value.trim()) || MODEL_TEXT_KEYS.has(key)) return value;
+  if (!numeric && (text || !SPICE_NUM.test(value.trim()))) return value;
+  const parsed = engineValue(value, kind, key);
+  if (isFinite(parsed)) return parsed;
+  throw new Error(`${id}.${key} is a number: "${value}" is not one. Write it as 10n, 100k, 4.7u, 2.2meg or 1e-9 (SPICE scale letters), or null to clear it.`);
 }

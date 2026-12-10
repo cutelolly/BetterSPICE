@@ -26,21 +26,21 @@ import os from 'node:os';
 import { buildLocalModelReply, listScenarios } from './scenarios.mjs';
 
 /** 解析命令行 --key value 形式的参数。 */
-function arg(name, fallback = '') {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+function readCliOption(name, fallback = '') {
+  const optionIndex = process.argv.indexOf(`--${name}`);
+  return optionIndex >= 0 && process.argv[optionIndex + 1] ? process.argv[optionIndex + 1] : fallback;
 }
 
-const PORT = Number(arg('port', process.env.RELAY_PORT || '47990'));
+const PORT = Number(readCliOption('port', process.env.RELAY_PORT || '47990'));
 const HOST = '127.0.0.1';
-const APP_PORT = Number(arg('app-port', process.env.BSPICE_PORT || '47801'));
-const APP_HOST = arg('app-host', '127.0.0.1');
+const APP_PORT = Number(readCliOption('app-port', process.env.BSPICE_PORT || '47801'));
+const APP_HOST = readCliOption('app-host', '127.0.0.1');
 // 上游地址统一去掉末尾的 /chat/completions，避免与请求路径重复拼接。
-const UPSTREAM = arg('upstream', process.env.UPSTREAM_BASE_URL || '').replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
-const UPSTREAM_KEY = arg('upstream-key', process.env.UPSTREAM_API_KEY || '');
-const UPSTREAM_MODEL = arg('upstream-model', process.env.UPSTREAM_MODEL || '');
-const MODEL = arg('model', process.env.RELAY_MODEL || 'local-wavegen');
-const TOKEN_FILE = arg('token-file', process.env.BSPICE_AGENT_TOKEN_FILE || '');
+const UPSTREAM = readCliOption('upstream', process.env.UPSTREAM_BASE_URL || '').replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+const UPSTREAM_KEY = readCliOption('upstream-key', process.env.UPSTREAM_API_KEY || '');
+const UPSTREAM_MODEL = readCliOption('upstream-model', process.env.UPSTREAM_MODEL || '');
+const MODEL = readCliOption('model', process.env.RELAY_MODEL || 'local-wavegen');
+const TOKEN_FILE = readCliOption('token-file', process.env.BSPICE_AGENT_TOKEN_FILE || '');
 const MAX_BODY = 2 * 1024 * 1024;
 const startedAt = Date.now();
 
@@ -70,44 +70,52 @@ function logLine(level, message) {
 }
 
 /** 统一 JSON 响应，并允许本机页面跨域访问（桌面 CSP 已限制 connect-src 为本机）。 */
-function sendJson(res, status, value) {
-  const body = JSON.stringify(value);
-  res.writeHead(status, {
+function sendJson(response, status, value) {
+  const responseBody = JSON.stringify(value);
+  response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body),
+    'Content-Length': Buffer.byteLength(responseBody),
     'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   });
-  res.end(body);
+  response.end(responseBody);
 }
 
 /** 读取请求体并限制大小，避免异常请求占用内存。 */
-function readBody(req) {
+function readRequestBody(request) {
   return new Promise((resolve, reject) => {
-    let size = 0;
+    let bodySize = 0;
+    let exceeded = false;
     const chunks = [];
-    req.on('data', chunk => {
-      size += chunk.length;
-      if (size > MAX_BODY) { reject(new Error('请求体超过 2 MiB 上限')); req.destroy(); return; }
+    request.on('data', chunk => {
+      if (exceeded) return;
+      bodySize += chunk.length;
+      if (bodySize > MAX_BODY) {
+        exceeded = true;
+        reject(new Error('请求体超过 2 MiB 上限'));
+        request.destroy();
+        return;
+      }
       chunks.push(chunk);
     });
-    req.on('end', () => {
+    request.on('end', () => {
+      if (exceeded) return;
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
       catch { reject(new Error('请求体不是有效 JSON')); }
     });
-    req.on('error', reject);
+    request.on('error', error => { if (!exceeded) reject(error); });
   });
 }
 
 /** 从对话历史中取最后一条用户文本。 */
 function lastUserText(messages) {
-  for (let i = (messages?.length || 0) - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role !== 'user') continue;
-    if (typeof m.content === 'string') return m.content;
-    if (Array.isArray(m.content)) return m.content.map(c => c?.text || '').join('\n');
+  for (let messageIndex = (messages?.length || 0) - 1; messageIndex >= 0; messageIndex--) {
+    const message = messages[messageIndex];
+    if (message?.role !== 'user') continue;
+    if (typeof message.content === 'string') return message.content;
+    if (Array.isArray(message.content)) return message.content.map(part => part?.text || '').join('\n');
   }
   return '';
 }
@@ -116,19 +124,19 @@ function lastUserText(messages) {
  * 兼容只支持流式响应的上游：把上游 SSE 聚合成一个 chat.completion。
  * 保留文本增量和 tool_calls 分片，避免 UI 的非流式请求收到 text/event-stream 后解析失败。
  */
-async function collectStreamAsJson(upstreamRes) {
-  const reader = upstreamRes.body.getReader();
+async function collectStreamAsJson(upstreamResponse) {
+  const reader = upstreamResponse.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
   let content = '';
   let finishReason = 'stop';
-  let id = `chatcmpl-relay-${Date.now()}`;
-  let model = UPSTREAM_MODEL || MODEL;
-  const toolMap = new Map();
+  let responseId = `chatcmpl-relay-${Date.now()}`;
+  let responseModel = UPSTREAM_MODEL || MODEL;
+  const toolCallsByIndex = new Map();
   while (true) {
-    const { done, value } = await reader.read();
+    const { done, value: streamChunk } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    buffer += decoder.decode(streamChunk, { stream: true });
     const lines = buffer.split(/\r?\n/);
     buffer = lines.pop() || '';
     for (const line of lines) {
@@ -138,27 +146,38 @@ async function collectStreamAsJson(upstreamRes) {
       if (!data || data === '[DONE]') continue;
       let chunk;
       try { chunk = JSON.parse(data); } catch { continue; }
-      if (chunk.id) id = chunk.id;
-      if (chunk.model) model = chunk.model;
+      if (chunk.id) responseId = chunk.id;
+      if (chunk.model) responseModel = chunk.model;
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       if (choice.delta?.content) content += choice.delta.content;
       if (choice.delta?.tool_calls) {
-        for (const tc of choice.delta.tool_calls) {
-          const index = tc.index ?? 0;
-          if (!toolMap.has(index)) toolMap.set(index, { id: tc.id || `call_relay_${index}`, type: 'function', function: { name: '', arguments: '' } });
-          const out = toolMap.get(index);
-          if (tc.id) out.id = tc.id;
-          if (tc.function?.name) out.function.name += tc.function.name;
-          if (tc.function?.arguments) out.function.arguments += tc.function.arguments;
+        for (const toolCallDelta of choice.delta.tool_calls) {
+          const toolCallIndex = toolCallDelta.index ?? 0;
+          if (!toolCallsByIndex.has(toolCallIndex)) {
+            toolCallsByIndex.set(toolCallIndex, {
+              id: toolCallDelta.id || `call_relay_${toolCallIndex}`,
+              type: 'function',
+              function: { name: '', arguments: '' },
+            });
+          }
+          const aggregatedToolCall = toolCallsByIndex.get(toolCallIndex);
+          if (toolCallDelta.id) aggregatedToolCall.id = toolCallDelta.id;
+          if (toolCallDelta.function?.name) aggregatedToolCall.function.name += toolCallDelta.function.name;
+          if (toolCallDelta.function?.arguments) aggregatedToolCall.function.arguments += toolCallDelta.function.arguments;
         }
       }
       if (choice.finish_reason) finishReason = choice.finish_reason;
     }
   }
-  const toolCalls = [...toolMap.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+  const toolCalls = [...toolCallsByIndex.entries()]
+    .sort(([leftIndex], [rightIndex]) => leftIndex - rightIndex)
+    .map(([, toolCall]) => toolCall);
   return {
-    id, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model,
+    id: responseId,
+    object: 'chat.completion',
+    created: Math.floor(Date.now() / 1000),
+    model: responseModel,
     choices: [{ index: 0, message: { role: 'assistant', content, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finishReason }],
   };
 }
@@ -180,18 +199,18 @@ function chatCompletion(content, model, extra = {}) {
   };
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
-  const started = Date.now();
+const server = http.createServer(async (request, response) => {
+  const requestUrl = new URL(request.url || '/', `http://${HOST}:${PORT}`);
+  const startedAtMs = Date.now();
   try {
-    if (req.method === 'OPTIONS') { res.writeHead(204, {
+    if (request.method === 'OPTIONS') { response.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    }); return res.end(); }
+    }); return response.end(); }
 
-    if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/v1/health')) {
-      return sendJson(res, 200, {
+    if (request.method === 'GET' && (requestUrl.pathname === '/health' || requestUrl.pathname === '/v1/health')) {
+      return sendJson(response, 200, {
         ok: true,
         service: 'betterspice-local-ai-relay',
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
@@ -203,52 +222,52 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    if (req.method === 'GET' && (url.pathname === '/v1/models' || url.pathname === '/models')) {
-      return sendJson(res, 200, {
+    if (request.method === 'GET' && (requestUrl.pathname === '/v1/models' || requestUrl.pathname === '/models')) {
+      return sendJson(response, 200, {
         object: 'list',
         data: [{ id: MODEL, object: 'model', created: Math.floor(startedAt / 1000), owned_by: 'local' }],
       });
     }
 
-    if (req.method === 'POST' && /\/chat\/completions$/.test(url.pathname)) {
-      const body = await readBody(req);
+    if (request.method === 'POST' && /\/chat\/completions$/.test(requestUrl.pathname)) {
+      const requestBody = await readRequestBody(request);
       // 配置了上游时完整转发请求；Authorization 使用本服务的上游密钥，不依赖 UI 输入的占位密钥。
       if (UPSTREAM) {
         const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
         if (UPSTREAM_KEY) headers.Authorization = `Bearer ${UPSTREAM_KEY}`;
         // UI 使用非流式请求；显式关闭 stream，避免部分中转/模型无视请求而只返回 SSE。
-        const upstreamBody = { ...body, stream: false };
+        const upstreamBody = { ...requestBody, stream: false };
         if (UPSTREAM_MODEL) upstreamBody.model = UPSTREAM_MODEL;
-        const upstreamRes = await fetch(`${UPSTREAM}/chat/completions`, {
+        const upstreamResponse = await fetch(`${UPSTREAM}/chat/completions`, {
           method: 'POST', headers, body: JSON.stringify(upstreamBody),
         });
-        const contentType = upstreamRes.headers.get('content-type') || '';
-        if (upstreamRes.ok && contentType.includes('text/event-stream')) {
-          const aggregated = await collectStreamAsJson(upstreamRes);
-          sendJson(res, 200, aggregated);
-          logLine('info', `upstream stream aggregated ${Date.now() - started}ms`);
+        const contentType = upstreamResponse.headers.get('content-type') || '';
+        if (upstreamResponse.ok && contentType.includes('text/event-stream')) {
+          const aggregated = await collectStreamAsJson(upstreamResponse);
+          sendJson(response, 200, aggregated);
+          logLine('info', `upstream stream aggregated ${Date.now() - startedAtMs}ms`);
           return;
         }
-        const text = await upstreamRes.text();
-        res.writeHead(upstreamRes.status, {
-          'Content-Type': upstreamRes.headers.get('content-type') || 'application/json; charset=utf-8',
+        const responseText = await upstreamResponse.text();
+        response.writeHead(upstreamResponse.status, {
+          'Content-Type': upstreamResponse.headers.get('content-type') || 'application/json; charset=utf-8',
           'Cache-Control': 'no-store',
           'Access-Control-Allow-Origin': '*',
         });
-        logLine(upstreamRes.ok ? 'info' : 'warn', `upstream ${upstreamRes.status} ${Date.now() - started}ms`);
-        return res.end(text);
+        logLine(upstreamResponse.ok ? 'info' : 'warn', `upstream ${upstreamResponse.status} ${Date.now() - startedAtMs}ms`);
+        return response.end(responseText);
       }
 
       // 本地规则模型：返回标准 tool_calls，由 BetterSPICE 的工具循环真正执行打开、仿真和取波形。
-      const message = buildLocalModelReply(body.messages || []);
-      logLine('info', `chat local ${message.tool_calls?.length ? `tool=${message.tool_calls[0].function.name}` : 'final'} ${Date.now() - started}ms`);
-      return sendJson(res, 200, chatCompletion(message.content || '', body.model || MODEL, message.tool_calls ? { tool_calls: message.tool_calls } : {}));
+      const message = buildLocalModelReply(requestBody.messages || []);
+      logLine('info', `chat local ${message.tool_calls?.length ? `tool=${message.tool_calls[0].function.name}` : 'final'} ${Date.now() - startedAtMs}ms`);
+      return sendJson(response, 200, chatCompletion(message.content || '', requestBody.model || MODEL, message.tool_calls ? { tool_calls: message.tool_calls } : {}));
     }
 
-    sendJson(res, 404, { error: { message: 'Not found', type: 'invalid_request_error' } });
+    sendJson(response, 404, { error: { message: 'Not found', type: 'invalid_request_error' } });
   } catch (error) {
-    logLine('warn', `${req.method} ${url.pathname} failed: ${error.message}`);
-    sendJson(res, 400, { error: { message: error.message, type: 'invalid_request_error' } });
+    logLine('warn', `${request.method} ${requestUrl.pathname} failed: ${error.message}`);
+    sendJson(response, 400, { error: { message: error.message, type: 'invalid_request_error' } });
   }
 });
 

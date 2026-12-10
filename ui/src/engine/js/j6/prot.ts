@@ -25,7 +25,7 @@ const GDT_VARIANTS = ['2pin', '3pin'];
 const GDT_DVDT_WIN = 100e-9;
 /** gdt: steps per turn-on / turn-off edge */
 const GDT_EDGE_STEPS = 50;
-const pinCount = (kind: string, v: string | undefined) => (kind === 'scr' || kind === 'triac' ? 3 : kind === 'gdt' && v === '3pin' ? 3 : 2);
+const pinCount = (kind: string, variant: string | undefined) => (kind === 'scr' || kind === 'triac' ? 3 : kind === 'gdt' && variant === '3pin' ? 3 : 2);
 
 type Kind = 'scr' | 'triac' | 'diac' | 'gdt';
 /** prot.rs Thyristor (without the Device wrapper): one main switch, its gate junctions, a 3pin gdt's second gap */
@@ -36,133 +36,133 @@ class Thy {
   vGlow: number; vArc: number; iGlow: number; arc = false;
   /** gdt: the accepted (t, v) points covering the last window, oldest first */
   hist: [number, number][] = [];
-  constructor(p: BscPart, n: number[], ia: number, ib: number) {
-    const kind = p.type as Kind;
+  constructor(part: BscPart, nets: number[], pinA: number, pinB: number) {
+    const kind = part.type as Kind;
     this.kind = kind;
     if (kind === 'scr') {
-      const vtm = num(p, 'vtm', 1.4), itm = num(p, 'itm', 5);
-      this.main = new Triac(n[0], n[1], 0.3 * vtm / itm, 1e9, 0.7 * vtm, num(p, 'ih', 5e-3), null);
+      const vtm = num(part, 'vtm', 1.4), itm = num(part, 'itm', 5);
+      this.main = new Triac(nets[0], nets[1], 0.3 * vtm / itm, 1e9, 0.7 * vtm, num(part, 'ih', 5e-3), null);
       this.main.unidirectional = true;
-      this.gates = [[led(n[2], n[1], num(p, 'vgt', 0.8), num(p, 'igt', 200e-6), 1.5), 1]];
-      this.igt = num(p, 'igt', 200e-6);
+      this.gates = [[led(nets[2], nets[1], num(part, 'vgt', 0.8), num(part, 'igt', 200e-6), 1.5), 1]];
+      this.igt = num(part, 'igt', 200e-6);
     } else if (kind === 'triac') {
-      const vtm = num(p, 'vtm', 1.5), itm = num(p, 'itm', 10);
+      const vtm = num(part, 'vtm', 1.5), itm = num(part, 'itm', 10);
       // main terminals: mt2 (pin 1) -> mt1 (pin 0)
-      this.main = new Triac(n[1], n[0], 0.3 * vtm / itm, 1e9, 0.7 * vtm, num(p, 'ih', 15e-3), null);
-      const vgt = num(p, 'vgt', 1), igt = num(p, 'igt', 10e-3);
-      this.gates = [[led(n[2], n[0], vgt, igt, 1.5), 1], [led(n[0], n[2], vgt, igt, 1.5), -1]];
+      this.main = new Triac(nets[1], nets[0], 0.3 * vtm / itm, 1e9, 0.7 * vtm, num(part, 'ih', 15e-3), null);
+      const vgt = num(part, 'vgt', 1), igt = num(part, 'igt', 10e-3);
+      this.gates = [[led(nets[2], nets[0], vgt, igt, 1.5), 1], [led(nets[0], nets[2], vgt, igt, 1.5), -1]];
       this.igt = igt;
     } else if (kind === 'diac') {
-      const v = p.variant ?? 'diac';
-      const vbo = num(p, 'vbo', v === 'sidac' ? 120 : v === 'tss' ? 58 : 32);
-      const von = v === 'diac' ? vbo - num(p, 'dv', 6) : 2;
-      const ron = num(p, 'ron', v === 'diac' ? 5 : 0.5), ih = num(p, 'ih', v === 'diac' ? 1e-4 : 0.05);
-      this.main = new Triac(n[0], n[1], ron, 1e9, von, ih, null);
+      const variant = part.variant ?? 'diac';
+      const vbo = num(part, 'vbo', variant === 'sidac' ? 120 : variant === 'tss' ? 58 : 32);
+      const von = variant === 'diac' ? vbo - num(part, 'dv', 6) : 2;
+      const ron = num(part, 'ron', variant === 'diac' ? 5 : 0.5), ih = num(part, 'ih', variant === 'diac' ? 1e-4 : 0.05);
+      this.main = new Triac(nets[0], nets[1], ron, 1e9, von, ih, null);
       this.igt = vbo;
     } else {
-      this.main = new Triac(n[ia], n[ib], 0.5, 1e10, num(p, 'v_arc', 15), num(p, 'i_hold', 0.1), null);
+      this.main = new Triac(nets[pinA], nets[pinB], 0.5, 1e10, num(part, 'v_arc', 15), num(part, 'i_hold', 0.1), null);
     }
-    this.a = n[ia]; this.b = n[ib];
-    this.vdrm = num(p, 'vdrm', 600); this.dvdt = num(p, 'dvdt_crit', 50e6);
-    this.q4 = (str(p, 'quadrants') ?? '123').includes('4');
-    this.vSpark = num(p, 'v_spark', 90); this.kImp = num(p, 'k_imp', 0.1);
-    this.cap = kind === 'gdt' ? new Cap2(n[ia], n[ib]) : null;
-    this.vGlow = num(p, 'v_glow', 0.7 * num(p, 'v_spark', 90)); this.vArc = num(p, 'v_arc', 15); this.iGlow = num(p, 'i_glow', 0.5);
+    this.a = nets[pinA]; this.b = nets[pinB];
+    this.vdrm = num(part, 'vdrm', 600); this.dvdt = num(part, 'dvdt_crit', 50e6);
+    this.q4 = (str(part, 'quadrants') ?? '123').includes('4');
+    this.vSpark = num(part, 'v_spark', 90); this.kImp = num(part, 'k_imp', 0.1);
+    this.cap = kind === 'gdt' ? new Cap2(nets[pinA], nets[pinB]) : null;
+    this.vGlow = num(part, 'v_glow', 0.7 * num(part, 'v_spark', 90)); this.vArc = num(part, 'v_arc', 15); this.iGlow = num(part, 'i_glow', 0.5);
     // a fired gap starts in glow
     if (kind === 'gdt') this.main.vtm = this.vGlow;
   }
   /** gdt mode wanted at the solution: arc above i_glow, back to glow below i_glow / 2 */
-  glowArc(c: Ctx, t: number) {
+  glowArc(c: Ctx, time: number) {
     if (this.kind !== 'gdt' || !this.main.on()) return false;
-    const i = Math.abs(this.main.currentAt(c, t));
-    return this.arc ? i > 0.5 * this.iGlow : i > this.iGlow;
+    const current = Math.abs(this.main.currentAt(c, time));
+    return this.arc ? current > 0.5 * this.iGlow : current > this.iGlow;
   }
-  gateI(c: Ctx) { let s = 0; for (const [g, k] of this.gates) s += k * g.current(c); return s; }
+  gateI(c: Ctx) { let sum = 0; for (const [gate, sign] of this.gates) sum += sign * gate.current(c); return sum; }
   /** the main-terminal voltage (a - b; triac: mt2 - mt1) */
   vmain(c: Ctx) { return this.kind === 'triac' ? nv(c, this.b) - nv(c, this.a) : nv(c, this.a) - nv(c, this.b); }
-  trigger(c: Ctx, t: number): boolean {
-    const v = this.vmain(c);
+  trigger(c: Ctx, time: number): boolean {
+    const vMain = this.vmain(c);
     switch (this.kind) {
       case 'scr': {
-        const ig = this.gateI(c), dvdt = t > this.tPrev ? (v - this.vPrev) / (t - this.tPrev) : 0;
-        return (ig >= this.igt && v > 0) || v > this.vdrm || dvdt > this.dvdt;
+        const iGate = this.gateI(c), dvdt = time > this.tPrev ? (vMain - this.vPrev) / (time - this.tPrev) : 0;
+        return (iGate >= this.igt && vMain > 0) || vMain > this.vdrm || dvdt > this.dvdt;
       }
       case 'triac': {
-        const ig = this.gateI(c), q4 = v < 0 && ig > 0;
-        return (Math.abs(ig) >= this.igt && (!q4 || this.q4)) || Math.abs(v) > this.vdrm;
+        const iGate = this.gateI(c), quadrant4 = vMain < 0 && iGate > 0;
+        return (Math.abs(iGate) >= this.igt && (!quadrant4 || this.q4)) || Math.abs(vMain) > this.vdrm;
       }
-      case 'diac': return Math.abs(v) > this.igt;
+      case 'diac': return Math.abs(vMain) > this.igt;
       default: {
-        const dvdt = Math.abs(this.dvdtWindow(v, t));
-        const vs = this.vSpark * (1 + this.kImp * Math.log10(Math.max(dvdt / 100, 1)));
-        return Math.abs(v) > vs;
+        const dvdt = Math.abs(this.dvdtWindow(vMain, time));
+        const vSpark = this.vSpark * (1 + this.kImp * Math.log10(Math.max(dvdt / 100, 1)));
+        return Math.abs(vMain) > vSpark;
       }
     }
   }
   /** gdt: dv/dt of the gap voltage v at t as (v(t) - v(t - W)) / W, v(t - W) interpolated in the accepted points */
-  dvdtWindow(v: number, t: number): number {
-    const tw = t - GDT_DVDT_WIN;
-    let tb = t, vb = v;
-    for (let k = this.hist.length - 1; k >= 0; k--) {
-      const [ta, va] = this.hist[k];
-      if (ta >= tb) return 0;
-      if (ta <= tw) { const vw = va + (vb - va) * (tw - ta) / (tb - ta); return (v - vw) / GDT_DVDT_WIN; }
-      tb = ta; vb = va;
+  dvdtWindow(voltage: number, time: number): number {
+    const tWindow = time - GDT_DVDT_WIN;
+    let tBack = time, vBack = voltage;
+    for (let idx = this.hist.length - 1; idx >= 0; idx--) {
+      const [tA, vA] = this.hist[idx];
+      if (tA >= tBack) return 0;
+      if (tA <= tWindow) { const vWindow = vA + (vBack - vA) * (tWindow - tA) / (tBack - tA); return (voltage - vWindow) / GDT_DVDT_WIN; }
+      tBack = tA; vBack = vA;
     }
-    return t > tb ? (v - vb) / (t - tb) : 0;
+    return time > tBack ? (voltage - vBack) / (time - tBack) : 0;
   }
-  pushHist(t: number, v: number, dc: boolean) {
-    const h = this.hist;
-    if (dc || (h.length && t < h[h.length - 1][0])) h.length = 0;
-    if (h.length && t === h[h.length - 1][0]) h.pop();
-    h.push([t, v]);
-    while (h.length > 2 && h[1][0] <= t - GDT_DVDT_WIN) h.shift();
+  pushHist(time: number, voltage: number, dcOp: boolean) {
+    const hist = this.hist;
+    if (dcOp || (hist.length && time < hist[hist.length - 1][0])) hist.length = 0;
+    if (hist.length && time === hist[hist.length - 1][0]) hist.pop();
+    hist.push([time, voltage]);
+    while (hist.length > 2 && hist[1][0] <= time - GDT_DVDT_WIN) hist.shift();
   }
-  edgeStepLimit(t: number): number {
-    const e = this.main.edge;
-    const own = e.moving(t) && t >= e.t0 ? e.tr / GDT_EDGE_STEPS : Infinity;
-    return this.third ? Math.min(own, this.third.edgeStepLimit(t)) : own;
+  edgeStepLimit(time: number): number {
+    const edge = this.main.edge;
+    const ownLimit = edge.moving(time) && time >= edge.t0 ? edge.tr / GDT_EDGE_STEPS : Infinity;
+    return this.third ? Math.min(ownLimit, this.third.edgeStepLimit(time)) : ownLimit;
   }
   stampA(c: Ctx) { this.cap?.stampA(c, 1e-12); this.third?.stampA(c); }
   stampZ(c: Ctx) { this.cap?.stampZ(c, 1e-12); this.third?.stampZ(c); }
   stampNL(c: Ctx) { this.main.stamp(c); for (const [g] of this.gates) g.stamp(c); this.third?.stampNL(c); }
-  limit(c: Ctx) { let l = false; for (const [g] of this.gates) if (g.limit(c)) l = true; return l; }
-  converged(c: Ctx) { return this.gates.every(([g]) => g.converged(c)); }
+  limit(c: Ctx) { let limited = false; for (const [gate] of this.gates) if (gate.limit(c)) limited = true; return limited; }
+  converged(c: Ctx) { return this.gates.every(([gate]) => gate.converged(c)); }
   event(c: Ctx): boolean {
     if (c.dc) return false;
-    const cmd = this.trigger(c, c.t);
-    return this.main.event(c, c.t, cmd) || (this.third !== null && this.third.event(c)) || this.glowArc(c, c.t) !== this.arc;
+    const command = this.trigger(c, c.t);
+    return this.main.event(c, c.t, command) || (this.third !== null && this.third.event(c)) || this.glowArc(c, c.t) !== this.arc;
   }
   /** at the solution `c` (`cl` is the same point: engine.rs load_states_at_solution) */
   accept(c: Ctx, cl: Ctx): boolean {
-    const dc = !!c.dc, cmd = this.trigger(c, c.t), was = this.main.on();
-    let ch = this.main.accept(c, c.t, cmd, dc);
-    if (!was && this.main.on()) this.firedN++;
+    const dcOp = !!c.dc, command = this.trigger(c, c.t), wasOn = this.main.on();
+    let changed = this.main.accept(c, c.t, command, dcOp);
+    if (!wasOn && this.main.on()) this.firedN++;
     if (this.kind === 'gdt') {
       const arc = this.main.on() && this.glowArc(c, c.t);
-      if (arc !== this.arc) { this.arc = arc; this.main.vtm = arc ? this.vArc : this.vGlow; ch = true; }
+      if (arc !== this.arc) { this.arc = arc; this.main.vtm = arc ? this.vArc : this.vGlow; changed = true; }
     }
     this.vPrev = this.vmain(c); this.tPrev = c.t;
-    if (this.kind === 'gdt') this.pushHist(c.t, this.vPrev, dc);
+    if (this.kind === 'gdt') this.pushHist(c.t, this.vPrev, dcOp);
     this.cap?.accept(cl, 1e-12);
-    if (this.third && this.third.accept(c, cl)) ch = true;
-    return ch;
+    if (this.third && this.third.accept(c, cl)) changed = true;
+    return changed;
   }
   lte(c: Ctx, o: LteRec) { this.cap?.rec(c, o, 1e-12); this.third?.lte(c, o); }
-  nextBreakpoint(t: number): number { const b = this.main.nextBreakpoint(t); return this.third ? Math.min(b, this.third.nextBreakpoint(t)) : b; }
+  nextBreakpoint(time: number): number { const breakpoint = this.main.nextBreakpoint(time); return this.third ? Math.min(breakpoint, this.third.nextBreakpoint(time)) : breakpoint; }
   save(): number[] {
-    const v = [this.arc ? 1 : 0, this.firedN, this.vPrev, this.tPrev, this.main.vtm];
-    this.main.saveInto(v);
-    if (this.third) v.push(...this.third.save());
-    return v;
+    const saved = [this.arc ? 1 : 0, this.firedN, this.vPrev, this.tPrev, this.main.vtm];
+    this.main.saveInto(saved);
+    if (this.third) saved.push(...this.third.save());
+    return saved;
   }
-  restore(s: number[]) {
-    if (s.length < 8) return;
-    this.arc = s[0] !== 0; this.firedN = s[1]; this.vPrev = s[2]; this.tPrev = s[3]; this.main.vtm = s[4];
+  restore(saved: number[]) {
+    if (saved.length < 8) return;
+    this.arc = saved[0] !== 0; this.firedN = saved[1]; this.vPrev = saved[2]; this.tPrev = saved[3]; this.main.vtm = saved[4];
     this.hist = [];
     if (this.kind === 'gdt') this.hist.push([this.tPrev, this.vPrev]);
-    this.main.restoreFrom(s, 5);
-    if (this.third) this.third.restore(s.slice(8));
+    this.main.restoreFrom(saved, 5);
+    if (this.third) this.third.restore(saved.slice(8));
   }
 }
 
@@ -175,25 +175,25 @@ class Thyristor extends Dev {
    *  load_states_at_solution; xs is the stamp context's x) */
   xs: Float64Array | null = null;
   setup() {
-    const p = this.part, v = p.variant;
+    const part = this.part, variant = part.variant;
     const prev = this.built && this.ok ? this.save() : null;
     this.loadDiags = [];
-    const allowed = p.type === 'diac' ? DIAC_VARIANTS : p.type === 'gdt' ? GDT_VARIANTS : null;
-    if (allowed && !allowed.includes(v ?? allowed[0])) { this.loadDiags = [variantErr(this.id, p.type, v, allowed)]; this.ok = false; this.open = true; return; }
-    if (p.type === 'triac') {
-      const q = str(p, 'quadrants');
-      if (q !== undefined && (q === '' || ![...q].every(ch => ch >= '1' && ch <= '4'))) {
-        this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (triac) parameter quadrants = ${q} must list the trigger quadrants, e.g. 123 or 1234.`, fix: `Set ${this.id} quadrants to digits 1 to 4.` }];
+    const allowed = part.type === 'diac' ? DIAC_VARIANTS : part.type === 'gdt' ? GDT_VARIANTS : null;
+    if (allowed && !allowed.includes(variant ?? allowed[0])) { this.loadDiags = [variantErr(this.id, part.type, variant, allowed)]; this.ok = false; this.open = true; return; }
+    if (part.type === 'triac') {
+      const quadrants = str(part, 'quadrants');
+      if (quadrants !== undefined && (quadrants === '' || ![...quadrants].every(digit => digit >= '1' && digit <= '4'))) {
+        this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (triac) parameter quadrants = ${quadrants} must list the trigger quadrants, e.g. 123 or 1234.`, fix: `Set ${this.id} quadrants to digits 1 to 4.` }];
         this.ok = false; this.open = true; return;
       }
     }
-    if (this.n.length !== pinCount(p.type, v)) {
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ${p.type} variant ${v} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+    if (this.n.length !== pinCount(part.type, variant)) {
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for ${part.type} variant ${variant} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       this.ok = false; this.open = true; return;
     }
     this.ok = true;
-    if (p.type === 'gdt' && this.n.length === 3) { this.th = new Thy(p, this.n, 0, 2); this.th.third = new Thy(p, this.n, 1, 2); }
-    else this.th = new Thy(p, this.n, 0, 1);
+    if (part.type === 'gdt' && this.n.length === 3) { this.th = new Thy(part, this.n, 0, 2); this.th.third = new Thy(part, this.n, 1, 2); }
+    else this.th = new Thy(part, this.n, 0, 1);
     this.pinI = this.n.map(() => 0);
     if (prev) this.restore(prev);
     this.built = true;
@@ -215,33 +215,33 @@ class Thyristor extends Dev {
   /** gdt: 50 steps per moving edge (prot.rs step_limit from the last accepted point) */
   maxStep() { return this.ok && this.part.type === 'gdt' ? this.th.edgeStepLimit(this.th.main.tAcc) : Infinity; }
   pins(c: Ctx) {
-    const th = this.th, out = this.n.map(() => 0), i = th.main.current(c);
+    const th = this.th, pinCurrents = this.n.map(() => 0), current = th.main.current(c);
     switch (th.kind) {
       case 'triac': {
-        out[1] += i; out[0] -= i;
-        const ig1 = th.gates[0][0].current(c), ig2 = th.gates[1][0].current(c);
-        out[2] += ig1 - ig2; out[0] += ig2 - ig1;
+        pinCurrents[1] += current; pinCurrents[0] -= current;
+        const iGate1 = th.gates[0][0].current(c), iGate2 = th.gates[1][0].current(c);
+        pinCurrents[2] += iGate1 - iGate2; pinCurrents[0] += iGate2 - iGate1;
         break;
       }
-      case 'scr': { out[0] += i; out[1] -= i; const ig = th.gates[0][0].current(c); out[2] += ig; out[1] -= ig; break; }
-      case 'diac': out[0] += i; out[1] -= i; break;
+      case 'scr': { pinCurrents[0] += current; pinCurrents[1] -= current; const iGate = th.gates[0][0].current(c); pinCurrents[2] += iGate; pinCurrents[1] -= iGate; break; }
+      case 'diac': pinCurrents[0] += current; pinCurrents[1] -= current; break;
       default: {
-        const ic = th.cap ? th.cap.current() : 0;
+        const iCap = th.cap ? th.cap.current() : 0;
         if (th.third) {
-          const t3 = th.third, i2 = t3.main.current(c) + (t3.cap ? t3.cap.current() : 0);
-          out[0] += i + ic; out[2] -= i + ic + i2; out[1] += i2;
-        } else { out[0] += i + ic; out[1] -= i + ic; }
+          const thirdThy = th.third, iSecond = thirdThy.main.current(c) + (thirdThy.cap ? thirdThy.cap.current() : 0);
+          pinCurrents[0] += current + iCap; pinCurrents[2] -= current + iCap + iSecond; pinCurrents[1] += iSecond;
+        } else { pinCurrents[0] += current + iCap; pinCurrents[1] -= current + iCap; }
       }
     }
-    this.pinI = out;
+    this.pinI = pinCurrents;
   }
   /** a turned-down step goes back to the gate junctions' load points before it */
-  snap() { return this.ok ? this.th.gates.map(([g]) => g.vd) : null; }
-  unsnap(s: any) { if (this.ok && s) this.th.gates.forEach(([g], k) => { g.vd = s[k]; }); }
+  snap() { return this.ok ? this.th.gates.map(([gate]) => gate.vd) : null; }
+  unsnap(snapshot: any) { if (this.ok && snapshot) this.th.gates.forEach(([gate], idx) => { gate.vd = snapshot[idx]; }); }
   /** a latched SCR / triac / gas tube keeps conducting across a topology edit */
   save() { return this.ok ? this.th.save() : null; }
-  restore(s: any) { if (this.ok && Array.isArray(s)) this.th.restore(s); }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
+  restore(saved: any) { if (this.ok && Array.isArray(saved)) this.th.restore(saved); }
+  takeDiags() { const diags = this.diags; this.diags = []; return diags; }
   extra() { return this.ok ? { state: this.th.kind === 'gdt' && this.th.arc ? 2 : this.th.main.on() ? 1 : 0 } : null; }
 }
 
@@ -259,39 +259,39 @@ class Mov extends Dev {
   }
   get m() { return this.internal[0]; }
   /** i = 1 mA sign(v) (|v| / v1)^alpha and its derivative */
-  iv(v: number): [number, number] {
-    const a = Math.max(Math.abs(v), 1e-30), x = Math.min(this.alpha * Math.log(a / this.v1), 80), i = 1e-3 * Math.exp(x);
-    return [i * Math.sign(v) + 1e-12 * v, this.alpha * i / a + 1e-12];
+  iv(voltage: number): [number, number] {
+    const absV = Math.max(Math.abs(voltage), 1e-30), exponent = Math.min(this.alpha * Math.log(absV / this.v1), 80), current = 1e-3 * Math.exp(exponent);
+    return [current * Math.sign(voltage) + 1e-12 * voltage, this.alpha * current / absV + 1e-12];
   }
   stampA(c: Ctx) { stG(c, this.n[0], this.m, 1 / this.rb); this.cap.stampA(c, this.cv); }
   stampZ(c: Ctx) { this.cap.stampZ(c, this.cv); }
   limitLoad(c: Ctx, _pred: boolean) {
-    let v = nv(c, this.m) - nv(c, this.n[1]), lim = false;
+    let voltage = nv(c, this.m) - nv(c, this.n[1]), limited = false;
     // limit the step in the conducting region to two exponential scales (v1 / alpha)
-    const vt = this.v1 / this.alpha;
-    if (Math.abs(v) > 0.9 * this.v1 && Math.abs(v - this.vlast) > 2 * vt) { v = this.vlast + 2 * vt * Math.sign(v - this.vlast); lim = true; }
-    this.vlast = v;
-    return lim;
+    const vStep = this.v1 / this.alpha;
+    if (Math.abs(voltage) > 0.9 * this.v1 && Math.abs(voltage - this.vlast) > 2 * vStep) { voltage = this.vlast + 2 * vStep * Math.sign(voltage - this.vlast); limited = true; }
+    this.vlast = voltage;
+    return limited;
   }
   xs: Float64Array | null = null;
-  stampNL(c: Ctx) { this.xs = c.x; const v = this.vlast, [i, g] = this.iv(v); stG(c, this.m, this.n[1], g); stI(c, this.m, this.n[1], i - g * v); }
+  stampNL(c: Ctx) { this.xs = c.x; const voltage = this.vlast, [current, conductance] = this.iv(voltage); stG(c, this.m, this.n[1], conductance); stI(c, this.m, this.n[1], current - conductance * voltage); }
   converged(c: Ctx) { return Math.abs(nv(c, this.m) - nv(c, this.n[1]) - this.vlast) < 1e-3 * this.v1 / this.alpha; }
   accept(c0: Ctx) {
     // the energy, the pin currents and the capacitor's charge at the solution
-    const c = solCtx(c0, this.xs), v = nv(c, this.m) - nv(c, this.n[1]), pw = v * this.iv(v)[0], h = c.t - (c.tp ?? c.t);
-    if (!c.dc && h > 0) this.energy += 0.5 * (pw + this.pAcc) * h;
-    this.pAcc = pw;
-    if (!this.warned && this.energy > this.eMax) { this.warned = true; this.diags.push(rating(this.id, 'absorbed energy', this.energy, 'J', 'e_max', this.eMax, c.t)); }
+    const sol = solCtx(c0, this.xs), voltage = nv(sol, this.m) - nv(sol, this.n[1]), power = voltage * this.iv(voltage)[0], elapsed = sol.t - (sol.tp ?? sol.t);
+    if (!sol.dc && elapsed > 0) this.energy += 0.5 * (power + this.pAcc) * elapsed;
+    this.pAcc = power;
+    if (!this.warned && this.energy > this.eMax) { this.warned = true; this.diags.push(rating(this.id, 'absorbed energy', this.energy, 'J', 'e_max', this.eMax, sol.t)); }
     this.cap.accept(c0, this.cv);
-    const i = (nv(c, this.n[0]) - nv(c, this.m)) / this.rb + this.cap.current();
-    this.pinI = [i, -i];
+    const current = (nv(sol, this.n[0]) - nv(sol, this.m)) / this.rb + this.cap.current();
+    this.pinI = [current, -current];
   }
   lte(c: Ctx, o: LteRec) { this.cap.rec(c, o, this.cv); }
   snap() { return this.vlast; }
-  unsnap(s: any) { this.vlast = s; }
+  unsnap(saved: any) { this.vlast = saved; }
   save() { return [this.energy, this.pAcc, this.warned ? 1 : 0]; }
-  restore(s: any) { if (Array.isArray(s) && s.length >= 3) { [this.energy, this.pAcc] = [s[0], s[1]]; this.warned = s[2] !== 0; } }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
+  restore(saved: any) { if (Array.isArray(saved) && saved.length >= 3) { [this.energy, this.pAcc] = [saved[0], saved[1]]; this.warned = saved[2] !== 0; } }
+  takeDiags() { const diags = this.diags; this.diags = []; return diags; }
   extra() { return { energy: this.energy }; }
 }
 
@@ -305,35 +305,35 @@ class Crd extends Dev {
     this.ip = num(this.part, 'ip', 10e-3); this.vk = num(this.part, 'vk', 2.5);
     if (!this.rev) this.rev = led(this.n[1], this.n[0], 0.7, 10e-3, 1.5);
   }
-  iv(v: number): [number, number] {
-    if (v <= 0) return [1e-9 * v, 1e-9];
-    const t = Math.tanh(1.3 * v / this.vk), dt = 1.3 / this.vk * (1 - t * t), f = 1 + v / 1000;
-    return [this.ip * t * f, this.ip * (dt * f + t / 1000)];
+  iv(voltage: number): [number, number] {
+    if (voltage <= 0) return [1e-9 * voltage, 1e-9];
+    const tanhV = Math.tanh(1.3 * voltage / this.vk), dTanh = 1.3 / this.vk * (1 - tanhV * tanhV), factor = 1 + voltage / 1000;
+    return [this.ip * tanhV * factor, this.ip * (dTanh * factor + tanhV / 1000)];
   }
   v(c: Ctx) { return nv(c, this.n[0]) - nv(c, this.n[1]); }
   limitLoad(c: Ctx, _pred: boolean) {
-    let v = this.v(c), lim = false;
+    let voltage = this.v(c), limited = false;
     // in regulation the curve is flat: move at most 1.5 knee voltages per iteration while the forward side is involved
     const step = 1.5 * this.vk;
-    if ((v > 0 || this.vlast > 0) && Math.abs(v - this.vlast) > step) { v = this.vlast + step * Math.sign(v - this.vlast); lim = true; }
+    if ((voltage > 0 || this.vlast > 0) && Math.abs(voltage - this.vlast) > step) { voltage = this.vlast + step * Math.sign(voltage - this.vlast); limited = true; }
     // approach zero from above instead of jumping across it
-    if (v <= 0 && this.vlast > 1e-3 * this.vk) { v = 0.1 * this.vlast; lim = true; }
-    this.vlast = v;
-    if (this.rev.limit(c)) lim = true;
-    return lim;
+    if (voltage <= 0 && this.vlast > 1e-3 * this.vk) { voltage = 0.1 * this.vlast; limited = true; }
+    this.vlast = voltage;
+    if (this.rev.limit(c)) limited = true;
+    return limited;
   }
   xs: Float64Array | null = null;
   stampNL(c: Ctx) {
     this.xs = c.x;
-    const v = this.vlast, [i, g] = this.iv(v), gg = Math.max(g, 1e-12);
-    stG(c, this.n[0], this.n[1], gg); stI(c, this.n[0], this.n[1], i - gg * v);
+    const voltage = this.vlast, [current, conductance] = this.iv(voltage), gSafe = Math.max(conductance, 1e-12);
+    stG(c, this.n[0], this.n[1], gSafe); stI(c, this.n[0], this.n[1], current - gSafe * voltage);
     this.rev.stamp(c);
   }
   converged(c: Ctx) { return Math.abs(this.v(c) - this.vlast) <= 1e-6 + 1e-3 * this.vk && this.rev.converged(c); }
-  accept(c0: Ctx) { const c = solCtx(c0, this.xs), i = this.iv(this.v(c))[0] - this.rev.current(c); this.pinI = [i, -i]; this.inReg = this.v(c) > this.vk ? 1 : 0; this.iNow = i; }
+  accept(c0: Ctx) { const sol = solCtx(c0, this.xs), current = this.iv(this.v(sol))[0] - this.rev.current(sol); this.pinI = [current, -current]; this.inReg = this.v(sol) > this.vk ? 1 : 0; this.iNow = current; }
   iNow = 0; inReg = 0;
   snap() { return [this.vlast, this.rev.vd]; }
-  unsnap(s: any) { [this.vlast, this.rev.vd] = s; }
+  unsnap(saved: any) { [this.vlast, this.rev.vd] = saved; }
   extra() { return { i: this.iNow, in_reg: this.inReg }; }
 }
 
@@ -343,9 +343,9 @@ class TvsBi extends Dev {
   nl = true; iter = true; rust = true;
   cl!: Clamp; cap!: Cap2; cj = 100e-12;
   setup() {
-    const p = this.part, bv = num(p, 'bv', 6.8);
-    this.cl = new Clamp(this.n[0], this.n[1], bv, bv, num(p, 'rdyn', 0.5));
-    this.cj = num(p, 'cj0', 100e-12);
+    const part = this.part, bv = num(part, 'bv', 6.8);
+    this.cl = new Clamp(this.n[0], this.n[1], bv, bv, num(part, 'rdyn', 0.5));
+    this.cj = num(part, 'cj0', 100e-12);
     this.cap = new Cap2(this.n[0], this.n[1]);
   }
   stampA(c: Ctx) { if (this.cj > 0) this.cap.stampA(c, this.cj); }
@@ -353,8 +353,8 @@ class TvsBi extends Dev {
   stampNL(c: Ctx) { this.cl.stamp(c); }
   accept(c: Ctx) {
     if (this.cj > 0) this.cap.accept(c, this.cj);
-    const i = this.cl.current(c) + (this.cj > 0 ? this.cap.current() : 0);
-    this.pinI = [i, -i];
+    const current = this.cl.current(c) + (this.cj > 0 ? this.cap.current() : 0);
+    this.pinI = [current, -current];
   }
   lte(c: Ctx, o: LteRec) { if (this.cj > 0) this.cap.rec(c, o, this.cj); }
   snap() { return null; }
@@ -366,5 +366,5 @@ export const DEVICES: Record<string, DevCtor> = { scr: Thyristor, triac: Thyrist
 export const DISCRETE: string[] = ['scr', 'triac', 'diac', 'gdt'];
 /** prot.rs dc_info: every pin in one group */
 export function dcGroups(part: BscPart): number[][] | null {
-  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, i) => i)] : null;
+  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, pin) => pin)] : null;
 }

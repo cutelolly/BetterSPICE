@@ -6,24 +6,24 @@
 // CJO, VJ, M (clamped to 0.9), FC and TT at 27 C only: a vendor card with TNOM, ISR, IKF, AREA or a multiplier ran another
 // diode than the WASM engine's.
 
-const E = Math.E, ROOT2 = Math.SQRT2;
+const EULER_NUMBER = Math.E, SQRT_TWO = Math.SQRT2;
 const CHARGE = 1.6021766208e-19, BOLTZ = 1.38064852e-23, KOQ = BOLTZ / CHARGE, CTOK = 273.15, REFTEMP = 27 + CTOK, EPSMIN = 1e-28;
 /** semi.rs MAX_EXP_ARG */
 const MAX_EXP_ARG = 709;
-const expC = (x: number) => Math.exp(Math.min(x, MAX_EXP_ARG));
+const clampedExp = (exponent: number) => Math.exp(Math.min(exponent, MAX_EXP_ARG));
 
-type P = Record<string, unknown>;
+type ParameterMap = Record<string, unknown>;
 /** semi.rs Pr: the first of `keys` that is given as a number */
-function get(p: P, keys: string[]): number | undefined {
-  for (const k of keys) {
-    const v = p[k];
-    if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) continue;
-    const x = typeof v === 'number' ? v : Number(v);
-    if (Number.isFinite(x)) return x;
+function readNumericParam(parameters: ParameterMap, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const rawValue = parameters[key];
+    if (rawValue === undefined || rawValue === null || (typeof rawValue === 'string' && rawValue.trim() === '')) continue;
+    const numericValue = typeof rawValue === 'number' ? rawValue : Number(rawValue);
+    if (Number.isFinite(numericValue)) return numericValue;
   }
   return undefined;
 }
-const or = (p: P, keys: string[], d: number) => get(p, keys) ?? d;
+const numericParamOrDefault = (parameters: ParameterMap, keys: string[], defaultValue: number) => readNumericParam(parameters, keys) ?? defaultValue;
 
 /** diode.rs DioT: the temperature-adjusted instance values */
 export interface DioT {
@@ -43,194 +43,194 @@ export class DioModel {
   trs = 0; trs2 = 0; tm1 = 0; tm2 = 0; ttt1 = 0; ttt2 = 0; tcv = 0; vp = 0; tnom: number | null = null; temp: number | null = null; dtemp = 0;
 
   /** diode.rs from_pr: the part's parameters by ngspice name, with `is` (a datasheet Vf already solved by the caller) */
-  static from(p: P, is0: number, n0: number, rs0: number): DioModel {
-    const m = new DioModel();
-    m.n = or(p, ['n'], n0);
-    m.tlev = Math.trunc(or(p, ['tlev'], 0));
-    const bv = get(p, ['bv', 'vb', 'vrb', 'var']);
-    m.bv = bv !== undefined && Number.isFinite(bv) && bv < 1e30 ? bv : null;
-    const knee = (k: string[]) => { const v = get(p, k); return v !== undefined && v >= EPSMIN ? v : null; };
-    m.is = is0; m.rs = or(p, ['rs'], rs0);
-    m.ibv = or(p, ['ibv', 'ib'], 1e-3); m.nbv = get(p, ['nbv', 'nz']) ?? null;
-    m.cj0 = or(p, ['cjo', 'cj0', 'cj'], 0); m.vj = or(p, ['vj', 'pb'], 1); m.m = or(p, ['m', 'mj'], 0.5); if (m.m === 1) m.m = 1 - 1e-9; m.fc = or(p, ['fc'], 0.5); m.tt = or(p, ['tt'], 0);
-    m.jsw = get(p, ['jsw', 'isw']) ?? null; m.ns = get(p, ['ns']) ?? null;
-    m.cjp = or(p, ['cjp', 'cjsw'], 0); m.php = or(p, ['php', 'vjsw'], 1); m.mjsw = or(p, ['mjsw'], 0.33); m.fcs = or(p, ['fcs'], 0.5);
-    m.ikf = knee(['ikf', 'ik']); m.ikr = knee(['ikr']); m.ikp = knee(['ikp']);
-    m.isr = get(p, ['isr']) ?? null; m.nr = or(p, ['nr'], 2);
-    m.jtun = get(p, ['jtun']) ?? null; m.jtunsw = get(p, ['jtunsw']) ?? null; m.ntun = or(p, ['ntun'], 30); m.xtitun = or(p, ['xtitun'], 3); m.keg = or(p, ['keg'], 1);
-    m.area = or(p, ['area'], 1); m.pj = or(p, ['pj', 'perim'], 0); m.mult = or(p, ['mult'], 1);
-    m.tlevc = Math.trunc(or(p, ['tlevc'], 0));
-    m.eg = or(p, ['eg'], m.tlev === 2 ? 1.16 : 1.11); m.gap1 = or(p, ['gap1'], 7.02e-4); m.gap2 = or(p, ['gap2'], 1108); m.xti = or(p, ['xti'], 3);
-    m.cta = or(p, ['cta', 'ctc'], 0); m.ctp = or(p, ['ctp'], 0); m.tpb = or(p, ['tpb', 'tvj'], 0); m.tphp = or(p, ['tphp'], 0);
-    m.trs = or(p, ['trs', 'trs1'], 0); m.trs2 = or(p, ['trs2'], 0); m.tm1 = or(p, ['tm1'], 0); m.tm2 = or(p, ['tm2'], 0);
-    m.ttt1 = or(p, ['ttt1'], 0); m.ttt2 = or(p, ['ttt2'], 0); m.tcv = or(p, ['tcv', 'tbv1'], 0); m.vp = or(p, ['vp'], 0);
-    const tn = get(p, ['tnom', 'tref']); m.tnom = tn === undefined ? null : tn + CTOK;
-    const tp = get(p, ['temp']); m.temp = tp === undefined ? null : tp + CTOK;
-    m.dtemp = or(p, ['dtemp'], 0);
-    return m;
+  static from(parameters: ParameterMap, initialSaturationCurrent: number, initialEmissionCoefficient: number, initialResistance: number): DioModel {
+    const model = new DioModel();
+    model.n = numericParamOrDefault(parameters, ['n'], initialEmissionCoefficient);
+    model.tlev = Math.trunc(numericParamOrDefault(parameters, ['tlev'], 0));
+    const breakdownVoltage = readNumericParam(parameters, ['bv', 'vb', 'vrb', 'var']);
+    model.bv = breakdownVoltage !== undefined && Number.isFinite(breakdownVoltage) && breakdownVoltage < 1e30 ? breakdownVoltage : null;
+    const readKneeCurrent = (keys: string[]) => { const current = readNumericParam(parameters, keys); return current !== undefined && current >= EPSMIN ? current : null; };
+    model.is = initialSaturationCurrent; model.rs = numericParamOrDefault(parameters, ['rs'], initialResistance);
+    model.ibv = numericParamOrDefault(parameters, ['ibv', 'ib'], 1e-3); model.nbv = readNumericParam(parameters, ['nbv', 'nz']) ?? null;
+    model.cj0 = numericParamOrDefault(parameters, ['cjo', 'cj0', 'cj'], 0); model.vj = numericParamOrDefault(parameters, ['vj', 'pb'], 1); model.m = numericParamOrDefault(parameters, ['m', 'mj'], 0.5); if (model.m === 1) model.m = 1 - 1e-9; model.fc = numericParamOrDefault(parameters, ['fc'], 0.5); model.tt = numericParamOrDefault(parameters, ['tt'], 0);
+    model.jsw = readNumericParam(parameters, ['jsw', 'isw']) ?? null; model.ns = readNumericParam(parameters, ['ns']) ?? null;
+    model.cjp = numericParamOrDefault(parameters, ['cjp', 'cjsw'], 0); model.php = numericParamOrDefault(parameters, ['php', 'vjsw'], 1); model.mjsw = numericParamOrDefault(parameters, ['mjsw'], 0.33); model.fcs = numericParamOrDefault(parameters, ['fcs'], 0.5);
+    model.ikf = readKneeCurrent(['ikf', 'ik']); model.ikr = readKneeCurrent(['ikr']); model.ikp = readKneeCurrent(['ikp']);
+    model.isr = readNumericParam(parameters, ['isr']) ?? null; model.nr = numericParamOrDefault(parameters, ['nr'], 2);
+    model.jtun = readNumericParam(parameters, ['jtun']) ?? null; model.jtunsw = readNumericParam(parameters, ['jtunsw']) ?? null; model.ntun = numericParamOrDefault(parameters, ['ntun'], 30); model.xtitun = numericParamOrDefault(parameters, ['xtitun'], 3); model.keg = numericParamOrDefault(parameters, ['keg'], 1);
+    model.area = numericParamOrDefault(parameters, ['area'], 1); model.pj = numericParamOrDefault(parameters, ['pj', 'perim'], 0); model.mult = numericParamOrDefault(parameters, ['mult'], 1);
+    model.tlevc = Math.trunc(numericParamOrDefault(parameters, ['tlevc'], 0));
+    model.eg = numericParamOrDefault(parameters, ['eg'], model.tlev === 2 ? 1.16 : 1.11); model.gap1 = numericParamOrDefault(parameters, ['gap1'], 7.02e-4); model.gap2 = numericParamOrDefault(parameters, ['gap2'], 1108); model.xti = numericParamOrDefault(parameters, ['xti'], 3);
+    model.cta = numericParamOrDefault(parameters, ['cta', 'ctc'], 0); model.ctp = numericParamOrDefault(parameters, ['ctp'], 0); model.tpb = numericParamOrDefault(parameters, ['tpb', 'tvj'], 0); model.tphp = numericParamOrDefault(parameters, ['tphp'], 0);
+    model.trs = numericParamOrDefault(parameters, ['trs', 'trs1'], 0); model.trs2 = numericParamOrDefault(parameters, ['trs2'], 0); model.tm1 = numericParamOrDefault(parameters, ['tm1'], 0); model.tm2 = numericParamOrDefault(parameters, ['tm2'], 0);
+    model.ttt1 = numericParamOrDefault(parameters, ['ttt1'], 0); model.ttt2 = numericParamOrDefault(parameters, ['ttt2'], 0); model.tcv = numericParamOrDefault(parameters, ['tcv', 'tbv1'], 0); model.vp = numericParamOrDefault(parameters, ['vp'], 0);
+    const nominalTemperatureCelsius = readNumericParam(parameters, ['tnom', 'tref']); model.tnom = nominalTemperatureCelsius === undefined ? null : nominalTemperatureCelsius + CTOK;
+    const instanceTemperatureCelsius = readNumericParam(parameters, ['temp']); model.temp = instanceTemperatureCelsius === undefined ? null : instanceTemperatureCelsius + CTOK;
+    model.dtemp = numericParamOrDefault(parameters, ['dtemp'], 0);
+    return model;
   }
   tempK() { return this.temp ?? REFTEMP + this.dtemp; }
   hasCharge() { return this.cj0 !== 0 || this.tt !== 0 || this.cjp !== 0; }
   /** diode.rs revrec: soft reverse recovery on (VP non-zero, the temperature-adjusted TT non-zero) */
-  revrec(t: DioT) { return this.vp !== 0 && t.ttt !== 0; }
+  revrec(thermal: DioT) { return this.vp !== 0 && thermal.ttt !== 0; }
 
   /** diode.rs temp_update (ngspice DIOtempUpdate) */
-  tempUpdate(reltol: number): DioT {
-    const temp = this.tempK(), tnom = this.tnom ?? REFTEMP;
-    const areaM = this.area * this.mult, pjM = this.pj * this.mult;
-    const is = Math.max(this.is, EPSMIN), ns = this.ns ?? 1, jsw = this.jsw ?? 0;
-    const vt = KOQ * temp, vte = this.n * vt, vts = ns * vt, vtt = this.ntun * vt, vtr = this.nr * vt, vtnom = KOQ * tnom;
-    const dt = temp - tnom, lnTr = Math.log(temp / tnom);
-    const factor = 1 + this.tm1 * dt + this.tm2 * dt * dt, tgrad = this.m * factor, tgradsw = this.mjsw * factor;
+  tempUpdate(relativeTolerance: number): DioT {
+    const temperature = this.tempK(), nominalTemperature = this.tnom ?? REFTEMP;
+    const effectiveArea = this.area * this.mult, effectivePerimeter = this.pj * this.mult;
+    const saturationCurrent = Math.max(this.is, EPSMIN), sidewallEmissionCoefficient = this.ns ?? 1, sidewallSaturationCurrent = this.jsw ?? 0;
+    const vt = KOQ * temperature, vte = this.n * vt, vts = sidewallEmissionCoefficient * vt, vtt = this.ntun * vt, vtr = this.nr * vt, vtnom = KOQ * nominalTemperature;
+    const temperatureDelta = temperature - nominalTemperature, logTemperatureRatio = Math.log(temperature / nominalTemperature);
+    const temperatureScaling = 1 + this.tm1 * temperatureDelta + this.tm2 * temperatureDelta * temperatureDelta, tgrad = this.m * temperatureScaling, tgradsw = this.mjsw * temperatureScaling;
     const [egfet, egfet1] = this.tlev === 0 || this.tlev === 1
-      ? [1.16 - (7.02e-4 * temp * temp) / (temp + 1108), 1.16 - (7.02e-4 * tnom * tnom) / (tnom + 1108)]
-      : [this.eg - (this.gap1 * temp * temp) / (temp + this.gap2), this.eg - (this.gap1 * tnom * tnom) / (tnom + this.gap2)];
-    const fact2 = temp / REFTEMP;
-    const arg = -egfet / (2 * BOLTZ * temp) + 1.1150877 / (BOLTZ * (REFTEMP + REFTEMP));
+      ? [1.16 - (7.02e-4 * temperature * temperature) / (temperature + 1108), 1.16 - (7.02e-4 * nominalTemperature * nominalTemperature) / (nominalTemperature + 1108)]
+      : [this.eg - (this.gap1 * temperature * temperature) / (temperature + this.gap2), this.eg - (this.gap1 * nominalTemperature * nominalTemperature) / (nominalTemperature + this.gap2)];
+    const fact2 = temperature / REFTEMP;
+    const arg = -egfet / (2 * BOLTZ * temperature) + 1.1150877 / (BOLTZ * (REFTEMP + REFTEMP));
     const pbfact = -2 * vt * (1.5 * Math.log(fact2) + CHARGE * arg);
-    const arg1 = -egfet1 / (BOLTZ * 2 * tnom) + 1.1150877 / (2 * BOLTZ * REFTEMP);
-    const fact1 = tnom / REFTEMP;
+    const arg1 = -egfet1 / (BOLTZ * 2 * nominalTemperature) + 1.1150877 / (2 * BOLTZ * REFTEMP);
+    const fact1 = nominalTemperature / REFTEMP;
     const pbfact1 = -2 * vtnom * (1.5 * Math.log(fact1) + CHARGE * arg1);
-    const jcap = this.cj0 * areaM, jswcap = this.cjp * pjM;
+    const jcap = this.cj0 * effectiveArea, jswcap = this.cjp * effectivePerimeter;
     let tjctcap = 0, tjctpot = 0, tjctswcap = 0, tjctswpot = 0;
     if (this.tlevc === 0) {
       const pbo = (this.vj - pbfact1) / fact1, gmaold = (this.vj - pbo) / pbo;
-      tjctcap = jcap / (1 + tgrad * (400e-6 * (tnom - REFTEMP) - gmaold));
+      tjctcap = jcap / (1 + tgrad * (400e-6 * (nominalTemperature - REFTEMP) - gmaold));
       tjctpot = pbfact + fact2 * pbo;
       const gmanew = (tjctpot - pbo) / pbo;
-      tjctcap *= 1 + tgrad * (400e-6 * (temp - REFTEMP) - gmanew);
+      tjctcap *= 1 + tgrad * (400e-6 * (temperature - REFTEMP) - gmanew);
       const pboSw = (this.php - pbfact1) / fact1, gmaswold = (this.php - pboSw) / pboSw;
-      tjctswcap = jswcap / (1 + this.mjsw * (400e-6 * (tnom - REFTEMP) - gmaswold));
+      tjctswcap = jswcap / (1 + this.mjsw * (400e-6 * (nominalTemperature - REFTEMP) - gmaswold));
       tjctswpot = pbfact + fact2 * pboSw;
       const gmaswnew = (tjctswpot - pboSw) / pboSw;
-      tjctswcap *= 1 + this.mjsw * (400e-6 * (temp - REFTEMP) - gmaswnew);
+      tjctswcap *= 1 + this.mjsw * (400e-6 * (temperature - REFTEMP) - gmaswnew);
     } else if (this.tlevc === 1) {
-      tjctpot = this.vj - this.tpb * (temp - REFTEMP); tjctcap = jcap * (1 + this.cta * (temp - REFTEMP));
-      tjctswpot = this.php - this.tphp * (temp - REFTEMP); tjctswcap = jswcap * (1 + this.ctp * (temp - REFTEMP));
+      tjctpot = this.vj - this.tpb * (temperature - REFTEMP); tjctcap = jcap * (1 + this.cta * (temperature - REFTEMP));
+      tjctswpot = this.php - this.tphp * (temperature - REFTEMP); tjctswcap = jswcap * (1 + this.ctp * (temperature - REFTEMP));
     }
     if (this.tlevc === 0 || this.tlevc === 1) { tjctpot = Math.max(tjctpot, 0.01); tjctswpot = Math.max(tjctswpot, 0.01); }
-    const eg = this.eg;
+    const bandgap = this.eg;
     let tsat: number, tsatsw: number, ttun: number, ttunsw: number, trec: number;
     if (this.tlev === 0 || this.tlev === 1) {
-      const tr1 = temp / tnom - 1;
-      tsat = is * areaM * Math.exp(tr1 * eg / vte + this.xti / this.n * lnTr);
-      tsatsw = jsw * pjM * Math.exp(tr1 * eg / vts + this.xti / ns * lnTr);
-      const a = tr1 * this.keg * eg / vtt + this.xtitun / this.ntun * lnTr;
-      ttun = (this.jtun ?? 0) * areaM * Math.exp(a); ttunsw = (this.jtunsw ?? 0) * pjM * Math.exp(a);
-      trec = (this.isr ?? 1e-14) * areaM * Math.exp(tr1 * eg / vtr + this.xti / this.nr * lnTr);
+      const normalizedTemperatureDelta = temperature / nominalTemperature - 1;
+      tsat = saturationCurrent * effectiveArea * Math.exp(normalizedTemperatureDelta * bandgap / vte + this.xti / this.n * logTemperatureRatio);
+      tsatsw = sidewallSaturationCurrent * effectivePerimeter * Math.exp(normalizedTemperatureDelta * bandgap / vts + this.xti / sidewallEmissionCoefficient * logTemperatureRatio);
+      const tunnelingExponent = normalizedTemperatureDelta * this.keg * bandgap / vtt + this.xtitun / this.ntun * logTemperatureRatio;
+      ttun = (this.jtun ?? 0) * effectiveArea * Math.exp(tunnelingExponent); ttunsw = (this.jtunsw ?? 0) * effectivePerimeter * Math.exp(tunnelingExponent);
+      trec = (this.isr ?? 1e-14) * effectiveArea * Math.exp(normalizedTemperatureDelta * bandgap / vtr + this.xti / this.nr * logTemperatureRatio);
     } else {
-      tsat = is * areaM * Math.exp(egfet1 / (this.n * vtnom) - egfet / vte + this.xti / this.n * lnTr);
-      tsatsw = jsw * pjM * Math.exp(egfet1 / (ns * vtnom) - egfet / vts + this.xti / ns * lnTr);
-      const a = this.keg * egfet1 / (this.ntun * vtnom) - this.keg * egfet / vtt + this.xtitun / this.ntun * lnTr;
-      ttun = (this.jtun ?? 0) * areaM * Math.exp(a); ttunsw = (this.jtunsw ?? 0) * pjM * Math.exp(a);
-      trec = (this.isr ?? 1e-14) * areaM * Math.exp(egfet1 / (this.nr * vtnom) - egfet / vtr + this.xti / this.nr * lnTr);
+      tsat = saturationCurrent * effectiveArea * Math.exp(egfet1 / (this.n * vtnom) - egfet / vte + this.xti / this.n * logTemperatureRatio);
+      tsatsw = sidewallSaturationCurrent * effectivePerimeter * Math.exp(egfet1 / (sidewallEmissionCoefficient * vtnom) - egfet / vts + this.xti / sidewallEmissionCoefficient * logTemperatureRatio);
+      const tunnelingExponent = this.keg * egfet1 / (this.ntun * vtnom) - this.keg * egfet / vtt + this.xtitun / this.ntun * logTemperatureRatio;
+      ttun = (this.jtun ?? 0) * effectiveArea * Math.exp(tunnelingExponent); ttunsw = (this.jtunsw ?? 0) * effectivePerimeter * Math.exp(tunnelingExponent);
+      trec = (this.isr ?? 1e-14) * effectiveArea * Math.exp(egfet1 / (this.nr * vtnom) - egfet / vtr + this.xti / this.nr * logTemperatureRatio);
     }
-    const xfc = Math.log(1 - this.fc), xfcs = Math.log(1 - this.fcs);
-    const tf1 = tjctpot * (1 - Math.exp((1 - tgrad) * xfc)) / (1 - tgrad), tdepcap = this.fc * tjctpot;
-    const tf1sw = tjctswpot * (1 - Math.exp((1 - tgradsw) * xfcs)) / (1 - tgradsw), tdepswcap = this.fcs * tjctswpot;
-    const total = tsat + tsatsw;
-    const tvcrit = vte * Math.log(vte / (ROOT2 * total));
+    const criticalFactorLog = Math.log(1 - this.fc), sidewallCriticalFactorLog = Math.log(1 - this.fcs);
+    const tf1 = tjctpot * (1 - Math.exp((1 - tgrad) * criticalFactorLog)) / (1 - tgrad), tdepcap = this.fc * tjctpot;
+    const tf1sw = tjctswpot * (1 - Math.exp((1 - tgradsw) * sidewallCriticalFactorLog)) / (1 - tgradsw), tdepswcap = this.fcs * tjctswpot;
+    const totalSaturationCurrent = tsat + tsatsw;
+    const tvcrit = vte * Math.log(vte / (SQRT_TWO * totalSaturationCurrent));
     let tbv: number | null = null;
     if (this.bv !== null) {
-      const tbv0 = this.tlev === 0 ? this.bv - this.tcv * dt : this.bv * (1 - this.tcv * dt);
-      const cbv = this.mult * this.ibv, nbv = this.nbv ?? this.n;
-      if (cbv < total * tbv0 / vt) tbv = tbv0;
+      const initialBreakdownVoltage = this.tlev === 0 ? this.bv - this.tcv * temperatureDelta : this.bv * (1 - this.tcv * temperatureDelta);
+      const breakdownCurrent = this.mult * this.ibv, breakdownEmissionCoefficient = this.nbv ?? this.n;
+      if (breakdownCurrent < totalSaturationCurrent * initialBreakdownVoltage / vt) tbv = initialBreakdownVoltage;
       else {
-        const tol = reltol * cbv;
-        let xbv = tbv0 - nbv * vt * Math.log(1 + cbv / total);
-        for (let k = 0; k < 25; k++) {
-          xbv = tbv0 - nbv * vt * Math.log(cbv / total + 1 - xbv / vt);
-          const xcbv = total * (Math.exp((tbv0 - xbv) / (nbv * vt)) - 1 + xbv / vt);
-          if (Math.abs(xcbv - cbv) <= tol) break;
+        const breakdownTolerance = relativeTolerance * breakdownCurrent;
+        let iteratedBreakdownVoltage = initialBreakdownVoltage - breakdownEmissionCoefficient * vt * Math.log(1 + breakdownCurrent / totalSaturationCurrent);
+        for (let iteration = 0; iteration < 25; iteration++) {
+          iteratedBreakdownVoltage = initialBreakdownVoltage - breakdownEmissionCoefficient * vt * Math.log(breakdownCurrent / totalSaturationCurrent + 1 - iteratedBreakdownVoltage / vt);
+          const computedBreakdownCurrent = totalSaturationCurrent * (Math.exp((initialBreakdownVoltage - iteratedBreakdownVoltage) / (breakdownEmissionCoefficient * vt)) - 1 + iteratedBreakdownVoltage / vt);
+          if (Math.abs(computedBreakdownCurrent - breakdownCurrent) <= breakdownTolerance) break;
         }
-        tbv = xbv;
+        tbv = iteratedBreakdownVoltage;
       }
     }
-    let f = 1 + this.ttt1 * dt + this.ttt2 * dt * dt; if (f < 1e-3) f = 1e-3;
-    const gspr = this.rs !== 0 ? (1 / this.rs) * areaM / (1 + this.trs * dt + this.trs2 * dt * dt) : 0;
+    let transitTimeFactor = 1 + this.ttt1 * temperatureDelta + this.ttt2 * temperatureDelta * temperatureDelta; if (transitTimeFactor < 1e-3) transitTimeFactor = 1e-3;
+    const gspr = this.rs !== 0 ? (1 / this.rs) * effectiveArea / (1 + this.trs * temperatureDelta + this.trs2 * temperatureDelta * temperatureDelta) : 0;
     return {
       vt, tsat, tsatsw, ttun, ttunsw, trec, tgrad, tjctcap, tjctpot, tjctswcap, tjctswpot, tf1, tdepcap, tf1sw, tdepswcap, tvcrit, tbv,
-      ttt: this.tt * f, gspr, tf2: Math.exp((1 + tgrad) * xfc), tf3: 1 - this.fc * (1 + tgrad), tf2sw: Math.exp((1 + this.mjsw) * xfcs), tf3sw: 1 - this.fcs * (1 + this.mjsw),
-      ikf: this.ikf === null ? null : this.ikf * areaM, ikr: this.ikr === null ? null : this.ikr * areaM, ikp: this.ikp === null ? null : this.ikp * pjM,
+      ttt: this.tt * transitTimeFactor, gspr, tf2: Math.exp((1 + tgrad) * criticalFactorLog), tf3: 1 - this.fc * (1 + tgrad), tf2sw: Math.exp((1 + this.mjsw) * sidewallCriticalFactorLog), tf3sw: 1 - this.fcs * (1 + this.mjsw),
+      ikf: this.ikf === null ? null : this.ikf * effectiveArea, ikr: this.ikr === null ? null : this.ikr * effectiveArea, ikp: this.ikp === null ? null : this.ikp * effectivePerimeter,
     };
   }
 
   /** diode.rs dc: junction current and conductance including gmin (dioload.c "compute dc current") */
-  dc(t: DioT, vd: number, gmin: number): [number, number] {
-    const vt = t.vt, vte = this.n * vt, vtesw = (this.ns ?? 1) * vt, vtebrk = (this.nbv ?? this.n) * vt, vterec = this.nr * vt;
-    const csat = t.tsat, csatsw = t.tsatsw;
-    let cdsw = 0, gdsw = 0;
+  dc(thermal: DioT, diodeVoltage: number, addedConductance: number): [number, number] {
+    const vt = thermal.vt, junctionThermalVoltage = this.n * vt, sidewallThermalVoltage = (this.ns ?? 1) * vt, breakdownThermalVoltage = (this.nbv ?? this.n) * vt, recombinationThermalVoltage = this.nr * vt;
+    const junctionSaturationCurrent = thermal.tsat, sidewallSaturationCurrent = thermal.tsatsw;
+    let sidewallCurrent = 0, sidewallConductance = 0;
     if (this.jsw !== null && this.ns !== null) {
-      if (vd >= -3 * vtesw) { const evd = expC(vd / vtesw); cdsw = csatsw * (evd - 1); gdsw = csatsw * evd / vtesw; }
-      else if (t.tbv === null || vd >= -t.tbv) { let a = 3 * vtesw / (vd * E); a = a * a * a; cdsw = -csatsw * (1 + a); gdsw = csatsw * 3 * a / vd; }
-      else { const evrev = expC(-(t.tbv + vd) / vtebrk); cdsw = -csatsw * evrev; gdsw = csatsw * evrev / vtebrk; }
+      if (diodeVoltage >= -3 * sidewallThermalVoltage) { const exponentialVoltage = clampedExp(diodeVoltage / sidewallThermalVoltage); sidewallCurrent = sidewallSaturationCurrent * (exponentialVoltage - 1); sidewallConductance = sidewallSaturationCurrent * exponentialVoltage / sidewallThermalVoltage; }
+      else if (thermal.tbv === null || diodeVoltage >= -thermal.tbv) { let reverseCubicTerm = 3 * sidewallThermalVoltage / (diodeVoltage * EULER_NUMBER); reverseCubicTerm = reverseCubicTerm * reverseCubicTerm * reverseCubicTerm; sidewallCurrent = -sidewallSaturationCurrent * (1 + reverseCubicTerm); sidewallConductance = sidewallSaturationCurrent * 3 * reverseCubicTerm / diodeVoltage; }
+      else { const reverseExponential = clampedExp(-(thermal.tbv + diodeVoltage) / breakdownThermalVoltage); sidewallCurrent = -sidewallSaturationCurrent * reverseExponential; sidewallConductance = sidewallSaturationCurrent * reverseExponential / breakdownThermalVoltage; }
     }
-    const swCommon = this.jsw !== null && this.ns === null;
-    const genRec = (v: number): [number, number] => {
-      const t1 = (1 - v / t.tjctpot) ** 2 + 0.005;
-      const p0 = Math.pow(t1, t.tgrad / 2), p1 = Math.pow(t1, t.tgrad / 2 - 1);
-      return [p0, -t.tgrad * (1 - v / t.tjctpot) / t.tjctpot * p1];
+    const sidewallUsesJunctionDiode = this.jsw !== null && this.ns === null;
+    const generationRecombination = (voltage: number): [number, number] => {
+      const depletionBase = (1 - voltage / thermal.tjctpot) ** 2 + 0.005;
+      const generationFactor = Math.pow(depletionBase, thermal.tgrad / 2), factorDerivative = Math.pow(depletionBase, thermal.tgrad / 2 - 1);
+      return [generationFactor, -thermal.tgrad * (1 - voltage / thermal.tjctpot) / thermal.tjctpot * factorDerivative];
     };
-    let cdb: number, gdb: number;
-    if (vd >= -3 * vte) {
-      const evd = expC(vd / vte);
-      cdb = csat * (evd - 1); gdb = csat * evd / vte;
-      if (swCommon) { cdsw = csatsw * (evd - 1); gdsw = csatsw * evd / vte; }
+    let junctionCurrent: number, junctionConductance: number;
+    if (diodeVoltage >= -3 * junctionThermalVoltage) {
+      const exponentialVoltage = clampedExp(diodeVoltage / junctionThermalVoltage);
+      junctionCurrent = junctionSaturationCurrent * (exponentialVoltage - 1); junctionConductance = junctionSaturationCurrent * exponentialVoltage / junctionThermalVoltage;
+      if (sidewallUsesJunctionDiode) { sidewallCurrent = sidewallSaturationCurrent * (exponentialVoltage - 1); sidewallConductance = sidewallSaturationCurrent * exponentialVoltage / junctionThermalVoltage; }
       if (this.isr !== null) {
-        const evdRec = expC(vd / vterec), c0 = t.trec * (evdRec - 1), g0 = t.trec * evdRec / vterec;
-        const [gf, gfv] = genRec(vd);
-        cdb += c0 * gf; gdb += g0 * gf + c0 * gfv;
+        const recombinationExponential = clampedExp(diodeVoltage / recombinationThermalVoltage), recombinationCurrent = thermal.trec * (recombinationExponential - 1), recombinationConductance = thermal.trec * recombinationExponential / recombinationThermalVoltage;
+        const [generationFactor, generationVoltageDerivative] = generationRecombination(diodeVoltage);
+        junctionCurrent += recombinationCurrent * generationFactor; junctionConductance += recombinationConductance * generationFactor + recombinationCurrent * generationVoltageDerivative;
       }
-    } else if (t.tbv === null || vd >= -t.tbv) {
-      let a = 3 * vte / (vd * E); a = a * a * a;
-      cdb = -csat * (1 + a);
-      if (this.isr !== null) { const evdRec = expC((-3 * vte) / vterec); cdb += genRec(-3 * vte)[0] * t.trec * (evdRec - 1); }
-      gdb = csat * 3 * a / vd;
-      if (swCommon) { cdsw = -csatsw * (1 + a); gdsw = csatsw * 3 * a / vd; }
+    } else if (thermal.tbv === null || diodeVoltage >= -thermal.tbv) {
+      let reverseCubicTerm = 3 * junctionThermalVoltage / (diodeVoltage * EULER_NUMBER); reverseCubicTerm = reverseCubicTerm * reverseCubicTerm * reverseCubicTerm;
+      junctionCurrent = -junctionSaturationCurrent * (1 + reverseCubicTerm);
+      if (this.isr !== null) { const recombinationExponential = clampedExp((-3 * junctionThermalVoltage) / recombinationThermalVoltage); junctionCurrent += generationRecombination(-3 * junctionThermalVoltage)[0] * thermal.trec * (recombinationExponential - 1); }
+      junctionConductance = junctionSaturationCurrent * 3 * reverseCubicTerm / diodeVoltage;
+      if (sidewallUsesJunctionDiode) { sidewallCurrent = -sidewallSaturationCurrent * (1 + reverseCubicTerm); sidewallConductance = sidewallSaturationCurrent * 3 * reverseCubicTerm / diodeVoltage; }
     } else {
-      const tbv = t.tbv, evrev = expC(-(tbv + vd) / vtebrk);
-      cdb = -csat * evrev;
-      if (this.isr !== null) { const evdRec = expC((-3 * vte) / vterec); cdb += genRec(-3 * vte)[0] * t.trec * (evdRec - 1); }
-      gdb = csat * evrev / vtebrk;
-      if (swCommon) { const e2 = expC(-tbv / vtebrk); cdsw = -csatsw * e2; gdsw = csatsw * e2 / vtebrk; }
+      const breakdownVoltage = thermal.tbv, reverseExponential = clampedExp(-(breakdownVoltage + diodeVoltage) / breakdownThermalVoltage);
+      junctionCurrent = -junctionSaturationCurrent * reverseExponential;
+      if (this.isr !== null) { const recombinationExponential = clampedExp((-3 * junctionThermalVoltage) / recombinationThermalVoltage); junctionCurrent += generationRecombination(-3 * junctionThermalVoltage)[0] * thermal.trec * (recombinationExponential - 1); }
+      junctionConductance = junctionSaturationCurrent * reverseExponential / breakdownThermalVoltage;
+      if (sidewallUsesJunctionDiode) { const sidewallReverseExponential = clampedExp(-breakdownVoltage / breakdownThermalVoltage); sidewallCurrent = -sidewallSaturationCurrent * sidewallReverseExponential; sidewallConductance = sidewallSaturationCurrent * sidewallReverseExponential / breakdownThermalVoltage; }
     }
     if (this.jtunsw !== null || this.jtun !== null) {
-      const vtetun = this.ntun * vt, evd = expC(-vd / vtetun);
-      if (this.jtunsw !== null) { cdsw -= t.ttunsw * (evd - 1); gdsw += t.ttunsw * evd / vtetun; }
-      if (this.jtun !== null) { cdb -= t.ttun * (evd - 1); gdb += t.ttun * evd / vtetun; }
+      const tunnelingThermalVoltage = this.ntun * vt, exponentialVoltage = clampedExp(-diodeVoltage / tunnelingThermalVoltage);
+      if (this.jtunsw !== null) { sidewallCurrent -= thermal.ttunsw * (exponentialVoltage - 1); sidewallConductance += thermal.ttunsw * exponentialVoltage / tunnelingThermalVoltage; }
+      if (this.jtun !== null) { junctionCurrent -= thermal.ttun * (exponentialVoltage - 1); junctionConductance += thermal.ttun * exponentialVoltage / tunnelingThermalVoltage; }
     }
-    const kneeF = (c: number, g: number, ik: number): [number, number] => { const s = Math.sqrt(c / ik); return [c / (1 + s), ((1 + s) * g - c * g / (2 * s * ik)) / (1 + 2 * s + c / ik)]; };
-    const kneeR = (c: number, g: number, ik: number): [number, number] => { const s = Math.sqrt(c / -ik); return [c / (1 + s), ((1 + s) * g + c * g / (2 * s * ik)) / (1 + 2 * s - c / ik)]; };
-    if (vd >= -3 * vte) { if (t.ikf !== null && cdb > 1e-18) [cdb, gdb] = kneeF(cdb, gdb, t.ikf); }
-    else if (t.ikr !== null && cdb < -1e-18) [cdb, gdb] = kneeR(cdb, gdb, t.ikr);
-    if (t.ikp !== null && cdsw > 1e-18) [cdsw, gdsw] = kneeF(cdsw, gdsw, t.ikp);
-    return [cdb + cdsw + gmin * vd, gdb + gdsw + gmin];
+    const forwardHighInjectionKnee = (current: number, conductance: number, kneeCurrent: number): [number, number] => { const squareRootRatio = Math.sqrt(current / kneeCurrent); return [current / (1 + squareRootRatio), ((1 + squareRootRatio) * conductance - current * conductance / (2 * squareRootRatio * kneeCurrent)) / (1 + 2 * squareRootRatio + current / kneeCurrent)]; };
+    const reverseHighInjectionKnee = (current: number, conductance: number, kneeCurrent: number): [number, number] => { const squareRootRatio = Math.sqrt(current / -kneeCurrent); return [current / (1 + squareRootRatio), ((1 + squareRootRatio) * conductance + current * conductance / (2 * squareRootRatio * kneeCurrent)) / (1 + 2 * squareRootRatio - current / kneeCurrent)]; };
+    if (diodeVoltage >= -3 * junctionThermalVoltage) { if (thermal.ikf !== null && junctionCurrent > 1e-18) [junctionCurrent, junctionConductance] = forwardHighInjectionKnee(junctionCurrent, junctionConductance, thermal.ikf); }
+    else if (thermal.ikr !== null && junctionCurrent < -1e-18) [junctionCurrent, junctionConductance] = reverseHighInjectionKnee(junctionCurrent, junctionConductance, thermal.ikr);
+    if (thermal.ikp !== null && sidewallCurrent > 1e-18) [sidewallCurrent, sidewallConductance] = forwardHighInjectionKnee(sidewallCurrent, sidewallConductance, thermal.ikp);
+    return [junctionCurrent + sidewallCurrent + addedConductance * diodeVoltage, junctionConductance + sidewallConductance + addedConductance];
   }
 
   /** diode.rs charge: diffusion (TT cd) + depletion + sidewall charge and capacitance */
-  charge(t: DioT, vd: number, cd: number, gd: number): [number, number] {
-    const czero = t.tjctcap;
-    let qd: number, cdep: number;
-    if (vd < t.tdepcap) {
-      const arg = 1 - vd / t.tjctpot, sarg = Math.exp(-t.tgrad * Math.log(arg));
-      qd = t.tjctpot * czero * (1 - arg * sarg) / (1 - t.tgrad); cdep = czero * sarg;
+  charge(thermal: DioT, diodeVoltage: number, operatingCurrent: number, operatingConductance: number): [number, number] {
+    const junctionZeroBiasCapacitance = thermal.tjctcap;
+    let junctionCharge: number, junctionCapacitance: number;
+    if (diodeVoltage < thermal.tdepcap) {
+      const depletionVoltageFactor = 1 - diodeVoltage / thermal.tjctpot, depletionPowerFactor = Math.exp(-thermal.tgrad * Math.log(depletionVoltageFactor));
+      junctionCharge = thermal.tjctpot * junctionZeroBiasCapacitance * (1 - depletionVoltageFactor * depletionPowerFactor) / (1 - thermal.tgrad); junctionCapacitance = junctionZeroBiasCapacitance * depletionPowerFactor;
     } else {
-      const czof2 = czero / t.tf2;
-      qd = czero * t.tf1 + czof2 * (t.tf3 * (vd - t.tdepcap) + (t.tgrad / (t.tjctpot + t.tjctpot)) * (vd * vd - t.tdepcap * t.tdepcap));
-      cdep = czof2 * (t.tf3 + t.tgrad * vd / t.tjctpot);
+      const forwardCapacitanceScale = junctionZeroBiasCapacitance / thermal.tf2;
+      junctionCharge = junctionZeroBiasCapacitance * thermal.tf1 + forwardCapacitanceScale * (thermal.tf3 * (diodeVoltage - thermal.tdepcap) + (thermal.tgrad / (thermal.tjctpot + thermal.tjctpot)) * (diodeVoltage * diodeVoltage - thermal.tdepcap * thermal.tdepcap));
+      junctionCapacitance = forwardCapacitanceScale * (thermal.tf3 + thermal.tgrad * diodeVoltage / thermal.tjctpot);
     }
-    const czsw = t.tjctswcap;
-    let qsw = 0, csw = 0;
-    if (czsw !== 0) {
-      if (vd < t.tdepswcap) {
-        const arg = 1 - vd / t.tjctswpot, sarg = Math.exp(-this.mjsw * Math.log(arg));
-        qsw = t.tjctswpot * czsw * (1 - arg * sarg) / (1 - this.mjsw); csw = czsw * sarg;
+    const sidewallZeroBiasCapacitance = thermal.tjctswcap;
+    let sidewallCharge = 0, sidewallCapacitance = 0;
+    if (sidewallZeroBiasCapacitance !== 0) {
+      if (diodeVoltage < thermal.tdepswcap) {
+        const sidewallDepletionVoltageFactor = 1 - diodeVoltage / thermal.tjctswpot, sidewallDepletionPowerFactor = Math.exp(-this.mjsw * Math.log(sidewallDepletionVoltageFactor));
+        sidewallCharge = thermal.tjctswpot * sidewallZeroBiasCapacitance * (1 - sidewallDepletionVoltageFactor * sidewallDepletionPowerFactor) / (1 - this.mjsw); sidewallCapacitance = sidewallZeroBiasCapacitance * sidewallDepletionPowerFactor;
       } else {
-        const czof2 = czsw / t.tf2sw;
-        qsw = czsw * t.tf1sw + czof2 * (t.tf3sw * (vd - t.tdepswcap) + (this.mjsw / (t.tjctswpot + t.tjctswpot)) * (vd * vd - t.tdepswcap * t.tdepswcap));
-        csw = czof2 * (t.tf3sw + this.mjsw * vd / t.tjctswpot);
+        const sidewallForwardCapacitanceScale = sidewallZeroBiasCapacitance / thermal.tf2sw;
+        sidewallCharge = sidewallZeroBiasCapacitance * thermal.tf1sw + sidewallForwardCapacitanceScale * (thermal.tf3sw * (diodeVoltage - thermal.tdepswcap) + (this.mjsw / (thermal.tjctswpot + thermal.tjctswpot)) * (diodeVoltage * diodeVoltage - thermal.tdepswcap * thermal.tdepswcap));
+        sidewallCapacitance = sidewallForwardCapacitanceScale * (thermal.tf3sw + this.mjsw * diodeVoltage / thermal.tjctswpot);
       }
     }
-    return [t.ttt * cd + qd + qsw, t.ttt * gd + cdep + csw];
+    return [thermal.ttt * operatingCurrent + junctionCharge + sidewallCharge, thermal.ttt * operatingConductance + junctionCapacitance + sidewallCapacitance];
   }
 }

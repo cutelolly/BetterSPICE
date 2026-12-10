@@ -9,7 +9,7 @@ import { paramDefs, type ParamDef } from '@/panels/inspector/params';
 import { icBox, fitBody, guessPin } from '@/symbol-editor/model';
 import { sectionOf, templates, type Template, type TField, type Col } from './templates';
 import { normalize, STEP, type WizState, type PinRow, type FieldVal } from './state';
-import { plainLeadingNumber, checkCurve, cellText, pointsToRows, emptyCurve, unitFactor, type CurveDoc, type Scale } from './curves';
+import { plainLeadingNumber, checkCurve, pointsToRows, emptyCurve, type CurveDoc, type Scale } from './curves';
 import { findPackage, packagesFor } from './packages';
 
 /** The "Any device" template's kind (parts/templates/generic.json). */

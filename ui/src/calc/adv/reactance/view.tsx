@@ -6,13 +6,13 @@ import type { AdvViewProps } from '../../types';
 import type { Op } from '../../../editor/docops';
 import { AdvShell, Card, Group, F3, Sub, Pills, Tiles, Checks, StateWord, Spec, Warn, Note, Table, Legend, Plot, Acts, Btn, HeadPills, type Tile } from '../kit';
 import { VerifyTable, binder, rows } from '../timing/parts';
-import { eng, sp, range, cx, TWO_PI, stdVolt, DIEL } from '../timing/common';
+import { eng, sp, range, cx, TWO_PI, stdVolt } from '../timing/common';
 import { ESLPKG, PKG_ORDER } from './data';
 import { rxSolve, targetBand } from './model';
 import { placeReact, openReact } from './place';
 import { tr, trf } from '@/i18n/tr';
 
-function ZPlot({ r, full, wide }: { r: any; full: boolean; wide?: boolean }) {
+function ZPlot({ r, full }: { r: any; full: boolean; wide?: boolean }) {
   const s = r.s, v = r.v;
   const d = useMemo(() => {
     const f0 = Math.min(v.f, r.srf) / 100, f1 = Math.max(v.f, r.srf) * 100, fs = range(f0, f1, 300, true), real = fs.map(f => cx.abs(r.Z(f)));

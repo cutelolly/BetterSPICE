@@ -51,6 +51,8 @@ the repository. The pages below are the reference it links to.
 | Page | What it covers |
 |---|---|
 | [GETTING_STARTED.md](GETTING_STARTED.md) | The developer setup: build and run from source. |
+| [NAMING_REFACTOR_STATUS.md](NAMING_REFACTOR_STATUS.md) | Current naming-refactor scope, remaining work and observed verification evidence; the target naming and migration rules are in [the from-zero guide, appendix G](FROM_ZERO_SIMULATION_PLATFORM_GUIDE.md). |
+| [FROM_ZERO_SIMULATION_PLATFORM_GUIDE.md](FROM_ZERO_SIMULATION_PLATFORM_GUIDE.md) | An original, target-architecture and milestone guide for building a similar platform from scratch; not a statement that every target feature exists here. |
 | [RELEASING.md](RELEASING.md) | The release steps, patches and the public mirror. |
 | [REPORTS.md](REPORTS.md) | The problem-report service and its receiver. |
 | `release/` | The change list of a release. |

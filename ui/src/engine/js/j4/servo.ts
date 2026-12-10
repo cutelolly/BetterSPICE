@@ -16,9 +16,9 @@ type Kind = 'analog' | 'digital' | 'continuous';
 type Wd = { code: string; message: string; fix: string; severity: 'warning'; time: number };
 
 /** common.rs supply_warn (an infinite upper limit is written as Rust writes it: inf) */
-export function supplyWarn(id: string, v: number, lo: number, hi: number, t: number): Wd {
-  const below = v < lo, lim = below ? lo : hi;
-  return { code: 'W_SUPPLY', message: `${id} supply is ${eng(v, 'V')}, ${below ? 'below its minimum' : 'above its maximum'} ${eng(lim, 'V')}.`, fix: `Power ${id} from ${eng(lo, 'V')} to ${eng(hi, 'V')}.`, severity: 'warning', time: t };
+export function supplyWarn(partId: string, voltage: number, minV: number, maxV: number, time: number): Wd {
+  const isBelow = voltage < minV, limitV = isBelow ? minV : maxV;
+  return { code: 'W_SUPPLY', message: `${partId} supply is ${eng(voltage, 'V')}, ${isBelow ? 'below its minimum' : 'above its maximum'} ${eng(limitV, 'V')}.`, fix: `Power ${partId} from ${eng(minV, 'V')} to ${eng(maxV, 'V')}.`, severity: 'warning', time: time };
 }
 
 class Servo extends Dev {
@@ -30,90 +30,90 @@ class Servo extends Dev {
   diags: Wd[] = [];
   built = false;
   setup() {
-    const p = this.part, v = p.variant;
-    this.ok = v === undefined || v === null || VARIANTS.includes(v);
+    const part = this.part, variant = part.variant;
+    this.ok = variant === undefined || variant === null || VARIANTS.includes(variant);
     if (!this.ok) {
       this.open = true;
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for servo variant ${v} (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for servo variant ${variant} (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       return;
     }
     // a value set on a built servo rebuilds it (mech.rs Servo has no update: live.rs set_param rebuilds the part and keeps
     // its save / restore, the angle and the target)
-    const prev = this.built ? this.save() : null;
-    this.kind = (v ?? 'analog') as Kind;
-    this.range = num(p, 'range', 180); this.speed = num(p, 'speed', 600); this.pwMin = num(p, 'pw_min', 1e-3); this.pwMax = num(p, 'pw_max', 2e-3);
-    this.vMin = num(p, 'v_min', 4); this.iIdle = num(p, 'i_idle', 6e-3); this.iStall = num(p, 'i_stall', 0.8); this.vth = num(p, 'vth', 1.5);
-    this.deadband = num(p, 'deadband', 4e-6);
-    this.angle = num(p, 'angle', 90); this.target = this.angle; this.rate = 0; this.high = false; this.tRise = 0; this.lastPulse = -1;
+    const prevState = this.built ? this.save() : null;
+    this.kind = (variant ?? 'analog') as Kind;
+    this.range = num(part, 'range', 180); this.speed = num(part, 'speed', 600); this.pwMin = num(part, 'pw_min', 1e-3); this.pwMax = num(part, 'pw_max', 2e-3);
+    this.vMin = num(part, 'v_min', 4); this.iIdle = num(part, 'i_idle', 6e-3); this.iStall = num(part, 'i_stall', 0.8); this.vth = num(part, 'vth', 1.5);
+    this.deadband = num(part, 'deadband', 4e-6);
+    this.angle = num(part, 'angle', 90); this.target = this.angle; this.rate = 0; this.high = false; this.tRise = 0; this.lastPulse = -1;
     this.holding = false; this.iNow = this.iIdle; this.iEv = this.iIdle; this.tAcc = 0; this.warned = false; this.diags = [];
-    if (prev) this.restore(prev);
+    if (prevState) this.restore(prevState);
     this.built = true;
   }
-  vcc(c: Ctx) { return nv(c, this.n[1]) - nv(c, this.n[2]); }
-  sigHigh(c: Ctx) { return nv(c, this.n[0]) - nv(c, this.n[2]) > this.vth; }
-  stampA(c: Ctx) { if (this.ok) stG(c, this.n[0], this.n[2], 1e-4); }
-  stampNL(c: Ctx) {
+  vcc(ctx: Ctx) { return nv(ctx, this.n[1]) - nv(ctx, this.n[2]); }
+  sigHigh(ctx: Ctx) { return nv(ctx, this.n[0]) - nv(ctx, this.n[2]) > this.vth; }
+  stampA(ctx: Ctx) { if (this.ok) stG(ctx, this.n[0], this.n[2], 1e-4); }
+  stampNL(ctx: Ctx) {
     if (!this.ok) return;
-    const a = this.n[1], b = this.n[2], v = nv(c, a) - nv(c, b), th = Math.tanh(v / 0.2), g = this.iNow * (1 - th * th) / 0.2;
-    stG(c, a, b, g); stI(c, a, b, this.iNow * th - g * v);
+    const vccNode = this.n[1], gndNode = this.n[2], supplyVolt = nv(ctx, vccNode) - nv(ctx, gndNode), tanhV = Math.tanh(supplyVolt / 0.2), conductance = this.iNow * (1 - tanhV * tanhV) / 0.2;
+    stG(ctx, vccNode, gndNode, conductance); stI(ctx, vccNode, gndNode, this.iNow * tanhV - conductance * supplyVolt);
   }
-  event(c: Ctx) { return this.ok && !c.dc && this.sigHigh(c) !== this.high; }
-  accept(c: Ctx) {
+  event(ctx: Ctx) { return this.ok && !ctx.dc && this.sigHigh(ctx) !== this.high; }
+  accept(ctx: Ctx) {
     if (!this.ok) return;
-    const t = c.t, h = Math.max(t - (c.tp ?? t), 0);
-    this.tAcc = t;
-    const vcc = this.vcc(c), powered = vcc >= this.vMin;
-    if (!powered && vcc > 0.5 && !this.warned) { this.warned = true; this.diags.push(supplyWarn(this.id, vcc, this.vMin, Infinity, t)); }
+    const time = ctx.t, elapsed = Math.max(time - (ctx.tp ?? time), 0);
+    this.tAcc = time;
+    const supplyVolt = this.vcc(ctx), isPowered = supplyVolt >= this.vMin;
+    if (!isPowered && supplyVolt > 0.5 && !this.warned) { this.warned = true; this.diags.push(supplyWarn(this.id, supplyVolt, this.vMin, Infinity, time)); }
     // pulse measurement
-    const hi = this.sigHigh(c);
-    if (hi !== this.high) {
-      this.high = hi;
-      if (hi) this.tRise = t;
-      else if (!c.dc) {
-        const pw = t - this.tRise;
-        if (pw > 0.3 * this.pwMin && pw < 2 * this.pwMax) {
-          this.lastPulse = t; this.holding = true;
+    const isSignalHigh = this.sigHigh(ctx);
+    if (isSignalHigh !== this.high) {
+      this.high = isSignalHigh;
+      if (isSignalHigh) this.tRise = time;
+      else if (!ctx.dc) {
+        const pulseWidth = time - this.tRise;
+        if (pulseWidth > 0.3 * this.pwMin && pulseWidth < 2 * this.pwMax) {
+          this.lastPulse = time; this.holding = true;
           if (this.kind === 'continuous') {
-            const d = pw - 0.5 * (this.pwMin + this.pwMax);
-            this.rate = Math.abs(d) <= this.deadband ? 0 : this.speed * clampf(d / (0.5 * (this.pwMax - this.pwMin)), -1, 1);
+            const pulseOffset = pulseWidth - 0.5 * (this.pwMin + this.pwMax);
+            this.rate = Math.abs(pulseOffset) <= this.deadband ? 0 : this.speed * clampf(pulseOffset / (0.5 * (this.pwMax - this.pwMin)), -1, 1);
           } else {
-            const tg = (pw - this.pwMin) / (this.pwMax - this.pwMin) * this.range;
-            if (Math.abs(tg - this.target) > this.deadband / (this.pwMax - this.pwMin) * this.range) this.target = clampf(tg, -0.1 * this.range, 1.1 * this.range);
+            const targetAngle = (pulseWidth - this.pwMin) / (this.pwMax - this.pwMin) * this.range;
+            if (Math.abs(targetAngle - this.target) > this.deadband / (this.pwMax - this.pwMin) * this.range) this.target = clampf(targetAngle, -0.1 * this.range, 1.1 * this.range);
           }
         }
       }
     }
     // analog servos relax 25 ms after the last pulse
-    if (this.kind !== 'digital' && this.lastPulse >= 0 && t - this.lastPulse > 25e-3) { this.holding = false; this.rate = 0; }
-    const vmax = this.speed * Math.max(vcc / 5, 0);
-    let err = 0;
-    if (powered && this.holding) {
+    if (this.kind !== 'digital' && this.lastPulse >= 0 && time - this.lastPulse > 25e-3) { this.holding = false; this.rate = 0; }
+    const maxStepSize = this.speed * Math.max(supplyVolt / 5, 0);
+    let error = 0;
+    if (isPowered && this.holding) {
       if (this.kind === 'continuous') {
-        this.angle += this.rate * (vcc / 5) * h;
-        err = this.rate !== 0 ? 10 : 0;
+        this.angle += this.rate * (supplyVolt / 5) * elapsed;
+        error = this.rate !== 0 ? 10 : 0;
       } else {
-        const e = this.target - this.angle, step = Math.min(vmax * Math.min(Math.abs(e) / 10, 1) * h, Math.abs(e));
-        this.angle += step * Math.sign(e);
-        err = Math.abs(this.target - this.angle);
+        const angleError = this.target - this.angle, angleStep = Math.min(maxStepSize * Math.min(Math.abs(angleError) / 10, 1) * elapsed, Math.abs(angleError));
+        this.angle += angleStep * Math.sign(angleError);
+        error = Math.abs(this.target - this.angle);
       }
     }
-    this.iNow = !powered ? 0.2 * this.iIdle
-      : this.holding ? this.iIdle + (this.kind === 'digital' ? 0.1 * this.iStall : 0) + this.iStall * Math.min(err / 10, 1)
+    this.iNow = !isPowered ? 0.2 * this.iIdle
+      : this.holding ? this.iIdle + (this.kind === 'digital' ? 0.1 * this.iStall : 0) + this.iStall * Math.min(error / 10, 1)
       : this.iIdle;
     // only a jump of the supply current restarts the integration (mech.rs: the current easing off as the horn closes in
     // is not a change)
-    const jump = Math.abs(this.iNow - this.iEv) > 0.05 * Math.max(this.iStall, this.iIdle);
-    if (jump) { this.iEv = this.iNow; this.changed = true; }
-    this.pins(c);
+    const currentJump = Math.abs(this.iNow - this.iEv) > 0.05 * Math.max(this.iStall, this.iIdle);
+    if (currentJump) { this.iEv = this.iNow; this.changed = true; }
+    this.pins(ctx);
   }
-  pins(c: Ctx) {
-    const is = (nv(c, this.n[0]) - nv(c, this.n[2])) * 1e-4, id = this.iNow * Math.tanh(this.vcc(c) / 0.2);
-    this.pinI = [is, id, -is - id];
+  pins(ctx: Ctx) {
+    const signalCurrent = (nv(ctx, this.n[0]) - nv(ctx, this.n[2])) * 1e-4, supplyCurrent = this.iNow * Math.tanh(this.vcc(ctx) / 0.2);
+    this.pinI = [signalCurrent, supplyCurrent, -signalCurrent - supplyCurrent];
   }
   maxStep() { return 5e-4; }
   save() { return this.ok ? [this.angle, this.target] : null; }
-  restore(s: any) { if (Array.isArray(s) && s.length >= 2) { this.angle = s[0]; this.target = s[1]; } }
-  takeDiags() { const d = this.diags; this.diags = []; return d; }
+  restore(state: any) { if (Array.isArray(state) && state.length >= 2) { this.angle = state[0]; this.target = state[1]; } }
+  takeDiags() { const pending = this.diags; this.diags = []; return pending; }
   extra() { return this.ok ? { angle: this.angle, target: this.target } : null; }
 }
 

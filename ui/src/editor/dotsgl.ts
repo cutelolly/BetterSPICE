@@ -5,7 +5,7 @@
 // The fragment shader finds the nearest dot of the piece (dots sit DOT_SPACING apart from the phase) and shades the same
 // round-capped dash the Canvas2D version strokes: an outline stroke and a core stroke (looks.ts dotShape). The Canvas2D
 // code (Editor.drawNewDots) stays the fallback when WebGL2 is missing or lost, in the Classic look, and in the energy view.
-import { shader, program } from './gl';
+import { program } from './gl';
 import type { Geometry } from './geometry';
 import { DOT_SPACING, DOT_BINS, I_MIN, dotBin } from './looks';
 import type { BscDoc } from '../engine/types';

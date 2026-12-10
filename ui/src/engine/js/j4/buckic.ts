@@ -18,38 +18,38 @@ interface BuckP { ron: number; dmax: number; kp: number; ilim: number; ineg: num
 const clamp01 = (x: number) => (x > 1 ? 1 : x < 0 ? 0 : x);
 
 /** power.rs buck_core: (switch current, duty) at the block voltages [VIN, SW, GND, C, FB] */
-function buckCore(p: BuckP, en: number, vr: number, v: ArrayLike<number>): [number, number] {
-  const vin = v[0] - v[2], vsw = v[1] - v[2], c = v[3], vfb = v[4] - v[2];
-  const e = vr - vfb, w = 1e-4 * p.ilim;
-  const ic = smin2(smax2(p.kp * e + c, -p.ineg, w), p.ilim, w);
-  const head = 10 * (p.dmax * vin - vsw);
-  const i = en * smax2(smin2(ic, head, w), -p.ineg, w);
-  return [i, clamp01(vsw / Math.max(vin, 0.1))];
+function buckCore(params: BuckP, enable: number, vref: number, blockVoltages: ArrayLike<number>): [number, number] {
+  const vinVolt = blockVoltages[0] - blockVoltages[2], swVolt = blockVoltages[1] - blockVoltages[2], integrator = blockVoltages[3], fbVolt = blockVoltages[4] - blockVoltages[2];
+  const error = vref - fbVolt, smoothWidth = 1e-4 * params.ilim;
+  const commandCurrent = smin2(smax2(params.kp * error + integrator, -params.ineg, smoothWidth), params.ilim, smoothWidth);
+  const headroom = 10 * (params.dmax * vinVolt - swVolt);
+  const switchCurrent = enable * smax2(smin2(commandCurrent, headroom, smoothWidth), -params.ineg, smoothWidth);
+  return [switchCurrent, clamp01(swVolt / Math.max(vinVolt, 0.1))];
 }
 /** power.rs buck_i: the averaged block's currents into [VIN, SW, GND, C, FB] */
-function buckI(p: BuckP, en: number, vr: number, v: ArrayLike<number>, i: { [k: number]: number }) {
-  const [isrc] = buckCore(p, en, vr, v);
-  const vin = Math.max(v[0] - v[2], 0.1), vsw = v[1] - v[2], vinRaw = v[0] - v[2];
-  const ibd = pos(vsw - vinRaw - 0.5, 0.05) / 0.1;
-  i[1] = -isrc + 1e-6 * vsw + ibd;
-  i[0] = isrc * Math.max(vsw, 0) / vin + isrc * isrc * p.ron / vin - ibd;
-  i[2] = -(i[0] + i[1]);
-  const c = v[3], w = 1e-3 * p.ilim;
-  i[3] = 10 * (pos(c - 1.1 * p.ilim, w) - pos(-0.1 * p.ilim - p.ineg - c, w));
-  i[4] = 0;
+function buckI(params: BuckP, enable: number, vref: number, blockVoltages: ArrayLike<number>, currents: { [k: number]: number }) {
+  const [sourceCurrent] = buckCore(params, enable, vref, blockVoltages);
+  const vinClamped = Math.max(blockVoltages[0] - blockVoltages[2], 0.1), swVolt = blockVoltages[1] - blockVoltages[2], vinRaw = blockVoltages[0] - blockVoltages[2];
+  const bodyDiodeCurrent = pos(swVolt - vinRaw - 0.5, 0.05) / 0.1;
+  currents[1] = -sourceCurrent + 1e-6 * swVolt + bodyDiodeCurrent;
+  currents[0] = sourceCurrent * Math.max(swVolt, 0) / vinClamped + sourceCurrent * sourceCurrent * params.ron / vinClamped - bodyDiodeCurrent;
+  currents[2] = -(currents[0] + currents[1]);
+  const integrator = blockVoltages[3], smoothWidth = 1e-3 * params.ilim;
+  currents[3] = 10 * (pos(integrator - 1.1 * params.ilim, smoothWidth) - pos(-0.1 * params.ilim - params.ineg - integrator, smoothWidth));
+  currents[4] = 0;
 }
 /** power.rs buck_sw_i: the switching form's currents (high side sh / ron_hs, low side sl / ron_ls, the body diodes) */
-function buckSwI(p: BuckP, ronLs: number, sync: boolean, sh: number, sl: number, v: ArrayLike<number>, i: { [k: number]: number }) {
-  const vin = v[0] - v[2], vsw = v[1] - v[2];
-  const ih = sh / p.ron * (vin - vsw), il = sl / ronLs * vsw;
-  const ibd = pos(vsw - vin - 0.5, 0.05) / 0.1;
-  const ibl = sync ? pos(-vsw - 0.5, 0.05) / 0.1 : 0;
-  i[0] = ih - ibd;
-  i[1] = -ih + il + 1e-6 * vsw + ibd - ibl;
-  i[2] = -(i[0] + i[1]);
-  const c = v[3], w = 1e-3 * p.ilim;
-  i[3] = 10 * (pos(c - 1.1 * p.ilim, w) - pos(-0.1 * p.ilim - c, w));
-  i[4] = 0;
+function buckSwI(params: BuckP, ronLowSide: number, isSync: boolean, highSideOn: number, lowSideOn: number, blockVoltages: ArrayLike<number>, currents: { [k: number]: number }) {
+  const vinVolt = blockVoltages[0] - blockVoltages[2], swVolt = blockVoltages[1] - blockVoltages[2];
+  const highSideCurrent = highSideOn / params.ron * (vinVolt - swVolt), lowSideCurrent = lowSideOn / ronLowSide * swVolt;
+  const bodyDiodeCurrent = pos(swVolt - vinVolt - 0.5, 0.05) / 0.1;
+  const bodyLowCurrent = isSync ? pos(-swVolt - 0.5, 0.05) / 0.1 : 0;
+  currents[0] = highSideCurrent - bodyDiodeCurrent;
+  currents[1] = -highSideCurrent + lowSideCurrent + 1e-6 * swVolt + bodyDiodeCurrent - bodyLowCurrent;
+  currents[2] = -(currents[0] + currents[1]);
+  const integrator = blockVoltages[3], smoothWidth = 1e-3 * params.ilim;
+  currents[3] = 10 * (pos(integrator - 1.1 * params.ilim, smoothWidth) - pos(-0.1 * params.ilim - integrator, smoothWidth));
+  currents[4] = 0;
 }
 
 class BuckIc extends Dev {
@@ -65,192 +65,192 @@ class BuckIc extends Dev {
   /** the integrator's charge tau C: the last two accepted values and the derivative at the last */
   q1 = 0; q2 = 0; c1 = 0;
   setup() {
-    const p = this.part, v = p.variant ?? 'async';
-    this.ok = VARIANTS.includes(v) && this.n.length >= 6;
+    const part = this.part, variant = part.variant ?? 'async';
+    this.ok = VARIANTS.includes(variant) && this.n.length >= 6;
     if (!this.ok) {
-      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for buckic variant ${v} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
+      this.loadDiags = [{ code: 'E_MODEL', message: `The JS live engine has no model for buckic variant ${variant} with ${this.n.length} pins (${this.id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' }];
       this.open = true; this.nInternal = 0; return;
     }
     this.nInternal = 1;
     // a value set on a built part rebuilds it with its state (live.rs set_param: a part without update rebuilds, save /
     // restore keep the converter from soft-starting again)
-    const prev = this.built ? this.save() : null;
-    this.pv = { ron: num(p, 'ron_hs', 0.1), dmax: num(p, 'dmax', 0.95), kp: num(p, 'kp', 2), ilim: num(p, 'ilim', 3), ineg: num(p, 'ilim_neg', 0) };
+    const prevState = this.built ? this.save() : null;
+    this.pv = { ron: num(part, 'ron_hs', 0.1), dmax: num(part, 'dmax', 0.95), kp: num(part, 'kp', 2), ilim: num(part, 'ilim', 3), ineg: num(part, 'ilim_neg', 0) };
     this.fd = new JFdLim([[1, 2], [3, 2]], 1); this.fdFresh = false;
     this.hasPg = this.n.length > 6;
     this.hasBst = this.n[5] !== this.n[1];
-    this.vref = num(p, 'vref', 0.8); this.ss = num(p, 'ss_time', 1e-3); this.venOn = num(p, 'ven_on', 1.2); this.iq = num(p, 'iq', 0.5e-3);
+    this.vref = num(part, 'vref', 0.8); this.ss = num(part, 'ss_time', 1e-3); this.venOn = num(part, 'ven_on', 1.2); this.iq = num(part, 'iq', 0.5e-3);
     this.enOn = false; this.tEn = 0; this.enE = new Edge(0, 1e-6); this.tAcc = 0;
-    this.ripple = num(p, 'ripple', 0) > 0.5; this.sync = v === 'sync';
-    this.tPer = 1 / num(p, 'fsw', 5e5); this.ronLs = num(p, 'ron_ls', 0.08); this.dt = num(p, 'deadtime', 2e-8);
+    this.ripple = num(part, 'ripple', 0) > 0.5; this.sync = variant === 'sync';
+    this.tPer = 1 / num(part, 'fsw', 5e5); this.ronLs = num(part, 'ron_ls', 0.08); this.dt = num(part, 'deadtime', 2e-8);
     this.hs = new Edge(0, 5e-9); this.ls = new Edge(0, 5e-9); this.tTick = 0; this.tNext = 0; this.hsOn = false; this.tran = false;
-    if (prev) this.restore(prev);
+    if (prevState) this.restore(prevState);
     this.built = true;
   }
   get dnode() { return this.internal[0] ?? 0; }
-  nodes() { const n = this.n; return [n[0], n[1], n[2], this.dnode, n[3]]; }
+  nodes() { const nodes = this.n; return [nodes[0], nodes[1], nodes[2], this.dnode, nodes[3]]; }
   tau() { return this.ripple ? 5e-5 : 5e-4; }
-  vrefAt(t: number) { return !this.enOn ? 0 : this.ss <= 0 ? this.vref : this.vref * clamp01((t - this.tEn) / this.ss); }
+  vrefAt(time: number) { return !this.enOn ? 0 : this.ss <= 0 ? this.vref : this.vref * clamp01((time - this.tEn) / this.ss); }
   /** the peak current command kp e + C */
-  ipk(c: Ctx, t: number) {
-    const n = this.n, e = this.vrefAt(t) - (nv(c, n[3]) - nv(c, n[2])), x = this.pv.kp * e + nv(c, this.dnode);
-    return x > this.pv.ilim ? this.pv.ilim : x < 0 ? 0 : x;
+  ipk(ctx: Ctx, time: number) {
+    const nodes = this.n, error = this.vrefAt(time) - (nv(ctx, nodes[3]) - nv(ctx, nodes[2])), command = this.pv.kp * error + nv(ctx, this.dnode);
+    return command > this.pv.ilim ? this.pv.ilim : command < 0 ? 0 : command;
   }
-  peakReached(c: Ctx, t: number) {
-    const n = this.n, ih = this.hs.value(t) / this.pv.ron * (nv(c, n[0]) - nv(c, n[1]));
-    return t >= this.tTick + 1e-7 && ih > this.ipk(c, t);
+  peakReached(ctx: Ctx, time: number) {
+    const nodes = this.n, highSideCurrent = this.hs.value(time) / this.pv.ron * (nv(ctx, nodes[0]) - nv(ctx, nodes[1]));
+    return time >= this.tTick + 1e-7 && highSideCurrent > this.ipk(ctx, time);
   }
   /** the clock, peak-current and max-duty transitions of the switching form */
-  switching(c: Ctx, t: number): boolean {
-    const eps = 1e-15 + 1e-12 * Math.abs(t);
+  switching(ctx: Ctx, time: number): boolean {
+    const eps = 1e-15 + 1e-12 * Math.abs(time);
     if (!this.enOn) {
-      const ch = this.hsOn || this.ls.target > 0.5;
-      this.hsOn = false; this.hs.go(t, 0); this.ls.go(t, 0);
-      return ch;
+      const changed = this.hsOn || this.ls.target > 0.5;
+      this.hsOn = false; this.hs.go(time, 0); this.ls.go(time, 0);
+      return changed;
     }
-    let ch = false;
-    if (t >= this.tNext - eps) {
-      this.tTick = Math.max(this.tNext, t - this.tPer);
+    let changed = false;
+    if (time >= this.tNext - eps) {
+      this.tTick = Math.max(this.tNext, time - this.tPer);
       this.tNext = this.tTick + this.tPer;
-      if (this.ipk(c, t) > 1e-3 * this.pv.ilim) {
+      if (this.ipk(ctx, time) > 1e-3 * this.pv.ilim) {
         this.hsOn = true;
-        this.ls.go(t, 0);
-        this.hs.goDelayed(t, this.sync ? this.dt : 0, 1);
+        this.ls.go(time, 0);
+        this.hs.goDelayed(time, this.sync ? this.dt : 0, 1);
       }
-      ch = true;
-    } else if (this.hsOn && (t >= this.tTick + this.pv.dmax * this.tPer - eps || this.peakReached(c, t))) {
+      changed = true;
+    } else if (this.hsOn && (time >= this.tTick + this.pv.dmax * this.tPer - eps || this.peakReached(ctx, time))) {
       this.hsOn = false;
-      this.hs.go(t, 0);
-      if (this.sync) this.ls.goDelayed(t, this.dt, 1);
-      ch = true;
+      this.hs.go(time, 0);
+      if (this.sync) this.ls.goDelayed(time, this.dt, 1);
+      changed = true;
     }
-    return ch;
+    return changed;
   }
-  stampA(c: Ctx) {
+  stampA(ctx: Ctx) {
     if (!this.ok) return;
-    const n = this.n, d = this.dnode;
-    if (this.hasBst) stG(c, n[5], n[1], 1e-6);
-    stG(c, n[4], n[0], 1e-6);
+    const nodes = this.n, integratorNode = this.dnode;
+    if (this.hasBst) stG(ctx, nodes[5], nodes[1], 1e-6);
+    stG(ctx, nodes[4], nodes[0], 1e-6);
     // duty integrator: tau dC/dt = vref - V(FB) (k = 1), a 1 nS leak, discharged while disabled
-    const r = row(d);
-    at(c, r, r, 1e-9 + ag0(c) * this.tau() + (this.enOn ? 0 : 1));
-    at(c, r, row(n[3]), 1); at(c, r, row(n[2]), -1);
+    const integratorRow = row(integratorNode);
+    at(ctx, integratorRow, integratorRow, 1e-9 + ag0(ctx) * this.tau() + (this.enOn ? 0 : 1));
+    at(ctx, integratorRow, row(nodes[3]), 1); at(ctx, integratorRow, row(nodes[2]), -1);
   }
-  stampZ(c: Ctx) {
+  stampZ(ctx: Ctx) {
     if (!this.ok) return;
-    const r = row(this.dnode);
-    c.z[r] += this.vrefAt(c.t) - qhist(c, this.q1, this.q2, this.c1);
+    const integratorRow = row(this.dnode);
+    ctx.z[integratorRow] += this.vrefAt(ctx.t) - qhist(ctx, this.q1, this.q2, this.c1);
   }
-  fdPoint(c: Ctx) {
-    const nd = this.nodes(), v = this.fdV;
-    for (let k = 0; k < 5; k++) v[k] = nv(c, nd[k]);
-    this.fd.apply(v);
+  fdPoint(ctx: Ctx) {
+    const nodes = this.nodes(), voltages = this.fdV;
+    for (let index = 0; index < 5; index++) voltages[index] = nv(ctx, nodes[index]);
+    this.fd.apply(voltages);
     return this.fd.limited;
   }
-  limitLoad(c: Ctx, _pred: boolean) {
+  limitLoad(ctx: Ctx, _pred: boolean) {
     if (!this.ok) return false;
-    const lim = this.fdPoint(c);
+    const limited = this.fdPoint(ctx);
     this.fdFresh = true;
-    return lim;
+    return limited;
   }
-  stampNL(c: Ctx) {
+  stampNL(ctx: Ctx) {
     if (!this.ok) return;
     // the iterations without a limiting pass first (the DC solve's first) limit here
-    if (!this.fdFresh) this.fdPoint(c);
+    if (!this.fdFresh) this.fdPoint(ctx);
     this.fdFresh = false;
-    const p = this.pv, t = c.t;
-    if (this.ripple && !c.dc) {
-      const sh = this.hs.value(t), sl = this.ls.value(t), rl = this.ronLs, sy = this.sync;
-      fdStamp(c, this.nodes(), this.fdV, (v, i) => buckSwI(p, rl, sy, sh, sl, v, i));
+    const params = this.pv, time = ctx.t;
+    if (this.ripple && !ctx.dc) {
+      const highSideOn = this.hs.value(time), lowSideOn = this.ls.value(time), ronLowSide = this.ronLs, isSync = this.sync;
+      fdStamp(ctx, this.nodes(), this.fdV, (voltages, currents) => buckSwI(params, ronLowSide, isSync, highSideOn, lowSideOn, voltages, currents));
     } else {
-      const en = this.enE.value(t), vr = this.vrefAt(t);
-      fdStamp(c, this.nodes(), this.fdV, (v, i) => buckI(p, en, vr, v, i));
+      const enableGate = this.enE.value(time), vrefVoltage = this.vrefAt(time);
+      fdStamp(ctx, this.nodes(), this.fdV, (voltages, currents) => buckI(params, enableGate, vrefVoltage, voltages, currents));
     }
-    const n = this.n;
+    const nodes = this.n;
     if (this.hasPg) {
-      const good = nv(c, n[3]) - nv(c, n[2]) > 0.92 * this.vref && this.enOn;
-      stG(c, n[6], n[2], good ? 1e-9 : 1 / 50);
+      const isGood = nv(ctx, nodes[3]) - nv(ctx, nodes[2]) > 0.92 * this.vref && this.enOn;
+      stG(ctx, nodes[6], nodes[2], isGood ? 1e-9 : 1 / 50);
     }
-    const v = nv(c, n[0]) - nv(c, n[2]), th = Math.tanh(v / 0.2), gq = this.iq * (1 - th * th) / 0.2;
-    stG(c, n[0], n[2], gq); stI(c, n[0], n[2], this.iq * th - gq * v);
+    const supplyVolt = nv(ctx, nodes[0]) - nv(ctx, nodes[2]), tanhV = Math.tanh(supplyVolt / 0.2), gSupply = this.iq * (1 - tanhV * tanhV) / 0.2;
+    stG(ctx, nodes[0], nodes[2], gSupply); stI(ctx, nodes[0], nodes[2], this.iq * tanhV - gSupply * supplyVolt);
   }
-  event(c: Ctx) {
-    if (!this.ok || c.dc) return false;
-    return (nv(c, this.n[4]) - nv(c, this.n[2]) > this.venOn) !== this.enOn || (this.ripple && this.hsOn && this.peakReached(c, c.t));
+  event(ctx: Ctx) {
+    if (!this.ok || ctx.dc) return false;
+    return (nv(ctx, this.n[4]) - nv(ctx, this.n[2]) > this.venOn) !== this.enOn || (this.ripple && this.hsOn && this.peakReached(ctx, ctx.t));
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     if (!this.ok) return;
-    const t = c.t;
-    this.tAcc = t;
-    this.tran = !c.dc;
+    const time = ctx.t;
+    this.tAcc = time;
+    this.tran = !ctx.dc;
     // the integrator's history (LoadCtx::integrate's state at the accepted point)
-    const f = this.tau() * nv(c, this.dnode);
-    if (c.dc) { this.q1 = f; this.q2 = f; this.c1 = 0; }
-    else { this.c1 = ag0(c) * f + qhist(c, this.q1, this.q2, this.c1); this.q2 = this.q1; this.q1 = f; }
-    const en = nv(c, this.n[4]) - nv(c, this.n[2]) > this.venOn;
-    let ch = false;
-    if (this.ripple && !c.dc && en === this.enOn) ch = this.switching(c, t);
+    const integratorCharge = this.tau() * nv(ctx, this.dnode);
+    if (ctx.dc) { this.q1 = integratorCharge; this.q2 = integratorCharge; this.c1 = 0; }
+    else { this.c1 = ag0(ctx) * integratorCharge + qhist(ctx, this.q1, this.q2, this.c1); this.q2 = this.q1; this.q1 = integratorCharge; }
+    const enabled = nv(ctx, this.n[4]) - nv(ctx, this.n[2]) > this.venOn;
+    let changed = false;
+    if (this.ripple && !ctx.dc && enabled === this.enOn) changed = this.switching(ctx, time);
     else {
       // the operating point is the averaged steady state: switching starts at t = 0
-      if (this.ripple && c.dc) this.tNext = t;
-      if (en !== this.enOn) {
-        this.enOn = en;
+      if (this.ripple && ctx.dc) this.tNext = time;
+      if (enabled !== this.enOn) {
+        this.enOn = enabled;
         // enabled at the operating point: soft start already over
-        this.tEn = c.dc ? t - this.ss : t;
-        const v = en ? 1 : 0;
-        if (c.dc) this.enE = new Edge(v, 1e-6); else this.enE.go(t, v);
-        ch = true;
+        this.tEn = ctx.dc ? time - this.ss : time;
+        const level = enabled ? 1 : 0;
+        if (ctx.dc) this.enE = new Edge(level, 1e-6); else this.enE.go(time, level);
+        changed = true;
       }
     }
-    if (ch) this.changed = true;
-    this.pins(c);
+    if (changed) this.changed = true;
+    this.pins(ctx);
   }
-  lte(c: Ctx, o: LteRec) {
+  lte(ctx: Ctx, o: LteRec) {
     if (!this.ok) return;
-    const f = this.tau() * nv(c, this.dnode);
-    recState(c, o, c.dc ? this.q1 : f, ag0(c) * f + qhist(c, this.q1, this.q2, this.c1));
+    const integratorCharge = this.tau() * nv(ctx, this.dnode);
+    recState(ctx, o, ctx.dc ? this.q1 : integratorCharge, ag0(ctx) * integratorCharge + qhist(ctx, this.q1, this.q2, this.c1));
   }
-  pins(c: Ctx) {
-    const n = this.n, out = n.map(() => 0), v = this.nodes().map(k => nv(c, k)), i = [0, 0, 0, 0, 0], t = this.tAcc;
-    if (this.ripple && this.tran) buckSwI(this.pv, this.ronLs, this.sync, this.hs.value(t), this.ls.value(t), v, i);
-    else buckI(this.pv, this.enE.value(t), this.vrefAt(t), v, i);
-    out[0] += i[0]; out[1] += i[1]; out[2] += i[2];
-    const iq = this.iq * Math.tanh((nv(c, n[0]) - nv(c, n[2])) / 0.2);
-    out[0] += iq; out[2] -= iq;
-    if (this.hasBst) { const ib = (nv(c, n[5]) - nv(c, n[1])) * 1e-6; out[5] += ib; out[1] -= ib; }
-    const ie = (nv(c, n[4]) - nv(c, n[0])) * 1e-6;
-    out[4] += ie; out[0] -= ie;
+  pins(ctx: Ctx) {
+    const nodes = this.n, pinCurrents = nodes.map(() => 0), blockVoltages = this.nodes().map(node => nv(ctx, node)), blockCurrents = [0, 0, 0, 0, 0], time = this.tAcc;
+    if (this.ripple && this.tran) buckSwI(this.pv, this.ronLs, this.sync, this.hs.value(time), this.ls.value(time), blockVoltages, blockCurrents);
+    else buckI(this.pv, this.enE.value(time), this.vrefAt(time), blockVoltages, blockCurrents);
+    pinCurrents[0] += blockCurrents[0]; pinCurrents[1] += blockCurrents[1]; pinCurrents[2] += blockCurrents[2];
+    const quiescentCurrent = this.iq * Math.tanh((nv(ctx, nodes[0]) - nv(ctx, nodes[2])) / 0.2);
+    pinCurrents[0] += quiescentCurrent; pinCurrents[2] -= quiescentCurrent;
+    if (this.hasBst) { const bstCurrent = (nv(ctx, nodes[5]) - nv(ctx, nodes[1])) * 1e-6; pinCurrents[5] += bstCurrent; pinCurrents[1] -= bstCurrent; }
+    const enCurrent = (nv(ctx, nodes[4]) - nv(ctx, nodes[0])) * 1e-6;
+    pinCurrents[4] += enCurrent; pinCurrents[0] -= enCurrent;
     if (this.hasPg) {
-      const good = nv(c, n[3]) - nv(c, n[2]) > 0.92 * this.vref && this.enOn;
-      const ip = (nv(c, n[6]) - nv(c, n[2])) * (good ? 1e-9 : 1 / 50);
-      out[6] += ip; out[2] -= ip;
+      const isGood = nv(ctx, nodes[3]) - nv(ctx, nodes[2]) > 0.92 * this.vref && this.enOn;
+      const pgCurrent = (nv(ctx, nodes[6]) - nv(ctx, nodes[2])) * (isGood ? 1e-9 : 1 / 50);
+      pinCurrents[6] += pgCurrent; pinCurrents[2] -= pgCurrent;
     }
-    this.pinI = out;
-    this.duty = buckCore(this.pv, 1, this.vrefAt(t), v)[1];
+    this.pinI = pinCurrents;
+    this.duty = buckCore(this.pv, 1, this.vrefAt(time), blockVoltages)[1];
   }
   duty = 0;
-  nextBreakpoint(t: number) {
+  nextBreakpoint(time: number) {
     if (!this.ok) return Infinity;
-    const s = this.tEn + this.ss;
-    let b = this.enOn && s > t ? s : Infinity;
-    b = Math.min(b, this.enE.nextBreakpoint(t));
+    const softStartEnd = this.tEn + this.ss;
+    let next = this.enOn && softStartEnd > time ? softStartEnd : Infinity;
+    next = Math.min(next, this.enE.nextBreakpoint(time));
     if (this.ripple) {
-      b = Math.min(b, this.hs.nextBreakpoint(t), this.ls.nextBreakpoint(t));
-      if (this.enOn) for (const x of [this.tNext, this.tTick + this.pv.dmax * this.tPer, this.tTick + 1e-7]) if (x > t + 1e-15) b = Math.min(b, x);
+      next = Math.min(next, this.hs.nextBreakpoint(time), this.ls.nextBreakpoint(time));
+      if (this.enOn) for (const eventTime of [this.tNext, this.tTick + this.pv.dmax * this.tPer, this.tTick + 1e-7]) if (eventTime > time + 1e-15) next = Math.min(next, eventTime);
     }
-    return b;
+    return next;
   }
   /** power.rs save: a topology edit must not soft-start the converter again */
   save() {
     if (!this.ok) return null;
-    const e = (x: Edge) => [x.from, x.target, x.t0];
-    return [this.enOn ? 1 : 0, this.tEn, this.tTick, this.tNext, this.hsOn ? 1 : 0, this.tran ? 1 : 0, ...e(this.enE), ...e(this.hs), ...e(this.ls)];
+    const edgeState = (edge: Edge) => [edge.from, edge.target, edge.t0];
+    return [this.enOn ? 1 : 0, this.tEn, this.tTick, this.tNext, this.hsOn ? 1 : 0, this.tran ? 1 : 0, ...edgeState(this.enE), ...edgeState(this.hs), ...edgeState(this.ls)];
   }
-  restore(s: any) {
-    if (!this.ok || !Array.isArray(s) || s.length < 15) return;
-    this.enOn = s[0] !== 0; this.tEn = s[1]; this.tTick = s[2]; this.tNext = s[3]; this.hsOn = s[4] !== 0; this.tran = s[5] !== 0;
-    const r = (x: Edge, k: number) => { const y = new Edge(0, x.tr); y.from = s[k]; y.target = s[k + 1]; y.t0 = s[k + 2]; return y; };
-    this.enE = r(this.enE, 6); this.hs = r(this.hs, 9); this.ls = r(this.ls, 12);
+  restore(state: any) {
+    if (!this.ok || !Array.isArray(state) || state.length < 15) return;
+    this.enOn = state[0] !== 0; this.tEn = state[1]; this.tTick = state[2]; this.tNext = state[3]; this.hsOn = state[4] !== 0; this.tran = state[5] !== 0;
+    const rebuildEdge = (edge: Edge, offset: number) => { const rebuilt = new Edge(0, edge.tr); rebuilt.from = state[offset]; rebuilt.target = state[offset + 1]; rebuilt.t0 = state[offset + 2]; return rebuilt; };
+    this.enE = rebuildEdge(this.enE, 6); this.hs = rebuildEdge(this.hs, 9); this.ls = rebuildEdge(this.ls, 12);
   }
   extra() { return this.ok ? { duty: this.duty } : null; }
 }
@@ -260,6 +260,6 @@ export const DISCRETE = ['buckic'];
 /** power.rs dc_info: every pin but PG in one group (BST has its 1 MOhm to SW) */
 export function dcGroups(part: BscPart): number[][] | null {
   if (part.type !== 'buckic') return null;
-  const n = Math.min(part.pins.length, part.variant === 'sync' ? 7 : 6);
-  return [Array.from({ length: n }, (_, k) => k).filter(k => k !== 6)];
+  const pinCount = Math.min(part.pins.length, part.variant === 'sync' ? 7 : 6);
+  return [Array.from({ length: pinCount }, (_, index) => index).filter(index => index !== 6)];
 }

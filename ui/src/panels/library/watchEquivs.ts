@@ -91,7 +91,7 @@ function withEquivs(d: BscDoc, lookup: (id: string) => EquivRec | undefined): Bs
 const staleChecked = new Set<number>();
 const hasStored = (d: BscDoc): boolean => d.parts.some(p => p.type === 'subckt' && typeof p.p?.modelId === 'string' && p.p?.equiv != null) || subDocs(d).some(hasStored);
 
-async function reportStale(r: BscDoc, tab: number) {
+async function reportStale(_r: BscDoc, tab: number) {
   const [all, aliases] = await Promise.all([ensureAllEquivs(), loadAliases()]);
   // not every kind could be read (no catalog here, or a file that failed): a part of a missing kind would read as dropped,
   // so no verdict, and the next change asks again

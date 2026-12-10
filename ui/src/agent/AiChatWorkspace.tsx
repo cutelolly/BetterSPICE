@@ -16,7 +16,7 @@ import {
 import { MarkdownText } from './MarkdownText';
 import {
   activeChat, activeChatId, appendChatMessage, chatSessions, clearChat, closeChat, createChat,
-  favoriteSkills, patchChatMessage, renameChat, sessionUsage, skills, type AiSkill, type ChatMessage, type ChatSession,
+  favoriteSkills, patchChatMessage, renameChat, sessionUsage, type AiSkill, type ChatMessage, type ChatSession,
 } from './skills';
 import { promptContext, runSkillAction, type SkillActionOutcome } from './skillActions';
 import { SkillGlyph, SkillManager } from './SkillManager';

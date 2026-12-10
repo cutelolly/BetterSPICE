@@ -10,84 +10,86 @@ import { ladderSketch } from '../lib/sketch';
 import { defaultsTau } from '../adv/tau/data';
 import { tr, trf } from '@/i18n/tr';
 
-const isRL = (s: CalcState) => s.c.tab === 'RL';
+const isRlCircuit = (state: CalcState) => state.c.tab === 'RL';
 
-export function tauSolve(s: CalcState) {
-  const v = { ...s.v };
-  const solve = s.solve ?? 't';
-  if (isRL(s)) {
-    if (solve === 't') v.t = v.l / v.r; else if (solve === 'r') v.r = v.l / v.t; else v.l = v.t * v.r;
+export function solveTimeConstant(state: CalcState) {
+  const values = { ...state.v };
+  const solveMode = state.solve ?? 't';
+  if (isRlCircuit(state)) {
+    if (solveMode === 't') values.t = values.l / values.r; else if (solveMode === 'r') values.r = values.l / values.t; else values.l = values.t * values.r;
   } else {
-    if (solve === 't') v.t = v.r * v.c; else if (solve === 'r') v.r = v.t / v.c; else v.c = v.t / v.r;
+    if (solveMode === 't') values.t = values.r * values.c; else if (solveMode === 'r') values.r = values.t / values.c; else values.c = values.t / values.r;
   }
-  const tau = v.t, p = Math.min(99.9999, Math.max(0.0001, v.pct)) / 100;
-  return { v, tau, tp: -tau * Math.log(1 - p), rise: tau * Math.log(9), settle: tau * Math.log(50), p };
+  const timeConstant = values.t, targetFraction = Math.min(99.9999, Math.max(0.0001, values.pct)) / 100;
+  return { v: values, tau: timeConstant, tp: -timeConstant * Math.log(1 - targetFraction), rise: timeConstant * Math.log(9), settle: timeConstant * Math.log(50), p: targetFraction };
 }
+/** @deprecated Use solveTimeConstant. */
+export const tauSolve = solveTimeConstant;
 
-function solve(s: CalcState): Solved {
-  const x = tauSolve(s);
+function solve(state: CalcState): Solved {
+  const advancedFieldValue = solveTimeConstant(state);
   return {
-    v: x.v,
+    v: advancedFieldValue.v,
     outputs: [
-      { label: 'Time constant', value: x.tau, unit: 's', accent: true },
-      { label: trf('Time to {pct} %', { pct: +(x.p * 100).toPrecision(4) }), value: x.tp, unit: 's' },
-      { label: 'Rise time 10 to 90 %', value: x.rise, unit: 's' },
-      { label: 'Settling to 2 %', value: x.settle, unit: 's' },
+      { label: 'Time constant', value: advancedFieldValue.tau, unit: 's', accent: true },
+      { label: trf('Time to {pct} %', { pct: +(advancedFieldValue.p * 100).toPrecision(4) }), value: advancedFieldValue.tp, unit: 's' },
+      { label: 'Rise time 10 to 90 %', value: advancedFieldValue.rise, unit: 's' },
+      { label: 'Settling to 2 %', value: advancedFieldValue.settle, unit: 's' },
     ],
-    notes: [trf('After one τ the {what} is at 63.2 % of the step, after 5 τ at 99.3 %.', { what: tr(isRL(s) ? 'current' : 'capacitor voltage') })],
-    extra: x,
+    notes: [trf('After one τ the {what} is at 63.2 % of the step, after 5 τ at 99.3 %.', { what: tr(isRlCircuit(state) ? 'current' : 'capacitor voltage') })],
+    extra: advancedFieldValue,
   };
 }
 
-function els(s: CalcState, v: Record<string, number>): El[] {
-  return isRL(s) ? [{ at: 'series', t: 'L', v: +v.l.toPrecision(6), id: 'L1' }, { at: 'shunt', t: 'R', v: +v.r.toPrecision(6), id: 'R1' }]
-    : [{ at: 'series', t: 'R', v: +v.r.toPrecision(6), id: 'R1' }, { at: 'shunt', t: 'C', v: +v.c.toPrecision(6), id: 'C1' }];
+function els(state: CalcState, values: Record<string, number>): El[] {
+  return isRlCircuit(state) ? [{ at: 'series', t: 'L', v: +values.l.toPrecision(6), id: 'L1' }, { at: 'shunt', t: 'R', v: +values.r.toPrecision(6), id: 'R1' }]
+    : [{ at: 'series', t: 'R', v: +values.r.toPrecision(6), id: 'R1' }, { at: 'shunt', t: 'C', v: +values.c.toPrecision(6), id: 'C1' }];
 }
 
-function visuals(s: CalcState, r: Solved): Visual[] {
-  const x = r.extra as ReturnType<typeof tauSolve>;
-  if (!(x.tau > 0) || !isFinite(x.tau)) return [];
+function visuals(state: CalcState, solved: Solved): Visual[] {
+  const advancedFieldValue = solved.extra as ReturnType<typeof solveTimeConstant>;
+  if (!(advancedFieldValue.tau > 0) || !isFinite(advancedFieldValue.tau)) return [];
   const pts: [number, number][] = [];
-  for (let i = 0; i <= 200; i++) { const t = 6 * x.tau * i / 200; pts.push([t, 100 * (1 - Math.exp(-t / x.tau))]); }
+  for (let pointIndex = 0; pointIndex <= 200; pointIndex++) { const sampleTime = 6 * advancedFieldValue.tau * pointIndex / 200; pts.push([sampleTime, 100 * (1 - Math.exp(-sampleTime / advancedFieldValue.tau))]); }
   return [
-    { kind: 'schematic', title: 'Circuit', ...ladderSketch(els(s, x.v), { source: { kind: 'step', label: 'V1', value: `step ${eng(x.v.vs, 'V')}` } }) },
+    { kind: 'schematic', title: 'Circuit', ...ladderSketch(els(state, advancedFieldValue.v), { source: { kind: 'step', label: 'V1', value: `step ${eng(advancedFieldValue.v.vs, 'V')}` } }) },
     {
-      kind: 'xy', title: isRL(s) ? 'Current, % of the final value' : 'Charge curve, % of the step', xLabel: 'Time (s)', yLabel: '%',
-      series: [{ name: isRL(s) ? 'I(L)' : 'V(C)', pts, color: 'var(--accent)' }],
-      markers: [{ x: x.tau, y: 63.2, label: `τ ${eng(x.tau, 's')}` }, { x: x.tp, y: x.p * 100, label: `${+(x.p * 100).toPrecision(3)} % at ${eng(x.tp, 's')}` }],
+      kind: 'xy', title: isRlCircuit(state) ? 'Current, % of the final value' : 'Charge curve, % of the step', xLabel: 'Time (s)', yLabel: '%',
+      series: [{ name: isRlCircuit(state) ? 'I(L)' : 'V(C)', pts, color: 'var(--accent)' }],
+      markers: [{ x: advancedFieldValue.tau, y: 63.2, label: `τ ${eng(advancedFieldValue.tau, 's')}` }, { x: advancedFieldValue.tp, y: advancedFieldValue.p * 100, label: `${+(advancedFieldValue.p * 100).toPrecision(3)} % at ${eng(advancedFieldValue.tp, 's')}` }],
     },
   ];
 }
 
-function placeOps(s: CalcState, r: Solved, ctx: CalcContext): Op[] {
-  const x = r.extra as ReturnType<typeof tauSolve>;
+function placeOps(state: CalcState, solved: Solved, context: CalcContext): Op[] {
+  const advancedFieldValue = solved.extra as ReturnType<typeof solveTimeConstant>;
   // one step at t = 0 that stays high for the whole run (a period of 1000 τ)
-  const T = +(1000 * x.tau).toPrecision(4);
-  return ladderOps({ source: { id: 'V1', type: 'vpulse', p: { v1: 0, v2: x.v.vs, delay: 0, rise: +(x.tau * 1e-4).toPrecision(3), fall: +(x.tau * 1e-4).toPrecision(3), width: T / 2, period: T } }, els: els(s, x.v) }, ctx.placeAt);
+  const pulsePeriod = +(1000 * advancedFieldValue.tau).toPrecision(4);
+  return ladderOps({ source: { id: 'V1', type: 'vpulse', p: { v1: 0, v2: advancedFieldValue.v.vs, delay: 0, rise: +(advancedFieldValue.tau * 1e-4).toPrecision(3), fall: +(advancedFieldValue.tau * 1e-4).toPrecision(3), width: pulsePeriod / 2, period: pulsePeriod } }, els: els(state, advancedFieldValue.v) }, context.placeAt);
 }
 const actions: CalcAction[] = [
   {
     id: 'tran', label: 'Place and run transient', primary: true, ops: placeOps,
-    open: (_s, r) => {
-      const x = r.extra as ReturnType<typeof tauSolve>;
+    open: (_state, solved) => {
+      const advancedFieldValue = solved.extra as ReturnType<typeof solveTimeConstant>;
       return {
         view: 'split',
-        analysis: { kind: 'tran', args: { stop: +(10 * x.tau).toPrecision(4), maxStep: +(x.tau / 200).toPrecision(4) } },
+        analysis: { kind: 'tran', args: { stop: +(10 * advancedFieldValue.tau).toPrecision(4), maxStep: +(advancedFieldValue.tau / 200).toPrecision(4) } },
         measurements: [
-          { name: 'Rise time 10 to 90 %', kind: 'rise', signal: 'V(OUT)', min: +(x.rise * 0.99).toPrecision(6), max: +(x.rise * 1.01).toPrecision(6) },
-          { name: 'Settling to 2 %', kind: 'settling', signal: 'V(OUT)', args: { band: 0.02 }, min: +(x.settle * 0.99).toPrecision(6), max: +(x.settle * 1.01).toPrecision(6) },
+          { name: 'Rise time 10 to 90 %', kind: 'rise', signal: 'V(OUT)', min: +(advancedFieldValue.rise * 0.99).toPrecision(6), max: +(advancedFieldValue.rise * 1.01).toPrecision(6) },
+          { name: 'Settling to 2 %', kind: 'settling', signal: 'V(OUT)', args: { band: 0.02 }, min: +(advancedFieldValue.settle * 0.99).toPrecision(6), max: +(advancedFieldValue.settle * 1.01).toPrecision(6) },
         ],
-        note: trf('Placed the step and the {parts}, then ran a transient of 10 τ. The rise and settling times are checked against τ = {tau}.', { parts: tr(isRL(_s) ? 'L and R' : 'R and C'), tau: eng(x.tau, 's') }),
+        note: trf('Placed the step and the {parts}, then ran a transient of 10 τ. The rise and settling times are checked against τ = {tau}.', { parts: tr(isRlCircuit(_state) ? 'L and R' : 'R and C'), tau: eng(advancedFieldValue.tau, 's') }),
       };
     },
   },
   { id: 'place', label: 'Place as circuit', ops: placeOps, open: { view: 'schematic', note: 'Placed the step source and the time constant with probes IN and OUT.' } },
   {
-    id: 'apply', label: (s, ctx) => { const a = ctx.selection.find(p => p.type === 'res'), b = ctx.selection.find(p => p.type === (isRL(s) ? 'ind' : 'cap')); return a && b ? trf('Apply to selected parts ({ids})', { ids: `${a.id}, ${b.id}` }) : tr('Apply to selected parts'); },
-    when: (s, ctx) => ctx.selection.some(p => p.type === 'res') && ctx.selection.some(p => p.type === (isRL(s) ? 'ind' : 'cap')),
-    ops: (s, r, ctx) => {
-      const a = ctx.selection.find(p => p.type === 'res')!, b = ctx.selection.find(p => p.type === (isRL(s) ? 'ind' : 'cap'))!;
-      return [{ op: 'set', id: a.id, key: 'r', value: +r.v.r.toPrecision(6) }, { op: 'set', id: b.id, key: isRL(s) ? 'l' : 'c', value: +(isRL(s) ? r.v.l : r.v.c).toPrecision(6) }];
+    id: 'apply', label: (state, context) => { const selectedResistor = context.selection.find(candidatePart => candidatePart.type === 'res'), selectedReactivePart = context.selection.find(p => p.type === (isRlCircuit(state) ? 'ind' : 'cap')); return selectedResistor && selectedReactivePart ? trf('Apply to selected parts ({ids})', { ids: `${selectedResistor.id}, ${selectedReactivePart.id}` }) : tr('Apply to selected parts'); },
+    when: (state, context) => context.selection.some(candidatePart => candidatePart.type === 'res') && context.selection.some(candidatePart => candidatePart.type === (isRlCircuit(state) ? 'ind' : 'cap')),
+    ops: (state, solved, context) => {
+      const selectedResistor = context.selection.find(candidatePart => candidatePart.type === 'res')!, selectedReactivePart = context.selection.find(p => p.type === (isRlCircuit(state) ? 'ind' : 'cap'))!;
+      return [{ op: 'set', id: selectedResistor.id, key: 'r', value: +solved.v.r.toPrecision(6) }, { op: 'set', id: selectedReactivePart.id, key: isRlCircuit(state) ? 'l' : 'c', value: +(isRlCircuit(state) ? solved.v.l : solved.v.c).toPrecision(6) }];
     },
   },
 ];
@@ -100,18 +102,18 @@ const def: CalcDef = {
   choices: [{ key: 'tab', label: 'Circuit', value: 'RC', options: [{ value: 'RC', label: 'RC' }, { value: 'RL', label: 'L / R' }] }],
   fields: [
     { key: 'r', label: 'Resistance', unit: 'Ω', units: [['Ω', 1], ['kΩ', 1e3], ['MΩ', 1e6]], value: 10e3, solvable: true, min: 0, from: 'part:r' },
-    { key: 'c', label: 'Capacitance', unit: 'F', units: [['pF', 1e-12], ['nF', 1e-9], ['µF', 1e-6]], value: 100e-9, solvable: true, min: 0, when: s => !isRL(s), from: 'part:c' },
-    { key: 'l', label: 'Inductance', unit: 'H', units: [['µH', 1e-6], ['mH', 1e-3], ['H', 1]], value: 10e-3, solvable: true, min: 0, when: isRL, from: 'part:l' },
+    { key: 'c', label: 'Capacitance', unit: 'F', units: [['pF', 1e-12], ['nF', 1e-9], ['µF', 1e-6]], value: 100e-9, solvable: true, min: 0, when: state => !isRlCircuit(state), from: 'part:c' },
+    { key: 'l', label: 'Inductance', unit: 'H', units: [['µH', 1e-6], ['mH', 1e-3], ['H', 1]], value: 10e-3, solvable: true, min: 0, when: isRlCircuit, from: 'part:l' },
     { key: 't', label: 'Time constant', unit: 's', units: [['ns', 1e-9], ['µs', 1e-6], ['ms', 1e-3], ['s', 1]], value: 1e-3, solvable: true, min: 0 },
     { key: 'pct', label: 'Time to reach', unit: '%', value: 90, min: 0, max: 100 },
     { key: 'vs', label: 'Step', unit: 'V', value: 5, min: 0 },
   ],
   solveDefault: 't',
   solve, visuals, actions,
-  formulas: s => ({
-    title: isRL(s) ? 'L / R step response' : 'RC step response',
+  formulas: state => ({
+    title: isRlCircuit(state) ? 'L / R step response' : 'RC step response',
     items: [
-      isRL(s) ? { lhs: 'τ', num: 'L', den: 'R' } : { lhs: 'τ', num: 'RC' },
+      isRlCircuit(state) ? { lhs: 'τ', num: 'L', den: 'R' } : { lhs: 'τ', num: 'RC' },
       { text: 'v(t) = V (1 − e<sup>−t/τ</sup>)' },
       { lhs: 't<sub>p</sub>', num: '−τ ln(1 − p)' },
       { lhs: 't<sub>r</sub>', num: 'τ ln 9' },
@@ -121,19 +123,19 @@ const def: CalcDef = {
     load: () => import('../adv/tau/view'),
     defaults: defaultsTau,
     links: [
-      { simple: 'r', adv: 'p.r', toAdv: (x, s) => (isRL(s) ? NaN : x) }, { simple: 'r', adv: 'l.dcr', toAdv: (x, s) => (isRL(s) ? x : NaN) },
+      { simple: 'r', adv: 'p.r', toAdv: (advancedFieldValue, state) => (isRlCircuit(state) ? NaN : advancedFieldValue) }, { simple: 'r', adv: 'l.dcr', toAdv: (advancedFieldValue, state) => (isRlCircuit(state) ? advancedFieldValue : NaN) },
       { simple: 'c', adv: 'p.c' }, { simple: 'l', adv: 'l.l' }, { simple: 'pct', adv: 'd.pct' },
-      { simple: 'vs', adv: 'd.v1', toAdv: (x, s) => (isRL(s) ? NaN : x) }, { simple: 'vs', adv: 'l.vs', toAdv: (x, s) => (isRL(s) ? x : NaN) },
+      { simple: 'vs', adv: 'd.v1', toAdv: (advancedFieldValue, state) => (isRlCircuit(state) ? NaN : advancedFieldValue) }, { simple: 'vs', adv: 'l.vs', toAdv: (advancedFieldValue, state) => (isRlCircuit(state) ? advancedFieldValue : NaN) },
     ],
     choiceLinks: [{ simple: 'tab', adv: 'head.ckt', map: { RC: 'RC', RL: 'RL' } }],
   },
   related: ['filter', 'reactance', 'lc', 'divider'],
   source: 'First-order step response (any circuit theory text). The placed check measures the 10 to 90 % rise (τ ln 9) and the 2 % settling time (τ ln 50).',
   suggest: (sel): CalcSuggestion | null => {
-    const R = sel.find(p => p.type === 'res'), C = sel.find(p => p.type === 'cap'), L = sel.find(p => p.type === 'ind');
-    const r = +R?.p?.r, c = +C?.p?.c, l = +L?.p?.l;
-    if (R && C && r > 0 && c > 0) return { why: trf('{r} and {c}: τ = {tau}', { r: R.id, c: C.id, tau: eng(r * c, 's') }), v: { r, c }, c: { tab: 'RC' }, solve: 't', parts: [R.id, C.id] };
-    if (R && L && r > 0 && l > 0) return { why: `${R.id} and ${L.id}: τ = ${eng(l / r, 's')}`, v: { r, l }, c: { tab: 'RL' }, solve: 't', parts: [R.id, L.id] };
+    const selectedResistor = sel.find(part => part.type === 'res'), selectedCapacitor = sel.find(part => part.type === 'cap'), selectedInductor = sel.find(part => part.type === 'ind');
+    const resistance = +selectedResistor?.p?.resistance, capacitance = +selectedCapacitor?.p?.capacitance, inductance = +selectedInductor?.p?.inductance;
+    if (selectedResistor && selectedCapacitor && resistance > 0 && capacitance > 0) return { why: trf('{r} and {c}: τ = {tau}', { r: selectedResistor.id, c: selectedCapacitor.id, tau: eng(resistance * capacitance, 's') }), v: { r: resistance, c: capacitance }, c: { tab: 'RC' }, solve: 't', parts: [selectedResistor.id, selectedCapacitor.id] };
+    if (selectedResistor && selectedInductor && resistance > 0 && inductance > 0) return { why: `${selectedResistor.id} and ${selectedInductor.id}: τ = ${eng(inductance / resistance, 's')}`, v: { r: resistance, l: inductance }, c: { tab: 'RL' }, solve: 't', parts: [selectedResistor.id, selectedInductor.id] };
     return null;
   },
 };

@@ -248,6 +248,39 @@ test('op-amp: place the four stages, 0 faults, AC gain within 1 % and bandwidth 
 });
 
 /* ---------- 4. buck and boost ---------- */
+test('buck/boost: analytic waveform ripple matches dense integration without fixed-step error', () => {
+  const denseRipple = (boost, outputCurrent, duty, frequency, minimumCurrent, peakCurrent, capacitance, esr, samples = 200000) => {
+    const period = 1 / frequency, step = period / samples, onTime = duty * period;
+    const capacitorCurrent = time => {
+      const inductorCurrent = boost
+        ? (time < onTime ? 0 : peakCurrent + (minimumCurrent - peakCurrent) * (time - onTime) / (period - onTime))
+        : (time < onTime ? minimumCurrent + (peakCurrent - minimumCurrent) * time / onTime : peakCurrent + (minimumCurrent - peakCurrent) * (time - onTime) / (period - onTime));
+      return inductorCurrent - outputCurrent;
+    };
+    let chargeVoltage = 0, minimumVoltage = Infinity, maximumVoltage = -Infinity;
+    for (let index = 0; index < samples; index++) {
+      const time = (index + 0.5) * step, current = capacitorCurrent(time);
+      chargeVoltage += current * step / capacitance;
+      const voltage = chargeVoltage + esr * current;
+      minimumVoltage = Math.min(minimumVoltage, voltage);
+      maximumVoltage = Math.max(maximumVoltage, voltage);
+    }
+    return maximumVoltage - minimumVoltage;
+  };
+  let checked = 0;
+  for (const boost of [false, true]) for (const duty of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const esr of [0, 0.003, 0.02, 0.08]) {
+    const outputCurrent = 2, averageCurrent = boost ? outputCurrent / (1 - duty) : outputCurrent;
+    const rippleCurrent = averageCurrent * 0.3, minimumCurrent = averageCurrent - rippleCurrent / 2, peakCurrent = averageCurrent + rippleCurrent / 2;
+    const frequency = 500e3, capacitance = 22e-6;
+    const expected = denseRipple(boost, outputCurrent, duty, frequency, minimumCurrent, peakCurrent, capacitance, esr);
+    const actual = buckMod.calculateWaveformRippleVoltage(boost, outputCurrent, duty, frequency, minimumCurrent, peakCurrent, capacitance, esr);
+    assert.ok(Math.abs(actual - expected) <= Math.max(2e-5 * expected, 1e-9), `boost=${boost} d=${duty} esr=${esr}: ${actual} vs ${expected}`);
+    checked++;
+  }
+  assert.equal(checked, 40);
+  assert.ok(Number.isNaN(buckMod.calculateWaveformRippleVoltage(false, 1, 0, 500e3, 0, 1, 1e-6, 0)));
+});
+
 test('buck: TI SLVA477 equations', () => {
   const d = calc('buck');
   // 12 V to 5 V, 2 A, 500 kHz, 30 % ripple (0.6 A): L = Vout (Vin - Vout) / (dIL fs Vin) = 9.72 uH (eq. 5)

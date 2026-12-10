@@ -4,7 +4,7 @@
 import { CATALOG, EDITOR_KEYS } from '@/editor';
 import { allCommands, registerAll, type Command } from '@/shell/commands';
 import { placeOrTurn } from './place';
-import { families, loadTaxonomy, partInfo } from './taxonomy';
+import { families, loadTaxonomy } from './taxonomy';
 
 const norm = (k: string) => {
   const p = k.split('+').map(s => s.trim()); const key = p.pop()!;

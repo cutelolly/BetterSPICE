@@ -77,13 +77,13 @@ export function sourceScale(part: StepPart): { s: number; pulse: boolean } | nul
     period = pos(per) ? per : 1e-5;
     short = pos(w) ? Math.min(w, period - w) : NaN;
   } else {
-    let f = num(p.freq);
-    if (!pos(f)) f = num(p.fsw);
-    if (!pos(f)) f = DEFAULT_FREQ[part.type] ?? NaN;
-    if (!pos(f)) return null;
-    period = 1 / f;
-    const duty = num(p.duty);
-    if ((part.type === 'vsquare' || part.type === 'vfunc' || part.type === 'ifunc') && pos(duty) && duty < 1) short = Math.min(duty, 1 - duty) * period;
+    let frequency = num(p.freq);
+    if (!pos(frequency)) frequency = num(p.fsw);
+    if (!pos(frequency)) frequency = DEFAULT_FREQ[part.type] ?? NaN;
+    if (!pos(frequency)) return null;
+    period = 1 / frequency;
+    const dutyCycle = num(p.duty);
+    if ((part.type === 'vsquare' || part.type === 'vfunc' || part.type === 'ifunc') && pos(dutyCycle) && dutyCycle < 1) short = Math.min(dutyCycle, 1 - dutyCycle) * period;
   }
   if (pos(short) && short < period / 4) return { s: Math.max(2 * short, period / 50), pulse: true };
   return { s: period, pulse: false };

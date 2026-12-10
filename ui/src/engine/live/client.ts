@@ -14,24 +14,24 @@ export class LiveClient {
 
   /** onRestart: the worker failed after start; the client switched to the inline core and the caller must
    *  re-send the engine preference and the document. */
-  constructor(private onMsg: (m: FromCore) => void, private onRestart: () => void, preferWorker = true) {
+  constructor(private onMsg: (message: FromCore) => void, private onRestart: () => void, preferWorker = true) {
     if (preferWorker && typeof Worker !== 'undefined') {
       try {
-        const w = new Worker(new URL('./live.worker.ts', import.meta.url), { type: 'module', name: 'betterspice-live' });
-        w.onmessage = (e: MessageEvent<FromCore>) => { this.alive = true; this.onMsg(e.data); };
-        w.onerror = (e: ErrorEvent) => {
-          console.error('live engine worker failed; running the engine on the UI thread instead:', e.message || e);
-          if (this.worker !== w) return;
-          w.terminate();
+        const worker = new Worker(new URL('./live.worker.ts', import.meta.url), { type: 'module', name: 'betterspice-live' });
+        worker.onmessage = (event: MessageEvent<FromCore>) => { this.alive = true; this.onMsg(event.data); };
+        worker.onerror = (event: ErrorEvent) => {
+          console.error('live engine worker failed; running the engine on the UI thread instead:', event.message || event);
+          if (this.worker !== worker) return;
+          worker.terminate();
           this.worker = null;
           this.startInline();
           this.onRestart();
         };
-        this.worker = w;
+        this.worker = worker;
         this.mode = 'worker';
         return;
-      } catch (e) {
-        console.error('live engine worker could not start; running the engine on the UI thread:', e);
+      } catch (error) {
+        console.error('live engine worker could not start; running the engine on the UI thread:', error);
       }
     }
     this.startInline();
@@ -42,12 +42,12 @@ export class LiveClient {
 
   private startInline() {
     this.mode = 'inline';
-    this.core = import('./core').then(({ LiveCore }) => new LiveCore(m => setTimeout(() => this.onMsg(m), 0)));
+    this.core = import('./core').then(({ LiveCore }) => new LiveCore(message => setTimeout(() => this.onMsg(message), 0)));
   }
 
-  send(m: ToCore, transfer: Transferable[] = []) {
-    if (this.worker) { this.worker.postMessage(m, transfer); return; }
+  send(message: ToCore, transfer: Transferable[] = []) {
+    if (this.worker) { this.worker.postMessage(message, transfer); return; }
     const core = this.core!;
-    this.chain = this.chain.then(async () => (await core).handle(m)).catch(err => console.error('live engine:', err));
+    this.chain = this.chain.then(async () => (await core).handle(message)).catch(error => console.error('live engine:', error));
   }
 }

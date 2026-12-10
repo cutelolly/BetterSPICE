@@ -7,7 +7,7 @@ import { applyOps, setParam, diags, doc, type Part } from '@/shell/adapters';
 import { parseEng } from '@/shell/format';
 import { EngInput } from '@/shell/EngInput';
 import { isRhai } from '@/editor/symbols/ext-pins';
-import { mcuSpecs, boardAlias, blank, type McuRole } from '@/editor/symbols/mcu-code';
+import { mcuSpecs, boardAlias, type McuRole } from '@/editor/symbols/mcu-code';
 import { readoutFrame, partReading, addProbe, addLogicProbe } from '@/state/sim';
 import { tokenize, DEFAULT_CODE, parseScriptPos } from './rhai';
 import { tokenizeMcu, SYNTAX, TEMPLATES, DEFAULT_MCU_CODE, COMPLETIONS, WORD_HELP, CHEAT, type Completion } from './mculang';

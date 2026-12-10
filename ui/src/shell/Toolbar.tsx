@@ -9,7 +9,7 @@ import { stepValues, analysisProgress } from '@/panels/analysis/engineRun';
 import { showPct } from '@/panels/analysis/timeLeft';
 import { stepMode, stepCount } from '@/panels/analysis/stepRuns';
 import { Icon } from './icons';
-import { running, speed, simTime, dt, sim } from './adapters';
+import { running, speed, simTime, dt } from './adapters';
 import { circuitEmpty, EMPTY_RUN } from '@/state/sim';
 import { currentSpeed, setCurrentSpeed, energyView } from '@/editor/signals';
 import { fitCurrentSpeed } from './currentSpeed';

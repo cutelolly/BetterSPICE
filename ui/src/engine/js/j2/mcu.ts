@@ -10,7 +10,7 @@
 // (mcu-gpio.ts). The program debugger (mcu_debug.rs: breakpoints on lines, pause, step, continue and the state of the Code
 // tab) is McuRun.debug; JsEngine.debug and debugHalted give it to engine/mcuDebugCore.ts as the WASM engine does.
 import type { BscPart } from '../../types';
-import { Dev, Edge, nv, stG, stI, type Ctx, type ParamSpec } from '../devices';
+import { Dev, Edge, type Ctx, type ParamSpec } from '../devices';
 import { detectLang, boardAlias } from '../../../editor/symbols/mcu-code';
 import { Base, isSupply, isGround, mcuNames, eng } from './mcu-pins';
 export { eng };
@@ -22,51 +22,51 @@ import type { DevCtor } from './index';
 import type { DbgCmd, DbgState, DbgPin, DbgBus, DbgThread } from '../../mcuDebugTypes';
 
 const VIL = 0.3, VIH = 0.7, STEP_BUDGET = 200000, SPIN = 10000;
-const pnum = (sp: Record<string, any>, k: string, d: number) => { const v = sp[k]; return v === undefined || v === null || v === '' || !isFinite(Number(v)) ? d : Number(v); };
+const pnum = (params: Record<string, any>, key: string, fallback: number) => { const value = params[key]; return value === undefined || value === null || value === '' || !isFinite(Number(value)) ? fallback : Number(value); };
 /** f64::round: half away from zero */
-const rround = (v: number) => (v < 0 ? -Math.round(-v) : Math.round(v));
+const rround = (value: number) => (value < 0 ? -Math.round(-value) : Math.round(value));
 /** v.round() as i64 (saturating, NaN 0) */
-function toI64(v: number): bigint {
-  if (isNaN(v)) return 0n;
-  const r = rround(v);
-  if (r >= 9223372036854775807) return 9223372036854775807n;
-  if (r <= -9223372036854775808) return -9223372036854775808n;
-  return BigInt(r);
+function toI64(value: number): bigint {
+  if (isNaN(value)) return 0n;
+  const rounded = rround(value);
+  if (rounded >= 9223372036854775807) return 9223372036854775807n;
+  if (rounded <= -9223372036854775808) return -9223372036854775808n;
+  return BigInt(rounded);
 }
 /** mcu_run.rs fmt_num: whole numbers as integers, else 4 significant digits (or a 4-decimal text when shorter), else e */
-export function fmtNum(v: number): string {
-  if (isFinite(v) && v === rround(v) && Math.abs(v) < 1e15) return String(Number(toI64(v)));
-  if (isFinite(v)) {
-    const a = Math.abs(v);
-    if (a >= 1e-3 && a < 1e6) {
-      const s = v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
-      const digits = a >= 1000 ? 0 : a >= 100 ? 1 : a >= 10 ? 2 : a >= 1 ? 3 : 4 + Math.floor(-Math.log10(a));
-      let s2 = v.toFixed(Math.min(digits, 9));
-      if (s2.includes('.')) s2 = s2.replace(/0+$/, '').replace(/\.$/, '');
-      return s2.length <= s.length ? s2 : s;
+export function fmtNum(value: number): string {
+  if (isFinite(value) && value === rround(value) && Math.abs(value) < 1e15) return String(Number(toI64(value)));
+  if (isFinite(value)) {
+    const absValue = Math.abs(value);
+    if (absValue >= 1e-3 && absValue < 1e6) {
+      const text = value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+      const digits = absValue >= 1000 ? 0 : absValue >= 100 ? 1 : absValue >= 10 ? 2 : absValue >= 1 ? 3 : 4 + Math.floor(-Math.log10(absValue));
+      let shorterText = value.toFixed(Math.min(digits, 9));
+      if (shorterText.includes('.')) shorterText = shorterText.replace(/0+$/, '').replace(/\.$/, '');
+      return shorterText.length <= text.length ? shorterText : text;
     }
-    return v.toExponential(3).replace('e+', 'e');
+    return value.toExponential(3).replace('e+', 'e');
   }
-  return isNaN(v) ? 'NaN' : v > 0 ? 'inf' : '-inf';
+  return isNaN(value) ? 'NaN' : value > 0 ? 'inf' : '-inf';
 }
 
 // ------------------------------------------------------------------ the debugger's state (mcu_debug.rs Dbg)
 interface Halt { th: number; pc: number; line: number; t: number; bp: boolean }
 interface Dbg { bps: number[]; mode: 'run' | 'next'; halted: Halt | null; skip: [number, number] | null; last: (number | null)[]; asked: string }
-const dbgNeeded = (d: Dbg) => d.bps.length > 0 || d.mode !== 'run' || d.halted !== null;
+const dbgNeeded = (debuggerState: Dbg) => debuggerState.bps.length > 0 || debuggerState.mode !== 'run' || debuggerState.halted !== null;
 /** the instructions that are not statements of their own (the end / else lines of a block) */
-const isControl = (ins: { k: string }) => ins.k === 'jmp' || ins.k === 'back' || ins.k === 'loopBack' || ins.k === 'end';
+const isControl = (instruction: { k: string }) => instruction.k === 'jmp' || instruction.k === 'back' || instruction.k === 'loopBack' || instruction.k === 'end';
 
 // ------------------------------------------------------------------ runtime state
 type Drv = 'none' | 'push' | 'od' | 'dac';
 interface Pwm { freq: number; duty: number; pend: number | null; start: number; dead: number }
-function pwmLevels(pw: Pwm, t: number): [boolean, boolean] {
-  if (pw.duty <= 0) return [false, true];
-  if (pw.duty >= 1) return [true, false];
-  const per = 1 / pw.freq, off = pw.start + pw.duty * per;
-  const main = reached(t, pw.start + pw.dead) && !reached(t, off) && pw.dead < pw.duty * per;
-  const comp = reached(t, off + pw.dead) && off + pw.dead < pw.start + per;
-  return [main, comp];
+function pwmLevels(pwmState: Pwm, t: number): [boolean, boolean] {
+  if (pwmState.duty <= 0) return [false, true];
+  if (pwmState.duty >= 1) return [true, false];
+  const period = 1 / pwmState.freq, offTime = pwmState.start + pwmState.duty * period;
+  const mainLevel = reached(t, pwmState.start + pwmState.dead) && !reached(t, offTime) && pwmState.dead < pwmState.duty * period;
+  const compLevel = reached(t, offTime + pwmState.dead) && offTime + pwmState.dead < pwmState.start + period;
+  return [mainLevel, compLevel];
 }
 interface Pin { k: number; name: string; kind: PinKind; drv: Drv; edge: Edge; init: number; lv: boolean; val: number; pwm: Pwm | null; track: boolean; floatChk: boolean; midSince: number; ocSince: number; warned: boolean; dutyKey: string }
 type St = { k: 'idle' } | { k: 'ready' } | { k: 'sleep'; u: number } | { k: 'bus' } | { k: 'rx'; b: number; v: number } | { k: 'dead' };
@@ -79,35 +79,35 @@ type Rx = { k: 'idle' } | { k: 'uart'; t0: number; n: number; sr: number }
   | { k: 'can'; t0: number; n: number; bits: boolean[]; run: number; last: boolean; need: number; tail: number; skip: boolean; ok: boolean } | { k: 'cool'; u: number };
 interface BusRt { name: string; kind: BusKind; rate: number; pins: number[]; xf: Xfer | null; queue: Xfer[]; byte: number[]; id: number; ack: number; rxq: Frame[]; rx: Rx; ackDrive: [number, number] | null; idleSince: number; warned: string[] }
 
-const bitsOf = (bytes: number[]) => bytes.flatMap(b => [7, 6, 5, 4, 3, 2, 1, 0].map(i => ((b >> i) & 1) === 1));
-function bytesOf(bits: boolean[]): number[] { const out: number[] = []; for (let k = 0; k < bits.length; k += 8) { let a = 0; for (const b of bits.slice(k, k + 8)) a = ((a << 1) | (b ? 1 : 0)) & 0xff; out.push(a); } return out; }
-function combine(bytes: number[]): number { let a = 0; for (const b of bytes.slice(0, 6)) a = a * 256 + b; return a; }
+const bitsOf = (bytes: number[]) => bytes.flatMap(byte => [7, 6, 5, 4, 3, 2, 1, 0].map(bitIndex => ((byte >> bitIndex) & 1) === 1));
+function bytesOf(bits: boolean[]): number[] { const bytes: number[] = []; for (let start = 0; start < bits.length; start += 8) { let acc = 0; for (const bit of bits.slice(start, start + 8)) acc = ((acc << 1) | (bit ? 1 : 0)) & 0xff; bytes.push(acc); } return bytes; }
+function combine(bytes: number[]): number { let acc = 0; for (const byte of bytes.slice(0, 6)) acc = acc * 256 + byte; return acc; }
 export function crc15(bits: boolean[]): number {
   let crc = 0;
-  for (const b of bits) { const nxt = b !== (((crc >> 14) & 1) === 1); crc = (crc << 1) & 0x7fff; if (nxt) crc ^= 0x4599; }
+  for (const bit of bits) { const next = bit !== (((crc >> 14) & 1) === 1); crc = (crc << 1) & 0x7fff; if (next) crc ^= 0x4599; }
   return crc;
 }
 /** the bits on the wire of a standard data frame (stuffed) and the index of the ACK slot */
 export function canBits(id: number, data: number[]): [boolean[], number] {
-  const raw: boolean[] = [false];
-  for (let i = 10; i >= 0; i--) raw.push(((id >> i) & 1) === 1);
-  raw.push(false, false, false);
-  for (let i = 3; i >= 0; i--) raw.push(((data.length >> i) & 1) === 1);
-  raw.push(...bitsOf(data));
-  const crc = crc15(raw);
-  for (let i = 14; i >= 0; i--) raw.push(((crc >> i) & 1) === 1);
-  const out: boolean[] = [];
-  let last: boolean | null = null, run = 0;
-  for (const b of raw) {
-    out.push(b);
-    if (b === last) run++; else { last = b; run = 1; }
-    if (run === 5) { out.push(!b); last = !b; run = 1; }
+  const rawBits: boolean[] = [false];
+  for (let index = 10; index >= 0; index--) rawBits.push(((id >> index) & 1) === 1);
+  rawBits.push(false, false, false);
+  for (let index = 3; index >= 0; index--) rawBits.push(((data.length >> index) & 1) === 1);
+  rawBits.push(...bitsOf(data));
+  const crc = crc15(rawBits);
+  for (let index = 14; index >= 0; index--) rawBits.push(((crc >> index) & 1) === 1);
+  const wireBits: boolean[] = [];
+  let lastBit: boolean | null = null, runLength = 0;
+  for (const bit of rawBits) {
+    wireBits.push(bit);
+    if (bit === lastBit) runLength++; else { lastBit = bit; runLength = 1; }
+    if (runLength === 5) { wireBits.push(!bit); lastBit = !bit; runLength = 1; }
   }
-  out.push(true);
-  const ack = out.length;
-  out.push(true, true);
-  for (let k = 0; k < 10; k++) out.push(true);
-  return [out, ack];
+  wireBits.push(true);
+  const ackIndex = wireBits.length;
+  wireBits.push(true, true);
+  for (let index = 0; index < 10; index++) wireBits.push(true);
+  return [wireBits, ackIndex];
 }
 
 type DiagOut = { code: string; message: string; fix: string; severity?: 'error' | 'warning'; time?: number };
@@ -127,80 +127,79 @@ class McuRun extends Dev {
   diags: DiagOut[] = [];
   rng = 0n; failed = false;
   setup() {
-    const p = this.part, sp = p.p ?? {};
-    const code = typeof sp.code === 'string' ? sp.code : '';
+    const part = this.part, params = part.p ?? {};
+    const code = typeof params.code === 'string' ? params.code : '';
     this.open = false;
     this.loadDiags = [];
     this.alt = null;
-    if (!code.trim() || detectLang(code, sp.lang) !== 'mcu') {
+    if (!code.trim() || detectLang(code, params.lang) !== 'mcu') {
       // mcu.rs Mcu::build: no program, or no pinmap, is the GPIO block of models_b.rs; a Rhai program on a pinmap runs on
       // the ctrl block with the GPIO block on the other pins (mcu-gpio.ts)
-      const alt = new McuAlt(p, this.n, mcuNames(p));
-      this.loadDiags = alt.diags;
-      this.alt = alt;
+      const alternate = new McuAlt(part, this.n, mcuNames(part));
+      this.loadDiags = alternate.diags;
+      this.alt = alternate;
       this.diags = []; this.logs = [];
       return;
     }
-    let prog: Program;
-    try { prog = compile(code); } catch (e) {
-      if (e instanceof LangErr) { this.loadDiags = [{ code: 'E_SCRIPT', message: formatErr(this.id, e), fix: `Fix line ${e.line} of the program of ${this.id}.` }]; return; }
-      throw e;
+    let program: Program;
+    try { program = compile(code); } catch (error) {
+      if (error instanceof LangErr) { this.loadDiags = [{ code: 'E_SCRIPT', message: formatErr(this.id, error), fix: `Fix line ${error.line} of the program of ${this.id}.` }]; return; }
+      throw error;
     }
-    this.prog = prog;
-    const names = mcuNames(p);
-    const b = new Base(this.n, names);
-    this.b = b;
-    if (b.vdd === null || b.gnd === null) { this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (mcu) has no VDD / GND pin for its program.`, fix: `Give ${this.id} supply pins named VDD and GND.` }]; return; }
-    const vdd = b.vdd, gnd = b.gnd;
-    this.rout = Math.max(1e-3, pnum(sp, 'rout', 25));
-    const tr = Math.max(1e-12, pnum(sp, 'tr', 10e-9)), rp = Math.max(1, pnum(sp, 'r_pull', 40e3));
-    const variant = p.variant ?? '';
+    this.prog = program;
+    const pinNames = mcuNames(part);
+    const base = new Base(this.n, pinNames);
+    this.b = base;
+    if (base.vdd === null || base.gnd === null) { this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (mcu) has no VDD / GND pin for its program.`, fix: `Give ${this.id} supply pins named VDD and GND.` }]; return; }
+    const vdd = base.vdd, gnd = base.gnd;
+    this.rout = Math.max(1e-3, pnum(params, 'rout', 25));
+    const edgeTime = Math.max(1e-12, pnum(params, 'tr', 10e-9)), pullResistance = Math.max(1, pnum(params, 'r_pull', 40e3));
+    const variant = part.variant ?? '';
     this.pins = [];
-    for (const d of prog.pins) {
-      const byName = (n: string) => { let k = names.indexOf(n); if (k < 0) { const a = boardAlias(variant, n); if (a !== undefined) k = names.indexOf(a); } return k >= 0 ? k : null; };
-      let found: number | null;
-      if (d.phys !== null) { found = byName(d.phys); if (found === null && (variant === '' || variant === 'generic')) found = byName(d.name); }
-      else found = byName(d.name);
-      if (found === null) {
-        const wanted = d.phys ?? d.name;
-        this.loadDiags = [{ code: 'E_SCRIPT', message: `${this.id} line ${d.line} col 1: ${wanted} is not a pin of this chip (${names.filter(n => !isSupply(n) && !isGround(n)).slice(0, 6).join(', ')}).${didYouMean(wanted, names)}`, fix: `Use the generic MCU (its pins follow the program) or a pin name of ${this.id}.` }];
+    for (const pinDecl of program.pins) {
+      const byName = (pinName: string) => { let index = pinNames.indexOf(pinName); if (index < 0) { const alias = boardAlias(variant, pinName); if (alias !== undefined) index = pinNames.indexOf(alias); } return index >= 0 ? index : null; };
+      let pinIndex: number | null;
+      if (pinDecl.phys !== null) { pinIndex = byName(pinDecl.phys); if (pinIndex === null && (variant === '' || variant === 'generic')) pinIndex = byName(pinDecl.name); }
+      else pinIndex = byName(pinDecl.name);
+      if (pinIndex === null) {
+        const wantedName = pinDecl.phys ?? pinDecl.name;
+        this.loadDiags = [{ code: 'E_SCRIPT', message: `${this.id} line ${pinDecl.line} col 1: ${wantedName} is not a pin of this chip (${pinNames.filter(pinName => !isSupply(pinName) && !isGround(pinName)).slice(0, 6).join(', ')}).${didYouMean(wantedName, pinNames)}`, fix: `Use the generic MCU (its pins follow the program) or a pin name of ${this.id}.` }];
         return;
       }
-      const k = found;
-      if (k === vdd || k === gnd) { this.loadDiags = [{ code: 'E_SCRIPT', message: `${this.id} line ${d.line} col 1: ${d.name} is a supply pin.`, fix: `Declare I/O pins only in ${this.id}.` }]; return; }
-      let drv: Drv, init: number, track: boolean, floatChk: boolean, pull: number;
-      const kd = d.kind;
-      if (kd.k === 'out') [drv, init, track, floatChk, pull] = [kd.od ? 'od' : 'push', kd.high ? 1 : 0, kd.od, false, 0];
-      else if (kd.k === 'in') [drv, init, track, floatChk, pull] = ['none', 0, true, kd.pull === 0, kd.pull];
-      else if (kd.k === 'analog') [drv, init, track, floatChk, pull] = ['none', 0, false, false, 2];
-      else if (kd.k === 'dac') [drv, init, track, floatChk, pull] = ['dac', 0, false, false, 2];
-      else if (kd.k === 'pwm' || kd.k === 'comp') [drv, init, track, floatChk, pull] = ['push', 0, false, false, 0];
+      if (pinIndex === vdd || pinIndex === gnd) { this.loadDiags = [{ code: 'E_SCRIPT', message: `${this.id} line ${pinDecl.line} col 1: ${pinDecl.name} is a supply pin.`, fix: `Declare I/O pins only in ${this.id}.` }]; return; }
+      let driveKind: Drv, initLevel: number, isTracked: boolean, checkFloat: boolean, pullMode: number;
+      const kind = pinDecl.kind;
+      if (kind.k === 'out') [driveKind, initLevel, isTracked, checkFloat, pullMode] = [kind.od ? 'od' : 'push', kind.high ? 1 : 0, kind.od, false, 0];
+      else if (kind.k === 'in') [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['none', 0, true, kind.pull === 0, kind.pull];
+      else if (kind.k === 'analog') [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['none', 0, false, false, 2];
+      else if (kind.k === 'dac') [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['dac', 0, false, false, 2];
+      else if (kind.k === 'pwm' || kind.k === 'comp') [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['push', 0, false, false, 0];
       else {
-        const bk = prog.buses[kd.bus].kind, line = kd.line;
-        if ((bk === 'uart' || bk === 'can') && line === 0) [drv, init, track, floatChk, pull] = ['push', 1, false, false, 0];
-        else if (bk === 'uart' || bk === 'can') [drv, init, track, floatChk, pull] = ['none', 0, true, true, 0];
-        else if (bk === 'i2c') [drv, init, track, floatChk, pull] = ['od', 1, true, false, 0];
-        else if (line === 2) [drv, init, track, floatChk, pull] = ['none', 0, false, false, 0];
-        else if (line === 3) [drv, init, track, floatChk, pull] = ['push', 1, false, false, 0];
-        else [drv, init, track, floatChk, pull] = ['push', 0, false, false, 0];
+        const busKind = program.buses[kind.bus].kind, lineIndex = kind.line;
+        if ((busKind === 'uart' || busKind === 'can') && lineIndex === 0) [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['push', 1, false, false, 0];
+        else if (busKind === 'uart' || busKind === 'can') [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['none', 0, true, true, 0];
+        else if (busKind === 'i2c') [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['od', 1, true, false, 0];
+        else if (lineIndex === 2) [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['none', 0, false, false, 0];
+        else if (lineIndex === 3) [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['push', 1, false, false, 0];
+        else [driveKind, initLevel, isTracked, checkFloat, pullMode] = ['push', 0, false, false, 0];
       }
-      if (pull === 1) b.pull(k, vdd, rp); else if (pull === -1) b.pull(k, gnd, rp); else if (pull === 0) b.pull(k, vdd, 1e9);
-      const dead = prog.pins.find(q => q.kind.k === 'comp' && prog.pins[q.kind.of].name === d.name);
-      const pwm: Pwm | null = kd.k === 'pwm' ? { freq: kd.freq, duty: 0, pend: null, start: 0, dead: dead && dead.kind.k === 'comp' ? dead.kind.dead : 0 } : null;
-      this.pins.push({ k, name: d.name, kind: kd, drv, edge: new Edge(init, tr), init, lv: init > 0.5, val: init, pwm, track, floatChk, midSince: NaN, ocSince: NaN, warned: false, dutyKey: pwm ? `${d.name}_duty` : '' });
+      if (pullMode === 1) base.pull(pinIndex, vdd, pullResistance); else if (pullMode === -1) base.pull(pinIndex, gnd, pullResistance); else if (pullMode === 0) base.pull(pinIndex, vdd, 1e9);
+      const deadTime = program.pins.find(otherPin => otherPin.kind.k === 'comp' && program.pins[otherPin.kind.of].name === pinDecl.name);
+      const pwm: Pwm | null = kind.k === 'pwm' ? { freq: kind.freq, duty: 0, pend: null, start: 0, dead: deadTime && deadTime.kind.k === 'comp' ? deadTime.kind.dead : 0 } : null;
+      this.pins.push({ k: pinIndex, name: pinDecl.name, kind, drv: driveKind, edge: new Edge(initLevel, edgeTime), init: initLevel, lv: initLevel > 0.5, val: initLevel, pwm, track: isTracked, floatChk: checkFloat, midSince: NaN, ocSince: NaN, warned: false, dutyKey: pwm ? `${pinDecl.name}_duty` : '' });
     }
-    this.buses = prog.buses.map(bd => ({ name: bd.name, kind: bd.kind, rate: bd.rate, pins: bd.pins.slice(), xf: null, queue: [], byte: [], id: 0, ack: 0, rxq: [], rx: { k: 'idle' }, ackDrive: null, idleSince: Infinity, warned: [] }));
-    this.th = prog.threads.map(() => ({ pc: 0, st: { k: 'idle' }, slots: new Array(prog.nslots).fill(0), tb: 0, passT: 0, spin: 0, next: Infinity }));
-    this.vars = new Array(prog.vars.length).fill(0);
-    this.vddNom = Math.max(0.1, pnum(sp, 'vdd', 3.3));
-    this.rdac = Math.max(1e-3, pnum(sp, 'rdac', 100));
-    this.imax = Math.max(1e-6, pnum(sp, 'imax', 25e-3));
-    this.vbor = pnum(sp, 'vbor', 1.8);
-    this.idd = pnum(sp, 'idd', 10e-3);
-    this.tick = Math.max(1e-7, pnum(sp, 'tick', 1e-3));
+    this.buses = program.buses.map(busDecl => ({ name: busDecl.name, kind: busDecl.kind, rate: busDecl.rate, pins: busDecl.pins.slice(), xf: null, queue: [], byte: [], id: 0, ack: 0, rxq: [], rx: { k: 'idle' }, ackDrive: null, idleSince: Infinity, warned: [] }));
+    this.th = program.threads.map(() => ({ pc: 0, st: { k: 'idle' }, slots: new Array(program.nslots).fill(0), tb: 0, passT: 0, spin: 0, next: Infinity }));
+    this.vars = new Array(program.vars.length).fill(0);
+    this.vddNom = Math.max(0.1, pnum(params, 'vdd', 3.3));
+    this.rdac = Math.max(1e-3, pnum(params, 'rdac', 100));
+    this.imax = Math.max(1e-6, pnum(params, 'imax', 25e-3));
+    this.vbor = pnum(params, 'vbor', 1.8);
+    this.idd = pnum(params, 'idd', 10e-3);
+    this.tick = Math.max(1e-7, pnum(params, 'tick', 1e-3));
     // seed: fold of the id's bytes, a.rotate_left(5) ^ b, from 0x9E3779B97F4A7C15, then | 1
     let seed = 0x9E3779B97F4A7C15n;
-    for (const by of utf8(this.id)) seed = (BigInt.asUintN(64, (seed << 5n) | (seed >> 59n))) ^ BigInt(by);
+    for (const seedByte of utf8(this.id)) seed = (BigInt.asUintN(64, (seed << 5n) | (seed >> 59n))) ^ BigInt(seedByte);
     this.rng = seed | 1n;
     this.run = false; this.dcChecked = false; this.t = 0; this.failed = false;
     this.logs = []; this.logDrop = false; this.pend = ''; this.diags = [];
@@ -210,824 +209,824 @@ class McuRun extends Dev {
   alt: McuAlt | null = null;
   altRo: Record<string, number> | null = null;
   randBit(): boolean {
-    let r = this.rng;
-    r ^= BigInt.asUintN(64, r << 13n); r ^= r >> 7n; r ^= BigInt.asUintN(64, r << 17n);
-    this.rng = r;
-    return (r & 1n) === 1n;
+    let state = this.rng;
+    state ^= BigInt.asUintN(64, state << 13n); state ^= state >> 7n; state ^= BigInt.asUintN(64, state << 17n);
+    this.rng = state;
+    return (state & 1n) === 1n;
   }
-  v(c: Ctx, i: number) { return this.b.v(c, this.pins[i].k); }
+  v(context: Ctx, pinIndex: number) { return this.b.v(context, this.pins[pinIndex].k); }
   warnOnce(code: string, msg: string, fix: string, t: number) {
-    if (this.diags.some(d => d.message === msg)) return;
+    if (this.diags.some(diagnostic => diagnostic.message === msg)) return;
     this.diags.push({ code, message: msg, fix, severity: 'warning', time: t });
   }
-  scriptErr(th: number, pc: number, msg: string, t: number) {
-    const line = this.prog.threads[th].lines[pc] ?? 1;
-    this.diags.push({ code: 'E_SCRIPT', message: `${this.id} line ${line} col 1: ${msg}`, fix: `Fix line ${line} of the program of ${this.id}.`, severity: 'error', time: t });
+  scriptErr(threadIndex: number, pc: number, msg: string, t: number) {
+    const lineNo = this.prog.threads[threadIndex].lines[pc] ?? 1;
+    this.diags.push({ code: 'E_SCRIPT', message: `${this.id} line ${lineNo} col 1: ${msg}`, fix: `Fix line ${lineNo} of the program of ${this.id}.`, severity: 'error', time: t });
     this.failed = true;
   }
   // -------------------------------------------------------------- pins
-  drive(i: number, level: number, t: number) { const e = this.pins[i].edge; if (e.target !== level) e.go(t, level); }
-  setLine(bus: number, line: number, high: boolean, t: number) { this.drive(this.buses[bus].pins[line], high ? 1 : 0, t); }
-  lineHigh(c: Ctx, bus: number, line: number) { return this.v(c, this.buses[bus].pins[line]) > VIH * this.b.vddV(c); }
-  readDigital(c: Ctx, i: number) {
-    const vdd = this.b.vddV(c), v = this.v(c, i);
-    if (v >= VIH * vdd) return 1;
-    if (v <= VIL * vdd) return 0;
+  drive(pinIndex: number, level: number, t: number) { const edge = this.pins[pinIndex].edge; if (edge.target !== level) edge.go(t, level); }
+  setLine(busIndex: number, lineIndex: number, high: boolean, t: number) { this.drive(this.buses[busIndex].pins[lineIndex], high ? 1 : 0, t); }
+  lineHigh(context: Ctx, busIndex: number, lineIndex: number) { return this.v(context, this.buses[busIndex].pins[lineIndex]) > VIH * this.b.vddV(context); }
+  readDigital(context: Ctx, pinIndex: number) {
+    const vdd = this.b.vddV(context), voltage = this.v(context, pinIndex);
+    if (voltage >= VIH * vdd) return 1;
+    if (voltage <= VIL * vdd) return 0;
     return this.randBit() ? 1 : 0;
   }
-  adc(c: Ctx, i: number): [number, number] {
-    const kd = this.pins[i].kind, bits = kd.k === 'analog' ? kd.bits : 12;
-    const vref = Math.max(this.b.vddV(c), 1e-9), levels = Math.max(Math.pow(2, bits) - 1, 1);
-    const code = rround(Math.min(Math.max(this.v(c, i), 0), vref) / vref * levels);
-    return [code * vref / levels, code];
+  adc(context: Ctx, pinIndex: number): [number, number] {
+    const kind = this.pins[pinIndex].kind, bits = kind.k === 'analog' ? kind.bits : 12;
+    const reference = Math.max(this.b.vddV(context), 1e-9), levels = Math.max(Math.pow(2, bits) - 1, 1);
+    const count = rround(Math.min(Math.max(this.v(context, pinIndex), 0), reference) / reference * levels);
+    return [count * reference / levels, count];
   }
-  writePin(i: number, v0: number, t: number, th: number, pc: number) {
-    const v = isFinite(v0) ? v0 : 0, p = this.pins[i], kd = p.kind;
-    if (kd.k === 'out') { const hi = v !== 0; p.val = hi ? 1 : 0; this.drive(i, hi ? 1 : 0, t); }
-    else if (kd.k === 'pwm') {
-      const d = Math.min(Math.max(v, 0), 1);
-      if (v > 1 + 1e-9 && v <= 100 && !p.warned) {
-        p.warned = true;
-        const n = p.name, line = this.prog.threads[th].lines[pc] ?? 1;
-        this.warnOnce('E_SCRIPT', `${this.id} line ${line}: ${n} = ${fmtNum(v)} is above 1. A pwm duty goes from 0 to 1 (write ${n} = 0.5 or ${n} = 50%).`, `Scale the duty of ${n} to a value from 0 to 1.`, t);
+  writePin(pinIndex: number, rawValue: number, t: number, threadIndex: number, pc: number) {
+    const value = isFinite(rawValue) ? rawValue : 0, pin = this.pins[pinIndex], kind = pin.kind;
+    if (kind.k === 'out') { const isHigh = value !== 0; pin.val = isHigh ? 1 : 0; this.drive(pinIndex, isHigh ? 1 : 0, t); }
+    else if (kind.k === 'pwm') {
+      const duty = Math.min(Math.max(value, 0), 1);
+      if (value > 1 + 1e-9 && value <= 100 && !pin.warned) {
+        pin.warned = true;
+        const pinName = pin.name, lineNo = this.prog.threads[threadIndex].lines[pc] ?? 1;
+        this.warnOnce('E_SCRIPT', `${this.id} line ${lineNo}: ${pinName} = ${fmtNum(value)} is above 1. A pwm duty goes from 0 to 1 (write ${pinName} = 0.5 or ${pinName} = 50%).`, `Scale the duty of ${pinName} to a value from 0 to 1.`, t);
       }
-      p.val = d;
-      if (p.pwm) p.pwm.pend = d;
-    } else if (kd.k === 'dac') {
-      const levels = Math.max(Math.pow(2, kd.bits) - 1, 1);
-      const code = rround(Math.min(Math.max(v / this.vddNom, 0), 1) * levels);
-      p.val = code / levels * this.vddNom;
-      this.drive(i, code / levels, t);
+      pin.val = duty;
+      if (pin.pwm) pin.pwm.pend = duty;
+    } else if (kind.k === 'dac') {
+      const levels = Math.max(Math.pow(2, kind.bits) - 1, 1);
+      const count = rround(Math.min(Math.max(value / this.vddNom, 0), 1) * levels);
+      pin.val = count / levels * this.vddNom;
+      this.drive(pinIndex, count / levels, t);
     }
   }
   pwmTick(t: number) {
-    for (let i = 0; i < this.pins.length; i++) {
-      const pw = this.pins[i].pwm;
-      if (!pw) continue;
-      const per = 1 / pw.freq;
-      if (reached(t, pw.start + per)) {
-        const n = Math.max(1, Math.floor((t - pw.start) / per + 1e-9));
-        pw.start += n * per;
-        if (pw.pend !== null) { pw.duty = pw.pend; pw.pend = null; }
+    for (let pinIndex = 0; pinIndex < this.pins.length; pinIndex++) {
+      const pwmState = this.pins[pinIndex].pwm;
+      if (!pwmState) continue;
+      const period = 1 / pwmState.freq;
+      if (reached(t, pwmState.start + period)) {
+        const periods = Math.max(1, Math.floor((t - pwmState.start) / period + 1e-9));
+        pwmState.start += periods * period;
+        if (pwmState.pend !== null) { pwmState.duty = pwmState.pend; pwmState.pend = null; }
       }
-      this.drive(i, pwmLevels(pw, t)[0] ? 1 : 0, t);
+      this.drive(pinIndex, pwmLevels(pwmState, t)[0] ? 1 : 0, t);
     }
-    for (let i = 0; i < this.pins.length; i++) {
-      const kd = this.pins[i].kind;
-      if (kd.k === 'comp') { const pw = this.pins[kd.of].pwm; if (pw) this.drive(i, pwmLevels(pw, t)[1] ? 1 : 0, t); }
+    for (let pinIndex = 0; pinIndex < this.pins.length; pinIndex++) {
+      const kind = this.pins[pinIndex].kind;
+      if (kind.k === 'comp') { const pwmState = this.pins[kind.of].pwm; if (pwmState) this.drive(pinIndex, pwmLevels(pwmState, t)[1] ? 1 : 0, t); }
     }
   }
   // -------------------------------------------------------------- start / reset
   start(t: number) {
-    for (const p of this.pins) {
-      p.edge = new Edge(p.init, p.edge.tr); p.val = p.init; p.midSince = NaN; p.ocSince = NaN;
-      if (p.pwm) p.pwm = { freq: p.pwm.freq, duty: 0, pend: null, start: t, dead: p.pwm.dead };
+    for (const pin of this.pins) {
+      pin.edge = new Edge(pin.init, pin.edge.tr); pin.val = pin.init; pin.midSince = NaN; pin.ocSince = NaN;
+      if (pin.pwm) pin.pwm = { freq: pin.pwm.freq, duty: 0, pend: null, start: t, dead: pin.pwm.dead };
     }
-    for (const b of this.buses) { b.xf = null; b.queue = []; b.rxq = []; b.rx = { k: 'idle' }; b.ackDrive = null; }
+    for (const bus of this.buses) { bus.xf = null; bus.queue = []; bus.rxq = []; bus.rx = { k: 'idle' }; bus.ackDrive = null; }
     this.vars.fill(0);
     this.pend = '';
-    this.th.forEach((th, k) => {
-      th.pc = 0; th.spin = 0; th.tb = t; th.passT = t; th.slots.fill(0); th.st = { k: 'idle' }; th.next = Infinity;
-      const tr = this.prog.threads[k].trig;
-      if (tr.k === 'main') th.st = { k: 'ready' }; else if (tr.k === 'every') th.next = t + tr.per;
+    this.th.forEach((thread, threadIndex) => {
+      thread.pc = 0; thread.spin = 0; thread.tb = t; thread.passT = t; thread.slots.fill(0); thread.st = { k: 'idle' }; thread.next = Infinity;
+      const trigger = this.prog.threads[threadIndex].trig;
+      if (trigger.k === 'main') thread.st = { k: 'ready' }; else if (trigger.k === 'every') thread.next = t + trigger.per;
     });
   }
   // -------------------------------------------------------------- expressions
-  eval(e: Expr, c: Ctx, t: number): number {
-    switch (e.k) {
-      case 'num': return e.v;
-      case 'var': return this.vars[e.i];
+  eval(expression: Expr, context: Ctx, t: number): number {
+    switch (expression.k) {
+      case 'num': return expression.v;
+      case 'var': return this.vars[expression.i];
       case 'time': return t;
       case 'pin': {
-        const kd = this.pins[e.i].kind;
-        if (kd.k === 'in' || (kd.k === 'out' && kd.od)) return this.readDigital(c, e.i);
-        if (kd.k === 'analog') return this.adc(c, e.i)[0];
-        return this.pins[e.i].val;
+        const kind = this.pins[expression.i].kind;
+        if (kind.k === 'in' || (kind.k === 'out' && kind.od)) return this.readDigital(context, expression.i);
+        if (kind.k === 'analog') return this.adc(context, expression.i)[0];
+        return this.pins[expression.i].val;
       }
       case 'field': {
-        if (e.bus) {
-          const k = e.arg ? Math.max(this.eval(e.arg, c, t), 0) : 0;
+        if (expression.bus) {
+          const fieldValue = expression.arg ? Math.max(this.eval(expression.arg, context, t), 0) : 0;
           // `as usize`: cut toward zero, NaN 0
-          const kk = isNaN(k) ? 0 : Math.trunc(k);
-          const b = this.buses[e.i];
-          if (e.f === 'byte') return b.byte[kk] ?? 0;
-          if (e.f === 'id') return b.id;
-          if (e.f === 'len') return b.byte.length;
-          if (e.f === 'ack') return b.ack;
+          const fieldIndex = isNaN(fieldValue) ? 0 : Math.trunc(fieldValue);
+          const bus = this.buses[expression.i];
+          if (expression.f === 'byte') return bus.byte[fieldIndex] ?? 0;
+          if (expression.f === 'id') return bus.id;
+          if (expression.f === 'len') return bus.byte.length;
+          if (expression.f === 'ack') return bus.ack;
           return 0;
         }
-        return this.adc(c, e.i)[1];
+        return this.adc(context, expression.i)[1];
       }
-      case 'neg': return -this.eval(e.a, c, t);
-      case 'not': return this.eval(e.a, c, t) === 0 ? 1 : 0;
+      case 'neg': return -this.eval(expression.a, context, t);
+      case 'not': return this.eval(expression.a, context, t) === 0 ? 1 : 0;
       case 'bin': {
-        const av = this.eval(e.a, c, t);
-        if (e.op === 'and' && av === 0) return 0;
-        if (e.op === 'or' && av !== 0) return 1;
-        const bv = this.eval(e.b, c, t);
-        switch (e.op) {
-          case 'add': return av + bv;
-          case 'sub': return av - bv;
-          case 'mul': return av * bv;
-          case 'div': return bv === 0 ? 0 : av / bv;
-          case 'rem': return bv === 0 ? 0 : av % bv;
-          case 'lt': return av < bv ? 1 : 0;
-          case 'gt': return av > bv ? 1 : 0;
-          case 'le': return av <= bv ? 1 : 0;
-          case 'ge': return av >= bv ? 1 : 0;
-          case 'eq': return Math.abs(av - bv) <= 1e-12 * Math.max(Math.abs(av), Math.abs(bv)) ? 1 : 0;
-          case 'ne': return Math.abs(av - bv) > 1e-12 * Math.max(Math.abs(av), Math.abs(bv)) ? 1 : 0;
-          case 'and': case 'or': return bv !== 0 ? 1 : 0;
-          case 'band': return Number(BigInt.asIntN(64, toI64(av) & toI64(bv)));
-          case 'bor': return Number(BigInt.asIntN(64, toI64(av) | toI64(bv)));
-          case 'shl': { const s = toI64(bv), n = s < 0n ? 0n : s > 63n ? 63n : s; return Number(BigInt.asIntN(64, toI64(av) << n)); }
-          case 'shr': { const s = toI64(bv), n = s < 0n ? 0n : s > 63n ? 63n : s; return Number(toI64(av) >> n); }
+        const leftValue = this.eval(expression.a, context, t);
+        if (expression.op === 'and' && leftValue === 0) return 0;
+        if (expression.op === 'or' && leftValue !== 0) return 1;
+        const rightValue = this.eval(expression.b, context, t);
+        switch (expression.op) {
+          case 'add': return leftValue + rightValue;
+          case 'sub': return leftValue - rightValue;
+          case 'mul': return leftValue * rightValue;
+          case 'div': return rightValue === 0 ? 0 : leftValue / rightValue;
+          case 'rem': return rightValue === 0 ? 0 : leftValue % rightValue;
+          case 'lt': return leftValue < rightValue ? 1 : 0;
+          case 'gt': return leftValue > rightValue ? 1 : 0;
+          case 'le': return leftValue <= rightValue ? 1 : 0;
+          case 'ge': return leftValue >= rightValue ? 1 : 0;
+          case 'eq': return Math.abs(leftValue - rightValue) <= 1e-12 * Math.max(Math.abs(leftValue), Math.abs(rightValue)) ? 1 : 0;
+          case 'ne': return Math.abs(leftValue - rightValue) > 1e-12 * Math.max(Math.abs(leftValue), Math.abs(rightValue)) ? 1 : 0;
+          case 'and': case 'or': return rightValue !== 0 ? 1 : 0;
+          case 'band': return Number(BigInt.asIntN(64, toI64(leftValue) & toI64(rightValue)));
+          case 'bor': return Number(BigInt.asIntN(64, toI64(leftValue) | toI64(rightValue)));
+          case 'shl': { const shift = toI64(rightValue), amount = shift < 0n ? 0n : shift > 63n ? 63n : shift; return Number(BigInt.asIntN(64, toI64(leftValue) << amount)); }
+          case 'shr': { const shift = toI64(rightValue), amount = shift < 0n ? 0n : shift > 63n ? 63n : shift; return Number(toI64(leftValue) >> amount); }
         }
         return 0;
       }
       case 'call': {
-        const v = [0, 0, 0, 0, 0];
-        e.args.slice(0, 5).forEach((a, k) => { v[k] = this.eval(a, c, t); });
-        switch (e.f) {
-          case 'min': return rmin(v[0], v[1]);
-          case 'max': return rmax(v[0], v[1]);
-          case 'abs': return Math.abs(v[0]);
-          case 'clamp': return rmin(rmax(v[0], v[1]), v[2]);
-          case 'round': return rround(v[0]);
-          case 'floor': return Math.floor(v[0]);
-          case 'map': return v[2] === v[1] ? v[3] : v[3] + (v[0] - v[1]) * (v[4] - v[3]) / (v[2] - v[1]);
+        const slotValues = [0, 0, 0, 0, 0];
+        expression.args.slice(0, 5).forEach((argument, index) => { slotValues[index] = this.eval(argument, context, t); });
+        switch (expression.f) {
+          case 'min': return rmin(slotValues[0], slotValues[1]);
+          case 'max': return rmax(slotValues[0], slotValues[1]);
+          case 'abs': return Math.abs(slotValues[0]);
+          case 'clamp': return rmin(rmax(slotValues[0], slotValues[1]), slotValues[2]);
+          case 'round': return rround(slotValues[0]);
+          case 'floor': return Math.floor(slotValues[0]);
+          case 'map': return slotValues[2] === slotValues[1] ? slotValues[3] : slotValues[3] + (slotValues[0] - slotValues[1]) * (slotValues[4] - slotValues[3]) / (slotValues[2] - slotValues[1]);
         }
       }
     }
     return 0;
   }
-  itemBytes(items: Item[], c: Ctx, t: number): number[] {
-    const out: number[] = [];
-    for (const it of items) {
-      if (it.k === 'str') out.push(...utf8(it.s));
-      else if (it.k === 'font') fontBytes(it.s, out);
-      else { const v = this.eval(it.e, c, t); out.push(Number(BigInt.asUintN(8, toI64(isFinite(v) ? v : 0)))); }
+  itemBytes(items: Item[], context: Ctx, t: number): number[] {
+    const bytes: number[] = [];
+    for (const item of items) {
+      if (item.k === 'str') bytes.push(...utf8(item.s));
+      else if (item.k === 'font') fontBytes(item.s, bytes);
+      else { const value = this.eval(item.e, context, t); bytes.push(Number(BigInt.asUintN(8, toI64(isFinite(value) ? value : 0)))); }
     }
-    return out;
+    return bytes;
   }
   // -------------------------------------------------------------- bus transfers
-  queue(b: number, xf: Xfer, t: number) {
-    const bus = this.buses[b];
-    if (!bus.xf) { xf.t0 = t; bus.xf = xf; } else if (bus.queue.length < 64) bus.queue.push(xf);
+  queue(busIndex: number, transfer: Xfer, t: number) {
+    const bus = this.buses[busIndex];
+    if (!bus.xf) { transfer.t0 = t; bus.xf = transfer; } else if (bus.queue.length < 64) bus.queue.push(transfer);
   }
-  i2cActs(b: number, addr: number, data: number[], nread: number): [number, Act][] {
-    const SDA = 0, SCL = 1, q = 0.25 / this.buses[b].rate;
-    const a: [number, Act][] = [[0, { k: 'high', line: SDA }], [0, { k: 'high', line: SCL }], [q, { k: 'set', line: SDA, v: false }], [3 * q, { k: 'set', line: SCL, v: false }]];
-    let tc = 4 * q;
-    const bit = (v: boolean, mid: Act | null) => {
-      a.push([tc, { k: 'set', line: SDA, v }], [tc + q, { k: 'set', line: SCL, v: true }], [tc + 2 * q, { k: 'high', line: SCL }]);
-      if (mid) a.push([tc + 2 * q, mid]);
-      a.push([tc + 3 * q, { k: 'set', line: SCL, v: false }]);
-      tc += 4 * q;
+  i2cActs(busIndex: number, address: number, data: number[], readCount: number): [number, Act][] {
+    const SDA = 0, SCL = 1, quarter = 0.25 / this.buses[busIndex].rate;
+    const actions: [number, Act][] = [[0, { k: 'high', line: SDA }], [0, { k: 'high', line: SCL }], [quarter, { k: 'set', line: SDA, v: false }], [3 * quarter, { k: 'set', line: SCL, v: false }]];
+    let clockTime = 4 * quarter;
+    const pushBit = (value: boolean, middleAct: Act | null) => {
+      actions.push([clockTime, { k: 'set', line: SDA, v: value }], [clockTime + quarter, { k: 'set', line: SCL, v: true }], [clockTime + 2 * quarter, { k: 'high', line: SCL }]);
+      if (middleAct) actions.push([clockTime + 2 * quarter, middleAct]);
+      actions.push([clockTime + 3 * quarter, { k: 'set', line: SCL, v: false }]);
+      clockTime += 4 * quarter;
     };
-    const first = ((addr << 1) | (nread > 0 ? 1 : 0)) & 0xff;
-    for (const bb of bitsOf([first])) bit(bb, null);
-    bit(true, { k: 'ack' });
-    if (nread === 0) {
-      const bits = bitsOf(data);
-      for (let k = 0; k < bits.length; k += 8) { for (const v of bits.slice(k, k + 8)) bit(v, null); bit(true, { k: 'ack' }); }
+    const addressByte = ((address << 1) | (readCount > 0 ? 1 : 0)) & 0xff;
+    for (const bit of bitsOf([addressByte])) pushBit(bit, null);
+    pushBit(true, { k: 'ack' });
+    if (readCount === 0) {
+      const dataBits = bitsOf(data);
+      for (let start = 0; start < dataBits.length; start += 8) { for (const bit of dataBits.slice(start, start + 8)) pushBit(bit, null); pushBit(true, { k: 'ack' }); }
     } else {
-      for (let k = 0; k < nread; k++) { for (let j = 0; j < 8; j++) bit(true, { k: 'sample', line: SDA }); bit(k + 1 === nread, null); }
+      for (let readIndex = 0; readIndex < readCount; readIndex++) { for (let bitIndex = 0; bitIndex < 8; bitIndex++) pushBit(true, { k: 'sample', line: SDA }); pushBit(readIndex + 1 === readCount, null); }
     }
-    a.push(...McuRun.i2cStop(q, tc));
-    return a;
+    actions.push(...McuRun.i2cStop(quarter, clockTime));
+    return actions;
   }
-  static i2cStop(q: number, tc: number): [number, Act][] { return [[tc, { k: 'set', line: 0, v: false }], [tc + q, { k: 'set', line: 1, v: true }], [tc + 2 * q, { k: 'set', line: 0, v: true }], [tc + 3 * q, { k: 'done' }]]; }
-  spiActs(b: number, data: number[]): [number, Act][] {
-    const SCK = 0, MOSI = 1, MISO = 2, CS = 3, h = 0.5 / this.buses[b].rate;
-    const a: [number, Act][] = [[0, { k: 'set', line: CS, v: false }]];
-    let tc = h;
-    for (const v of bitsOf(data)) {
-      a.push([tc, { k: 'set', line: SCK, v: false }], [tc, { k: 'set', line: MOSI, v }], [tc + h, { k: 'set', line: SCK, v: true }], [tc + h, { k: 'sample', line: MISO }]);
-      tc += 2 * h;
+  static i2cStop(quarter: number, clockTime: number): [number, Act][] { return [[clockTime, { k: 'set', line: 0, v: false }], [clockTime + quarter, { k: 'set', line: 1, v: true }], [clockTime + 2 * quarter, { k: 'set', line: 0, v: true }], [clockTime + 3 * quarter, { k: 'done' }]]; }
+  spiActs(busIndex: number, data: number[]): [number, Act][] {
+    const SCK = 0, MOSI = 1, MISO = 2, CS = 3, half = 0.5 / this.buses[busIndex].rate;
+    const actions: [number, Act][] = [[0, { k: 'set', line: CS, v: false }]];
+    let clockTime = half;
+    for (const bit of bitsOf(data)) {
+      actions.push([clockTime, { k: 'set', line: SCK, v: false }], [clockTime, { k: 'set', line: MOSI, v: bit }], [clockTime + half, { k: 'set', line: SCK, v: true }], [clockTime + half, { k: 'sample', line: MISO }]);
+      clockTime += 2 * half;
     }
-    a.push([tc, { k: 'set', line: SCK, v: false }], [tc + h, { k: 'set', line: CS, v: true }], [tc + h, { k: 'set', line: MOSI, v: false }], [tc + 2 * h, { k: 'done' }]);
-    return a;
+    actions.push([clockTime, { k: 'set', line: SCK, v: false }], [clockTime + half, { k: 'set', line: CS, v: true }], [clockTime + half, { k: 'set', line: MOSI, v: false }], [clockTime + 2 * half, { k: 'done' }]);
+    return actions;
   }
-  uartActs(b: number, data: number[]): [number, Act][] {
-    const tb = 1 / this.buses[b].rate, a: [number, Act][] = [];
-    data.forEach((byte, n) => {
-      const t0 = n * 10 * tb;
-      a.push([t0, { k: 'set', line: 0, v: false }]);
-      for (let i = 0; i < 8; i++) a.push([t0 + (1 + i) * tb, { k: 'set', line: 0, v: ((byte >> i) & 1) === 1 }]);
-      a.push([t0 + 9 * tb, { k: 'set', line: 0, v: true }]);
+  uartActs(busIndex: number, data: number[]): [number, Act][] {
+    const bitTime = 1 / this.buses[busIndex].rate, actions: [number, Act][] = [];
+    data.forEach((byte, index) => {
+      const startTime = index * 10 * bitTime;
+      actions.push([startTime, { k: 'set', line: 0, v: false }]);
+      for (let bitIndex = 0; bitIndex < 8; bitIndex++) actions.push([startTime + (1 + bitIndex) * bitTime, { k: 'set', line: 0, v: ((byte >> bitIndex) & 1) === 1 }]);
+      actions.push([startTime + 9 * bitTime, { k: 'set', line: 0, v: true }]);
     });
-    a.push([data.length * 10 * tb, { k: 'done' }]);
-    return a;
+    actions.push([data.length * 10 * bitTime, { k: 'done' }]);
+    return actions;
   }
-  canActs(b: number, id: number, data: number[]): [number, Act][] {
-    const tb = 1 / this.buses[b].rate, [bits, ack] = canBits(id, data), a: [number, Act][] = [];
-    bits.forEach((v, k) => { a.push([k * tb, { k: 'set', line: 0, v }]); if (k === ack) a.push([(k + 0.5) * tb, { k: 'sample', line: 1 }]); });
-    a.push([bits.length * tb, { k: 'done' }]);
-    return a;
+  canActs(busIndex: number, id: number, data: number[]): [number, Act][] {
+    const bitTime = 1 / this.buses[busIndex].rate, [wireBits, ackIndex] = canBits(id, data), actions: [number, Act][] = [];
+    wireBits.forEach((bit, index) => { actions.push([index * bitTime, { k: 'set', line: 0, v: bit }]); if (index === ackIndex) actions.push([(index + 0.5) * bitTime, { k: 'sample', line: 1 }]); });
+    actions.push([wireBits.length * bitTime, { k: 'done' }]);
+    return actions;
   }
-  busStep(c: Ctx, t: number) {
-    for (let b = 0; b < this.buses.length; b++) {
+  busStep(context: Ctx, t: number) {
+    for (let busIndex = 0; busIndex < this.buses.length; busIndex++) {
       for (;;) {
-        const bus = this.buses[b];
+        const bus = this.buses[busIndex];
         if (bus.kind === 'can' && bus.xf && bus.xf.k === 0) {
-          const start = this.canStart(b);
-          if (!reached(t, start) || bus.rx.k !== 'idle') break;
+          const startTime = this.canStart(busIndex);
+          if (!reached(t, startTime) || bus.rx.k !== 'idle') break;
           bus.xf.t0 = t;
         }
-        const xf = bus.xf;
-        if (!xf) break;
-        const step = xf.acts[xf.k];
-        if (!step) { this.finish(b, t); continue; }
-        const [at, act] = step;
-        if (!reached(t, xf.t0 + at)) break;
-        xf.k++;
-        if (act.k === 'set') this.setLine(b, act.line, act.v, t);
-        else if (act.k === 'sample') { const s = this.lineHigh(c, b, act.line); if (bus.xf) bus.xf.samples.push(s); }
-        else if (act.k === 'high') { if (!this.lineHigh(c, b, act.line)) this.lineFail(c, b, act.line, t); }
-        else if (act.k === 'ack') {
-          if (this.lineHigh(c, b, 0)) {
-            const q = 0.25 / bus.rate, x = bus.xf!, now = t - x.t0;
-            x.acts.length = x.k;
-            x.acts.push([now + q, { k: 'set', line: 1, v: false }], ...McuRun.i2cStop(q, now + 2 * q));
-            x.ok = false;
+        const transfer = bus.xf;
+        if (!transfer) break;
+        const entry = transfer.acts[transfer.k];
+        if (!entry) { this.finish(busIndex, t); continue; }
+        const [atTime, action] = entry;
+        if (!reached(t, transfer.t0 + atTime)) break;
+        transfer.k++;
+        if (action.k === 'set') this.setLine(busIndex, action.line, action.v, t);
+        else if (action.k === 'sample') { const sample = this.lineHigh(context, busIndex, action.line); if (bus.xf) bus.xf.samples.push(sample); }
+        else if (action.k === 'high') { if (!this.lineHigh(context, busIndex, action.line)) this.lineFail(context, busIndex, action.line, t); }
+        else if (action.k === 'ack') {
+          if (this.lineHigh(context, busIndex, 0)) {
+            const quarter = 0.25 / bus.rate, activeTransfer = bus.xf!, elapsed = t - activeTransfer.t0;
+            activeTransfer.acts.length = activeTransfer.k;
+            activeTransfer.acts.push([elapsed + quarter, { k: 'set', line: 1, v: false }], ...McuRun.i2cStop(quarter, elapsed + 2 * quarter));
+            activeTransfer.ok = false;
           }
-        } else this.finish(b, t);
+        } else this.finish(busIndex, t);
       }
     }
   }
-  lineFail(c: Ctx, b: number, line: number, t: number) {
-    const bus = this.buses[b], pi = bus.pins[line], name = this.pins[pi].name, v = this.v(c, pi), vdd = this.b.vddV(c);
+  lineFail(context: Ctx, busIndex: number, lineIndex: number, t: number) {
+    const bus = this.buses[busIndex], pinIndex = bus.pins[lineIndex], pinName = this.pins[pinIndex].name, voltage = this.v(context, pinIndex), vdd = this.b.vddV(context);
     let msg: string, fix: string;
-    if (v > VIL * vdd) {
-      msg = `${this.id} bus ${bus.name}: ${name} sits at ${eng(v, 'V')} when released (a high needs ${eng(VIH * vdd, 'V')}): the I2C line has no pull-up resistor, so the transfer fails.`;
-      fix = `Add a pull-up resistor (2.2 kΩ to 10 kΩ) from ${name} to VDD. I2C lines are open-drain.`;
+    if (voltage > VIL * vdd) {
+      msg = `${this.id} bus ${bus.name}: ${pinName} sits at ${eng(voltage, 'V')} when released (a high needs ${eng(VIH * vdd, 'V')}): the I2C line has no pull-up resistor, so the transfer fails.`;
+      fix = `Add a pull-up resistor (2.2 kΩ to 10 kΩ) from ${pinName} to VDD. I2C lines are open-drain.`;
     } else {
-      msg = `${this.id} bus ${bus.name}: ${name} stays low (${eng(v, 'V')}) when released: the line is held low (a target holding it, a short to ground, or a pull-up far too weak for the bus capacitance).`;
-      fix = `Check what pulls ${name} low. Use a stronger pull-up (2.2 kΩ to 4.7 kΩ) for a fast bus.`;
+      msg = `${this.id} bus ${bus.name}: ${pinName} stays low (${eng(voltage, 'V')}) when released: the line is held low (a target holding it, a short to ground, or a pull-up far too weak for the bus capacitance).`;
+      fix = `Check what pulls ${pinName} low. Use a stronger pull-up (2.2 kΩ to 4.7 kΩ) for a fast bus.`;
     }
-    if (!bus.warned.includes(name)) { bus.warned.push(name); this.diags.push({ code: 'W_MCU_BUS', message: msg, fix, severity: 'warning', time: t }); }
-    const xf = bus.xf!, now = t - xf.t0;
-    xf.acts.length = xf.k;
-    xf.acts.push([now, { k: 'set', line: 0, v: true }], [now, { k: 'set', line: 1, v: true }], [now, { k: 'done' }]);
-    xf.ok = false;
+    if (!bus.warned.includes(pinName)) { bus.warned.push(pinName); this.diags.push({ code: 'W_MCU_BUS', message: msg, fix, severity: 'warning', time: t }); }
+    const transfer = bus.xf!, elapsed = t - transfer.t0;
+    transfer.acts.length = transfer.k;
+    transfer.acts.push([elapsed, { k: 'set', line: 0, v: true }], [elapsed, { k: 'set', line: 1, v: true }], [elapsed, { k: 'done' }]);
+    transfer.ok = false;
   }
-  finish(b: number, t: number) {
-    const bus = this.buses[b], xf = bus.xf;
-    if (!xf) return;
+  finish(busIndex: number, t: number) {
+    const bus = this.buses[busIndex], transfer = bus.xf;
+    if (!transfer) return;
     bus.xf = null;
     let result: number | null = null;
-    if (xf.kind === 'i2cw') bus.ack = xf.ok ? 1 : 0;
-    else if (xf.kind === 'i2cr') { bus.ack = xf.ok ? 1 : 0; bus.byte = xf.ok ? bytesOf(xf.samples) : []; result = xf.ok ? combine(bus.byte) : 0; }
-    else if (xf.kind === 'spi') { bus.byte = bytesOf(xf.samples); result = combine(bus.byte); }
-    else if (xf.kind === 'can') bus.ack = xf.samples.length && !xf.samples[0] ? 1 : 0;
-    if (xf.kind === 'i2cw' && !xf.ok && !bus.warned.includes('nack') && !bus.warned.length) {
+    if (transfer.kind === 'i2cw') bus.ack = transfer.ok ? 1 : 0;
+    else if (transfer.kind === 'i2cr') { bus.ack = transfer.ok ? 1 : 0; bus.byte = transfer.ok ? bytesOf(transfer.samples) : []; result = transfer.ok ? combine(bus.byte) : 0; }
+    else if (transfer.kind === 'spi') { bus.byte = bytesOf(transfer.samples); result = combine(bus.byte); }
+    else if (transfer.kind === 'can') bus.ack = transfer.samples.length && !transfer.samples[0] ? 1 : 0;
+    if (transfer.kind === 'i2cw' && !transfer.ok && !bus.warned.includes('nack') && !bus.warned.length) {
       bus.warned.push('nack');
-      this.diags.push({ code: 'W_MCU_BUS', message: `${this.id} bus ${bus.name}: no target answered (NACK) on line ${xf.line}. ${bus.name}.ack = 0.`, fix: 'Check the target address (7-bit, e.g. 0x3C for an SSD1306), its supply and its wiring.', severity: 'warning', time: t });
+      this.diags.push({ code: 'W_MCU_BUS', message: `${this.id} bus ${bus.name}: no target answered (NACK) on line ${transfer.line}. ${bus.name}.ack = 0.`, fix: 'Check the target address (7-bit, e.g. 0x3C for an SSD1306), its supply and its wiring.', severity: 'warning', time: t });
     }
-    if (xf.kind === 'can' && bus.ack === 0 && !bus.warned.includes('canack')) {
+    if (transfer.kind === 'can' && bus.ack === 0 && !bus.warned.includes('canack')) {
       bus.warned.push('canack');
-      this.diags.push({ code: 'W_MCU_BUS', message: `${this.id} bus ${bus.name}: nobody acknowledged the CAN frame sent on line ${xf.line} (${bus.name}.ack = 0).`, fix: 'Connect a second node (with a when ... gets block) on the same bus, at the same bit rate, with 120 Ω terminations on CANH-CANL.', severity: 'warning', time: t });
+      this.diags.push({ code: 'W_MCU_BUS', message: `${this.id} bus ${bus.name}: nobody acknowledged the CAN frame sent on line ${transfer.line} (${bus.name}.ack = 0).`, fix: 'Connect a second node (with a when ... gets block) on the same bus, at the same bit rate, with 120 Ω terminations on CANH-CANL.', severity: 'warning', time: t });
     }
-    if (xf.into !== null && result !== null) this.vars[xf.into] = result;
-    if (xf.th >= 0) { const th = this.th[xf.th]; if (th && th.st.k === 'bus') { th.st = { k: 'ready' }; th.tb = t; th.spin = 0; } }
-    const n = bus.queue.shift();
-    if (n) { n.t0 = t; bus.xf = n; }
+    if (transfer.into !== null && result !== null) this.vars[transfer.into] = result;
+    if (transfer.th >= 0) { const thread = this.th[transfer.th]; if (thread && thread.st.k === 'bus') { thread.st = { k: 'ready' }; thread.tb = t; thread.spin = 0; } }
+    const nextTransfer = bus.queue.shift();
+    if (nextTransfer) { nextTransfer.t0 = t; bus.xf = nextTransfer; }
   }
   // -------------------------------------------------------------- receivers
-  canStart(b: number) { const bus = this.buses[b]; return Math.max(bus.xf ? bus.xf.t0 : Infinity, bus.idleSince + 11 / bus.rate); }
-  rxPin(b: number) { return this.buses[b].pins[1]; }
-  rxEdge(b: number, t: number) {
-    const bus = this.buses[b];
+  canStart(busIndex: number) { const bus = this.buses[busIndex]; return Math.max(bus.xf ? bus.xf.t0 : Infinity, bus.idleSince + 11 / bus.rate); }
+  rxPin(busIndex: number) { return this.buses[busIndex].pins[1]; }
+  rxEdge(busIndex: number, t: number) {
+    const bus = this.buses[busIndex];
     if (bus.rx.k !== 'idle') return;
     if (bus.kind === 'uart') bus.rx = { k: 'uart', t0: t, n: 0, sr: 0 };
     else if (bus.kind === 'can' && (!bus.xf || bus.xf.k === 0) && t - bus.idleSince >= 10 / bus.rate) bus.rx = { k: 'can', t0: t, n: 0, bits: [], run: 0, last: true, need: Infinity, tail: 0, skip: false, ok: false };
   }
-  rxNext(b: number) {
-    const bus = this.buses[b], tb = 1 / bus.rate, r = bus.rx;
-    if (r.k === 'uart') return r.t0 + (1.5 + r.n) * tb;
-    if (r.k === 'can') return r.t0 + (r.n + 0.5) * tb;
-    if (r.k === 'cool') return r.u;
+  rxNext(busIndex: number) {
+    const bus = this.buses[busIndex], bitTime = 1 / bus.rate, receiver = bus.rx;
+    if (receiver.k === 'uart') return receiver.t0 + (1.5 + receiver.n) * bitTime;
+    if (receiver.k === 'can') return receiver.t0 + (receiver.n + 0.5) * bitTime;
+    if (receiver.k === 'cool') return receiver.u;
     return Infinity;
   }
   rxStep(t: number) {
-    for (let b = 0; b < this.buses.length; b++) {
-      const bus = this.buses[b];
+    for (let busIndex = 0; busIndex < this.buses.length; busIndex++) {
+      const bus = this.buses[busIndex];
       if (bus.ackDrive) {
-        const [a, e] = bus.ackDrive;
-        if (reached(t, e)) { this.setLine(b, 0, true, t); bus.ackDrive = null; } else if (reached(t, a)) this.setLine(b, 0, false, t);
+        const [driveAt, releaseAt] = bus.ackDrive;
+        if (reached(t, releaseAt)) { this.setLine(busIndex, 0, true, t); bus.ackDrive = null; } else if (reached(t, driveAt)) this.setLine(busIndex, 0, false, t);
       }
-      for (let rep = 0; rep < 4; rep++) {
-        if (!reached(t, this.rxNext(b))) break;
-        const lv = this.pins[this.rxPin(b)].lv, tb = 1 / bus.rate;
-        let deliver: Frame | null = null, warn: [string, string] | null = null;
-        const rx = bus.rx;
+      for (let round = 0; round < 4; round++) {
+        if (!reached(t, this.rxNext(busIndex))) break;
+        const level = this.pins[this.rxPin(busIndex)].lv, bitTime = 1 / bus.rate;
+        let frame: Frame | null = null, warning: [string, string] | null = null;
+        const receiver = bus.rx;
         bus.rx = { k: 'idle' };
-        if (rx.k === 'uart') {
-          if (rx.n < 8) bus.rx = { k: 'uart', t0: rx.t0, n: rx.n + 1, sr: rx.sr | ((lv ? 1 : 0) << rx.n) };
-          else if (lv) deliver = { id: 0, data: [rx.sr] };
-          else warn = [`${this.id} bus ${bus.name}: framing error (the stop bit is low): the sender's baud rate differs from ${fmtNum(bus.rate)} baud, or RX is not a UART signal.`, `Use the same baud rate on both sides of ${bus.name}. RX idles high.`];
-        } else if (rx.k === 'can') {
-          let next: Rx | null = null;
-          const r = rx;
-          if (r.bits.length < r.need) {
-            if (r.run === 5) {
-              if (lv === r.last) next = { k: 'cool', u: t + 11 * tb };
-              else { r.last = lv; r.run = 1; }
+        if (receiver.k === 'uart') {
+          if (receiver.n < 8) bus.rx = { k: 'uart', t0: receiver.t0, n: receiver.n + 1, sr: receiver.sr | ((level ? 1 : 0) << receiver.n) };
+          else if (level) frame = { id: 0, data: [receiver.sr] };
+          else warning = [`${this.id} bus ${bus.name}: framing error (the stop bit is low): the sender's baud rate differs from ${fmtNum(bus.rate)} baud, or RX is not a UART signal.`, `Use the same baud rate on both sides of ${bus.name}. RX idles high.`];
+        } else if (receiver.k === 'can') {
+          let nextState: Rx | null = null;
+          const current = receiver;
+          if (current.bits.length < current.need) {
+            if (current.run === 5) {
+              if (level === current.last) nextState = { k: 'cool', u: t + 11 * bitTime };
+              else { current.last = level; current.run = 1; }
             } else {
-              if (lv === r.last) r.run++; else { r.last = lv; r.run = 1; }
-              r.bits.push(lv);
-              if (r.bits.length === 19) { let dlc = 0; for (const v of r.bits.slice(15, 19)) dlc = (dlc << 1) | (v ? 1 : 0); r.need = 19 + 8 * Math.min(dlc, 8) + 15; }
-              if (r.bits.length === r.need) {
-                let crc = 0; for (const v of r.bits.slice(r.need - 15)) crc = (crc << 1) | (v ? 1 : 0);
-                r.ok = crc === crc15(r.bits.slice(0, r.need - 15));
-                r.skip = r.run === 5;
+              if (level === current.last) current.run++; else { current.last = level; current.run = 1; }
+              current.bits.push(level);
+              if (current.bits.length === 19) { let dlc = 0; for (const bit of current.bits.slice(15, 19)) dlc = (dlc << 1) | (bit ? 1 : 0); current.need = 19 + 8 * Math.min(dlc, 8) + 15; }
+              if (current.bits.length === current.need) {
+                let crc = 0; for (const bit of current.bits.slice(current.need - 15)) crc = (crc << 1) | (bit ? 1 : 0);
+                current.ok = crc === crc15(current.bits.slice(0, current.need - 15));
+                current.skip = current.run === 5;
               }
             }
-          } else if (r.skip) r.skip = false;
+          } else if (current.skip) current.skip = false;
           else {
-            r.tail++;
-            if (r.tail === 1) {
-              if (r.ok) {
-                let id = 0; for (const v of r.bits.slice(1, 12)) id = (id << 1) | (v ? 1 : 0);
-                const dlc = (r.need - 34) / 8;
-                deliver = { id, data: bytesOf(r.bits.slice(19, 19 + 8 * dlc)) };
-                bus.ackDrive = [t + 0.5 * tb, t + 1.5 * tb];
+            current.tail++;
+            if (current.tail === 1) {
+              if (current.ok) {
+                let frameId = 0; for (const bit of current.bits.slice(1, 12)) frameId = (frameId << 1) | (bit ? 1 : 0);
+                const dlc = (current.need - 34) / 8;
+                frame = { id: frameId, data: bytesOf(current.bits.slice(19, 19 + 8 * dlc)) };
+                bus.ackDrive = [t + 0.5 * bitTime, t + 1.5 * bitTime];
               }
-            } else next = { k: 'cool', u: t + 10 * tb };
+            } else nextState = { k: 'cool', u: t + 10 * bitTime };
           }
-          bus.rx = next ?? { ...r, n: r.n + 1 };
+          bus.rx = nextState ?? { ...current, n: current.n + 1 };
         }
-        if (deliver && bus.rxq.length < 256) bus.rxq.push(deliver);
-        if (warn) this.warnOnce('W_MCU_BUS', warn[0], warn[1], t);
+        if (frame && bus.rxq.length < 256) bus.rxq.push(frame);
+        if (warning) this.warnOnce('W_MCU_BUS', warning[0], warning[1], t);
       }
     }
   }
   deliver(t: number) {
-    for (let k = 0; k < this.th.length; k++) {
-      const th = this.th[k], st = th.st, tr = this.prog.threads[k].trig;
-      if (st.k === 'rx') {
-        const f = this.buses[st.b].rxq.shift();
-        if (f) { this.vars[st.v] = f.data[0] ?? 0; this.buses[st.b].byte = f.data; th.st = { k: 'ready' }; th.tb = t; }
-      } else if (st.k === 'idle' && tr.k === 'gets') {
-        const f = this.buses[tr.bus].rxq.shift();
-        if (f) { this.buses[tr.bus].id = f.id; this.buses[tr.bus].byte = f.data; th.st = { k: 'ready' }; th.pc = 0; th.tb = t; }
+    for (let threadIndex = 0; threadIndex < this.th.length; threadIndex++) {
+      const thread = this.th[threadIndex], state = thread.st, trigger = this.prog.threads[threadIndex].trig;
+      if (state.k === 'rx') {
+        const frame = this.buses[state.b].rxq.shift();
+        if (frame) { this.vars[state.v] = frame.data[0] ?? 0; this.buses[state.b].byte = frame.data; thread.st = { k: 'ready' }; thread.tb = t; }
+      } else if (state.k === 'idle' && trigger.k === 'gets') {
+        const frame = this.buses[trigger.bus].rxq.shift();
+        if (frame) { this.buses[trigger.bus].id = frame.id; this.buses[trigger.bus].byte = frame.data; thread.st = { k: 'ready' }; thread.pc = 0; thread.tb = t; }
       }
     }
   }
   // -------------------------------------------------------------- interpreter
-  runThread(k: number, c: Ctx, t: number) {
-    const prog = this.prog, code = prog.threads[k].code, th = this.th[k];
+  runThread(threadIndex: number, context: Ctx, t: number) {
+    const program = this.prog, code = program.threads[threadIndex].code, thread = this.th[threadIndex];
     let steps = 0;
     for (;;) {
       steps++;
-      if (steps > STEP_BUDGET) { this.scriptErr(k, th.pc, 'the program ran 200 000 steps without letting time pass. Put a wait in the loop', t); th.st = { k: 'dead' }; return; }
-      const pc = th.pc, ins = code[pc];
-      if (!ins) { th.st = { k: 'idle' }; return; }
-      if (this.dbg && this.dbgCheck(k, pc, steps === 1, t)) return;
-      th.pc = pc + 1;
-      switch (ins.k) {
-        case 'set': this.writePin(ins.pin, this.eval(ins.e, c, t), t, k, pc); break;
-        case 'level': this.writePin(ins.pin, ins.op === 0 ? 0 : ins.op === 1 ? 1 : this.pins[ins.pin].val === 0 ? 1 : 0, t, k, pc); break;
-        case 'var': this.vars[ins.v] = this.eval(ins.e, c, t); break;
+      if (steps > STEP_BUDGET) { this.scriptErr(threadIndex, thread.pc, 'the program ran 200 000 steps without letting time pass. Put a wait in the loop', t); thread.st = { k: 'dead' }; return; }
+      const pc = thread.pc, instruction = code[pc];
+      if (!instruction) { thread.st = { k: 'idle' }; return; }
+      if (this.dbg && this.dbgCheck(threadIndex, pc, steps === 1, t)) return;
+      thread.pc = pc + 1;
+      switch (instruction.k) {
+        case 'set': this.writePin(instruction.pin, this.eval(instruction.e, context, t), t, threadIndex, pc); break;
+        case 'level': this.writePin(instruction.pin, instruction.op === 0 ? 0 : instruction.op === 1 ? 1 : this.pins[instruction.pin].val === 0 ? 1 : 0, t, threadIndex, pc); break;
+        case 'var': this.vars[instruction.v] = this.eval(instruction.e, context, t); break;
         case 'wait': {
-          const d = this.eval(ins.e, c, t);
-          if (d > 0 && isFinite(d)) {
-            const until = th.tb + d;
-            if (until > t) { th.st = { k: 'sleep', u: until }; th.spin = 0; return; }
-            th.tb = until;
+          const duration = this.eval(instruction.e, context, t);
+          if (duration > 0 && isFinite(duration)) {
+            const untilTime = thread.tb + duration;
+            if (untilTime > t) { thread.st = { k: 'sleep', u: untilTime }; thread.spin = 0; return; }
+            thread.tb = untilTime;
           }
           break;
         }
-        case 'jmp': th.pc = ins.to; break;
-        case 'jz': if (this.eval(ins.e, c, t) === 0) th.pc = ins.to; break;
-        case 'repInit': { const n = this.eval(ins.e, c, t); th.slots[ins.s] = isFinite(n) ? Math.max(rround(n), 0) : 0; break; }
-        case 'repTest': if (th.slots[ins.s] <= 0) th.pc = ins.to; else th.slots[ins.s] -= 1; break;
+        case 'jmp': thread.pc = instruction.to; break;
+        case 'jz': if (this.eval(instruction.e, context, t) === 0) thread.pc = instruction.to; break;
+        case 'repInit': { const repeatCount = this.eval(instruction.e, context, t); thread.slots[instruction.s] = isFinite(repeatCount) ? Math.max(rround(repeatCount), 0) : 0; break; }
+        case 'repTest': if (thread.slots[instruction.s] <= 0) thread.pc = instruction.to; else thread.slots[instruction.s] -= 1; break;
         case 'back':
-          th.pc = ins.to;
-          th.spin++;
-          if (th.spin > SPIN) { th.spin = 0; const until = th.tb + this.tick; th.st = { k: 'sleep', u: until > t ? until : t + this.tick }; return; }
+          thread.pc = instruction.to;
+          thread.spin++;
+          if (thread.spin > SPIN) { thread.spin = 0; const untilTime = thread.tb + this.tick; thread.st = { k: 'sleep', u: untilTime > t ? untilTime : t + this.tick }; return; }
           break;
         case 'loopBack':
-          th.pc = ins.to;
-          if (reached(th.passT, th.tb)) {
-            let until = th.tb + this.tick;
-            if (!(until > t)) until = t + this.tick;
-            th.passT = until; th.st = { k: 'sleep', u: until }; th.spin = 0;
+          thread.pc = instruction.to;
+          if (reached(thread.passT, thread.tb)) {
+            let untilTime = thread.tb + this.tick;
+            if (!(untilTime > t)) untilTime = t + this.tick;
+            thread.passT = untilTime; thread.st = { k: 'sleep', u: untilTime }; thread.spin = 0;
             return;
           }
-          th.passT = th.tb;
+          thread.passT = thread.tb;
           break;
         case 'print': {
-          let s = '';
-          for (const it of ins.items) {
-            if (s) s += ' ';
-            s += it.k === 'expr' ? fmtNum(this.eval(it.e, c, t)) : it.s;
+          let text = '';
+          for (const item of instruction.items) {
+            if (text) text += ' ';
+            text += item.k === 'expr' ? fmtNum(this.eval(item.e, context, t)) : item.s;
           }
-          if (this.pend && t > this.pendT + 1e-12) { const p = this.pend; this.pend = ''; if (this.logs.length < 2000) this.logs.push({ t: this.pendT, text: p }); }
-          if (ins.nonl) { this.pend += s; this.pendT = t; break; }
-          const line = this.pend ? this.pend + s : s;
+          if (this.pend && t > this.pendT + 1e-12) { const pendingText = this.pend; this.pend = ''; if (this.logs.length < 2000) this.logs.push({ t: this.pendT, text: pendingText }); }
+          if (instruction.nonl) { this.pend += text; this.pendT = t; break; }
+          const lineText = this.pend ? this.pend + text : text;
           this.pend = '';
-          if (this.logs.length < 2000) this.logs.push({ t, text: line });
+          if (this.logs.length < 2000) this.logs.push({ t, text: lineText });
           else if (!this.logDrop) { this.logDrop = true; this.logs.push({ t, text: 'printing faster than the Console shows. Some lines were dropped' }); }
           break;
         }
         case 'send': {
-          const b = ins.bus, line = prog.threads[k].lines[pc], kind = this.buses[b].kind;
-          let acts: [number, Act][], xk: XKind;
-          if (kind === 'uart') { acts = this.uartActs(b, this.itemBytes(ins.items, c, t)); xk = 'plain'; }
-          else if (kind === 'spi') { acts = this.spiActs(b, this.itemBytes(ins.items, c, t)); xk = 'spi'; }
+          const busIndex = instruction.bus, lineNo = program.threads[threadIndex].lines[pc], kind = this.buses[busIndex].kind;
+          let actions: [number, Act][], transferKind: XKind;
+          if (kind === 'uart') { actions = this.uartActs(busIndex, this.itemBytes(instruction.items, context, t)); transferKind = 'plain'; }
+          else if (kind === 'spi') { actions = this.spiActs(busIndex, this.itemBytes(instruction.items, context, t)); transferKind = 'spi'; }
           else if (kind === 'i2c') {
-            const a0 = ins.items[0];
-            const addr = Number(toI64(a0.k === 'expr' ? this.eval(a0.e, c, t) : 0));
-            if (!(addr >= 0 && addr <= 127)) { this.scriptErr(k, pc, `I2C address ${addr} is not 7-bit (0 to 0x7F). Write the 7-bit address, e.g. 0x3C, not 0x78`, t); th.st = { k: 'dead' }; return; }
-            acts = this.i2cActs(b, addr, this.itemBytes(ins.items.slice(1), c, t), 0); xk = 'i2cw';
+            const firstItem = instruction.items[0];
+            const address = Number(toI64(firstItem.k === 'expr' ? this.eval(firstItem.e, context, t) : 0));
+            if (!(address >= 0 && address <= 127)) { this.scriptErr(threadIndex, pc, `I2C address ${address} is not 7-bit (0 to 0x7F). Write the 7-bit address, e.g. 0x3C, not 0x78`, t); thread.st = { k: 'dead' }; return; }
+            actions = this.i2cActs(busIndex, address, this.itemBytes(instruction.items.slice(1), context, t), 0); transferKind = 'i2cw';
           } else {
-            const a0 = ins.items[0];
-            const id = Number(toI64(a0.k === 'expr' ? this.eval(a0.e, c, t) : 0));
-            const bytes = this.itemBytes(ins.items.slice(1), c, t);
-            if (!(id >= 0 && id <= 0x7ff) || bytes.length > 8) { this.scriptErr(k, pc, bytes.length > 8 ? `a CAN frame carries at most 8 data bytes, this one has ${bytes.length}` : `CAN id ${id} is not an 11-bit id (0 to 0x7FF)`, t); th.st = { k: 'dead' }; return; }
-            acts = this.canActs(b, id, bytes); xk = 'can';
+            const firstItem = instruction.items[0];
+            const frameId = Number(toI64(firstItem.k === 'expr' ? this.eval(firstItem.e, context, t) : 0));
+            const bytes = this.itemBytes(instruction.items.slice(1), context, t);
+            if (!(frameId >= 0 && frameId <= 0x7ff) || bytes.length > 8) { this.scriptErr(threadIndex, pc, bytes.length > 8 ? `a CAN frame carries at most 8 data bytes, this one has ${bytes.length}` : `CAN id ${frameId} is not an 11-bit id (0 to 0x7FF)`, t); thread.st = { k: 'dead' }; return; }
+            actions = this.canActs(busIndex, frameId, bytes); transferKind = 'can';
           }
-          this.queue(b, { th: k, t0: t, acts, k: 0, samples: [], ok: true, kind: xk, into: ins.into, line }, t);
-          th.st = { k: 'bus' };
-          this.busStep(c, t);
-          if (th.st.k === 'bus') return;
+          this.queue(busIndex, { th: threadIndex, t0: t, acts: actions, k: 0, samples: [], ok: true, kind: transferKind, into: instruction.into, line: lineNo }, t);
+          thread.st = { k: 'bus' };
+          this.busStep(context, t);
+          if (thread.st.k === 'bus') return;
           break;
         }
         case 'read': {
-          const b = ins.bus, line = prog.threads[k].lines[pc], bus = this.buses[b];
+          const busIndex = instruction.bus, lineNo = program.threads[threadIndex].lines[pc], bus = this.buses[busIndex];
           if (bus.kind === 'uart') {
-            const f = bus.rxq.shift();
-            if (f) { this.vars[ins.v] = f.data[0] ?? 0; bus.byte = f.data; }
-            else { th.st = { k: 'rx', b, v: ins.v }; return; }
+            const frame = bus.rxq.shift();
+            if (frame) { this.vars[instruction.v] = frame.data[0] ?? 0; bus.byte = frame.data; }
+            else { thread.st = { k: 'rx', b: busIndex, v: instruction.v }; return; }
           } else {
-            const cnt = rround(ins.n ? this.eval(ins.n, c, t) : 1);
-            if (!(cnt >= 1 && cnt <= 32)) { this.scriptErr(k, pc, `read takes 1 to 32 bytes, not ${fmtNum(cnt)}`, t); th.st = { k: 'dead' }; return; }
-            let acts: [number, Act][], xk: XKind;
+            const count = rround(instruction.n ? this.eval(instruction.n, context, t) : 1);
+            if (!(count >= 1 && count <= 32)) { this.scriptErr(threadIndex, pc, `read takes 1 to 32 bytes, not ${fmtNum(count)}`, t); thread.st = { k: 'dead' }; return; }
+            let actions: [number, Act][], transferKind: XKind;
             if (bus.kind === 'i2c') {
-              const a = Number(toI64(ins.addr ? this.eval(ins.addr, c, t) : 0));
-              if (!(a >= 0 && a <= 127)) { this.scriptErr(k, pc, `I2C address ${a} is not 7-bit (0 to 0x7F)`, t); th.st = { k: 'dead' }; return; }
-              acts = this.i2cActs(b, a, [], cnt); xk = 'i2cr';
-            } else { acts = this.spiActs(b, new Array(cnt).fill(0)); xk = 'spi'; }
-            this.queue(b, { th: k, t0: t, acts, k: 0, samples: [], ok: true, kind: xk, into: ins.v, line }, t);
-            th.st = { k: 'bus' };
-            this.busStep(c, t);
-            if (th.st.k === 'bus') return;
+              const address = Number(toI64(instruction.addr ? this.eval(instruction.addr, context, t) : 0));
+              if (!(address >= 0 && address <= 127)) { this.scriptErr(threadIndex, pc, `I2C address ${address} is not 7-bit (0 to 0x7F)`, t); thread.st = { k: 'dead' }; return; }
+              actions = this.i2cActs(busIndex, address, [], count); transferKind = 'i2cr';
+            } else { actions = this.spiActs(busIndex, new Array(count).fill(0)); transferKind = 'spi'; }
+            this.queue(busIndex, { th: threadIndex, t0: t, acts: actions, k: 0, samples: [], ok: true, kind: transferKind, into: instruction.v, line: lineNo }, t);
+            thread.st = { k: 'bus' };
+            this.busStep(context, t);
+            if (thread.st.k === 'bus') return;
           }
           break;
         }
-        case 'end': th.st = { k: 'idle' }; th.pc = 0; return;
+        case 'end': thread.st = { k: 'idle' }; thread.pc = 0; return;
       }
     }
   }
-  runReady(c: Ctx, t: number) {
-    const n = this.th.length;
+  runReady(context: Ctx, t: number) {
+    const threadCount = this.th.length;
     for (let round = 0; round < 64; round++) {
-      let any = false;
+      let anyReady = false;
       // every / when blocks first (like interrupts), then the main program
-      for (let j = 0; j < n; j++) {
-        const k = j + 1 < n ? j + 1 : 0;
-        if (this.th[k].st.k === 'ready' && !this.failed) { any = true; this.runThread(k, c, t); if (this.dbg && this.isHalted()) return; }
+      for (let slot = 0; slot < threadCount; slot++) {
+        const threadIndex = slot + 1 < threadCount ? slot + 1 : 0;
+        if (this.th[threadIndex].st.k === 'ready' && !this.failed) { anyReady = true; this.runThread(threadIndex, context, t); if (this.dbg && this.isHalted()) return; }
       }
-      this.busStep(c, t);
+      this.busStep(context, t);
       this.deliver(t);
-      if (!any) break;
+      if (!anyReady) break;
     }
   }
-  checks(c: Ctx, t: number) {
-    const vdd = this.b.vddV(c);
-    for (let i = 0; i < this.pins.length; i++) {
-      const p = this.pins[i], v = this.v(c, i);
-      if (p.floatChk && !p.warned) {
-        const mid = v > VIL * vdd && v < VIH * vdd;
-        if (!mid) p.midSince = NaN;
-        else if (isNaN(p.midSince)) p.midSince = t;
-        else if (t - p.midSince >= 1e-3) {
-          p.warned = true;
-          const n = p.name;
-          const hint = p.kind.k === 'in' ? `write pin ${n} in pullup (or pulldown), or add a 10 kΩ resistor to VDD or GND` : `connect ${n} to the other side's TX (a UART line idles high)`;
-          this.diags.push({ code: 'W_MCU_PIN', message: `${this.id} pin ${n} floats: it sits at ${eng(v, 'V')}, between the logic levels ${eng(VIL * vdd, 'V')} and ${eng(VIH * vdd, 'V')}, so it reads random values.`, fix: `Give ${n} a defined level: ${hint}.`, severity: 'warning', time: t });
+  checks(context: Ctx, t: number) {
+    const vdd = this.b.vddV(context);
+    for (let pinIndex = 0; pinIndex < this.pins.length; pinIndex++) {
+      const pin = this.pins[pinIndex], voltage = this.v(context, pinIndex);
+      if (pin.floatChk && !pin.warned) {
+        const isMid = voltage > VIL * vdd && voltage < VIH * vdd;
+        if (!isMid) pin.midSince = NaN;
+        else if (isNaN(pin.midSince)) pin.midSince = t;
+        else if (t - pin.midSince >= 1e-3) {
+          pin.warned = true;
+          const pinName = pin.name;
+          const hint = pin.kind.k === 'in' ? `write pin ${pinName} in pullup (or pulldown), or add a 10 kΩ resistor to VDD or GND` : `connect ${pinName} to the other side's TX (a UART line idles high)`;
+          this.diags.push({ code: 'W_MCU_PIN', message: `${this.id} pin ${pinName} floats: it sits at ${eng(voltage, 'V')}, between the logic levels ${eng(VIL * vdd, 'V')} and ${eng(VIH * vdd, 'V')}, so it reads random values.`, fix: `Give ${pinName} a defined level: ${hint}.`, severity: 'warning', time: t });
         }
       }
-      if (p.drv !== 'none' && !p.edge.moving(t) && !p.warned) {
-        const [g, w] = this.driveGw(i, t);
-        if (g > 0) {
-          const iin = driveCurrents(c, this.n[p.k], this.n[this.b.vdd!], this.n[this.b.gnd!], g, w)[0];
-          const over = Math.abs(iin) > this.imax;
-          if (!over) p.ocSince = NaN; else if (isNaN(p.ocSince)) p.ocSince = t;
-          if (over && t - p.ocSince >= 10e-6) {
-            p.warned = true;
-            const n = p.name, high = w > 0.5, short = (high && v < VIL * vdd) || (!high && v > VIH * vdd);
-            const m = short
-              ? `${this.id} pin ${n} drives ${high ? 'high' : 'low'} but sits at ${eng(v, 'V')} (${eng(Math.abs(iin), 'A')} through the pin): it is shorted to ${high ? 'ground' : 'a supply'} or fights another output.`
-              : `${this.id} pin ${n} ${iin < 0 ? 'sources' : 'sinks'} ${eng(Math.abs(iin), 'A')} (an MCU pin is rated about ${eng(this.imax, 'A')}).`;
-            this.diags.push({ code: 'W_MCU_PIN', message: m, fix: `Add a series resistor on ${n} (e.g. 330 Ω for an LED) or drive the load through a transistor. Never tie two outputs together.`, severity: 'warning', time: t });
+      if (pin.drv !== 'none' && !pin.edge.moving(t) && !pin.warned) {
+        const [conductance, level] = this.driveGw(pinIndex, t);
+        if (conductance > 0) {
+          const pinCurrent = driveCurrents(context, this.n[pin.k], this.n[this.b.vdd!], this.n[this.b.gnd!], conductance, level)[0];
+          const isOver = Math.abs(pinCurrent) > this.imax;
+          if (!isOver) pin.ocSince = NaN; else if (isNaN(pin.ocSince)) pin.ocSince = t;
+          if (isOver && t - pin.ocSince >= 10e-6) {
+            pin.warned = true;
+            const pinName = pin.name, isHigh = level > 0.5, isShort = (isHigh && voltage < VIL * vdd) || (!isHigh && voltage > VIH * vdd);
+            const message = isShort
+              ? `${this.id} pin ${pinName} drives ${isHigh ? 'high' : 'low'} but sits at ${eng(voltage, 'V')} (${eng(Math.abs(pinCurrent), 'A')} through the pin): it is shorted to ${isHigh ? 'ground' : 'a supply'} or fights another output.`
+              : `${this.id} pin ${pinName} ${pinCurrent < 0 ? 'sources' : 'sinks'} ${eng(Math.abs(pinCurrent), 'A')} (an MCU pin is rated about ${eng(this.imax, 'A')}).`;
+            this.diags.push({ code: 'W_MCU_PIN', message, fix: `Add a series resistor on ${pinName} (e.g. 330 Ω for an LED) or drive the load through a transistor. Never tie two outputs together.`, severity: 'warning', time: t });
           }
         }
       }
     }
   }
-  driveGw(i: number, t: number): [number, number] {
+  driveGw(pinIndex: number, t: number): [number, number] {
     if (!this.run) return [0, 0];
-    const p = this.pins[i], s = p.edge.value(t);
-    if (p.drv === 'push') return [1 / this.rout, s];
-    if (p.drv === 'od') return [Math.max((1 - s) / this.rout, 0), 0];
-    if (p.drv === 'dac') return [1 / this.rdac, s];
+    const pin = this.pins[pinIndex], level = pin.edge.value(t);
+    if (pin.drv === 'push') return [1 / this.rout, level];
+    if (pin.drv === 'od') return [Math.max((1 - level) / this.rout, 0), 0];
+    if (pin.drv === 'dac') return [1 / this.rdac, level];
     return [0, 0];
   }
-  schmitt(c: Ctx, i: number) { const vdd = this.b.vddV(c), v = this.v(c, i); return this.pins[i].lv ? v >= VIL * vdd : v > VIH * vdd; }
-  dcCheck(c: Ctx) {
-    const vdd = this.b.vddV(c);
+  schmitt(context: Ctx, pinIndex: number) { const vdd = this.b.vddV(context), voltage = this.v(context, pinIndex); return this.pins[pinIndex].lv ? voltage >= VIL * vdd : voltage > VIH * vdd; }
+  dcCheck(context: Ctx) {
+    const vdd = this.b.vddV(context);
     for (const bus of this.buses) {
       if (bus.kind !== 'spi') continue;
-      const i = bus.pins[3], v = this.v(c, i);
-      if (v > VIL * vdd && v < VIH * vdd) {
-        const n = this.pins[i].name;
-        this.diags.push({ code: 'W_MCU_BUS', message: `${this.id} bus ${bus.name}: chip select ${n} floats (${eng(v, 'V')}) while the MCU is in reset: the SPI target may be selected at power-up.`, fix: `Add a 10 kΩ pull-up from ${n} to VDD so the target stays deselected until the program runs.`, severity: 'warning', time: 0 });
+      const pinIndex = bus.pins[3], voltage = this.v(context, pinIndex);
+      if (voltage > VIL * vdd && voltage < VIH * vdd) {
+        const pinName = this.pins[pinIndex].name;
+        this.diags.push({ code: 'W_MCU_BUS', message: `${this.id} bus ${bus.name}: chip select ${pinName} floats (${eng(voltage, 'V')}) while the MCU is in reset: the SPI target may be selected at power-up.`, fix: `Add a 10 kΩ pull-up from ${pinName} to VDD so the target stays deselected until the program runs.`, severity: 'warning', time: 0 });
       }
     }
   }
   // -------------------------------------------------------------- the device
-  stampA(c: Ctx) {
+  stampA(context: Ctx) {
     if (!this.ok()) return;
-    if (this.alt) { this.alt.stampA(c); return; }
-    this.b.stampLin(c);
+    if (this.alt) { this.alt.stampA(context); return; }
+    this.b.stampLin(context);
     if (!this.run) return;
     const vdd = this.n[this.b.vdd!], gnd = this.n[this.b.gnd!];
-    for (let i = 0; i < this.pins.length; i++) { const [g, w] = this.driveGw(i, c.t); if (g > 0) stDrive(c, this.n[this.pins[i].k], vdd, gnd, g, w); }
+    for (let pinIndex = 0; pinIndex < this.pins.length; pinIndex++) { const [conductance, level] = this.driveGw(pinIndex, context.t); if (conductance > 0) stDrive(context, this.n[this.pins[pinIndex].k], vdd, gnd, conductance, level); }
   }
-  stampZ(c: Ctx) { if (this.alt && this.ok()) this.alt.stampZ(c); }
-  limitLoad(c: Ctx, _pred: boolean) { return this.ok() ? (this.alt ? this.alt.limit(c) : this.b.limit(c)) : false; }
-  stampNL(c: Ctx) { if (this.ok()) { if (this.alt) this.alt.stampNL(c); else this.b.stampNL(c, this.idd); } }
-  converged(c: Ctx) { return this.ok() ? (this.alt ? this.alt.converged(c) : this.b.converged(c)) : true; }
+  stampZ(context: Ctx) { if (this.alt && this.ok()) this.alt.stampZ(context); }
+  limitLoad(context: Ctx, _pred: boolean) { return this.ok() ? (this.alt ? this.alt.limit(context) : this.b.limit(context)) : false; }
+  stampNL(context: Ctx) { if (this.ok()) { if (this.alt) this.alt.stampNL(context); else this.b.stampNL(context, this.idd); } }
+  converged(context: Ctx) { return this.ok() ? (this.alt ? this.alt.converged(context) : this.b.converged(context)) : true; }
   maxStep() { return this.alt && this.ok() ? this.alt.maxStep() : Infinity; }
   save() { return this.alt && this.ok() ? this.alt.save() : null; }
-  restore(s: any) { if (this.alt && this.ok()) this.alt.restore(s); }
+  restore(state: any) { if (this.alt && this.ok()) this.alt.restore(state); }
   snap() { return this.alt && this.ok() ? this.alt.snap() : null; }
-  unsnap(s: any) { if (this.alt && this.ok() && s) this.alt.unsnap(s); }
-  event(c: Ctx) {
-    if (this.alt) return this.ok() && this.alt.event(c);
-    if (c.dc || !this.ok()) return false;
-    const up = this.b.vddV(c) > this.vbor;
-    if (up !== this.run) return true;
-    return this.run && this.pins.some((p, i) => p.track && this.schmitt(c, i) !== p.lv);
+  unsnap(state: any) { if (this.alt && this.ok() && state) this.alt.unsnap(state); }
+  event(context: Ctx) {
+    if (this.alt) return this.ok() && this.alt.event(context);
+    if (context.dc || !this.ok()) return false;
+    const isUp = this.b.vddV(context) > this.vbor;
+    if (isUp !== this.run) return true;
+    return this.run && this.pins.some((pin, pinIndex) => pin.track && this.schmitt(context, pinIndex) !== pin.lv);
   }
-  accept(c: Ctx) {
+  accept(context: Ctx) {
     if (!this.ok()) return;
     if (this.alt) {
-      this.t = c.t;
-      if (this.alt.accept(c, this.pinI)) this.changed = true;
-      const f = this.alt.fatal();
-      if (f && !this.fatal) this.fatal = f;
-      this.altRo = this.alt.ctrl ? null : this.alt.gpio.readouts(c);
+      this.t = context.t;
+      if (this.alt.accept(context, this.pinI)) this.changed = true;
+      const fatalError = this.alt.fatal();
+      if (fatalError && !this.fatal) this.fatal = fatalError;
+      this.altRo = this.alt.ctrl ? null : this.alt.gpio.readouts(context);
       return;
     }
-    this.acceptState(c);
+    this.acceptState(context);
     // mcu_run.rs pin_currents at the accepted point
-    const out = this.pinI;
-    out.fill(0);
-    this.b.pinCurrents(c, this.idd, out);
-    const s = this.b.vdd!, g = this.b.gnd!;
-    for (let i = 0; i < this.pins.length; i++) {
-      const [gg, w] = this.driveGw(i, this.t);
-      if (gg > 0) { const [ii, ih, il] = driveCurrents(c, this.n[this.pins[i].k], this.n[s], this.n[g], gg, w); out[this.pins[i].k] += ii; out[s] += ih; out[g] += il; }
+    const currents = this.pinI;
+    currents.fill(0);
+    this.b.pinCurrents(context, this.idd, currents);
+    const vddIndex = this.b.vdd!, gndIndex = this.b.gnd!;
+    for (let pinIndex = 0; pinIndex < this.pins.length; pinIndex++) {
+      const [conductance, level] = this.driveGw(pinIndex, this.t);
+      if (conductance > 0) { const [pinCurrent, highCurrent, lowCurrent] = driveCurrents(context, this.n[this.pins[pinIndex].k], this.n[vddIndex], this.n[gndIndex], conductance, level); currents[this.pins[pinIndex].k] += pinCurrent; currents[vddIndex] += highCurrent; currents[gndIndex] += lowCurrent; }
     }
-    this.lastIdd = this.b.isup(c, this.idd); this.lastVdd = this.b.vddV(c);
+    this.lastIdd = this.b.isup(context, this.idd); this.lastVdd = this.b.vddV(context);
   }
-  acceptState(c: Ctx) {
-    const t = c.t;
-    this.t = t;
-    if (c.dc) { if (!this.dcChecked) { this.dcChecked = true; this.dcCheck(c); } return; }
+  acceptState(context: Ctx) {
+    const now = context.t;
+    this.t = now;
+    if (context.dc) { if (!this.dcChecked) { this.dcChecked = true; this.dcCheck(context); } return; }
     if (this.dbg) this.dbgRelease();
-    const up = this.b.vddV(c) > this.vbor;
-    if (!up) { const was = this.run; this.run = false; if (was) this.changed = true; return; }
-    let changed = false;
+    const isUp = this.b.vddV(context) > this.vbor;
+    if (!isUp) { const wasRunning = this.run; this.run = false; if (wasRunning) this.changed = true; return; }
+    let hasChanged = false;
     if (!this.run) {
       this.run = true;
-      changed = true;
-      this.start(Math.min(c.tp ?? t, t));
-      for (let i = 0; i < this.pins.length; i++) this.pins[i].lv = this.schmitt(c, i);
-      for (let b = 0; b < this.buses.length; b++) if (this.buses[b].kind === 'can') this.buses[b].idleSince = this.pins[this.rxPin(b)].lv ? t : Infinity;
+      hasChanged = true;
+      this.start(Math.min(context.tp ?? now, now));
+      for (let pinIndex = 0; pinIndex < this.pins.length; pinIndex++) this.pins[pinIndex].lv = this.schmitt(context, pinIndex);
+      for (let busIndex = 0; busIndex < this.buses.length; busIndex++) if (this.buses[busIndex].kind === 'can') this.buses[busIndex].idleSince = this.pins[this.rxPin(busIndex)].lv ? now : Infinity;
     }
-    if (this.failed) { if (changed) this.changed = true; return; }
-    const prog = this.prog;
-    for (let i = 0; i < this.pins.length; i++) {
-      const p = this.pins[i];
-      if (!p.track) continue;
-      const lv = this.schmitt(c, i);
-      if (lv === p.lv) continue;
-      p.lv = lv;
-      if (p.kind.k === 'bus' && p.kind.line === 1) {
-        const bk = this.buses[p.kind.bus].kind;
-        if (!lv && (bk === 'uart' || bk === 'can')) this.rxEdge(p.kind.bus, t);
-        if (bk === 'can') this.buses[p.kind.bus].idleSince = lv ? t : Infinity;
+    if (this.failed) { if (hasChanged) this.changed = true; return; }
+    const program = this.prog;
+    for (let pinIndex = 0; pinIndex < this.pins.length; pinIndex++) {
+      const pin = this.pins[pinIndex];
+      if (!pin.track) continue;
+      const level = this.schmitt(context, pinIndex);
+      if (level === pin.lv) continue;
+      pin.lv = level;
+      if (pin.kind.k === 'bus' && pin.kind.line === 1) {
+        const busKind = this.buses[pin.kind.bus].kind;
+        if (!level && (busKind === 'uart' || busKind === 'can')) this.rxEdge(pin.kind.bus, now);
+        if (busKind === 'can') this.buses[pin.kind.bus].idleSince = level ? now : Infinity;
       }
-      prog.threads.forEach((td, k) => {
-        const tr = td.trig;
-        const hit = (tr.k === 'rise' && tr.pin === i && lv) || (tr.k === 'fall' && tr.pin === i && !lv) || (tr.k === 'change' && tr.pin === i);
-        if (hit && this.th[k].st.k === 'idle') { this.th[k].st = { k: 'ready' }; this.th[k].pc = 0; this.th[k].tb = t; }
+      program.threads.forEach((threadDef, threadIndex) => {
+        const trigger = threadDef.trig;
+        const isHit = (trigger.k === 'rise' && trigger.pin === pinIndex && level) || (trigger.k === 'fall' && trigger.pin === pinIndex && !level) || (trigger.k === 'change' && trigger.pin === pinIndex);
+        if (isHit && this.th[threadIndex].st.k === 'idle') { this.th[threadIndex].st = { k: 'ready' }; this.th[threadIndex].pc = 0; this.th[threadIndex].tb = now; }
       });
     }
     // a line only a bus peripheral reads (SPI MISO) follows the pin on every accepted step
-    for (let i = 0; i < this.pins.length; i++) { const p = this.pins[i]; if (!p.track && p.drv === 'none' && p.kind.k !== 'analog') p.lv = this.schmitt(c, i); }
-    const before = this.pins.map(p => p.edge.target);
-    this.rxStep(t);
-    this.pwmTick(t);
-    this.busStep(c, t);
-    for (let k = 0; k < this.th.length; k++) {
-      const th = this.th[k];
-      if (th.st.k === 'sleep' && reached(t, th.st.u)) { th.tb = th.st.u; th.st = { k: 'ready' }; }
-      const tr = prog.threads[k].trig;
-      if (tr.k === 'every' && reached(t, th.next)) {
-        const due = th.next, n = Math.max(Math.floor((t - due) / tr.per + 1e-9), 0) + 1;
-        th.next = due + n * tr.per;
-        if (th.st.k === 'idle') { th.st = { k: 'ready' }; th.pc = 0; th.tb = due; }
+    for (let pinIndex = 0; pinIndex < this.pins.length; pinIndex++) { const pin = this.pins[pinIndex]; if (!pin.track && pin.drv === 'none' && pin.kind.k !== 'analog') pin.lv = this.schmitt(context, pinIndex); }
+    const previousTargets = this.pins.map(pin => pin.edge.target);
+    this.rxStep(now);
+    this.pwmTick(now);
+    this.busStep(context, now);
+    for (let threadIndex = 0; threadIndex < this.th.length; threadIndex++) {
+      const thread = this.th[threadIndex];
+      if (thread.st.k === 'sleep' && reached(now, thread.st.u)) { thread.tb = thread.st.u; thread.st = { k: 'ready' }; }
+      const trigger = program.threads[threadIndex].trig;
+      if (trigger.k === 'every' && reached(now, thread.next)) {
+        const dueTime = thread.next, periods = Math.max(Math.floor((now - dueTime) / trigger.per + 1e-9), 0) + 1;
+        thread.next = dueTime + periods * trigger.per;
+        if (thread.st.k === 'idle') { thread.st = { k: 'ready' }; thread.pc = 0; thread.tb = dueTime; }
       }
     }
-    this.deliver(t);
-    this.runReady(c, t);
-    this.pwmTick(t);
-    this.checks(c, t);
-    if (changed || this.pins.some((p, k) => p.edge.target !== before[k])) this.changed = true;
+    this.deliver(now);
+    this.runReady(context, now);
+    this.pwmTick(now);
+    this.checks(context, now);
+    if (hasChanged || this.pins.some((pin, pinIndex) => pin.edge.target !== previousTargets[pinIndex])) this.changed = true;
   }
   nextBreakpoint(t: number) {
     if (this.alt) return this.ok() ? this.alt.nextBreakpoint(t) : Infinity;
     if (!this.ok() || !this.run) return Infinity;
-    let b = Infinity;
-    const take = (v: number) => { if (v > t && v < b && !reached(t, v)) b = v; };
-    for (const th of this.th) { if (th.st.k === 'sleep') take(th.st.u); take(th.next); }
-    for (const p of this.pins) {
-      take(p.edge.nextBreakpoint(t));
-      const pw = p.pwm;
-      if (pw) {
-        const per = 1 / pw.freq;
-        if (pw.pend !== null || (pw.duty > 0 && pw.duty < 1)) {
-          const k = Math.max(Math.floor((t - pw.start) / per + 1e-9), 0), s = pw.start + k * per;
-          take(s + pw.duty * per); take(s + per); take(s + per + pw.duty * per);
-          if (pw.dead > 0) { take(s + pw.dead); take(s + pw.duty * per + pw.dead); take(s + per + pw.dead); take(s + per + pw.duty * per + pw.dead); }
+    let nextTime = Infinity;
+    const consider = (candidate: number) => { if (candidate > t && candidate < nextTime && !reached(t, candidate)) nextTime = candidate; };
+    for (const thread of this.th) { if (thread.st.k === 'sleep') consider(thread.st.u); consider(thread.next); }
+    for (const pin of this.pins) {
+      consider(pin.edge.nextBreakpoint(t));
+      const pwmState = pin.pwm;
+      if (pwmState) {
+        const period = 1 / pwmState.freq;
+        if (pwmState.pend !== null || (pwmState.duty > 0 && pwmState.duty < 1)) {
+          const periodIndex = Math.max(Math.floor((t - pwmState.start) / period + 1e-9), 0), periodStart = pwmState.start + periodIndex * period;
+          consider(periodStart + pwmState.duty * period); consider(periodStart + period); consider(periodStart + period + pwmState.duty * period);
+          if (pwmState.dead > 0) { consider(periodStart + pwmState.dead); consider(periodStart + pwmState.duty * period + pwmState.dead); consider(periodStart + period + pwmState.dead); consider(periodStart + period + pwmState.duty * period + pwmState.dead); }
         }
       }
     }
-    this.buses.forEach((bus, k) => {
-      if (bus.xf) { if (bus.kind === 'can' && bus.xf.k === 0) take(this.canStart(k)); else { const a = bus.xf.acts[bus.xf.k]; if (a) take(bus.xf.t0 + a[0]); } }
-      take(this.rxNext(k));
-      if (bus.ackDrive) { take(bus.ackDrive[0]); take(bus.ackDrive[1]); }
+    this.buses.forEach((bus, busIndex) => {
+      if (bus.xf) { if (bus.kind === 'can' && bus.xf.k === 0) consider(this.canStart(busIndex)); else { const stepEntry = bus.xf.acts[bus.xf.k]; if (stepEntry) consider(bus.xf.t0 + stepEntry[0]); } }
+      consider(this.rxNext(busIndex));
+      if (bus.ackDrive) { consider(bus.ackDrive[0]); consider(bus.ackDrive[1]); }
     });
-    return b;
+    return nextTime;
   }
   extra() {
     if (!this.ok()) return null;
     if (this.alt) return this.alt.ctrl ? this.alt.ctrl.extra() : this.altRo;
-    const e: Record<string, number> = { idd: this.lastIdd, vdd: this.lastVdd, run: this.run ? 1 : 0 };
-    for (const p of this.pins) if (p.pwm) e[p.dutyKey] = this.run ? p.pwm.duty : 0;
-    return e;
+    const extraValues: Record<string, number> = { idd: this.lastIdd, vdd: this.lastVdd, run: this.run ? 1 : 0 };
+    for (const pin of this.pins) if (pin.pwm) extraValues[pin.dutyKey] = this.run ? pin.pwm.duty : 0;
+    return extraValues;
   }
   /** the readouts idd and vdd at the last accepted point */
   lastIdd = 0; lastVdd = 0;
-  dcAccept(c: Ctx) { this.accept(c); }
+  dcAccept(context: Ctx) { this.accept(context); }
   // -------------------------------------------------------------- the program debugger (mcu_debug.rs)
   /** null while no breakpoint, pause or step is set */
   dbg: Dbg | null = null;
   isHalted() { return !!this.dbg?.halted; }
   /** Before thread k runs the instruction at pc (`first`: the first one of this run): stop there? A stop keeps the
    *  program counter and the thread ready. */
-  dbgCheck(k: number, pc: number, first: boolean, t: number): boolean {
-    const d = this.dbg!, th = this.prog.threads[k];
-    const line = th.lines[pc] ?? 1, prev = d.last[k];
-    d.last[k] = pc;
-    if (d.skip && d.skip[0] === k && d.skip[1] === pc) { d.skip = null; return false; }
-    const stmt = !isControl(th.code[pc]) && (first || prev === null || prev + 1 !== pc || th.lines[prev] !== line);
-    if (!stmt) return false;
-    const bp = d.bps.includes(line);
-    if (bp || d.mode === 'next') {
-      d.halted = { th: k, pc, line, t, bp };
-      d.mode = 'run';
+  dbgCheck(threadIndex: number, pc: number, isFirst: boolean, t: number): boolean {
+    const debuggerState = this.dbg!, threadDef = this.prog.threads[threadIndex];
+    const lineNo = threadDef.lines[pc] ?? 1, previousPc = debuggerState.last[threadIndex];
+    debuggerState.last[threadIndex] = pc;
+    if (debuggerState.skip && debuggerState.skip[0] === threadIndex && debuggerState.skip[1] === pc) { debuggerState.skip = null; return false; }
+    const isStatement = !isControl(threadDef.code[pc]) && (isFirst || previousPc === null || previousPc + 1 !== pc || threadDef.lines[previousPc] !== lineNo);
+    if (!isStatement) return false;
+    const atBreakpoint = debuggerState.bps.includes(lineNo);
+    if (atBreakpoint || debuggerState.mode === 'next') {
+      debuggerState.halted = { th: threadIndex, pc, line: lineNo, t, bp: atBreakpoint };
+      debuggerState.mode = 'run';
       // on resume this thread runs from pc again: it is not a new statement then
-      d.last[k] = null;
+      debuggerState.last[threadIndex] = null;
       return true;
     }
     return false;
   }
   /** accept while halted (the engine stepped without resuming first): carry on from the stop */
-  dbgRelease() { const d = this.dbg; if (d?.halted) { d.skip = [d.halted.th, d.halted.pc]; d.halted = null; } }
+  dbgRelease() { const debuggerState = this.dbg; if (debuggerState?.halted) { debuggerState.skip = [debuggerState.halted.th, debuggerState.halted.pc]; debuggerState.halted = null; } }
   /** the rest of the halted instant (other ready threads, bus and receive work); true when a pin changed */
-  dbgResume(c: Ctx): boolean {
-    const d = this.dbg, h = d?.halted;
-    if (!d || !h) return false;
-    d.halted = null;
-    d.skip = [h.th, h.pc];
-    const t = this.t, before = this.pins.map(p => p.edge.target);
-    this.runReady(c, t);
-    if (!this.isHalted()) { this.pwmTick(t); this.checks(c, t); }
-    return this.pins.some((p, k) => p.edge.target !== before[k]);
+  dbgResume(context: Ctx): boolean {
+    const debuggerState = this.dbg, halted = debuggerState?.halted;
+    if (!debuggerState || !halted) return false;
+    debuggerState.halted = null;
+    debuggerState.skip = [halted.th, halted.pc];
+    const t = this.t, previousTargets = this.pins.map(pin => pin.edge.target);
+    this.runReady(context, t);
+    if (!this.isHalted()) { this.pwmTick(t); this.checks(context, t); }
+    return this.pins.some((pin, pinIndex) => pin.edge.target !== previousTargets[pinIndex]);
   }
-  threadName(k: number): string {
-    const p = this.prog, tr = p.threads[k].trig;
-    switch (tr.k) {
+  threadName(threadIndex: number): string {
+    const program = this.prog, trigger = program.threads[threadIndex].trig;
+    switch (trigger.k) {
       case 'main': return 'main';
-      case 'every': return `every ${eng(tr.per, 's')}`;
-      case 'rise': return `when ${p.pins[tr.pin].name} rises`;
-      case 'fall': return `when ${p.pins[tr.pin].name} falls`;
-      case 'change': return `when ${p.pins[tr.pin].name} changes`;
-      default: return `when ${p.buses[tr.bus].name} gets`;
+      case 'every': return `every ${eng(trigger.per, 's')}`;
+      case 'rise': return `when ${program.pins[trigger.pin].name} rises`;
+      case 'fall': return `when ${program.pins[trigger.pin].name} falls`;
+      case 'change': return `when ${program.pins[trigger.pin].name} changes`;
+      default: return `when ${program.buses[trigger.bus].name} gets`;
     }
   }
-  pinKindWord(i: number): string {
-    const kd = this.pins[i].kind;
-    switch (kd.k) {
-      case 'out': return kd.od ? 'open drain' : 'out';
-      case 'in': return kd.pull === 1 ? 'in, pull-up' : kd.pull === -1 ? 'in, pull-down' : 'in';
-      case 'analog': return `analog ${kd.bits} bit`;
-      case 'dac': return `dac ${kd.bits} bit`;
-      case 'pwm': return `pwm ${eng(kd.freq, 'Hz')}`;
+  pinKindWord(pinIndex: number): string {
+    const kind = this.pins[pinIndex].kind;
+    switch (kind.k) {
+      case 'out': return kind.od ? 'open drain' : 'out';
+      case 'in': return kind.pull === 1 ? 'in, pull-up' : kind.pull === -1 ? 'in, pull-down' : 'in';
+      case 'analog': return `analog ${kind.bits} bit`;
+      case 'dac': return `dac ${kind.bits} bit`;
+      case 'pwm': return `pwm ${eng(kind.freq, 'Hz')}`;
       case 'comp': return 'complement';
       default: {
-        const b = this.prog.buses[kd.bus];
-        const names = b.kind === 'uart' || b.kind === 'can' ? ['TX', 'RX'] : b.kind === 'i2c' ? ['SDA', 'SCL'] : ['SCK', 'MOSI', 'MISO', 'CS'];
-        return `${b.name} ${b.kind} ${names[kd.line] ?? 'line'}`;
+        const bus = this.prog.buses[kind.bus];
+        const lineNames = bus.kind === 'uart' || bus.kind === 'can' ? ['TX', 'RX'] : bus.kind === 'i2c' ? ['SDA', 'SCL'] : ['SCK', 'MOSI', 'MISO', 'CS'];
+        return `${bus.name} ${bus.kind} ${lineNames[kind.line] ?? 'line'}`;
       }
     }
   }
   /** the debugger state the Code tab shows (engine/mcuDebugTypes.ts DbgState) */
-  dbgState(c: Ctx): DbgState {
-    const p = this.prog, d = this.dbg, h = d?.halted ?? null;
-    const lines = [...new Set(p.threads.flatMap(th => th.code.flatMap((ins, pc) => (isControl(ins) ? [] : [th.lines[pc]]))))].sort((a, b) => a - b);
-    const pins = this.pins.map((pn, i) => {
-      const o: DbgPin = { name: pn.name, kind: this.pinKindWord(i), volts: this.v(c, i), level: pn.lv, value: pn.val };
-      const kd = pn.kind;
-      if (kd.k === 'analog') { const [v, code] = this.adc(c, i); o.value = v; o.code = code; }
-      else if (kd.k === 'pwm') { o.duty = pn.pwm ? pn.pwm.duty : 0; if (pn.pwm && pn.pwm.pend !== null) o.next = pn.pwm.pend; }
-      else if (kd.k === 'in' || kd.k === 'bus') o.value = pn.lv ? 1 : 0;
-      else if (kd.k === 'out' && kd.od) o.read = pn.lv ? 1 : 0;
-      return o;
+  dbgState(context: Ctx): DbgState {
+    const program = this.prog, debuggerState = this.dbg, halted = debuggerState?.halted ?? null;
+    const lines = [...new Set(program.threads.flatMap(threadDef => threadDef.code.flatMap((instruction, pc) => (isControl(instruction) ? [] : [threadDef.lines[pc]]))))].sort((left, right) => left - right);
+    const pins = this.pins.map((pin, pinIndex) => {
+      const readout: DbgPin = { name: pin.name, kind: this.pinKindWord(pinIndex), volts: this.v(context, pinIndex), level: pin.lv, value: pin.val };
+      const kind = pin.kind;
+      if (kind.k === 'analog') { const [volts, count] = this.adc(context, pinIndex); readout.value = volts; readout.code = count; }
+      else if (kind.k === 'pwm') { readout.duty = pin.pwm ? pin.pwm.duty : 0; if (pin.pwm && pin.pwm.pend !== null) readout.next = pin.pwm.pend; }
+      else if (kind.k === 'in' || kind.k === 'bus') readout.value = pin.lv ? 1 : 0;
+      else if (kind.k === 'out' && kind.od) readout.read = pin.lv ? 1 : 0;
+      return readout;
     });
-    const buses: DbgBus[] = this.buses.map(b => {
-      const o: DbgBus = { name: b.name, kind: b.kind, rate: b.rate, busy: b.xf !== null, queued: b.queue.length, bytes: b.byte.slice(), rx: b.rxq.length };
-      if (b.kind === 'i2c') o.ack = b.ack; else if (b.kind === 'can') o.id = b.id;
-      return o;
+    const buses: DbgBus[] = this.buses.map(bus => {
+      const readout: DbgBus = { name: bus.name, kind: bus.kind, rate: bus.rate, busy: bus.xf !== null, queued: bus.queue.length, bytes: bus.byte.slice(), rx: bus.rxq.length };
+      if (bus.kind === 'i2c') readout.ack = bus.ack; else if (bus.kind === 'can') readout.id = bus.id;
+      return readout;
     });
-    const threads: DbgThread[] = this.th.map((th, k) => {
-      const main = p.threads[k].trig.k === 'main';
-      const [st0, until] = th.st.k === 'idle' ? [main ? 'done' : 'waiting', null] : th.st.k === 'ready' ? ['ready', null] : th.st.k === 'sleep' ? ['in wait', th.st.u]
-        : th.st.k === 'bus' ? ['on the bus', null] : th.st.k === 'rx' ? ['reading', null] : ['stopped', null];
-      const line = th.st.k === 'idle' ? null : p.threads[k].lines[th.pc] ?? null;
-      return { name: this.threadName(k), state: h && h.th === k ? 'paused' : st0 as string, line, until: until as number | null };
+    const threads: DbgThread[] = this.th.map((thread, threadIndex) => {
+      const isMain = program.threads[threadIndex].trig.k === 'main';
+      const [stateText, untilTime] = thread.st.k === 'idle' ? [isMain ? 'done' : 'waiting', null] : thread.st.k === 'ready' ? ['ready', null] : thread.st.k === 'sleep' ? ['in wait', thread.st.u]
+        : thread.st.k === 'bus' ? ['on the bus', null] : thread.st.k === 'rx' ? ['reading', null] : ['stopped', null];
+      const lineNo = thread.st.k === 'idle' ? null : program.threads[threadIndex].lines[thread.pc] ?? null;
+      return { name: this.threadName(threadIndex), state: halted && halted.th === threadIndex ? 'paused' : stateText as string, line: lineNo, until: untilTime as number | null };
     });
     return {
-      armed: !!d && dbgNeeded(d), halted: !!h, line: h ? h.line : null, thread: h ? this.threadName(h.th) : null,
-      why: h ? (h.bp ? 'breakpoint' : d!.asked === 'pause' ? 'pause' : 'step') : null, t: h ? h.t : this.t,
-      running: this.run, failed: this.failed, bps: d ? d.bps.slice() : [], lines, vars: p.vars.map((n, k) => [n, this.vars[k]] as [string, number]),
-      pins, vdd: this.b.vddV(c), buses, threads,
+      armed: !!debuggerState && dbgNeeded(debuggerState), halted: !!halted, line: halted ? halted.line : null, thread: halted ? this.threadName(halted.th) : null,
+      why: halted ? (halted.bp ? 'breakpoint' : debuggerState!.asked === 'pause' ? 'pause' : 'step') : null, t: halted ? halted.t : this.t,
+      running: this.run, failed: this.failed, bps: debuggerState ? debuggerState.bps.slice() : [], lines, vars: program.vars.map((name, index) => [name, this.vars[index]] as [string, number]),
+      pins, vdd: this.b.vddV(context), buses, threads,
     };
   }
   /** Device::debug: a debugger command and the state after it; null for an mcu without a program in the MCU language */
-  debug(cmd: DbgCmd, c: Ctx): [DbgState, boolean] | null {
+  debug(cmd: DbgCmd, context: Ctx): [DbgState, boolean] | null {
     if (this.alt || !this.ok() || !this.prog) return null;
-    const nth = this.th.length;
-    let changed = false;
-    const make = () => (this.dbg ??= { bps: [], mode: 'run', halted: null, skip: null, last: new Array(nth).fill(null), asked: 'run' });
+    const threadCount = this.th.length;
+    let hasChanged = false;
+    const ensureDebugger = () => (this.dbg ??= { bps: [], mode: 'run', halted: null, skip: null, last: new Array(threadCount).fill(null), asked: 'run' });
     switch (cmd?.op) {
       case 'bp': {
-        const ls = Array.isArray((cmd as { lines?: unknown }).lines) ? (cmd as { lines: unknown[] }).lines : [];
-        make().bps = [...new Set(ls.filter((v): v is number => typeof v === 'number' && v >= 1).map(v => Math.trunc(v)))].sort((a, b) => a - b);
+        const lineList = Array.isArray((cmd as { lines?: unknown }).lines) ? (cmd as { lines: unknown[] }).lines : [];
+        ensureDebugger().bps = [...new Set(lineList.filter((value): value is number => typeof value === 'number' && value >= 1).map(value => Math.trunc(value)))].sort((left, right) => left - right);
         break;
       }
       case 'pause': case 'step': {
-        const d = make();
-        d.mode = 'next'; d.asked = cmd.op;
-        if (d.halted) changed = this.dbgResume(c);
+        const debuggerState = ensureDebugger();
+        debuggerState.mode = 'next'; debuggerState.asked = cmd.op;
+        if (debuggerState.halted) hasChanged = this.dbgResume(context);
         break;
       }
-      case 'cont': if (this.dbg) this.dbg.mode = 'run'; changed = this.dbgResume(c); break;
-      case 'off': if (this.dbg) { this.dbg.mode = 'run'; this.dbg.bps = []; } changed = this.dbgResume(c); break;
+      case 'cont': if (this.dbg) this.dbg.mode = 'run'; hasChanged = this.dbgResume(context); break;
+      case 'off': if (this.dbg) { this.dbg.mode = 'run'; this.dbg.bps = []; } hasChanged = this.dbgResume(context); break;
     }
     // nothing left to watch for: the interpreter runs without the debugger
     if (this.dbg && !dbgNeeded(this.dbg)) this.dbg = null;
-    return [this.dbgState(c), changed];
+    return [this.dbgState(context), hasChanged];
   }
   /** mcu_run.rs digital: every pin but the analog and DAC ones, its driven level (an open drain released and the inputs:
    *  the level the chip reads); without a program in the MCU language the ctrl block's or the GPIO block's */
   digital(out: [string, number, number][]) {
     if (!this.ok()) return;
     if (this.alt) { if (this.alt.ctrl) this.alt.ctrl.digital(out); else this.alt.gpio.digital(out); return; }
-    for (const p of this.pins) {
-      if (p.kind.k === 'analog' || p.kind.k === 'dac') continue;
-      const v = p.drv === 'push' && this.run ? p.edge.target > 0.5 : p.drv === 'od' && this.run && p.edge.target < 0.5 ? false : p.lv;
-      out.push([p.name, 1, v ? 1 : 0]);
+    for (const pin of this.pins) {
+      if (pin.kind.k === 'analog' || pin.kind.k === 'dac') continue;
+      const level = pin.drv === 'push' && this.run ? pin.edge.target > 0.5 : pin.drv === 'od' && this.run && pin.edge.target < 0.5 ? false : pin.lv;
+      out.push([pin.name, 1, level ? 1 : 0]);
     }
   }
-  takeDiags() { if (this.alt?.ctrl) return this.alt.ctrl.takeDiags(); const d = this.diags; this.diags = []; return d; }
-  takeLog() { if (this.alt?.ctrl) return this.alt.ctrl.takeLog(); const l = this.logs; this.logs = []; return l; }
+  takeDiags() { if (this.alt?.ctrl) return this.alt.ctrl.takeDiags(); const diagnostics = this.diags; this.diags = []; return diagnostics; }
+  takeLog() { if (this.alt?.ctrl) return this.alt.ctrl.takeLog(); const logs = this.logs; this.logs = []; return logs; }
 }
 /** f64::min / max: NaN is ignored */
-const rmin = (a: number, b: number) => (isNaN(a) ? b : isNaN(b) ? a : Math.min(a, b));
-const rmax = (a: number, b: number) => (isNaN(a) ? b : isNaN(b) ? a : Math.max(a, b));
+const rmin = (left: number, right: number) => (isNaN(left) ? right : isNaN(right) ? left : Math.min(left, right));
+const rmax = (left: number, right: number) => (isNaN(left) ? right : isNaN(right) ? left : Math.max(left, right));
 
 export const DEVICES: Record<string, DevCtor> = { mcu: McuRun };
 export const DISCRETE: string[] = ['mcu'];
 /** models_b.rs dc_info (ic placeholder_dc): every pin has its 1 GOhm leak to ground */
 export function dcGroups(part: BscPart): number[][] | null {
   if (part.type !== 'mcu') return null;
-  return [[...part.pins.map((_, k) => k), -1]];
+  return [[...part.pins.map((_, pinIndex) => pinIndex), -1]];
 }

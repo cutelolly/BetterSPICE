@@ -40,9 +40,9 @@ export async function fetchTicketed(buf: ArrayBuffer, piece: (id: number, offset
   opts: { z?: boolean; stats?: TransferStats } = {}): Promise<ArrayBuffer | null> {
   const u8 = new Uint8Array(buf);
   if (u8.length !== 24 || u8[0] !== 0x42 || u8[1] !== 0x53 || u8[2] !== 0x50 || u8[3] !== 0x43) return null;
-  const dv = new DataView(buf);
-  const flags = dv.getUint32(4, true);
-  const id = Number(dv.getBigUint64(8, true)), total = Number(dv.getBigUint64(16, true));
+  const dataView = new DataView(buf);
+  const flags = dataView.getUint32(4, true);
+  const id = Number(dataView.getBigUint64(8, true)), total = Number(dataView.getBigUint64(16, true));
   let whole: ArrayBuffer;
   try { whole = new ArrayBuffer(total); }
   catch { throw new Error(`The result is ${(total / 1e9).toFixed(1)} GB, more than this window can hold in one piece. Run it again with Keep less, or with a shorter stop time.`); }
@@ -102,9 +102,9 @@ export interface TransferStats { pieces: number; raw: number; sent: number; zPie
 
 /** The number of bytes a compressed piece holds (the sum of its blocks' lengths). */
 export function zRawLength(b: ArrayBuffer): number {
-  const dv = new DataView(b), count = dv.getUint32(4, true);
+  const dataView = new DataView(b), count = dataView.getUint32(4, true);
   let n = 0;
-  for (let k = 0; k < count; k++) n += dv.getUint32(12 + 8 * k, true);
+  for (let k = 0; k < count; k++) n += dataView.getUint32(12 + 8 * k, true);
   return n;
 }
 
@@ -152,13 +152,13 @@ const zipMs = (b: ArrayBuffer) => new DataView(b).getUint32(8, true) / 1000;
  *    "BSZ1" | u32 block count | u32 µs spent compressing | per block: u32 length, u32 compressed length (0: stored) | blocks
  *  Every block is raw deflate on its own, inflated with DecompressionStream (all blocks at once). */
 export async function inflatePiece(b: ArrayBuffer, out: Uint8Array, at: number): Promise<number> {
-  const dv = new DataView(b);
+  const dataView = new DataView(b);
   if (!isZ(b)) throw new Error('compressed piece: bad magic (expected BSZ1)');
-  const count = dv.getUint32(4, true);
+  const count = dataView.getUint32(4, true);
   let src = 12 + 8 * count, dst = at;
   const jobs: Promise<void>[] = [];
   for (let k = 0; k < count; k++) {
-    const raw = dv.getUint32(12 + 8 * k, true), zl = dv.getUint32(16 + 8 * k, true);
+    const raw = dataView.getUint32(12 + 8 * k, true), zl = dataView.getUint32(16 + 8 * k, true);
     if (dst + raw > out.length) throw new Error('compressed piece: longer than the result');
     if (zl === 0) { out.set(new Uint8Array(b, src, raw), dst); src += raw; }
     else {

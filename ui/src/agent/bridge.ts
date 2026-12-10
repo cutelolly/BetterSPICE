@@ -305,15 +305,8 @@ async function probeAliased(result: Json): Promise<Json> {
     have.add(n.toLowerCase());
     extra.push(mk(n));
   };
-  // the engine signal a probe reads (V(net), I(part), @M1[rpm]); a difference probe reads two, so it has no one name
-  const signalOf = (p: BscProbe): string | null => {
-    const s = T.probeSeries(p, d, map);
-    return !s.b && s.a && s.a !== 'gnd' ? s.a : null;
-  };
-  const namesOf = (p: BscProbe): string[] => {
-    const sig = signalOf(p);
-    return sig ? [probeName(p), p.label, sig] : [probeName(p), p.label];
-  };
+  // 一个探针可能对应多个引擎名：多引脚 IC 的引脚名、大小写和编号都要保留；差分探针有正、负两个网络。
+  const namesOf = (p: BscProbe): string[] => [probeName(p), p.label, ...T.probeEngineNames(p, d, map)];
   if (Array.isArray(result.f) && series[0]?.mag_db) {
     const { out } = P.pickBodeProbes(series.map(x => ({ name: x.name, magDb: Float64Array.from(x.mag_db), phaseDeg: Float64Array.from(x.phase_deg) })), result.f, d.probes, d, map);
     for (const p of d.probes) {
@@ -321,7 +314,7 @@ async function probeAliased(result: Json): Promise<Json> {
       // V(net) / I(part) and pickBodeProbes reads it out
       const own = series.find(x => String(x.name) === p.label || String(x.name) === probeName(p)) ?? out.find(o => o.name === p.label);
       if (!own) continue;
-      const magDb = own.mag_db ?? own.magDb, phaseDeg = own.phase_deg ?? own.phaseDeg;
+      const magDb = Float64Array.from(own.mag_db ?? own.magDb), phaseDeg = Float64Array.from(own.phase_deg ?? own.phaseDeg);
       for (const n of namesOf(p)) push(n, name => ({ name, probe: p.label, mag_db: Array.from(magDb), phase_deg: Array.from(phaseDeg) }));
     }
   } else if (Array.isArray(result.t) && series[0]?.values) {

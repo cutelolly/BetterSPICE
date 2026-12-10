@@ -29,79 +29,79 @@ const TABLE: Record<string, string[]> = {
 };
 
 /** ic.rs chip_names: the variant's table, pinout ("name:side ...") for generic when it names every pin, or numbers */
-function chipNames(p: BscPart): string[] {
-  const v = p.variant;
-  if (v === undefined || v === 'generic') {
-    const po = str(p, 'pinout');
-    if (po !== undefined) {
-      const names = po.split(/\s+/).filter(t => t !== '').map(t => { const i = t.lastIndexOf(':'); return i >= 0 ? t.slice(0, i) : t; });
-      if (names.length === p.pins.length) return names;
+function chipNames(part: BscPart): string[] {
+  const variant = part.variant;
+  if (variant === undefined || variant === 'generic') {
+    const pinout = str(part, 'pinout');
+    if (pinout !== undefined) {
+      const pinNames = pinout.split(/\s+/).filter(token => token !== '').map(token => { const colonIndex = token.lastIndexOf(':'); return colonIndex >= 0 ? token.slice(0, colonIndex) : token; });
+      if (pinNames.length === part.pins.length) return pinNames;
     }
   }
-  const t = (v !== undefined ? TABLE[v] : undefined) ?? [];
-  return p.pins.map((_, k) => t[k] ?? String(k + 1));
+  const table = (variant !== undefined ? TABLE[variant] : undefined) ?? [];
+  return part.pins.map((_, index) => table[index] ?? String(index + 1));
 }
 /** ic.rs base: "VCC_4" -> "VCC" */
-function baseName(n: string) { const u = n.toUpperCase(), i = u.lastIndexOf('_'); return i >= 0 && /^[0-9]*$/.test(u.slice(i + 1)) ? u.slice(0, i) : u; }
+function baseName(name: string) { const upper = name.toUpperCase(), index = upper.lastIndexOf('_'); return index >= 0 && /^[0-9]*$/.test(upper.slice(index + 1)) ? upper.slice(0, index) : upper; }
 /** ic.rs is_supply / is_ground (the placeholder's own pin classes) */
-function isSup(n: string) {
-  const u = baseName(n);
-  if (['VM', 'VMOT', 'VS', 'VCC1', 'VCC2', 'VIN+', 'VDDA', 'VCCA', 'VCCB'].includes(u)) return true;
-  return ['VCC', 'VDD', 'V3', 'VBAT', 'AVDD', 'DVDD', 'VIN', 'V+', 'VDDIO', 'VCCIO', '3V3', '5V'].includes(u) || u.startsWith('VCC') || u.startsWith('VDD');
+function isSup(name: string) {
+  const upper = baseName(name);
+  if (['VM', 'VMOT', 'VS', 'VCC1', 'VCC2', 'VIN+', 'VDDA', 'VCCA', 'VCCB'].includes(upper)) return true;
+  return ['VCC', 'VDD', 'V3', 'VBAT', 'AVDD', 'DVDD', 'VIN', 'V+', 'VDDIO', 'VCCIO', '3V3', '5V'].includes(upper) || upper.startsWith('VCC') || upper.startsWith('VDD');
 }
-function isGnd(n: string) {
-  const u = baseName(n);
-  if (['VSSA', 'VIN-', 'GND1', 'GND2'].includes(u)) return true;
-  return ['GND', 'VSS', 'AGND', 'DGND', 'V-', 'PGND', 'EP', 'PAD'].includes(u) || u.startsWith('GND') || u.startsWith('VSS');
+function isGnd(name: string) {
+  const upper = baseName(name);
+  if (['VSSA', 'VIN-', 'GND1', 'GND2'].includes(upper)) return true;
+  return ['GND', 'VSS', 'AGND', 'DGND', 'V-', 'PGND', 'EP', 'PAD'].includes(upper) || upper.startsWith('GND') || upper.startsWith('VSS');
 }
-const modelDiag = (id: string, v: string | undefined) => ({ code: 'E_MODEL', message: `The JS live engine has no model for chip variant ${v} (${id}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' as const });
+const modelDiag = (partId: string, variant: string | undefined) => ({ code: 'E_MODEL', message: `The JS live engine has no model for chip variant ${variant} (${partId}), so it is left open.`, fix: 'Use the WASM engine or Simulate for this part type.', severity: 'warning' as const });
 
 /** ic.rs Chip (generic) */
 class Generic {
   sup: [number, number][] = []; leak: number[] = []; pulls: [number, number][] = [];
   clamps: [Clamp, Clamp, number, number, number][] = [];
   gnd: number | null;
-  constructor(public nets: number[], names: string[], public idd: number, pullups: string[]) {
-    const sups = names.map((_, k) => k).filter(k => isSup(names[k])), gnds = names.map((_, k) => k).filter(k => isGnd(names[k]));
-    this.gnd = gnds.length ? gnds[0] : null;
-    const g0 = this.gnd;
-    if (g0 !== null) for (const s of sups) this.sup.push([s, g0]);
-    for (let k = 0; k < names.length; k++) {
-      if (sups.includes(k) || gnds.includes(k)) continue;
-      this.leak.push(k);
-      if (sups.length && g0 !== null) {
-        const s = sups[0];
-        this.clamps.push([new Clamp(nets[k], nets[s], 1e-14, 1), new Clamp(nets[g0], nets[k], 1e-14, 1), k, s, g0]);
-        if (pullups.includes(names[k])) this.pulls.push([k, s]);
+  constructor(public nets: number[], pinNames: string[], public idd: number, pullUpNames: string[]) {
+    const supplyPins = pinNames.map((_, index) => index).filter(index => isSup(pinNames[index])), groundPins = pinNames.map((_, index) => index).filter(index => isGnd(pinNames[index]));
+    this.gnd = groundPins.length ? groundPins[0] : null;
+    const groundPin = this.gnd;
+    if (groundPin !== null) for (const supplyPin of supplyPins) this.sup.push([supplyPin, groundPin]);
+    for (let pinIndex = 0; pinIndex < pinNames.length; pinIndex++) {
+      if (supplyPins.includes(pinIndex) || groundPins.includes(pinIndex)) continue;
+      this.leak.push(pinIndex);
+      if (supplyPins.length && groundPin !== null) {
+        const supplyPin = supplyPins[0];
+        this.clamps.push([new Clamp(nets[pinIndex], nets[supplyPin], 1e-14, 1), new Clamp(nets[groundPin], nets[pinIndex], 1e-14, 1), pinIndex, supplyPin, groundPin]);
+        if (pullUpNames.includes(pinNames[pinIndex])) this.pulls.push([pinIndex, supplyPin]);
       }
     }
   }
   gnet() { return this.gnd === null ? 0 : this.nets[this.gnd]; }
-  stampLin(c: Ctx) {
-    for (const k of this.leak) stG(c, this.nets[k], this.gnet(), 1e-9);
-    for (const [a, b] of this.pulls) stG(c, this.nets[a], this.nets[b], 1 / 50e3);
+  stampLin(ctx: Ctx) {
+    for (const pinIndex of this.leak) stG(ctx, this.nets[pinIndex], this.gnet(), 1e-9);
+    for (const [pinA, pinB] of this.pulls) stG(ctx, this.nets[pinA], this.nets[pinB], 1 / 50e3);
   }
-  stampNL(c: Ctx) {
-    for (const [s, g] of this.sup) {
-      const a = this.nets[s], b = this.nets[g], v = nv(c, a) - nv(c, b), th = Math.tanh(v / 0.3), gg = this.idd * (1 - th * th) / 0.3;
-      stG(c, a, b, gg); stI(c, a, b, this.idd * th - gg * v);
+  stampNL(ctx: Ctx) {
+    for (const [supplyPin, groundPin] of this.sup) {
+      const supplyNode = this.nets[supplyPin], groundNode = this.nets[groundPin], supplyVolt = nv(ctx, supplyNode) - nv(ctx, groundNode), tanhV = Math.tanh(supplyVolt / 0.3), conductance = this.idd * (1 - tanhV * tanhV) / 0.3;
+      stG(ctx, supplyNode, groundNode, conductance); stI(ctx, supplyNode, groundNode, this.idd * tanhV - conductance * supplyVolt);
     }
-    for (const [u, d] of this.clamps) { u.stamp(c); d.stamp(c); }
+    for (const [upClamp, downClamp] of this.clamps) { upClamp.stamp(ctx); downClamp.stamp(ctx); }
   }
-  limit(c: Ctx) { let l = false; for (const [u, d] of this.clamps) { if (u.limit(c)) l = true; if (d.limit(c)) l = true; } return l; }
-  converged(c: Ctx) { return this.clamps.every(([u, d]) => u.converged(c) && d.converged(c)); }
-  supI(c: Ctx, s: number, g: number) { return this.idd * Math.tanh((nv(c, this.nets[s]) - nv(c, this.nets[g])) / 0.3); }
-  pins(c: Ctx, out: number[]) {
-    for (const [s, g] of this.sup) { const i = this.supI(c, s, g); out[s] += i; out[g] -= i; }
-    for (const k of this.leak) { const i = (nv(c, this.nets[k]) - nv(c, this.gnet())) * 1e-9; out[k] += i; if (this.gnd !== null) out[this.gnd] -= i; }
-    for (const [a, b] of this.pulls) { const i = (nv(c, this.nets[a]) - nv(c, this.nets[b])) / 50e3; out[a] += i; out[b] -= i; }
-    for (const [u, d, k, s, g] of this.clamps) { const iu = u.current(c), id = d.current(c); out[k] += iu - id; out[s] -= iu; out[g] += id; }
+  limit(ctx: Ctx) { let limited = false; for (const [upClamp, downClamp] of this.clamps) { if (upClamp.limit(ctx)) limited = true; if (downClamp.limit(ctx)) limited = true; } return limited; }
+  converged(ctx: Ctx) { return this.clamps.every(([upClamp, downClamp]) => upClamp.converged(ctx) && downClamp.converged(ctx)); }
+  supI(ctx: Ctx, supplyPin: number, groundPin: number) { return this.idd * Math.tanh((nv(ctx, this.nets[supplyPin]) - nv(ctx, this.nets[groundPin])) / 0.3); }
+  pins(ctx: Ctx, pinCurrents: number[]) {
+    for (const [supplyPin, groundPin] of this.sup) { const current = this.supI(ctx, supplyPin, groundPin); pinCurrents[supplyPin] += current; pinCurrents[groundPin] -= current; }
+    for (const pinIndex of this.leak) { const leakCurrent = (nv(ctx, this.nets[pinIndex]) - nv(ctx, this.gnet())) * 1e-9; pinCurrents[pinIndex] += leakCurrent; if (this.gnd !== null) pinCurrents[this.gnd] -= leakCurrent; }
+    for (const [pinA, pinB] of this.pulls) { const pullCurrent = (nv(ctx, this.nets[pinA]) - nv(ctx, this.nets[pinB])) / 50e3; pinCurrents[pinA] += pullCurrent; pinCurrents[pinB] -= pullCurrent; }
+    for (const [upClamp, downClamp, pinIndex, supplyPin, groundPin] of this.clamps) { const upCurrent = upClamp.current(ctx), downCurrent = downClamp.current(ctx); pinCurrents[pinIndex] += upCurrent - downCurrent; pinCurrents[supplyPin] -= upCurrent; pinCurrents[groundPin] += downCurrent; }
   }
-  extra(c: Ctx) {
+  extra(ctx: Ctx) {
     let idd = 0;
-    for (const [s, g] of this.sup) idd += this.supI(c, s, g);
-    const v = this.sup.length ? nv(c, this.nets[this.sup[0][0]]) - nv(c, this.nets[this.sup[0][1]]) : 0;
-    return { idd, vdd: v };
+    for (const [supplyPin, groundPin] of this.sup) idd += this.supI(ctx, supplyPin, groundPin);
+    const supplyVolt = this.sup.length ? nv(ctx, this.nets[this.sup[0][0]]) - nv(ctx, this.nets[this.sup[0][1]]) : 0;
+    return { idd, vdd: supplyVolt };
   }
 }
 
@@ -111,42 +111,42 @@ type Ev = { k: 'start' } | { k: 'stop' } | { k: 'wrote'; b: number; first: boole
 class I2cT {
   ph: Ph = 'idle'; bit = 0; sh = 0; out = 0xff; mack = false; low = false; first = true; scl = true; sda = true;
   constructor(public addr: number) {}
-  step(scl: boolean, sda: boolean, ready: boolean, ev: Ev[]) {
-    const scl0 = this.scl, sda0 = this.sda;
-    this.scl = scl; this.sda = sda;
-    if (scl && scl0 && sda !== sda0) {
+  step(sclLevel: boolean, sdaLevel: boolean, isReady: boolean, events: Ev[]) {
+    const prevScl = this.scl, prevSda = this.sda;
+    this.scl = sclLevel; this.sda = sdaLevel;
+    if (sclLevel && prevScl && sdaLevel !== prevSda) {
       this.low = false; this.bit = 0; this.sh = 0;
-      if (sda) { this.ph = 'idle'; ev.push({ k: 'stop' }); } else { this.ph = 'addr'; ev.push({ k: 'start' }); }
+      if (sdaLevel) { this.ph = 'idle'; events.push({ k: 'stop' }); } else { this.ph = 'addr'; events.push({ k: 'start' }); }
       return;
     }
-    if (scl && !scl0) {
-      if ((this.ph === 'addr' || this.ph === 'wr') && this.bit < 8) this.sh = ((this.sh << 1) | (sda ? 1 : 0)) & 0xff;
-      else if (this.ph === 'rd' && this.bit === 8) this.mack = !sda;
+    if (sclLevel && !prevScl) {
+      if ((this.ph === 'addr' || this.ph === 'wr') && this.bit < 8) this.sh = ((this.sh << 1) | (sdaLevel ? 1 : 0)) & 0xff;
+      else if (this.ph === 'rd' && this.bit === 8) this.mack = !sdaLevel;
       if (this.ph !== 'idle' && this.ph !== 'ign') this.bit = Math.min(this.bit + 1, 9);
-    } else if (!scl && scl0) {
+    } else if (!sclLevel && prevScl) {
       if (this.ph === 'addr' && this.bit === 8) {
-        if (this.sh >> 1 === this.addr && ready) this.low = true; else this.ph = 'ign';
+        if (this.sh >> 1 === this.addr && isReady) this.low = true; else this.ph = 'ign';
       } else if (this.ph === 'wr' && this.bit === 8) {
         this.low = true;
-        ev.push({ k: 'wrote', b: this.sh, first: this.first });
+        events.push({ k: 'wrote', b: this.sh, first: this.first });
         this.first = false;
       } else if ((this.ph === 'addr' || this.ph === 'wr') && this.bit === 9) {
         this.low = false;
         if (this.ph === 'addr') { this.first = true; this.ph = (this.sh & 1) === 1 ? 'rd' : 'wr'; }
         this.bit = 0; this.sh = 0;
-        if (this.ph === 'rd') ev.push({ k: 'read' });
+        if (this.ph === 'rd') events.push({ k: 'read' });
       } else if (this.ph === 'rd' && this.bit < 8) this.low = ((this.out >> (7 - this.bit)) & 1) === 0;
       else if (this.ph === 'rd' && this.bit === 8) this.low = false;
       else if (this.ph === 'rd') {
         this.bit = 0;
-        if (this.mack) ev.push({ k: 'read' }); else { this.low = false; this.ph = 'ign'; }
+        if (this.mack) events.push({ k: 'read' }); else { this.low = false; this.ph = 'ign'; }
       }
     }
   }
-  load(b: number) { this.out = b; this.low = ((b >> 7) & 1) === 0; }
+  load(byte: number) { this.out = byte; this.low = ((byte >> 7) & 1) === 0; }
 }
-const bcd = (v: number) => (((Math.floor(v / 10) << 4) | (v % 10)) & 0xff);
-const unbcd = (b: number) => ((b >> 4) & 0xf) * 10 + (b & 0xf);
+const bcd = (value: number) => (((Math.floor(value / 10) << 4) | (value % 10)) & 0xff);
+const unbcd = (byte: number) => ((byte >> 4) & 0xf) * 10 + (byte & 0xf);
 
 type Var = 'eeprom' | 'flash' | 'rtc';
 class MemState {
@@ -154,7 +154,7 @@ class MemState {
   cmd: number | null = null; nin = 0; arg = 0; obit = 0; obitIn = 0; obyte = 0; wel = false; pending: [number, number] | null = null; prog: [number, number][] = [];
   regs = [0x80, 0, 0, 1, 1, 1, 0]; setAt = 0;
   edge = new Edge(0, 20e-9); driving = false;
-  constructor(addr: number) { this.i2c = new I2cT(addr); }
+  constructor(address: number) { this.i2c = new I2cT(address); }
 }
 
 class Chip extends Dev {
@@ -167,220 +167,220 @@ class Chip extends Dev {
   idd = 1e-3; t = 0;
   s = new MemState(0x68);
   setup() {
-    const p = this.part, v = p.variant;
-    if (v !== undefined && !VARIANTS.includes(v) || v === 'usb_uart' || v === 'i2c_dev' || v === 'spi_dev') {
-      this.loadDiags = [modelDiag(this.id, v)]; this.open = true; this.kind = 'off'; return;
+    const part = this.part, variant = part.variant;
+    if (variant !== undefined && !VARIANTS.includes(variant) || variant === 'usb_uart' || variant === 'i2c_dev' || variant === 'spi_dev') {
+      this.loadDiags = [modelDiag(this.id, variant)]; this.open = true; this.kind = 'off'; return;
     }
-    const names = chipNames(p);
-    this.idd = num(p, 'idd', 1e-3);
+    const pinNames = chipNames(part);
+    this.idd = num(part, 'idd', 1e-3);
     this.t = 0;
-    if (v === undefined || v === 'generic') {
-      const pu = (str(p, 'pullups') ?? '').split(/[ ,]/).filter(s => s !== '');
-      this.g = new Generic(this.n, names, this.idd, pu);
+    if (variant === undefined || variant === 'generic') {
+      const pullUpNames = (str(part, 'pullups') ?? '').split(/[ ,]/).filter(entry => entry !== '');
+      this.g = new Generic(this.n, pinNames, this.idd, pullUpNames);
       this.kind = 'generic';
       return;
     }
-    const kind: Var = v === 'eeprom' ? 'eeprom' : v === 'spi_flash' ? 'flash' : 'rtc';
-    this.kind = kind;
-    const idx = (s: string) => { const i = names.indexOf(s); return i >= 0 ? i : 0; };
-    const b = new Base(this.n, names);
-    this.b = b;
-    const vcc = b.vdd ?? 0, gnd = b.gnd ?? 0;
-    if (kind === 'eeprom') { this.ins = ['SCL', 'SDA', 'WP', 'A0', 'A1', 'A2'].map(idx); this.out = idx('SDA'); }
-    else if (kind === 'rtc') { this.ins = ['SCL', 'SDA'].map(idx); this.out = idx('SDA'); }
-    else { this.ins = ['nCS', 'CLK', 'DI'].map(idx); this.out = idx('DO'); }
-    this.drv = [this.n[this.out], this.n[vcc], this.n[gnd]];
+    const variantKind: Var = variant === 'eeprom' ? 'eeprom' : variant === 'spi_flash' ? 'flash' : 'rtc';
+    this.kind = variantKind;
+    const indexOf = (pinName: string) => { const index = pinNames.indexOf(pinName); return index >= 0 ? index : 0; };
+    const base = new Base(this.n, pinNames);
+    this.b = base;
+    const vddPin = base.vdd ?? 0, gndPin = base.gnd ?? 0;
+    if (variantKind === 'eeprom') { this.ins = ['SCL', 'SDA', 'WP', 'A0', 'A1', 'A2'].map(indexOf); this.out = indexOf('SDA'); }
+    else if (variantKind === 'rtc') { this.ins = ['SCL', 'SDA'].map(indexOf); this.out = indexOf('SDA'); }
+    else { this.ins = ['nCS', 'CLK', 'DI'].map(indexOf); this.out = indexOf('DO'); }
+    this.drv = [this.n[this.out], this.n[vddPin], this.n[gndPin]];
     this.lv = this.ins.map(() => true);
-    this.s = new MemState(kind === 'rtc' ? 0x68 : 0x50);
+    this.s = new MemState(variantKind === 'rtc' ? 0x68 : 0x50);
   }
   /** the drive (g, w) of the output at t */
-  gw(t: number): [number, number] {
-    const e = this.s.edge.value(t);
-    return this.kind === 'flash' ? [this.s.driving ? 1 / 50 : 0, e] : [e / 50, 0];
+  gw(time: number): [number, number] {
+    const edgeValue = this.s.edge.value(time);
+    return this.kind === 'flash' ? [this.s.driving ? 1 / 50 : 0, edgeValue] : [edgeValue / 50, 0];
   }
-  stampA(c: Ctx) {
+  stampA(ctx: Ctx) {
     if (this.kind === 'off') return;
-    if (this.g) { this.g.stampLin(c); return; }
-    this.b!.stampLin(c);
-    const [g, w] = this.gw(c.t);
-    if (g > 0) driveA(c, this.drv[0], this.drv[1], this.drv[2], g, w);
+    if (this.g) { this.g.stampLin(ctx); return; }
+    this.b!.stampLin(ctx);
+    const [conductance, weight] = this.gw(ctx.t);
+    if (conductance > 0) driveA(ctx, this.drv[0], this.drv[1], this.drv[2], conductance, weight);
   }
-  stampNL(c: Ctx) {
+  stampNL(ctx: Ctx) {
     if (this.kind === 'off') return;
-    if (this.g) this.g.stampNL(c); else this.b!.stampNL(c, this.idd);
+    if (this.g) this.g.stampNL(ctx); else this.b!.stampNL(ctx, this.idd);
   }
-  limitLoad(c: Ctx, _pred: boolean) { return this.kind === 'off' ? false : this.g ? this.g.limit(c) : this.b!.limit(c); }
-  converged(c: Ctx) { return this.kind === 'off' ? true : this.g ? this.g.converged(c) : this.b!.converged(c); }
-  level(c: Ctx, k: number, was: boolean) {
-    const vdd = Math.max(this.b!.vddV(c), 0.5), v = this.b!.v(c, this.ins[k]);
-    return was ? v >= 0.3 * vdd : v > 0.7 * vdd;
+  limitLoad(ctx: Ctx, _pred: boolean) { return this.kind === 'off' ? false : this.g ? this.g.limit(ctx) : this.b!.limit(ctx); }
+  converged(ctx: Ctx) { return this.kind === 'off' ? true : this.g ? this.g.converged(ctx) : this.b!.converged(ctx); }
+  level(ctx: Ctx, inputIndex: number, wasHigh: boolean) {
+    const supplyVolt = Math.max(this.b!.vddV(ctx), 0.5), voltage = this.b!.v(ctx, this.ins[inputIndex]);
+    return wasHigh ? voltage >= 0.3 * supplyVolt : voltage > 0.7 * supplyVolt;
   }
-  event(c: Ctx) {
-    if (c.dc || !this.b) return false;
-    for (let k = 0; k < Math.min(this.ins.length, 3); k++) if (this.level(c, k, this.lv[k]) !== this.lv[k]) return true;
+  event(ctx: Ctx) {
+    if (ctx.dc || !this.b) return false;
+    for (let inputIndex = 0; inputIndex < Math.min(this.ins.length, 3); inputIndex++) if (this.level(ctx, inputIndex, this.lv[inputIndex]) !== this.lv[inputIndex]) return true;
     return false;
   }
   /** chip_mem.rs rtc_now: the registers with the seconds counted from set_at while CH is clear */
-  rtcNow(t: number): number[] {
-    const r = this.s.regs;
-    if ((r[0] & 0x80) !== 0) return r.slice();
-    const el = Math.floor(Math.max(t - this.s.setAt, 0));
-    let s = unbcd(r[0] & 0x7f) + el;
-    let m = unbcd(r[1]) + Math.floor(s / 60);
-    s %= 60;
-    let h = unbcd(r[2] & 0x3f) + Math.floor(m / 60);
-    m %= 60;
-    let days = Math.floor(h / 24);
-    h %= 24;
-    let dow = unbcd(r[3]), date = unbcd(r[4]), mon = unbcd(r[5]), yr = unbcd(r[6]);
-    while (days > 0) {
-      days -= 1;
-      dow = dow % 7 + 1;
-      const dim = mon === 2 ? (yr % 4 === 0 ? 29 : 28) : mon === 4 || mon === 6 || mon === 9 || mon === 11 ? 30 : 31;
-      date += 1;
-      if (date > dim) { date = 1; mon += 1; if (mon > 12) { mon = 1; yr = (yr + 1) % 100; } }
+  rtcNow(time: number): number[] {
+    const regs = this.s.regs;
+    if ((regs[0] & 0x80) !== 0) return regs.slice();
+    const elapsed = Math.floor(Math.max(time - this.s.setAt, 0));
+    let seconds = unbcd(regs[0] & 0x7f) + elapsed;
+    let minutes = unbcd(regs[1]) + Math.floor(seconds / 60);
+    seconds %= 60;
+    let hours = unbcd(regs[2] & 0x3f) + Math.floor(minutes / 60);
+    minutes %= 60;
+    let dayCount = Math.floor(hours / 24);
+    hours %= 24;
+    let dayOfWeek = unbcd(regs[3]), dayOfMonth = unbcd(regs[4]), month = unbcd(regs[5]), year = unbcd(regs[6]);
+    while (dayCount > 0) {
+      dayCount -= 1;
+      dayOfWeek = dayOfWeek % 7 + 1;
+      const daysInMonth = month === 2 ? (year % 4 === 0 ? 29 : 28) : month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+      dayOfMonth += 1;
+      if (dayOfMonth > daysInMonth) { dayOfMonth = 1; month += 1; if (month > 12) { month = 1; year = (year + 1) % 100; } }
     }
-    return [bcd(s), bcd(m), bcd(h), bcd(dow), bcd(date), bcd(mon), bcd(yr)];
+    return [bcd(seconds), bcd(minutes), bcd(hours), bcd(dayOfWeek), bcd(dayOfMonth), bcd(month), bcd(year)];
   }
-  i2cEvents(ev: Ev[], t: number) {
-    const s = this.s;
-    for (const e of ev) {
-      if (e.k === 'start') continue;
+  i2cEvents(events: Ev[], time: number) {
+    const state = this.s;
+    for (const event of events) {
+      if (event.k === 'start') continue;
       if (this.kind === 'eeprom') {
-        if (e.k === 'stop') { if (s.wrote) { s.wrote = false; s.busyUntil = t + 5e-3; } }
-        else if (e.k === 'wrote') {
-          if (e.first) s.ptr = e.b;
+        if (event.k === 'stop') { if (state.wrote) { state.wrote = false; state.busyUntil = time + 5e-3; } }
+        else if (event.k === 'wrote') {
+          if (event.first) state.ptr = event.b;
           else {
-            const wp = this.lv[2];
-            if (!wp) { s.mem[s.ptr & 0xff] = e.b; s.wrote = true; }
-            s.ptr = ((s.ptr & ~7) | ((s.ptr + 1) & 7)) >>> 0;
+            const writeProtect = this.lv[2];
+            if (!writeProtect) { state.mem[state.ptr & 0xff] = event.b; state.wrote = true; }
+            state.ptr = ((state.ptr & ~7) | ((state.ptr + 1) & 7)) >>> 0;
           }
-        } else if (e.k === 'read') { const b = s.mem[s.ptr & 0xff]; s.ptr = (s.ptr + 1) & 0xff; s.i2c.load(b); }
+        } else if (event.k === 'read') { const data = state.mem[state.ptr & 0xff]; state.ptr = (state.ptr + 1) & 0xff; state.i2c.load(data); }
       } else if (this.kind === 'rtc') {
-        if (e.k === 'wrote') {
-          if (e.first) s.ptr = e.b & 0x3f;
+        if (event.k === 'wrote') {
+          if (event.first) state.ptr = event.b & 0x3f;
           else {
-            const k = s.ptr;
-            if (k < 7) { s.regs = this.rtcNow(t); s.regs[k] = e.b; s.setAt = t; }
-            else if (k >= 8) s.mem[k] = e.b;
-            s.ptr = (s.ptr + 1) & 0x3f;
+            const regIndex = state.ptr;
+            if (regIndex < 7) { state.regs = this.rtcNow(time); state.regs[regIndex] = event.b; state.setAt = time; }
+            else if (regIndex >= 8) state.mem[regIndex] = event.b;
+            state.ptr = (state.ptr + 1) & 0x3f;
           }
-        } else if (e.k === 'read') {
-          const k = s.ptr, b = k < 7 ? this.rtcNow(t)[k] : k === 7 ? 0x03 : s.mem[k];
-          s.ptr = (s.ptr + 1) & 0x3f;
-          s.i2c.load(b);
+        } else if (event.k === 'read') {
+          const regIndex = state.ptr, data = regIndex < 7 ? this.rtcNow(time)[regIndex] : regIndex === 7 ? 0x03 : state.mem[regIndex];
+          state.ptr = (state.ptr + 1) & 0x3f;
+          state.i2c.load(data);
         }
       }
     }
   }
-  flashGet(a: number) { return this.s.flash.get((a & 0x1fffff) >>> 0) ?? 0xff; }
-  obyteLoad(b: number) { const s = this.s; s.obyte = b; s.obit = 0; s.driving = true; }
+  flashGet(address: number) { return this.s.flash.get((address & 0x1fffff) >>> 0) ?? 0xff; }
+  obyteLoad(byte: number) { const state = this.s; state.obyte = byte; state.obit = 0; state.driving = true; }
   /** a complete byte on DI while nCS is low */
-  flashByte(b: number, t: number) {
-    const s = this.s, busy = t < s.busyUntil;
-    if (s.cmd === null) {
-      s.cmd = b; s.nin = 0; s.arg = 0;
-      if (b === 0x06 && !busy) s.wel = true;
-      else if (b === 0x04 && !busy) s.wel = false;
-      else if (b === 0x9f) this.obyteLoad(0xef);
-      else if (b === 0x05) this.obyteLoad((busy ? 1 : 0) | ((s.wel ? 1 : 0) << 1));
+  flashByte(byte: number, time: number) {
+    const state = this.s, isBusy = time < state.busyUntil;
+    if (state.cmd === null) {
+      state.cmd = byte; state.nin = 0; state.arg = 0;
+      if (byte === 0x06 && !isBusy) state.wel = true;
+      else if (byte === 0x04 && !isBusy) state.wel = false;
+      else if (byte === 0x9f) this.obyteLoad(0xef);
+      else if (byte === 0x05) this.obyteLoad((isBusy ? 1 : 0) | ((state.wel ? 1 : 0) << 1));
       return;
     }
-    const c = s.cmd;
-    s.nin += 1;
-    if (c === 0x9f) { const ids = [0xef, 0x40, 0x15, 0xff]; this.obyteLoad(ids[Math.min(s.nin, 3)]); }
-    else if (c === 0x05) this.obyteLoad((busy ? 1 : 0) | ((s.wel ? 1 : 0) << 1));
-    else if ((c === 0x03 || c === 0x02 || c === 0x20) && s.nin <= 3) {
-      s.arg = ((s.arg << 8) | b) >>> 0;
-      if (s.nin === 3) {
-        if (c === 0x03 && !busy) { this.obyteLoad(this.flashGet(s.arg)); s.arg = (s.arg + 1) >>> 0; }
-        if (c === 0x20) s.pending = [0x20, s.arg];
+    const command = state.cmd;
+    state.nin += 1;
+    if (command === 0x9f) { const jedecIds = [0xef, 0x40, 0x15, 0xff]; this.obyteLoad(jedecIds[Math.min(state.nin, 3)]); }
+    else if (command === 0x05) this.obyteLoad((isBusy ? 1 : 0) | ((state.wel ? 1 : 0) << 1));
+    else if ((command === 0x03 || command === 0x02 || command === 0x20) && state.nin <= 3) {
+      state.arg = ((state.arg << 8) | byte) >>> 0;
+      if (state.nin === 3) {
+        if (command === 0x03 && !isBusy) { this.obyteLoad(this.flashGet(state.arg)); state.arg = (state.arg + 1) >>> 0; }
+        if (command === 0x20) state.pending = [0x20, state.arg];
       }
-    } else if (c === 0x03 && !busy) { this.obyteLoad(this.flashGet(s.arg)); s.arg = (s.arg + 1) >>> 0; }
-    else if (c === 0x02) { s.prog.push([s.arg, b]); s.arg = ((s.arg & ~0xff) | ((s.arg + 1) & 0xff)) >>> 0; }
+    } else if (command === 0x03 && !isBusy) { this.obyteLoad(this.flashGet(state.arg)); state.arg = (state.arg + 1) >>> 0; }
+    else if (command === 0x02) { state.prog.push([state.arg, byte]); state.arg = ((state.arg & ~0xff) | ((state.arg + 1) & 0xff)) >>> 0; }
   }
-  flashEnd(t: number) {
-    const s = this.s, busy = t < s.busyUntil;
-    if (!busy && s.wel) {
-      if (s.cmd === 0x02 && s.prog.length) {
-        for (const [a, b] of s.prog) { const k = (a & 0x1fffff) >>> 0, old = s.flash.get(k) ?? 0xff; s.flash.set(k, old & b); }
-        s.busyUntil = t + 0.7e-3; s.wel = false;
-      } else if (s.cmd === 0x20 && s.pending) {
-        const sec = (s.pending[1] & ~0xfff) >>> 0;
-        for (const k of [...s.flash.keys()]) if (((k & ~0xfff) >>> 0) === sec) s.flash.delete(k);
-        s.busyUntil = t + 45e-3; s.wel = false;
+  flashEnd(time: number) {
+    const state = this.s, isBusy = time < state.busyUntil;
+    if (!isBusy && state.wel) {
+      if (state.cmd === 0x02 && state.prog.length) {
+        for (const [address, data] of state.prog) { const flashIndex = (address & 0x1fffff) >>> 0, oldByte = state.flash.get(flashIndex) ?? 0xff; state.flash.set(flashIndex, oldByte & data); }
+        state.busyUntil = time + 0.7e-3; state.wel = false;
+      } else if (state.cmd === 0x20 && state.pending) {
+        const sector = (state.pending[1] & ~0xfff) >>> 0;
+        for (const flashIndex of [...state.flash.keys()]) if (((flashIndex & ~0xfff) >>> 0) === sector) state.flash.delete(flashIndex);
+        state.busyUntil = time + 45e-3; state.wel = false;
       }
     }
-    s.cmd = null; s.prog = []; s.pending = null; s.driving = false;
+    state.cmd = null; state.prog = []; state.pending = null; state.driving = false;
   }
-  accept(c: Ctx) {
+  accept(ctx: Ctx) {
     if (this.kind === 'off') return;
-    const t = c.t;
-    this.t = t;
-    if (this.g) { this.pins(c); return; }
-    const s = this.s;
-    const nw = this.ins.map((_, k) => this.level(c, k, this.lv[k]));
-    const eeAddr = () => { let ad = 0; this.lv.slice(3).forEach((b, k) => { if (b) ad |= 1 << k; }); s.i2c.addr = 0x50 | ad; };
-    if (c.dc) {
-      this.lv = nw;
-      s.i2c.scl = this.lv[0];
-      if (this.kind !== 'flash') { s.i2c.sda = this.lv[1]; if (this.kind === 'eeprom') eeAddr(); }
-      this.pins(c);
+    const time = ctx.t;
+    this.t = time;
+    if (this.g) { this.pins(ctx); return; }
+    const state = this.s;
+    const inputLevels = this.ins.map((_, inputIndex) => this.level(ctx, inputIndex, this.lv[inputIndex]));
+    const eeAddr = () => { let address = 0; this.lv.slice(3).forEach((bitValue, bitIndex) => { if (bitValue) address |= 1 << bitIndex; }); state.i2c.addr = 0x50 | address; };
+    if (ctx.dc) {
+      this.lv = inputLevels;
+      state.i2c.scl = this.lv[0];
+      if (this.kind !== 'flash') { state.i2c.sda = this.lv[1]; if (this.kind === 'eeprom') eeAddr(); }
+      this.pins(ctx);
       return;
     }
-    const before0 = s.edge.target, before1 = s.driving;
-    const old = this.lv;
-    this.lv = nw;
+    const prevEdgeTarget = state.edge.target, prevDriving = state.driving;
+    const prevLevels = this.lv;
+    this.lv = inputLevels;
     if (this.kind === 'eeprom' || this.kind === 'rtc') {
       if (this.kind === 'eeprom') eeAddr();
-      const ev: Ev[] = [], ready = t >= s.busyUntil;
-      s.i2c.step(this.lv[0], this.lv[1], ready, ev);
-      this.i2cEvents(ev, t);
-      const w = s.i2c.low ? 1 : 0;
-      if (w !== s.edge.target) s.edge.go(t, w);
+      const events: Ev[] = [], isReady = time >= state.busyUntil;
+      state.i2c.step(this.lv[0], this.lv[1], isReady, events);
+      this.i2cEvents(events, time);
+      const sdaLow = state.i2c.low ? 1 : 0;
+      if (sdaLow !== state.edge.target) state.edge.go(time, sdaLow);
     } else {
-      const cs = this.lv[0], clk = this.lv[1], di = this.lv[2];
-      if (!cs && old[0]) { s.cmd = null; s.nin = 0; s.obit = 0; s.arg = 0; s.driving = false; s.ptr = 0; s.obitIn = 0; }
-      if (cs && !old[0]) this.flashEnd(t);
-      if (!cs) {
-        if (clk && !old[1]) {
-          s.ptr = ((s.ptr << 1) | (di ? 1 : 0)) >>> 0;
-          s.obitIn += 1;
-          if (s.obitIn === 8) { s.obitIn = 0; this.flashByte(s.ptr & 0xff, t); }
-        } else if (!clk && old[1] && s.driving) {
-          if (s.obit < 8) {
-            const v = (s.obyte >> (7 - s.obit)) & 1;
-            s.obit += 1;
-            if (v !== s.edge.target) s.edge.go(t, v);
+      const csLevel = this.lv[0], clockLevel = this.lv[1], dataIn = this.lv[2];
+      if (!csLevel && prevLevels[0]) { state.cmd = null; state.nin = 0; state.obit = 0; state.arg = 0; state.driving = false; state.ptr = 0; state.obitIn = 0; }
+      if (csLevel && !prevLevels[0]) this.flashEnd(time);
+      if (!csLevel) {
+        if (clockLevel && !prevLevels[1]) {
+          state.ptr = ((state.ptr << 1) | (dataIn ? 1 : 0)) >>> 0;
+          state.obitIn += 1;
+          if (state.obitIn === 8) { state.obitIn = 0; this.flashByte(state.ptr & 0xff, time); }
+        } else if (!clockLevel && prevLevels[1] && state.driving) {
+          if (state.obit < 8) {
+            const outBit = (state.obyte >> (7 - state.obit)) & 1;
+            state.obit += 1;
+            if (outBit !== state.edge.target) state.edge.go(time, outBit);
           }
         }
       }
     }
-    if (before0 !== s.edge.target || before1 !== s.driving) this.changed = true;
-    this.pins(c);
+    if (prevEdgeTarget !== state.edge.target || prevDriving !== state.driving) this.changed = true;
+    this.pins(ctx);
   }
-  pins(c: Ctx) {
-    const out = this.n.map(() => 0);
-    if (this.g) { this.g.pins(c, out); this.pinI = out; this.ex = this.g.extra(c); return; }
-    const b = this.b!;
-    b.pinCurrents(c, this.idd, out);
-    const [g, w] = this.gw(this.t);
-    if (g > 0) {
-      const [i, ih, il] = driveI(c, this.drv[0], this.drv[1], this.drv[2], g, w, 0);
-      out[this.out] += i;
-      if (b.vdd !== null) out[b.vdd] += ih;
-      if (b.gnd !== null) out[b.gnd] += il;
+  pins(ctx: Ctx) {
+    const pinCurrents = this.n.map(() => 0);
+    if (this.g) { this.g.pins(ctx, pinCurrents); this.pinI = pinCurrents; this.ex = this.g.extra(ctx); return; }
+    const base = this.b!;
+    base.pinCurrents(ctx, this.idd, pinCurrents);
+    const [conductance, weight] = this.gw(this.t);
+    if (conductance > 0) {
+      const [outputCurrent, highSideCurrent, lowSideCurrent] = driveI(ctx, this.drv[0], this.drv[1], this.drv[2], conductance, weight, 0);
+      pinCurrents[this.out] += outputCurrent;
+      if (base.vdd !== null) pinCurrents[base.vdd] += highSideCurrent;
+      if (base.gnd !== null) pinCurrents[base.gnd] += lowSideCurrent;
     }
-    this.pinI = out;
-    const ex: Record<string, number> = { idd: b.isup(c, this.idd), vdd: b.vddV(c), busy: this.t < this.s.busyUntil ? 1 : 0 };
-    if (this.kind === 'rtc') { const r = this.rtcNow(this.t); ex.seconds = unbcd(r[0] & 0x7f); ex.minutes = unbcd(r[1]); ex.hours = unbcd(r[2] & 0x3f); }
-    this.ex = ex;
+    this.pinI = pinCurrents;
+    const extraOut: Record<string, number> = { idd: base.isup(ctx, this.idd), vdd: base.vddV(ctx), busy: this.t < this.s.busyUntil ? 1 : 0 };
+    if (this.kind === 'rtc') { const regs = this.rtcNow(this.t); extraOut.seconds = unbcd(regs[0] & 0x7f); extraOut.minutes = unbcd(regs[1]); extraOut.hours = unbcd(regs[2] & 0x3f); }
+    this.ex = extraOut;
   }
   ex: Record<string, number> | null = null;
-  nextBreakpoint(t: number) {
+  nextBreakpoint(time: number) {
     if (this.kind === 'off' || this.g) return Infinity;
-    const b = this.s.edge.nextBreakpoint(t);
-    return this.s.busyUntil > t ? Math.min(b, this.s.busyUntil) : b;
+    const edgeBreakpoint = this.s.edge.nextBreakpoint(time);
+    return this.s.busyUntil > time ? Math.min(edgeBreakpoint, this.s.busyUntil) : edgeBreakpoint;
   }
   extra() { return this.ex; }
 }
@@ -390,5 +390,5 @@ export const DISCRETE = ['chip'];
 /** ic.rs placeholder_dc: every pin has its 1 GOhm leak to ground, so all pins join ground at DC */
 export function dcGroups(part: BscPart): number[][] | null {
   if (part.type !== 'chip') return null;
-  return [[...part.pins.map((_, k) => k), -1]];
+  return [[...part.pins.map((_, index) => index), -1]];
 }

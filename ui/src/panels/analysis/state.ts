@@ -18,7 +18,7 @@ import { noiseDefaults } from './noisePz';
 import { loopDefaults, breakFromClick } from './loopGain';
 import { setupProblem, sourceToFill } from './setup-check';
 import { referenceOf, addReference, MAX_REFS, type Reference } from './reference';
-import { LONG_RUN_S, estimateRun, projectRest, fasterOffer, fmtDuration, type Offer, type Projection, type ProgressSample } from './estimate';
+import { LONG_RUN_S, estimateRun, projectRest, fasterOffer, type Offer, type Projection, type ProgressSample } from './estimate';
 import { usPerStep } from '@/shell/adapters';
 import { analysisProgress } from './engineRun';
 import { summarizeEngineError, type ErrorDiag } from './engineError';

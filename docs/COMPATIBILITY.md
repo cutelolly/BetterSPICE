@@ -46,6 +46,24 @@ Stable in 1.x, changing only by addition:
 - **Not covered:** log text, the exact wording of diagnostic messages (their `code` is stable, the sentence is not), the HTML
   of reports, and anything in a folder named `_` or `scratch`.
 
+## Calculator sessions, presets and derived design state
+
+The stability rule also applies to calculator state that survives a reload or is passed between Simple and Advanced
+views. Renaming a TypeScript local variable is internal; renaming a key inside `values`/`v`, `choices`/`c`, a `solve`
+discriminator, a preset, or an Advanced design object is a persisted-contract change.
+
+When such a rename is necessary, the calculator owns an explicit migration table. Migration runs **before** unknown
+values are filtered, the solved field is validated or default Advanced values are deep-merged. The current key wins when
+both old and new keys are present, only registered legacy keys are removed, and unknown keys survive unchanged. If the
+`solve` value names a field, that value is migrated too. Migration must cover session restore, presets, direct
+`solve()` calls, Advanced model entry points and both directions of Simple/Advanced links. New saves write the current
+keys. See [the naming and migration worksheet](FROM_ZERO_SIMULATION_PLATFORM_GUIDE.md#g4-持久化键迁移的固定顺序)
+and [the Buck migration module](../ui/src/calc/adv/buck/keys.ts) for the first reference implementation.
+
+Tests must supply an old state through the real loading entry point, not only call the migration helper. Cover legacy
+values, current values, old and new keys together, unknown-key preservation, the old `solve` value and the next save.
+Do not globally replace same-named keys across different calculators or device parameter dictionaries.
+
 ## How it is checked
 
 `tests/compat` holds a frozen set of files: circuits saved by released versions (taken from the release tags 0.2.1 to 0.9.0,

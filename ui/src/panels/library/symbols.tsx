@@ -113,7 +113,7 @@ export function Sym({ name, w = 46, h = 32 }: { name: string; w?: number; h?: nu
   );
 }
 
-import { CATALOG, symbolSvg } from '@/editor';
+import { symbolSvg } from '@/editor';
 const symCache = new Map<string, string | null>();
 function editorSvg(type: string, variant?: string): string | null {
   const k = type + '|' + (variant ?? '');

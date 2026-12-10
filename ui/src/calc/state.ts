@@ -39,10 +39,16 @@ export function stateOf(d: CalcDef): CalcState {
   const s = saved.states[d.id];
   const base = defaultState(d);
   if (!s) return base;
-  // a value or choice the def no longer has is dropped, a new one gets its default
-  return fixSolve(d, { v: { ...base.v, ...Object.fromEntries(Object.entries(s.v ?? {}).filter(([k, v]) => k in base.v && typeof v === 'number' && isFinite(v))) }, c: { ...base.c, ...Object.fromEntries(Object.entries(s.c ?? {}).filter(([k]) => k in base.c)) }, solve: s.solve ?? base.solve });
+  // Migrate before applying the current field whitelist and validating the solved field. A def with a migration hook
+  // also keeps unknown numeric values, as its normalizer promises, while other calculators keep dropping them.
+  const migrated = d.migrateState?.(s) ?? s;
+  const values = Object.fromEntries(Object.entries(migrated.v ?? {}).filter(([k, v]) => (k in base.v || !!d.migrateState) && typeof v === 'number' && isFinite(v)));
+  const next = fixSolve(d, { v: { ...base.v, ...values }, c: { ...base.c, ...Object.fromEntries(Object.entries(migrated.c ?? {}).filter(([k]) => k in base.c)) }, solve: migrated.solve ?? base.solve });
+  saved.states[d.id] = next;
+  if (migrated !== s) save();
+  return next;
 }
-export function setState(d: CalcDef, s: CalcState) { const prev = stateOf(d); saved.states[d.id] = fixSolve(d, s); linkToAdv(d, prev, saved.states[d.id]); save(); calcVersion.value++; }
+export function setState(d: CalcDef, s: CalcState) { const prev = stateOf(d); const migrated = d.migrateState?.(s) ?? s; saved.states[d.id] = fixSolve(d, migrated); linkToAdv(d, prev, saved.states[d.id]); save(); calcVersion.value++; }
 export function resetState(d: CalcDef) { delete saved.states[d.id]; delete saved.units[d.id]; delete saved.adv[d.id]; save(); calcVersion.value++; }
 
 /* ---------------------------------------------------------------- Simple / Advanced and full screen (0.8.1) */
@@ -80,14 +86,19 @@ export function applyPatch(a: AdvState, patch: AdvState): AdvState {
 export function advOf(d: CalcDef): AdvState {
   if (!d.advanced) return {};
   const base = d.advanced.defaults();
-  const s = saved.adv[d.id];
+  const savedAdvanced = saved.adv[d.id];
+  const s = savedAdvanced && d.advanced.migrate ? d.advanced.migrate(savedAdvanced) : savedAdvanced;
+  // Persist the alias-free saved object before merging it with newly introduced defaults.
+  if (s && s !== savedAdvanced) { saved.adv[d.id] = s; save(); }
   let a = s ? applyPatch(base, s) : base;
   // the shared values come from the Simple state when it was changed last or Advanced was never opened
   if (!s) a = linkFromSimple(d, stateOf(d), a);
   return a;
 }
 export function setAdv(d: CalcDef, patch: AdvState) {
-  const prev = advOf(d), next = applyPatch(prev, patch);
+  const prev = advOf(d);
+  const normalizedPatch = d.advanced?.migrate ? d.advanced.migrate(patch) : patch;
+  const next = applyPatch(prev, normalizedPatch);
   saved.adv[d.id] = next;
   linkToSimple(d, prev, next);
   save(); calcVersion.value++;
@@ -106,7 +117,7 @@ function linkFromSimple(d: CalcDef, s: CalcState, a: AdvState): AdvState {
 /** a Simple edit: the linked values that changed go into the saved Advanced state */
 function linkToAdv(d: CalcDef, prev: CalcState, s: CalcState) {
   if (!d.advanced || !saved.adv[d.id]) return;
-  let a = saved.adv[d.id];
+  let a = d.advanced.migrate ? d.advanced.migrate(saved.adv[d.id]) : saved.adv[d.id];
   for (const l of d.advanced.links ?? []) { const x = s.v[l.simple]; if (num(x) && x !== prev.v[l.simple]) { const y = l.toAdv ? l.toAdv(x, s, a) : x; if (num(y)) a = setPath(a, l.adv, y); } }
   for (const l of d.advanced.choiceLinks ?? []) { const x = s.c[l.simple]; if (typeof x === 'string' && x !== prev.c[l.simple]) { const y = l.map ? l.map[x] : x; if (y !== undefined) a = setPath(a, l.adv, y); } }
   saved.adv[d.id] = a;
@@ -161,9 +172,11 @@ export function openCalc(id: string, preset?: CalcSuggestion | null) {
     remember(id);
     if (preset) {
       const s = stateOf(d);
-      setState(d, { v: { ...s.v, ...(preset.v ?? {}) }, c: { ...s.c, ...(preset.c ?? {}) }, solve: preset.solve ?? s.solve });
+      const migratedPreset = d.migrateState?.({ v: preset.v ?? {}, c: preset.c ?? {}, solve: preset.solve } as CalcState);
+      const presetValues = migratedPreset?.v ?? preset.v;
+      setState(d, { v: { ...s.v, ...(presetValues ?? {}) }, c: { ...s.c, ...(preset.c ?? {}) }, solve: migratedPreset?.solve ?? preset.solve ?? s.solve });
       // values the selection brought in are shown in their own best unit
-      for (const k of Object.keys(preset.v ?? {})) if (saved.units[d.id]) delete saved.units[d.id][k];
+      for (const k of Object.keys(presetValues ?? {})) if (saved.units[d.id]) delete saved.units[d.id][k];
     }
   }
   calcId.value = id;

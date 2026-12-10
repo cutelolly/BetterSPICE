@@ -5,7 +5,6 @@
 import type { Op } from '../../../editor/docops';
 import type { CalcContext, CalcOpen } from '../../types';
 import { ladderOps } from '../../lib/ladder';
-import { placePins, defaultVariant } from '../../../editor/symbols/catalog';
 import { biasLeft, DIEL } from '../timing/common';
 import { baseSetup, tolOpen } from '../timing/tolrun';
 
@@ -40,7 +39,6 @@ export function openRC(r: any): CalcOpen {
   ] };
 }
 
-const pins = (type: string, at: Pt, rot = 0, p?: Record<string, any>, variant?: string) => placePins(type, variant ?? defaultVariant(type), at, { r: rot, m: false }, p) as Pt[];
 export function placeRL(r: any, ctx: CalcContext): Op[] {
   const L = r.s.l, [X, Y] = ctx.placeAt, ops: Op[] = [];
   const wire = (a: Pt, b: Pt) => { if (a[0] !== b[0] || a[1] !== b[1]) ops.push({ op: 'wire', a, b }); };

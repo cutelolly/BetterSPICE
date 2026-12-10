@@ -6,7 +6,7 @@ import type { AdvViewProps } from '../../types';
 import type { Op } from '../../../editor/docops';
 import { AdvShell, Card, Group, F3, Sub, Pills, Tiles, Checks, StateWord, Spec, Warn, Note, Table, Legend, Plot, Acts, Btn, HeadPills, type Tile } from '../kit';
 import { Budget, VerifyTable, binder, rows } from '../timing/parts';
-import { eng, ppm, range, nearest, neighbours, E, fin } from '../timing/common';
+import { eng, ppm, range, nearest, neighbours, E } from '../timing/common';
 import { themed } from '../../Visuals';
 import { XP, NEED } from './data';
 import { xtSolve, xtTemp } from './model';

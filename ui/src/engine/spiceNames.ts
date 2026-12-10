@@ -10,11 +10,11 @@ export const SPICE_ALIASES: Record<string, Record<string, string>> = {
 };
 
 /** The parameters with ngspice's names read as BetterSPICE's, or the same object when there is nothing to rename. */
-export function withSpiceNames<P extends Record<string, unknown>>(type: string, p: P | undefined): P | undefined {
-  const t = SPICE_ALIASES[type];
-  if (!t || !p) return p;
-  if (!Object.keys(p).some(k => t[k] && !(t[k] in p))) return p;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(p)) out[t[k] && !(t[k] in p) ? t[k] : k] = v;
-  return out as P;
+export function withSpiceNames<P extends Record<string, unknown>>(type: string, parameters: P | undefined): P | undefined {
+  const aliases = SPICE_ALIASES[type];
+  if (!aliases || !parameters) return parameters;
+  if (!Object.keys(parameters).some(key => aliases[key] && !(aliases[key] in parameters))) return parameters;
+  const renamed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(parameters)) renamed[aliases[key] && !(aliases[key] in parameters) ? aliases[key] : key] = value;
+  return renamed as P;
 }

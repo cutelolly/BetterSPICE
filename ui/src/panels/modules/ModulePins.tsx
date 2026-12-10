@@ -9,7 +9,6 @@ import * as C from '@/state/circuit';
 import { frameRead, readoutFrame, readoutOverride, scrubTime, running, modulePinLive, floored } from '@/state/sim';
 import { eng } from '@/shell/format';
 import { Icon } from '@/shell/icons';
-import { showToast } from '@/state/ui';
 import { pkey, sheetPinAt, type BscSheet, type PinDir, type Pt } from '@/engine/types';
 import { pinRows, groupRows, innerNets, DIR_NOTE, type PinRow } from '@/editor/modules';
 import { MAX_PIN_NAME, pinNameProblem, type PinSide } from '@/editor/docops';

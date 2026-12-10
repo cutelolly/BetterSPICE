@@ -18,9 +18,8 @@ import {
   buildDerivedPart, diffParams, parseChangeRequest, suggestedMpn, validateParameterChanges,
   type ParameterChange,
 } from './derivative';
-import { requestLlmSuggestions } from './llm';
 import { assistantErrorText } from './errors';
-import { aiService, currentLlmSettings, loadAiService } from './aiSettings';
+import { loadAiService } from './aiSettings';
 import { openAiServiceSettings } from './AiServiceSettingsDialog';
 /** 对话框当前步骤：search 为候选列表， edit 为参数差异和另存表单。 */
 type Step = 'search' | 'edit';
@@ -173,33 +172,11 @@ export function ModelAssistant() {
   const [errors, setErrors] = useState<string[]>([]);
   const [mpn, setMpn] = useState('');
   const [saving, setSaving] = useState(false);
-  const [llmBusy, setLlmBusy] = useState(false);
-  const [llmRationale, setLlmRationale] = useState('');
-  const [llmController, setLlmController] = useState<AbortController | null>(null);
-  // Each model selection and component lifetime gets its own generation. A response from an earlier model must never
-  // merge into the current form or clear the busy state of the request that replaced it.
-  const llmGeneration = useRef(0);
-  const llmAbortRef = useRef<AbortController | null>(null);
-  const mounted = useRef(true);
 
   useEffect(() => {
-    mounted.current = true;
     void loadCatalog();
     void loadAiService();
-    return () => {
-      mounted.current = false;
-      llmGeneration.current++;
-      llmAbortRef.current?.abort();
-      llmAbortRef.current = null;
-    };
   }, []);
-
-  function cancelLlmRequest() {
-    llmGeneration.current++;
-    llmAbortRef.current?.abort();
-    llmAbortRef.current = null;
-    if (mounted.current) { setLlmBusy(false); setLlmController(null); }
-  }
 
   /**
    * 执行本地候选检索；按识别出的类别按需加载分片，只有型号或无法分类时才加载全库。
@@ -234,9 +211,6 @@ export function ModelAssistant() {
    * 加密、损坏或没有标准器件映射的子电路会被阻止，避免猜测引脚和复制不可用模型。
    */
   async function chooseModel(model: Model) {
-    // Leaving the parameter step or choosing another model invalidates its pending AI response immediately.
-    cancelLlmRequest();
-    setLlmRationale('');
     setBusy(true); setErrors([]);
     try {
       if (model.status === 'enc' || model.issue) throw new Error(t('assistant.errorUnsafeCandidate'));
@@ -323,51 +297,6 @@ export function ModelAssistant() {
   const diff = useMemo(() => diffParams(device?.params, previewParams, defs), [device, previewParams, defs]);
 
   /**
-   * 请求可选 LLM 建议并把通过 schema 校验的值填入参数表单。
-   *
-   * 背景/约束：默认不调用；只有用户展开面板、启用服务并点击按钮后才发送当前查询和少量候选摘要。
-   * API Key 仅来自当前 React state，不落盘、不写日志。返回建议仍需用户检查并点击保存。
-   *
-   * @returns 无返回值；成功时更新 values、parsed 和 rationale，失败时设置 errors 并保留本地草稿。
-   * @throws 不向事件处理器外抛；所有网络、URL、HTTP 和 schema 异常都转为界面错误文本。
-   * @example
-   * // 用户点击“获取 AI 建议”后执行。
-   */
-  async function requestAiSuggestions() {
-    if (!selected || !device) return;
-    // A second explicit request replaces the first; only the newest generation may touch the form or busy state.
-    cancelLlmRequest();
-    const generation = llmGeneration.current;
-    const selection = selected.mpn;
-    setLlmBusy(true); setErrors([]);
-    const controller = new AbortController();
-    llmAbortRef.current = controller;
-    setLlmController(controller);
-    try {
-      const result = await requestLlmSuggestions(currentLlmSettings(), {
-        mpn: selected.mpn, manufacturer: selected.mfr, description: selected.desc,
-        type: device.type, variant: device.variant, query,
-      }, defs, fetch, controller.signal);
-      if (!mounted.current || generation !== llmGeneration.current || selected.mpn !== selection) return;
-      setValues(old => {
-        const next = { ...old };
-        for (const change of result.changes) next[change.key] = String(change.value);
-        return next;
-      });
-      setLlmRationale(result.rationale || t('assistant.llmNoRationale'));
-    } catch (e) {
-      if (!mounted.current || generation !== llmGeneration.current || controller.signal.aborted) return;
-      setErrors([assistantErrorText(e instanceof Error ? e.message : String(e))]);
-    } finally {
-      if (mounted.current && generation === llmGeneration.current) {
-        setLlmBusy(false);
-        setLlmController(current => current === controller ? null : current);
-      }
-      if (llmAbortRef.current === controller) llmAbortRef.current = null;
-    }
-  }
-
-  /**
    * 保存独立派生零件；保存前执行重名、参数范围和 bspartToDraft 校验，成功后刷新用户库并提供撤销。
    *
    * 背景/约束：不覆盖原厂商模型，也不写回原电路；失败时保留表单供用户修正。保存前重新读取 My parts，
@@ -451,7 +380,7 @@ export function ModelAssistant() {
         </>}
         {step === 'edit' && selected && device && <>
           <div class="assistant-edit-head">
-            <button class="btn2 sm" onClick={() => { cancelLlmRequest(); setStep('search'); }}>{t('assistant.back')}</button>
+            <button class="btn2 sm" onClick={() => setStep('search')}>{t('assistant.back')}</button>
             <b>{selected.mpn}</b><span>{device.type}{device.variant ? ` / ${device.variant}` : ''}</span>
           </div>
           <p class="note">{t('assistant.derivativeNote')}</p>

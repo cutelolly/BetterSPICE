@@ -5,89 +5,103 @@ import { pickWire, seriesOps } from './trace';
 import { wGeom, wAmp, wTemp, INS, wDefaults } from '../adv/wire/model';
 import { tr, trf } from '@/i18n/tr';
 
-const RHO20 = 1.7241e-8;       // ohm m, annealed copper 100 % IACS (ASTM B258)
-const TC = 0.00393;
-const T_MELT = 1083;           // C, copper
+const COPPER_RESISTIVITY_20C = 1.7241e-8;       // ohm m, annealed copper 100 % IACS (ASTM B258)
+const COPPER_TEMP_COEFF = 0.00393;
+const COPPER_MELTING_TEMP_C = 1083;           // C, copper
 const CMIL_PER_MM2 = 1973.525; // circular mil in 1 mm²
-const FT = 0.3048;
+const METERS_PER_FOOT = 0.3048;
 
-const PFX: [number, string][] = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
-function eng(v: number, u: string, d = 3): string {
-  if (!isFinite(v)) return '-';
-  if (v === 0) return '0 ' + u;
-  const a = Math.abs(v);
-  const [m, p] = PFX.find(([m]) => a >= m * 0.9995) || PFX[PFX.length - 1];
-  return `${+(v / m).toPrecision(d)} ${p}${u}`;
+const PREFIXES: [number, string][] = [[1e9, 'G'], [1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p']];
+function formatEngineering(value: number, unit: string, digits = 3): string {
+  if (!isFinite(value)) return '-';
+  if (value === 0) return '0 ' + unit;
+  const absoluteValue = Math.abs(value);
+  const [scale, prefix] = PREFIXES.find(([threshold]) => absoluteValue >= threshold * 0.9995) || PREFIXES[PREFIXES.length - 1];
+  return `${+(value / scale).toPrecision(digits)} ${prefix}${unit}`;
 }
-const num = (v: number, d = 3) => String(+v.toPrecision(d));
+const formatNumber = (value: number, digits = 3) => String(+value.toPrecision(digits));
 
 /** AWG diameter in mm (ASTM B258): 0.127 mm · 92^((36 − n) / 39). 0000 is n = −3, 000 is −2, 00 is −1. */
-export const awgDiaMm = (n: number) => 0.127 * Math.pow(92, (36 - n) / 39);
-export const awgAreaMm2 = (n: number) => Math.PI / 4 * awgDiaMm(n) ** 2;
-export const awgOfArea = (a: number) => 36 - 39 * Math.log(Math.sqrt(4 * a / Math.PI) / 0.127) / Math.log(92);
+export const awgDiameterMillimeters = (awgNumber: number) => 0.127 * Math.pow(92, (36 - awgNumber) / 39);
+/** @deprecated Use awgDiameterMillimeters. */
+export const awgDiaMm = awgDiameterMillimeters;
+export const awgAreaSquareMillimeters = (awgNumber: number) => Math.PI / 4 * awgDiameterMillimeters(awgNumber) ** 2;
+/** @deprecated Use awgAreaSquareMillimeters. */
+export const awgAreaMm2 = awgAreaSquareMillimeters;
+export const awgFromArea = (areaSquareMillimeters: number) => 36 - 39 * Math.log(Math.sqrt(4 * areaSquareMillimeters / Math.PI) / 0.127) / Math.log(92);
+/** @deprecated Use awgFromArea. */
+export const awgOfArea = awgFromArea;
 
 /** Ampacity from a heat balance of the insulated wire in still air (Churchill and Chu convection plus radiation, the wall as a
  *  thermal resistance): the current at which the conductor reaches the rating of the insulation. It follows the ambient, the
  *  insulation class and its wall. Checked against NEC Table 310.17 (single conductor in free air) within 8 %. */
-export function ampacity(awg: number, insKey: string, wall: number, Ta: number): number {
-  const g = wGeom({ cond: 'solid', size: 'awg', awg }), W = { ins: insKey, wall, Ta, emis: 0.9 };
-  return wAmp(g, W, INS[insKey].T);
+export function wireAmpacity(awg: number, insulationKey: string, insulationWall: number, ambientTemperature: number): number {
+  const geometry = wGeom({ cond: 'solid', size: 'awg', awg }), thermalInput = { ins: insulationKey, wall: insulationWall, Ta: ambientTemperature, emis: 0.9 };
+  return wAmp(geometry, thermalInput, INS[insulationKey].T);
 }
+/** @deprecated Use wireAmpacity. */
+export const ampacity = wireAmpacity;
 /** Onderdonk: I = A √( log10(1 + (Tm − Ta) / (234 + Ta)) / (33 t) ), A in circular mil, t in s (adiabatic heating of copper). */
-const onderK = (Ta: number) => Math.log10(1 + (T_MELT - Ta) / (234 + Ta)) / 33;
-export function onderdonkI(areaMm2: number, t: number, Ta: number): number { return areaMm2 * CMIL_PER_MM2 * Math.sqrt(onderK(Ta) / t); }
-export function onderdonkT(areaMm2: number, I: number, Ta: number): number { return Math.pow(areaMm2 * CMIL_PER_MM2 / I, 2) * onderK(Ta); }
-/** Preece: I = 10244 d^1.5 (d in inch), the current at which a copper wire eventually melts. */
-export function preeceI(areaMm2: number): number { const d = Math.sqrt(4 * areaMm2 / Math.PI) / 25.4; return 10244 * Math.pow(d, 1.5); }
+const onderdonkCoefficient = (ambientTemperature: number) => Math.log10(1 + (COPPER_MELTING_TEMP_C - ambientTemperature) / (234 + ambientTemperature)) / 33;
+export function onderdonkFusingCurrent(areaSquareMillimeters: number, fusingTimeSeconds: number, ambientTemperature: number): number { return areaSquareMillimeters * CMIL_PER_MM2 * Math.sqrt(onderdonkCoefficient(ambientTemperature) / fusingTimeSeconds); }
+/** @deprecated Use onderdonkFusingCurrent. */
+export const onderdonkI = onderdonkFusingCurrent;
+export function onderdonkFusingTime(areaSquareMillimeters: number, faultCurrent: number, ambientTemperature: number): number { return Math.pow(areaSquareMillimeters * CMIL_PER_MM2 / faultCurrent, 2) * onderdonkCoefficient(ambientTemperature); }
+/** @deprecated Use onderdonkFusingTime. */
+export const onderdonkT = onderdonkFusingTime;
+/** Preece: the current at which a copper wire eventually melts. */
+export function preeceMeltingCurrent(areaSquareMillimeters: number): number { const diameterInches = Math.sqrt(4 * areaSquareMillimeters / Math.PI) / 25.4; return 10244 * Math.pow(diameterInches, 1.5); }
+/** @deprecated Use preeceMeltingCurrent. */
+export const preeceI = preeceMeltingCurrent;
 
-const sizeIsAwg = (s: CalcState) => s.c.size !== 'mm2';
-const stranded = (s: CalcState) => s.c.cond === 'str';
+const usesAwgSize = (state: CalcState) => state.c.size !== 'mm2';
+const isStranded = (state: CalcState) => state.c.cond === 'str';
 
-function areaOf(s: CalcState): number {
-  if (stranded(s)) return Math.max(1, Math.round(s.v.ns)) * awgAreaMm2(s.v.sawg);
-  return sizeIsAwg(s) ? awgAreaMm2(s.v.awg) : s.v.area * 1e6;
+function areaOf(state: CalcState): number {
+  if (isStranded(state)) return Math.max(1, Math.round(state.v.ns)) * awgAreaMm2(state.v.sawg);
+  return usesAwgSize(state) ? awgAreaMm2(state.v.awg) : state.v.area * 1e6;
 }
 
-function solve(s: CalcState): Solved {
-  const v = { ...s.v };
-  const A = areaOf(s);                                    // mm²
-  const lay = stranded(s) ? 1.02 : 1;                     // lay of the strands lengthens each one by about 2 %
-  const rho = RHO20 * (1 + TC * (v.T - 20));
-  const Rm = rho * lay / (A * 1e-6);                      // ohm per metre
-  const R = Rm * v.L, drop = v.I * R, loss = v.I * v.I * R;
-  const awgEq = awgOfArea(A);
-  const insKey = s.c.ins ?? 'pvc105', ins = INS[insKey] ?? INS.pvc105;
-  const Wm = { size: sizeIsAwg(s) ? 'awg' : 'mm2', cond: s.c.cond ?? 'solid', awg: v.awg, mm2: A, ns: v.ns, sawg: v.sawg, ins: insKey, wall: v.wall, Ta: v.Ta, emis: 0.9 };
-  const gm = wGeom(Wm), amp = wAmp(gm, Wm, ins.T), Tc = wTemp(gm, v.I, Wm);
-  const prc = preeceI(A);
-  const mode = s.solve === 'If' ? 'If' : 'tf';
-  if (mode === 'If') v.If = onderdonkI(A, v.tf, v.Ta); else v.tf = onderdonkT(A, v.If, v.Ta);
+function solve(state: CalcState): Solved {
+  const values = { ...state.v };
+  const crossSectionAreaMm2 = areaOf(state);                                    // mm²
+  const strandLayFactor = isStranded(state) ? 1.02 : 1;                     // lay of the strands lengthens each one by about 2 %
+  const resistivity = COPPER_RESISTIVITY_20C * (1 + COPPER_TEMP_COEFF * (values.T - 20));
+  const resistancePerMeter = resistivity * strandLayFactor / (crossSectionAreaMm2 * 1e-6);                      // ohm per metre
+  const totalResistance = resistancePerMeter * values.L, voltageDrop = values.I * totalResistance, powerLoss = values.I * values.I * totalResistance;
+  const equivalentAwg = awgOfArea(crossSectionAreaMm2);
+  const insulationKey = state.c.ins ?? 'pvc105', insulation = INS[insulationKey] ?? INS.pvc105;
+  const thermalInput = { size: usesAwgSize(state) ? 'awg' : 'mm2', cond: state.c.cond ?? 'solid', awg: values.awg, mm2: crossSectionAreaMm2, ns: values.ns, sawg: values.sawg, ins: insulationKey, wall: values.wall, Ta: values.Ta, emis: 0.9 };
+  const geometry = wGeom(thermalInput), ampacity = wAmp(geometry, thermalInput, insulation.T), conductorTemperature = wTemp(geometry, values.I, thermalInput);
+  const preeceMeltingCurrentValue = preeceI(crossSectionAreaMm2);
+  const fusingSolveMode = state.solve === 'If' ? 'If' : 'tf';
+  if (fusingSolveMode === 'If') values.If = onderdonkI(crossSectionAreaMm2, values.tf, values.Ta); else values.tf = onderdonkT(crossSectionAreaMm2, values.If, values.Ta);
   const warnings: string[] = [];
-  if (v.I > amp) warnings.push(trf('{i} A is above the ampacity of {amp} A for {ins} at {ta} °C. Use a larger size or a higher insulation class.', { i: num(v.I, 3), amp: num(amp, 3), ins: tr(ins.name), ta: num(v.Ta, 3) }));
-  if (v.tf < 0.005) warnings.push('Under 5 ms the heating is not adiabatic for thick wire and Onderdonk is optimistic at the short end. Check the fuse maker curves.');
-  if (v.tf > 10) warnings.push('Onderdonk assumes no heat leaves the wire, which fails for long times. Beyond about 10 s use Preece, the steady melting current.');
-  if (awgEq < -3 || awgEq > 40) warnings.push('The size is outside the AWG 0000 to 40 range.');
-  if (v.T > 105) warnings.push('Above 105 °C most insulation is past its rating.');
-  if (v.If < v.I) warnings.push('The fault current is below the operating current.');
+  if (values.I > ampacity) warnings.push(trf('{i} A is above the ampacity of {amp} A for {ins} at {ta} °C. Use a larger size or a higher insulation class.', { i: formatNumber(values.I, 3), amp: formatNumber(ampacity, 3), ins: tr(insulation.name), ta: formatNumber(values.Ta, 3) }));
+  if (values.tf < 0.005) warnings.push('Under 5 ms the heating is not adiabatic for thick wire and Onderdonk is optimistic at the short end. Check the fuse maker curves.');
+  if (values.tf > 10) warnings.push('Onderdonk assumes no heat leaves the wire, which fails for long times. Beyond about 10 s use Preece, the steady melting current.');
+  if (equivalentAwg < -3 || equivalentAwg > 40) warnings.push('The size is outside the AWG 0000 to 40 range.');
+  if (values.T > 105) warnings.push('Above 105 °C most insulation is past its rating.');
+  if (values.If < values.I) warnings.push('The fault current is below the operating current.');
   const outputs: Output[] = [
-    { label: 'R per length', value: Rm, unit: 'Ω/m', accent: true, digits: 3, text: `${num(Rm * 1000, 4)} Ω/km` },
-    { label: 'Total resistance', value: R, unit: 'Ω', digits: 3, text: eng(R, 'Ω') },
-    { label: 'Voltage drop', value: drop, unit: 'V', digits: 3, text: eng(drop, 'V') },
-    { label: 'Power loss', value: loss, unit: 'W', digits: 3, text: eng(loss, 'W') },
-    { label: 'Cross section', value: A, unit: 'mm²', digits: 3, text: `${num(A, 4)} mm²` },
-    { label: 'Ampacity', value: amp, unit: 'A', digits: 3, text: eng(amp, 'A') },
-    { label: 'Conductor temp', value: Tc, unit: '°C', digits: 3, text: `${num(Tc, 3)} °C` },
-    { label: 'Fusing current', value: v.If, unit: 'A', accent: mode === 'If', digits: 3, text: eng(v.If, 'A') },
-    { label: 'Fusing time', value: v.tf, unit: 's', accent: mode === 'tf', digits: 3, text: eng(v.tf, 's') },
-    { label: 'Melting current (Preece)', value: prc, unit: 'A', digits: 3, text: eng(prc, 'A') },
+    { label: 'R per length', value: resistancePerMeter, unit: 'Ω/m', accent: true, digits: 3, text: `${formatNumber(resistancePerMeter * 1000, 4)} Ω/km` },
+    { label: 'Total resistance', value: totalResistance, unit: 'Ω', digits: 3, text: formatEngineering(totalResistance, 'Ω') },
+    { label: 'Voltage drop', value: voltageDrop, unit: 'V', digits: 3, text: formatEngineering(voltageDrop, 'V') },
+    { label: 'Power loss', value: powerLoss, unit: 'W', digits: 3, text: formatEngineering(powerLoss, 'W') },
+    { label: 'Cross section', value: crossSectionAreaMm2, unit: 'mm²', digits: 3, text: `${formatNumber(crossSectionAreaMm2, 4)} mm²` },
+    { label: 'Ampacity', value: ampacity, unit: 'A', digits: 3, text: formatEngineering(ampacity, 'A') },
+    { label: 'Conductor temp', value: conductorTemperature, unit: '°C', digits: 3, text: `${formatNumber(conductorTemperature, 3)} °C` },
+    { label: 'Fusing current', value: values.If, unit: 'A', accent: fusingSolveMode === 'If', digits: 3, text: formatEngineering(values.If, 'A') },
+    { label: 'Fusing time', value: values.tf, unit: 's', accent: fusingSolveMode === 'tf', digits: 3, text: formatEngineering(values.tf, 's') },
+    { label: 'Melting current (Preece)', value: preeceMeltingCurrentValue, unit: 'A', digits: 3, text: formatEngineering(preeceMeltingCurrentValue, 'A') },
   ];
-  return { v, outputs, warnings, extra: { A, Rm, R, drop, loss, awgEq, amp, Tc, prc } };
+  return { v: values, outputs, warnings, extra: { A: crossSectionAreaMm2, Rm: resistancePerMeter, R: totalResistance, drop: voltageDrop, loss: powerLoss, awgEq: equivalentAwg, amp: ampacity, Tc: conductorTemperature, prc: preeceMeltingCurrentValue } };
 }
 
-function fuseSeries(A: number, Ta: number): [number, number][] {
-  const pts: [number, number][] = [];
-  for (let k = 0; k <= 40; k++) { const t = Math.pow(10, 1 - 4 * k / 40); pts.push([t, onderdonkI(A, t, Ta)]); } // 10 s ... 1 ms
-  return pts;
+function fusingCurrentSeries(crossSectionAreaMm2: number, ambientTemperature: number): [number, number][] {
+  const points: [number, number][] = [];
+  for (let sampleIndex = 0; sampleIndex <= 40; sampleIndex++) { const fusingTime = Math.pow(10, 1 - 4 * sampleIndex / 40); points.push([fusingTime, onderdonkI(crossSectionAreaMm2, fusingTime, ambientTemperature)]); } // 10 s ... 1 ms
+  return points;
 }
 
 const def: CalcDef = {
@@ -98,16 +112,16 @@ const def: CalcDef = {
   blurb: 'Resistance, voltage drop and ampacity of a copper wire by AWG or mm², solid or stranded, with the current and time that fuse it.',
   keywords: ['wire', 'awg', 'gauge', 'mm2', 'resistance', 'ampacity', 'fusing', 'fuse', 'onderdonk', 'preece', 'cable', 'drop', 'stranded'],
   choices: [
-    { key: 'size', label: 'Size in', value: 'awg', options: [{ value: 'awg', label: 'AWG' }, { value: 'mm2', label: 'mm²' }], when: s => s.c.cond !== 'str' },
+    { key: 'size', label: 'Size in', value: 'awg', options: [{ value: 'awg', label: 'AWG' }, { value: 'mm2', label: 'mm²' }], when: state => state.c.cond !== 'str' },
     { key: 'ins', label: 'Insulation', value: 'pvc105', options: Object.entries(INS).map(([value, x]) => ({ value, label: x.name })) },
     { key: 'cond', label: 'Conductor', value: 'solid', options: [{ value: 'solid', label: 'Solid' }, { value: 'str', label: 'Stranded' }] },
   ],
   fields: [
-    { key: 'awg', label: 'AWG (0000 = −3, 000 = −2, 00 = −1)', unit: '', value: 22, min: -3, max: 40, when: s => !stranded(s) && sizeIsAwg(s) },
-    { key: 'area', label: 'Cross section', unit: 'm²', units: [['mm²', 1e-6]], value: 0.5e-6, min: 1e-9, max: 1e-3, when: s => !stranded(s) && !sizeIsAwg(s) },
-    { key: 'ns', label: 'Strands', unit: '', value: 7, min: 2, max: 2000, when: s => stranded(s) },
-    { key: 'sawg', label: 'AWG of one strand', unit: '', value: 30, min: 10, max: 44, when: s => stranded(s) },
-    { key: 'L', label: 'Length', unit: 'm', units: [['m', 1], ['ft', FT], ['cm', 1e-2], ['mm', 1e-3]], value: 1, min: 1e-3, max: 1e5 },
+    { key: 'awg', label: 'AWG (0000 = −3, 000 = −2, 00 = −1)', unit: '', value: 22, min: -3, max: 40, when: state => !isStranded(state) && usesAwgSize(state) },
+    { key: 'area', label: 'Cross section', unit: 'm²', units: [['mm²', 1e-6]], value: 0.5e-6, min: 1e-9, max: 1e-3, when: state => !isStranded(state) && !usesAwgSize(state) },
+    { key: 'ns', label: 'Strands', unit: '', value: 7, min: 2, max: 2000, when: state => isStranded(state) },
+    { key: 'sawg', label: 'AWG of one strand', unit: '', value: 30, min: 10, max: 44, when: state => isStranded(state) },
+    { key: 'L', label: 'Length', unit: 'm', units: [['m', 1], ['ft', METERS_PER_FOOT], ['cm', 1e-2], ['mm', 1e-3]], value: 1, min: 1e-3, max: 1e5 },
     { key: 'T', label: 'Wire temperature', unit: '°C', value: 20, min: -55, max: 200 },
     { key: 'I', label: 'Operating current', unit: 'A', units: [['A', 1], ['mA', 1e-3]], value: 0.5, min: 0, max: 1000, from: 'signal:I' },
     { key: 'If', label: 'Fault current', unit: 'A', value: 100, solvable: true, min: 0.01, max: 1e5 },
@@ -126,29 +140,29 @@ const def: CalcDef = {
       { lhs: 'I melt', num: '10244 · d^1.5 (d in inch)' },
     ],
   }),
-  visuals: (s, r): Visual[] => {
-    const x = r.extra;
-    const n0 = Math.round(x.awgEq);
-    const rows: (string | number)[][] = [];
+  visuals: (state, solved): Visual[] => {
+    const result = solved.extra;
+    const nearestAwgNumber = Math.round(result.awgEq);
+    const tableRows: (string | number)[][] = [];
     // n0 can be huge or not finite for a wild input: n++ would then never move (a hang), so only the sizes of the table are walked
-    for (let n = Math.max(-3, n0 - 3); n <= Math.min(40, n0 + 3); n++) {
-      const a = awgAreaMm2(n), am = ampacity(n, s.c.ins ?? 'pvc105', r.v.wall, r.v.Ta);
-      rows.push([n < 1 ? ['0', '00', '000', '0000'][-n] : String(n), num(a, 3), num(RHO20 * (1 + TC * (r.v.T - 20)) / (a * 1e-6) * 1e3, 4), num(am, 3)]);
+    for (let awgNumber = Math.max(-3, nearestAwgNumber - 3); awgNumber <= Math.min(40, nearestAwgNumber + 3); awgNumber++) {
+      const areaMm2 = awgAreaMm2(awgNumber), neighborAmpacity = ampacity(awgNumber, state.c.ins ?? 'pvc105', solved.v.wall, solved.v.Ta);
+      tableRows.push([awgNumber < 1 ? ['0', '00', '000', '0000'][-awgNumber] : String(awgNumber), formatNumber(areaMm2, 3), formatNumber(COPPER_RESISTIVITY_20C * (1 + COPPER_TEMP_COEFF * (solved.v.T - 20)) / (areaMm2 * 1e-6) * 1e3, 4), formatNumber(neighborAmpacity, 3)]);
     }
     return [
       {
         kind: 'xy', title: 'Fusing current against time (Onderdonk)', xLabel: 'time to fuse (s)', yLabel: 'fusing current (A)', logX: true,
-        series: [{ name: `${num(x.A, 3)} mm²`, pts: fuseSeries(x.A, r.v.Ta), color: '#FF6B00' }],
-        markers: [{ x: r.v.tf, y: r.v.If, label: trf('{i} fuses in {t}', { i: eng(r.v.If, 'A'), t: eng(r.v.tf, 's') }) }],
+        series: [{ name: `${formatNumber(result.A, 3)} mm²`, pts: fusingCurrentSeries(result.A, solved.v.Ta), color: '#FF6B00' }],
+        markers: [{ x: solved.v.tf, y: solved.v.If, label: trf('{i} fuses in {t}', { i: formatEngineering(solved.v.If, 'A'), t: formatEngineering(solved.v.tf, 's') }) }],
       },
-      { kind: 'table', title: 'Neighbouring sizes', head: ['AWG', 'mm²', 'Ω/km', 'Ampacity A'], rows, highlight: rows.findIndex(q => q[0] === String(n0)) },
+      { kind: 'table', title: 'Neighbouring sizes', head: ['AWG', 'mm²', 'Ω/km', 'Ampacity A'], rows: tableRows, highlight: tableRows.findIndex(row => row[0] === String(nearestAwgNumber)) },
     ];
   },
   actions: [
     {
       id: 'add-wire', label: 'Add the wire as a resistor in series and run', primary: true,
-      when: (s, ctx) => !!pickWire(ctx) && !!seriesOps(pickWire(ctx)!, [{ type: 'res', id: 'R_WIRE', p: {} }], ctx.wires),
-      ops: (s, r, ctx) => seriesOps(pickWire(ctx)!, [{ type: 'res', id: 'R_WIRE', p: { r: r.extra.R } }], ctx.wires) || [],
+      when: (_state, context) => !!pickWire(context) && !!seriesOps(pickWire(context)!, [{ type: 'res', id: 'R_WIRE', p: {} }], context.wires),
+      ops: (_state, solved, context) => seriesOps(pickWire(context)!, [{ type: 'res', id: 'R_WIRE', p: { r: solved.extra.R } }], context.wires) || [],
       open: { view: 'split', live: true, note: 'The wire is in the circuit as R_WIRE, its drop shows in the live view.' },
     },
   ],

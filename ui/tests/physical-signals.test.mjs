@@ -75,6 +75,38 @@ test('the probe op makes a quantity probe, named after the key and the part, its
   assert.equal(del.doc.probes.filter(x => x.kind === 'q').length, 0);
 });
 
+test('multi-pin current probes expose every engine pin-name alias used by tools', () => {
+  const doc = D.normalizeDoc({
+    bsc: 1, name: 'bridge aliases', sim: {},
+    parts: [{ id: 'U1', type: 'hbridge2', variant: 'in_in', pins: [[0, 0], [0, 4], [0, 8], [0, 12], [4, 16], [8, 16], [12, 16], [16, 16], [20, 0], [20, 12], [10, 20]] }],
+    wires: [], labels: [],
+    probes: [
+      { label: 'first pin', kind: 'i', part: 'U1', pin: 0 },
+      { label: 'AIN2 current', kind: 'i', part: 'U1', pin: 1 },
+    ],
+  });
+  const firstName = T.probeEngineNames(doc.probes[0], doc, null);
+  assert.ok(firstName.includes('I(U1.'));
+  assert.ok(firstName.includes('I(U1.AIN1)'));
+  assert.ok(firstName.includes('I(U1.1)'));
+  const second = T.probeEngineNames(doc.probes[1], doc, null);
+  assert.ok(second.includes('I(U1.#1)') === false, '内部引用本身不应冒充引擎系列名');
+  assert.ok(second.includes('I(U1.AIN2)'));
+  assert.ok(second.includes('I(U1.ain2)'));
+  assert.ok(second.includes('I(U1.2)'));
+});
+
+test('differential probes never expose either single-ended net as their alias', () => {
+  const doc = D.normalizeDoc({
+    bsc: 1, name: 'differential alias guard', sim: {},
+    parts: [], wires: [], labels: [],
+    probes: [{ label: 'VIN-VOUT', kind: 'vd', at: [2, 2], ref: [8, 2] }],
+  });
+  const netMap = { netOfPoint: { '2,2': 1, '8,2': 2 }, netNames: ['0', 'VIN', 'VOUT'] };
+  assert.deepEqual(T.probeSeries(doc.probes[0], doc, netMap), { a: 'V(VIN)', b: 'V(VOUT)' });
+  assert.deepEqual(T.probeEngineNames(doc.probes[0], doc, netMap), []);
+});
+
 test('saved and opened again: the quantity probe stays as it was', () => {
   const d = D.normalizeDoc(motor());
   const again = D.normalizeDoc(JSON.parse(JSON.stringify(d)));

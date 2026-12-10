@@ -281,7 +281,7 @@ export function pinRows(sheet: BscSheet, parent: BscDoc | null): PinRow[] {
     return {
       name: sp.name, dir: dirOf(sp), dirSet: sp.dir === 'in' || sp.dir === 'out' || sp.dir === 'io', side: sp.side, offset: sp.offset, at,
       tie: inn.via, inside: inn.n === null || !child ? null : netName(inn.n), innerNet: inn.n,
-      shared: inn.n === null ? [] : pins.filter((o, k) => k !== i && innerOf[k].n === inn.n).map(o => o.name),
+      shared: inn.n === null ? [] : pins.filter((_o, k) => k !== i && innerOf[k].n === inn.n).map(o => o.name),
       outside: out.text, outsideOpen: out.open,
     };
   });

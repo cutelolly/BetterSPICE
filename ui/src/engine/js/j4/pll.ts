@@ -15,7 +15,7 @@ function io(p: BscPart) {
   const vhi = num(p, 'vhi', 5);
   return { vhi, vth: num(p, 'vth', 0.5 * vhi), hyst: Math.max(num(p, 'hyst', 0.02 * Math.abs(vhi)), 0), rout: Math.max(num(p, 'rout', 50), 1e-6), tr: Math.max(num(p, 'tr', 1e-8), 1e-12) };
 }
-const vrel = (c: Ctx, n: number, g: number) => nv(c, n) - nv(c, g);
+const vrel = (c: Ctx, node: number, gnd: number) => nv(c, node) - nv(c, gnd);
 
 class Pfd extends Dev {
   spec: ParamSpec = {};
@@ -24,11 +24,11 @@ class Pfd extends Dev {
   setup() {
     // a value set on a built block rebuilds it with its state (Pfd has no update: live.rs edit keeps save / restore)
     const prev = this.built ? this.save() : null;
-    const p = this.part, o = io(p), n = this.n, g = n[4];
-    this.vhi = o.vhi; this.tr = o.tr;
-    this.r = new Thresh(o.vth, o.hyst); this.f = new Thresh(o.vth, o.hyst);
-    this.up = new LvlOut(n[2], g, o.rout, o.tr); this.dn = new LvlOut(n[3], g, o.rout, o.tr);
-    this.lk = [new Leak(n[0], g, 1e9), new Leak(n[1], g, 1e9)];
+    const part = this.part, opts = io(part), pins = this.n, gnd = pins[4];
+    this.vhi = opts.vhi; this.tr = opts.tr;
+    this.r = new Thresh(opts.vth, opts.hyst); this.f = new Thresh(opts.vth, opts.hyst);
+    this.up = new LvlOut(pins[2], gnd, opts.rout, opts.tr); this.dn = new LvlOut(pins[3], gnd, opts.rout, opts.tr);
+    this.lk = [new Leak(pins[0], gnd, 1e9), new Leak(pins[1], gnd, 1e9)];
     this.t = 0;
     if (prev) this.restore(prev);
     this.built = true;
@@ -36,16 +36,16 @@ class Pfd extends Dev {
   stampA(c: Ctx) { for (const l of this.lk) l.stamp(c); this.up.stampA(c); this.dn.stampA(c); }
   stampZ(c: Ctx) { this.up.stampZ(c); this.dn.stampZ(c); }
   event(c: Ctx) {
-    const g = this.n[4];
-    return this.r.want(vrel(c, this.n[0], g)) !== this.r.state || this.f.want(vrel(c, this.n[1], g)) !== this.f.state;
+    const gnd = this.n[4];
+    return this.r.want(vrel(c, this.n[0], gnd)) !== this.r.state || this.f.want(vrel(c, this.n[1], gnd)) !== this.f.state;
   }
   accept(c: Ctx) {
     this.t = c.t;
-    const g = this.n[4], vr = vrel(c, this.n[0], g), vf = vrel(c, this.n[1], g);
-    if (c.dc) { this.r.init(vr); this.f.init(vf); this.pins(c); return; }
+    const gnd = this.n[4], vRef = vrel(c, this.n[0], gnd), vFb = vrel(c, this.n[1], gnd);
+    if (c.dc) { this.r.init(vRef); this.f.init(vFb); this.pins(c); return; }
     let ch = false;
-    if (this.r.update(vr) === true) { this.up.set(c.t, this.vhi, false); ch = true; }
-    if (this.f.update(vf) === true) { this.dn.set(c.t, this.vhi, false); ch = true; }
+    if (this.r.update(vRef) === true) { this.up.set(c.t, this.vhi, false); ch = true; }
+    if (this.f.update(vFb) === true) { this.dn.set(c.t, this.vhi, false); ch = true; }
     if (this.up.edge.target > 0 && this.dn.edge.target > 0) {
       // both set: the AND gate resets the flip-flops (reset delay = one edge time)
       this.up.edge.goDelayed(c.t, this.tr, 0);
@@ -56,8 +56,8 @@ class Pfd extends Dev {
     this.pins(c);
   }
   pins(c: Ctx) {
-    const a = this.lk[0].current(c), b = this.lk[1].current(c), u = this.up.current(c, this.t), d = this.dn.current(c, this.t);
-    this.pinI = [a, b, u, d, -(a + b + u + d)];
+    const iRef = this.lk[0].current(c), iFb = this.lk[1].current(c), iUp = this.up.current(c, this.t), iDn = this.dn.current(c, this.t);
+    this.pinI = [iRef, iFb, iUp, iDn, -(iRef + iFb + iUp + iDn)];
   }
   nextBreakpoint(t: number) { return Math.min(this.up.edge.nextBreakpoint(t), this.dn.edge.nextBreakpoint(t)); }
   save() { return [this.r.state ? 1 : 0, this.f.state ? 1 : 0, this.up.edge.target, this.dn.edge.target]; }
@@ -78,14 +78,14 @@ class Divider extends Dev {
   built = false;
   setup() {
     const prev = this.built ? this.save() : null;
-    const p = this.part, o = io(p), n = this.n;
+    const part = this.part, opts = io(part), pins = this.n;
     // p.num("n", 2.0).round().max(1.0) as u64 (NaN max 1 is 1)
-    const d = Math.round(num(p, 'n', 2));
-    this.div = Number.isNaN(d) ? 1 : Math.min(Math.max(d, 1), Number.MAX_SAFE_INTEGER);
-    this.vhi = o.vhi;
-    this.th = new Thresh(o.vth, o.hyst);
-    this.out = new LvlOut(n[1], n[2], o.rout, o.tr);
-    this.lk = new Leak(n[0], n[2], 1e9);
+    const ratio = Math.round(num(part, 'n', 2));
+    this.div = Number.isNaN(ratio) ? 1 : Math.min(Math.max(ratio, 1), Number.MAX_SAFE_INTEGER);
+    this.vhi = opts.vhi;
+    this.th = new Thresh(opts.vth, opts.hyst);
+    this.out = new LvlOut(pins[1], pins[2], opts.rout, opts.tr);
+    this.lk = new Leak(pins[0], pins[2], 1e9);
     this.count = 0; this.t = 0;
     if (prev) this.restore(prev);
     this.built = true;
@@ -96,18 +96,18 @@ class Divider extends Dev {
   event(c: Ctx) { return this.th.want(vrel(c, this.n[0], this.n[2])) !== this.th.state; }
   accept(c: Ctx) {
     this.t = c.t;
-    const v = vrel(c, this.n[0], this.n[2]);
+    const vIn = vrel(c, this.n[0], this.n[2]);
     if (c.dc) {
-      this.th.init(v);
-      const lv = this.high() ? this.vhi : 0;
-      if (this.out.edge.target !== lv) { this.out.set(c.t, lv, true); this.changed = true; }
-    } else if (this.th.update(v) === true) {
-      const was = this.high();
+      this.th.init(vIn);
+      const level = this.high() ? this.vhi : 0;
+      if (this.out.edge.target !== level) { this.out.set(c.t, level, true); this.changed = true; }
+    } else if (this.th.update(vIn) === true) {
+      const wasHigh = this.high();
       this.count = (this.count + 1) % this.div;
-      if (this.high() !== was) { this.out.set(c.t, this.high() ? this.vhi : 0, false); this.changed = true; }
+      if (this.high() !== wasHigh) { this.out.set(c.t, this.high() ? this.vhi : 0, false); this.changed = true; }
     }
-    const a = this.lk.current(c), o = this.out.current(c, this.t);
-    this.pinI = [a, o, -(a + o)];
+    const iIn = this.lk.current(c), iOut = this.out.current(c, this.t);
+    this.pinI = [iIn, iOut, -(iIn + iOut)];
   }
   nextBreakpoint(t: number) { return this.out.edge.nextBreakpoint(t); }
   save() { return [this.count, this.th.state ? 1 : 0]; }
@@ -127,5 +127,5 @@ export const DEVICES: Record<string, DevCtor> = { pfd: Pfd, divider: Divider };
 export const DISCRETE = ['pfd', 'divider'];
 /** checks.rs dc_info: every pin of a block in one group */
 export function dcGroups(part: BscPart): number[][] | null {
-  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, i) => i)] : null;
+  return part.type in DEVICES ? [Array.from({ length: part.pins.length }, (_, pin) => pin)] : null;
 }

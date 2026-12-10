@@ -41,8 +41,8 @@ export default function View(P: AdvViewProps) {
   const F = (obj: 'p' | 'ind' | 'cout' | 'cin' | 'sw', k: string, label: string, unit: string, scale = 1, opt: { part?: boolean; digits?: number } = {}) => {
     let part = opt.part;
     if (obj === 'ind' && d.ind.src === 'lib' && ['l', 'tol', 'isat', 'irms', 'dcr'].includes(k)) part = true;
-    if (obj === 'p' && reg && ((k === 'fs' && (reg.fs.length === 1 || reg.fsSel)) || (k === 'ilim' && reg.ilim) || (k === 'tonMin' && reg.ton) || (k === 'toffMin' && reg.toff))) part = true;
-    const v = obj === 'p' && (k === 'vinMin' || k === 'vinMax') ? (k === 'vinMin' ? r.vins[0] : r.vins[2]) : (a as any)[obj][k];
+    if (obj === 'p' && reg && ((k === 'switchingFrequency' && (reg.fs.length === 1 || reg.fsSel)) || (k === 'currentLimit' && reg.ilim) || (k === 'minimumOnTime' && reg.ton) || (k === 'minimumOffTime' && reg.toff))) part = true;
+    const v = obj === 'p' && (k === 'inputVoltageMin' || k === 'inputVoltageMax') ? (k === 'inputVoltageMin' ? r.vins[0] : r.vins[2]) : (a as any)[obj][k];
     return <Num key={obj + k} label={label} value={v} unit={unit} scale={scale} part={part} digits={opt.digits} onChange={x => set({ [`${obj}.${k}`]: x })} />;
   };
   const pills = <T extends string | number>(obj: string, k: string, opts: [T, string][]) => <Pills small value={String((a as any)[obj][k]) as any} options={opts.map(([v, t]) => [String(v), t]) as any} onChange={(v: string) => set({ [`${obj}.${k}`]: typeof opts[0][0] === 'number' ? +v : v })} />;
@@ -55,14 +55,14 @@ export default function View(P: AdvViewProps) {
   /* ---------- inputs */
   const indSt = chk.st;
   const grpOp = <Group key="op" title={tr('Operating range')}>
-    <Sub>{tr('Input voltage')}</Sub><F3>{F('p', 'vinMin', 'Min', 'V')}{F('p', 'vinNom', 'Nominal', 'V')}{F('p', 'vinMax', 'Max', 'V')}</F3>
-    <Sub>{tr('Output')}</Sub><F3>{F('p', 'vout', 'Voltage', 'V')}{F('p', 'ioutMax', 'Load max', 'A')}{F('p', 'ioutMin', 'Load min', 'A')}</F3>
-    <F3>{F('p', 'fs', 'Switching', 'kHz', 1e3)}{F('p', 'ripple', 'Ripple target', '%')}{F('p', 'ta', 'Ambient', '°C')}</F3>
+    <Sub>{tr('Input voltage')}</Sub><F3>{F('p', 'inputVoltageMin', 'Min', 'V')}{F('p', 'inputVoltageNominal', 'Nominal', 'V')}{F('p', 'inputVoltageMax', 'Max', 'V')}</F3>
+    <Sub>{tr('Output')}</Sub><F3>{F('p', 'outputVoltage', 'Voltage', 'V')}{F('p', 'outputCurrentMax', 'Load max', 'A')}{F('p', 'outputCurrentMin', 'Load min', 'A')}</F3>
+    <F3>{F('p', 'switchingFrequency', 'Switching', 'kHz', 1e3)}{F('p', 'ripplePercent', 'Ripple target', '%')}{F('p', 'ambientTemperature', 'Ambient', '°C')}</F3>
   </Group>;
-  const ctlBad = r.tonMin < p.tonMin || r.toffMin < p.toffMin;
+  const ctlBad = r.tonMin < p.minimumOnTime || r.toffMin < p.minimumOffTime;
   const grpCtl = <Group key="ctl" title={tr('Controller limits')} badge={ctlBad ? '1 problem' : 'OK'} badgeState={ctlBad ? 'bad' : 'ok'}>
     {reg ? <RegChip q={reg} onChange={() => openPick('reg')} onClear={() => set({ reg: null })} /> : <div class="adv-buck-mb"><Btn small onClick={() => openPick('reg')}>{tr('Regulator from library')}</Btn></div>}
-    <F2>{F('p', 'ilim', 'Current limit (peak)', 'A')}{F('p', 'tdly', 'Limit delay', 'ns', 1e-9)}{F('p', 'tonMin', 'Min on-time', 'ns', 1e-9)}{F('p', 'toffMin', 'Min off-time', 'ns', 1e-9)}{F('p', 'tss', 'Soft-start', 'ms', 1e-3)}{d.ctl === 'pcm' ? F('p', 'se', 'Slope comp.', 'A/µs', 1e6) : null}</F2>
+    <F2>{F('p', 'currentLimit', 'Current limit (peak)', 'A')}{F('p', 'driverDelay', 'Limit delay', 'ns', 1e-9)}{F('p', 'minimumOnTime', 'Min on-time', 'ns', 1e-9)}{F('p', 'minimumOffTime', 'Min off-time', 'ns', 1e-9)}{F('p', 'softStartDuration', 'Soft-start', 'ms', 1e-3)}{d.ctl === 'pcm' ? F('p', 'slopeCompensation', 'Slope comp.', 'A/µs', 1e6) : null}</F2>
   </Group>;
   const grpInd = <Group key="ind" title={tr('Inductor')} badge={{ ok: 'Passes', warn: 'Marginal', bad: 'Fails' }[indSt]} badgeState={indSt}>
     <div class="adv-buck-mb"><Pills small value={d.ind.src} options={[['spec', 'Spec only'], ['part', 'Check a part'], ['lib', 'From library']]} onChange={setSrc} /></div>
@@ -73,10 +73,10 @@ export default function View(P: AdvViewProps) {
       <Sub>{tr('Isat temperature')}</Sub>{pills('ind', 'satT', [[25, '25 °C'], [100, '100 °C']])}
       <Sub>{tr('Core material')}</Sub>{pills('ind', 'mat', [['ferrite', 'Ferrite'], ['powder', 'Powder'], ['comp', 'Composite']])}
     </>}
-    <Note>{tr('Target')} {eng(r.lReq, 'H')} {tr('for')} {p.ripple} {tr('% ripple at the worst corner.')}</Note>
+    <Note>{tr('Target')} {eng(r.lReq, 'H')} {tr('for')} {p.ripplePercent} {tr('% ripple at the worst corner.')}</Note>
   </Group>;
   const grpCo = <Group key="co" title={tr('Output capacitors')}>
-    <F3>{F('cout', 'c', 'C each', 'µF', 1e-6)}{F('cout', 'n', 'Count', '×')}{F('cout', 'vr', 'Rated', 'V')}{F('cout', 'esr', 'ESR each', 'mΩ', 1e-3)}{F('cout', 'esl', 'ESL each', 'nH', 1e-9)}{F('cout', 'dvMax', 'Ripple max', 'mV', 1e-3)}</F3>
+    <F3>{F('cout', 'c', 'C each', 'µF', 1e-6)}{F('cout', 'n', 'Count', '×')}{F('cout', 'vr', 'Rated', 'V')}{F('cout', 'esr', 'ESR each', 'mΩ', 1e-3)}{F('cout', 'esl', 'ESL each', 'nH', 1e-9)}{F('cout', 'allowedRippleVoltage', 'Ripple max', 'mV', 1e-3)}</F3>
     <Sub>{tr('Type and size')}</Sub>{pills('cout', 'pkg', [['0805', '0805'], ['1206', '1206'], ['1210', '1210'], ['Polymer', 'Polymer']])}
     <F2>{F('cout', 'step', 'Load step', 'A')}{F('cout', 'fcFrac', 'Crossover fs /', '')}</F2>
   </Group>;
@@ -99,10 +99,10 @@ export default function View(P: AdvViewProps) {
   const warnBlock = W.length ? <Warn items={W} /> : null;
   const tiles = <Tiles items={[
     { k: 'Duty range', v: `${(Math.min(...r.C.map(c => c.D)) * 100).toFixed(0)} to ${(Math.max(...r.C.map(c => c.D)) * 100).toFixed(0)} %`, s: 'over the Vin range' },
-    { k: 'L needed', v: eng(r.lReq, 'H'), s: trf("{p0} % ripple, worst corner", { p0: p.ripple }), accent: true },
+    { k: 'L needed', v: eng(r.lReq, 'H'), s: trf("{p0} % ripple, worst corner", { p0: p.ripplePercent }), accent: true },
     { k: 'Peak I(L)', v: eng(r.wPk.Ipk, 'A'), s: trf("full load, L −{p0} %", { p0: d.ind.tol }) },
-    { k: 'Peak at limit', v: eng(r.IpkLim, 'A'), s: trf("limit + {p0} delay", { p0: eng(p.tdly, 's') }) },
-    { k: 'Peak at start-up', v: eng(r.IpkSS, 'A'), s: trf("soft-start {p0}, Vin min", { p0: eng(p.tss, 's') }) },
+    { k: 'Peak at limit', v: eng(r.IpkLim, 'A'), s: trf("limit + {p0} delay", { p0: eng(p.driverDelay, 's') }) },
+    { k: 'Peak at start-up', v: eng(r.IpkSS, 'A'), s: trf("soft-start {p0}, Vin min", { p0: eng(p.softStartDuration, 's') }) },
     B ? { k: 'RHP zero', v: eng(r.frhp, 'Hz'), s: trf("crossover ≤ {p0}", { p0: eng(r.frhp / 4, 'Hz') }) } : { k: 'Stored energy', v: eng(r.energy, 'J'), s: trf("½ L Ipk², {p0} at limit", { p0: eng(r.energyLim, 'J') }) },
     { k: 'RMS I(L)', v: eng(r.ILrmsW, 'A'), s: 'worst corner' },
     { k: 'Efficiency', v: pct(r.C[1].eta), s: trf("{p0} lost", { p0: eng(r.C[1].ptot, 'W') }), accent: true },
@@ -182,7 +182,7 @@ export default function View(P: AdvViewProps) {
     panels = <Card title={tr('Calculator vs simulation')} span={2}><Verify d={d} r={r} corner={(a.corner ?? 2) as 0 | 1 | 2} setCorner={c => set({ corner: c })} onPlace={() => doPlace((a.corner ?? 2) as 0 | 1 | 2)} onCorners={doCorners} onApply={doApply} canApply={P.ctx.selection.some(q => q.type === 'ind' || q.type === 'cap')} /></Card>;
   }
 
-  const capSt: KSt = r.ripW.tot > d.cout.dvMax ? 'bad' : 'ok';
+  const capSt: KSt = r.ripW.tot > d.cout.allowedRippleVoltage ? 'bad' : 'ok';
   const tabs = [
     { id: 'design', label: 'Design', status: (W.length ? 'warn' : 'ok') as KSt }, { id: 'inductor', label: 'Inductor', status: indSt as KSt }, { id: 'caps', label: 'Capacitors', status: capSt },
     { id: 'losses', label: 'Losses and heat' }, { id: 'loop', label: 'Power stage response', status: 'ok' as KSt }, { id: 'sweep', label: 'Frequency' }, { id: 'verify', label: 'Verify in simulation' },
@@ -227,7 +227,7 @@ function WavePlot({ d, r, fill, h }: { d: Design; r: Result; fill?: boolean; h?:
   return <>
     <Legend items={[...CORNER.map((n, i) => [COLS3[i], `${n} ${eng(r.vins[i], 'V')}`] as [string, string]), ['#EF4444', 'Isat', true]]} />
     <Plot fill={fill} o={{ w: 520, h, series: ser.map((pts, i) => ({ pts, c: COLS3[i], w: i === 1 ? 2.2 : 1.6 })), xl: 'time (µs)', yl: 'I(L)', fx: v => String(+v.toPrecision(3)), fy: v => eng(v, 'A'), y0fix: 0,
-      hl: [...(isat ? [{ y: isat, c: '#EF4444', t: trf("Isat {p0} ({p1} % drop)", { p0: eng(isat, 'A'), p1: d.ind.satDef }) }] : []), { y: d.p.ilim, c: '#888', t: trf("current limit {p0}", { p0: eng(d.p.ilim, 'A') }) }],
+      hl: [...(isat ? [{ y: isat, c: '#EF4444', t: trf("Isat {p0} ({p1} % drop)", { p0: eng(isat, 'A'), p1: d.ind.satDef }) }] : []), { y: d.p.currentLimit, c: '#888', t: trf("current limit {p0}", { p0: eng(d.p.currentLimit, 'A') }) }],
       yr: [0, Math.max(isat, r.IpkLim) * 1.12] }} />
   </>;
 }
@@ -256,21 +256,21 @@ function Losses({ d, r }: { d: Design; r: Result }) {
   return <>
     <StackBar list parts={ent.map(([k, v]) => ({ v, c: LOSS_C[keys.indexOf(k)], t: k, s: eng(v, 'W') }))} />
     <div class="adv-buck-total"><span>{tr('Total at Vin')} {eng(c.vin, 'V')}, {eng(c.iout, 'A')}</span><span class="m">η {pct(c.eta)}</span><b>{eng(c.ptot, 'W')}</b></div>
-    <Note>{tr('Junction rise:')} {r.B ? 'main' : 'high-side'} {tr('FET')} {(c.Phs * d.sw.rthHS).toFixed(0)} {tr('°C,')} {r.B ? 'sync' : 'low-side'} {tr('FET')} {(c.Pls * d.sw.rthLS).toFixed(0)} {tr('°C over')} {d.p.ta} {tr('°C ambient.')}</Note>
+    <Note>{tr('Junction rise:')} {r.B ? 'main' : 'high-side'} {tr('FET')} {(c.Phs * d.sw.rthHS).toFixed(0)} {tr('°C,')} {r.B ? 'sync' : 'low-side'} {tr('FET')} {(c.Pls * d.sw.rthLS).toFixed(0)} {tr('°C over')} {d.p.ambientTemperature} {tr('°C ambient.')}</Note>
   </>;
 }
 function EffPlot({ d, r, fill, h }: { d: Design; r: Result; fill?: boolean; h?: number }) {
   const ser = useMemo(() => M.effSeries(d, r), [r]);
   return <>
     <Legend items={CORNER.map((n, i) => [COLS3[i], n] as [string, string])} />
-    <Plot fill={fill} o={{ w: 520, h, series: ser.map((pts, i) => ({ pts, c: COLS3[i], w: i === 1 ? 2.2 : 1.6 })), logx: true, xl: 'load (A)', yl: 'efficiency (%)', fx: v => eng(v, 'A', 2), fy: v => v.toFixed(0), yr: [50, 100], vl: [{ x: d.p.ioutMax, c: '#888', t: 'full load' }] }} />
+    <Plot fill={fill} o={{ w: 520, h, series: ser.map((pts, i) => ({ pts, c: COLS3[i], w: i === 1 ? 2.2 : 1.6 })), logx: true, xl: 'load (A)', yl: 'efficiency (%)', fx: v => eng(v, 'A', 2), fy: v => v.toFixed(0), yr: [50, 100], vl: [{ x: d.p.outputCurrentMax, c: '#888', t: 'full load' }] }} />
   </>;
 }
 function CapPanel({ d, r, w }: { d: Design; r: Result; w: number }) {
-  const ripW = r.ripW, ok = ripW.tot <= d.cout.dvMax, icm = Math.max(...r.C.map(c => c.IcoutRms));
+  const ripW = r.ripW, ok = ripW.tot <= d.cout.allowedRippleVoltage, icm = Math.max(...r.C.map(c => c.IcoutRms));
   return <>
     <Tiles cols={3} items={[
-      { k: 'C effective', v: eng(r.Ceff, 'F'), accent: true, s: trf("{p0} × {p1} at {p2}: {p3} left", { p0: d.cout.n, p1: eng(d.cout.c, 'F'), p2: eng(d.p.vout, 'V'), p3: pct(r.Ceff1 / d.cout.c, 0) }) },
+      { k: 'C effective', v: eng(r.Ceff, 'F'), accent: true, s: trf("{p0} × {p1} at {p2}: {p3} left", { p0: d.cout.n, p1: eng(d.cout.c, 'F'), p2: eng(d.p.outputVoltage, 'V'), p3: pct(r.Ceff1 / d.cout.c, 0) }) },
       { k: 'Ripple, worst', v: eng(ripW.tot, 'V'), state: ok ? undefined : 'bad', s: trf("C {p0} · ESR {p1} · ESL {p2}", { p0: eng(ripW.dVc, 'V'), p1: eng(ripW.dVesr, 'V'), p2: eng(ripW.dVesl, 'V') }) },
       { k: 'RMS current', v: eng(icm, 'A'), s: trf("{p0} per capacitor", { p0: eng(icm / d.cout.n, 'A') }) },
       { k: trf("Load step {p0}", { p0: eng(d.cout.step, 'A') }), v: eng(Math.max(r.dvLoop, r.dvLoad), 'V'), s: trf("loop at fc {p0}: {p1}", { p0: eng(r.fc, 'Hz'), p1: eng(r.dvLoop, 'V') }) },
@@ -279,7 +279,7 @@ function CapPanel({ d, r, w }: { d: Design; r: Result; w: number }) {
     ]} />
     <div class="adv-buck-mt">
       <Legend items={[['#3B82F6', `${d.cout.pkg} ${d.cout.vr} V, C left vs DC bias`]]} />
-      <Plot o={{ w, h: 120, series: [{ pts: M.biasSeries(d.cout), c: '#3B82F6' }], xl: 'DC bias (V)', yl: 'C left (%)', fx: v => String(+v.toPrecision(3)), fy: v => v.toFixed(0), yr: [0, 105], vl: [{ x: d.p.vout, c: '#FF6B00', t: trf("Vout {p0}", { p0: eng(d.p.vout, 'V') }) }] }} />
+      <Plot o={{ w, h: 120, series: [{ pts: M.biasSeries(d.cout), c: '#3B82F6' }], xl: 'DC bias (V)', yl: 'C left (%)', fx: v => String(+v.toPrecision(3)), fy: v => v.toFixed(0), yr: [0, 105], vl: [{ x: d.p.outputVoltage, c: '#FF6B00', t: trf("Vout {p0}", { p0: eng(d.p.outputVoltage, 'V') }) }] }} />
     </div>
   </>;
 }
@@ -304,7 +304,7 @@ function SweepPlot({ d, r }: { d: Design; r: Result }) {
     <Legend items={[['#FF6B00', 'efficiency, nominal (%)'], ['#3B82F6', 'L needed (µH), same ripple %', true]]} />
     <Plot o={{ w: 1000, h: 340, logx: true, series: [{ pts: eff, c: '#FF6B00' }, { pts: lq.map(([f, l]) => [f, 50 + 50 * Math.log10(l / lo) / Math.log10(hi / lo)] as [number, number]), c: '#3B82F6', dash: '5 4', w: 1.6 }],
       xl: 'switching frequency', yl: 'efficiency (%)', fx: v => eng(v, 'Hz', 2), fy: v => v.toFixed(0), yr: [50, 100],
-      vl: [{ x: d.p.fs, c: '#22C55E', t: trf("now {p0}: L {p1}", { p0: eng(d.p.fs, 'Hz'), p1: eng(r.lReq, 'H') }) }],
+      vl: [{ x: d.p.switchingFrequency, c: '#22C55E', t: trf("now {p0}: L {p1}", { p0: eng(d.p.switchingFrequency, 'Hz'), p1: eng(r.lReq, 'H') }) }],
       pts: [lq[0], lq[30]].map((q, i) => ({ x: q[0], y: i ? 50 : 100, c: '#3B82F6', t: `L ${eng(q[1] * 1e-6, 'H')}`, left: true, below: !i })) }} />
     <Note>{tr('The blue curve is the L for the same ripple target, on a log scale from')} {eng(lo * 1e-6, 'H')} {tr('(bottom) to')} {eng(hi * 1e-6, 'H')} {tr('(top).')}</Note>
   </>;

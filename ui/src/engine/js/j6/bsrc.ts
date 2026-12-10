@@ -23,44 +23,44 @@ type Node =
 type Tok = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'op'; v: string } | { t: '(' } | { t: ')' } | { t: ',' };
 
 function lex(s: string): Tok[] {
-  const out: Tok[] = [];
-  let i = 0;
+  const tokens: Tok[] = [];
+  let pos = 0;
   const digit = (ch: string | undefined) => ch !== undefined && ch >= '0' && ch <= '9';
   const alpha = (ch: string | undefined) => ch !== undefined && /[A-Za-z_]/.test(ch);
-  while (i < s.length) {
-    const ch = s[i];
-    if (/\s/.test(ch)) { i++; continue; }
-    if (digit(ch) || (ch === '.' && digit(s[i + 1]))) {
-      const st = i;
-      while (i < s.length && (digit(s[i]) || s[i] === '.')) i++;
-      if (i < s.length && (s[i] === 'e' || s[i] === 'E')) {
-        let j = i + 1;
-        if (j < s.length && (s[j] === '+' || s[j] === '-')) j++;
-        if (digit(s[j])) { i = j; while (digit(s[i])) i++; }
+  while (pos < s.length) {
+    const ch = s[pos];
+    if (/\s/.test(ch)) { pos++; continue; }
+    if (digit(ch) || (ch === '.' && digit(s[pos + 1]))) {
+      const start = pos;
+      while (pos < s.length && (digit(s[pos]) || s[pos] === '.')) pos++;
+      if (pos < s.length && (s[pos] === 'e' || s[pos] === 'E')) {
+        let scan = pos + 1;
+        if (scan < s.length && (s[scan] === '+' || s[scan] === '-')) scan++;
+        if (digit(s[scan])) { pos = scan; while (digit(s[pos])) pos++; }
       }
-      const t = s.slice(st, i);
+      const text = s.slice(start, pos);
       // Rust's f64 parse: digits with at most one point and an exponent
-      if (!/^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) throw new Error(`the number \`${t}\` does not read`);
-      out.push({ t: 'num', v: parseFloat(t) });
-      if (alpha(s[i])) throw new Error(`a letter after the number \`${t}\` (the expression takes plain numbers)`);
+      if (!/^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text)) throw new Error(`the number \`${text}\` does not read`);
+      tokens.push({ t: 'num', v: parseFloat(text) });
+      if (alpha(s[pos])) throw new Error(`a letter after the number \`${text}\` (the expression takes plain numbers)`);
       continue;
     }
     if (alpha(ch)) {
-      const st = i;
-      while (i < s.length && /[A-Za-z0-9_]/.test(s[i])) i++;
-      out.push({ t: 'id', v: s.slice(st, i).toLowerCase() });
+      const start = pos;
+      while (pos < s.length && /[A-Za-z0-9_]/.test(s[pos])) pos++;
+      tokens.push({ t: 'id', v: s.slice(start, pos).toLowerCase() });
       continue;
     }
-    const two = s.slice(i, i + 2);
-    if (['**', '<=', '>=', '==', '!=', '&&', '||'].includes(two)) { out.push({ t: 'op', v: two === '**' ? '^' : two }); i += 2; continue; }
-    if (ch === '(') out.push({ t: '(' });
-    else if (ch === ')') out.push({ t: ')' });
-    else if (ch === ',') out.push({ t: ',' });
-    else if ('+-*/^<>!?:'.includes(ch)) out.push({ t: 'op', v: ch });
+    const pair = s.slice(pos, pos + 2);
+    if (['**', '<=', '>=', '==', '!=', '&&', '||'].includes(pair)) { tokens.push({ t: 'op', v: pair === '**' ? '^' : pair }); pos += 2; continue; }
+    if (ch === '(') tokens.push({ t: '(' });
+    else if (ch === ')') tokens.push({ t: ')' });
+    else if (ch === ',') tokens.push({ t: ',' });
+    else if ('+-*/^<>!?:'.includes(ch)) tokens.push({ t: 'op', v: ch });
     else throw new Error(`the character \`${ch}\``);
-    i++;
+    pos++;
   }
-  return out;
+  return tokens;
 }
 
 const F1_NAMES: Record<string, F1> = { abs: 'abs', sqrt: 'sqrt', exp: 'exp', expl: 'expl', ln: 'ln', log: 'ln', log10: 'log10', sin: 'sin', cos: 'cos', tan: 'tan', asin: 'asin', acos: 'acos', atan: 'atan', sinh: 'sinh', cosh: 'cosh', tanh: 'tanh', asinh: 'asinh', acosh: 'acosh', atanh: 'atanh', floor: 'floor', ceil: 'ceil', int: 'int', nint: 'nint', sgn: 'sgn', u: 'u', uramp: 'uramp' };
@@ -73,19 +73,19 @@ class Parser {
   eat(o: string) { if (!this.isOp(o)) throw new Error(`\`${o}\` expected`); this.k++; }
   expr(): Node {
     if (++this.depth > 200) throw new Error('the expression is nested too deep');
-    const c = this.or();
-    let r = c;
-    if (this.isOp('?')) { this.k++; const a = this.expr(); this.eat(':'); const b = this.expr(); r = { k: 'cond', c, a, b }; }
+    const cond = this.or();
+    let node = cond;
+    if (this.isOp('?')) { this.k++; const thenNode = this.expr(); this.eat(':'); const elseNode = this.expr(); node = { k: 'cond', c: cond, a: thenNode, b: elseNode }; }
     this.depth--;
-    return r;
+    return node;
   }
   bin(ops: string[], next: () => Node): Node {
-    let l = next();
+    let left = next();
     for (;;) {
-      const o = ops.find(x => this.isOp(x));
-      if (o === undefined) return l;
+      const op = ops.find(x => this.isOp(x));
+      if (op === undefined) return left;
       this.k++;
-      l = { k: 'f2', f: o as F2, a: l, b: next() };
+      left = { k: 'f2', f: op as F2, a: left, b: next() };
     }
   }
   or(): Node { return this.bin(['||'], () => this.and()); }
@@ -101,13 +101,13 @@ class Parser {
     return this.pow();
   }
   pow(): Node {
-    let l = this.atom();
+    let left = this.atom();
     while (this.isOp('^')) {
       this.k++;
-      const r = this.isOp('-') || this.isOp('+') || this.isOp('!') ? this.unaryAtom() : this.atom();
-      l = { k: 'f2', f: '^', a: l, b: r };
+      const right = this.isOp('-') || this.isOp('+') || this.isOp('!') ? this.unaryAtom() : this.atom();
+      left = { k: 'f2', f: '^', a: left, b: right };
     }
-    return l;
+    return left;
   }
   unaryAtom(): Node {
     if (this.isOp('-')) { this.k++; return { k: 'f1', f: 'neg', a: this.unaryAtom() }; }
@@ -118,13 +118,13 @@ class Parser {
   args(): Node[] {
     if (this.peek()?.t !== '(') throw new Error('`(` expected');
     this.k++;
-    const a: Node[] = [];
-    if (this.peek()?.t === ')') { this.k++; return a; }
+    const list: Node[] = [];
+    if (this.peek()?.t === ')') { this.k++; return list; }
     for (;;) {
-      a.push(this.expr());
-      const p = this.peek();
-      if (p?.t === ',') this.k++;
-      else if (p?.t === ')') { this.k++; return a; }
+      list.push(this.expr());
+      const tok = this.peek();
+      if (tok?.t === ',') this.k++;
+      else if (tok?.t === ')') { this.k++; return list; }
       else throw new Error('`,` or `)` expected');
     }
   }
@@ -133,61 +133,61 @@ class Parser {
     throw new Error('v() and i() take pin / branch numbers');
   }
   atom(): Node {
-    const t = this.peek();
-    if (t === undefined) throw new Error('the expression ends early');
+    const tok = this.peek();
+    if (tok === undefined) throw new Error('the expression ends early');
     this.k++;
-    if (t.t === 'num') return { k: 'num', v: t.v };
-    if (t.t === '(') { const e = this.expr(); if (this.peek()?.t !== ')') throw new Error('`)` expected'); this.k++; return e; }
-    if (t.t !== 'id') throw new Error(`\`${JSON.stringify(t)}\` where an operand belongs`);
-    const id = t.v;
+    if (tok.t === 'num') return { k: 'num', v: tok.v };
+    if (tok.t === '(') { const inner = this.expr(); if (this.peek()?.t !== ')') throw new Error('`)` expected'); this.k++; return inner; }
+    if (tok.t !== 'id') throw new Error(`\`${JSON.stringify(tok)}\` where an operand belongs`);
+    const id = tok.v;
     if (id === 'time') return { k: 'time' };
     // the constants of ngspice-47's B source (checked on the dll: V=2*pi*e gives 17.0794684), as a name without `(`
     if (this.peek()?.t !== '(' && (id === 'pi' || id === 'e')) return { k: 'num', v: id === 'pi' ? Math.PI : Math.E };
-    const a = this.args(), n = a.length;
-    const one = (f: F1): Node => { if (n !== 1) throw new Error(`${id}() takes one argument`); return { k: 'f1', f, a: a[0] }; };
-    const two = (f: F2): Node => { if (n !== 2) throw new Error(`${id}() takes two arguments`); return { k: 'f2', f, a: a[0], b: a[1] }; };
+    const args = this.args(), nargs = args.length;
+    const one = (fn: F1): Node => { if (nargs !== 1) throw new Error(`${id}() takes one argument`); return { k: 'f1', f: fn, a: args[0] }; };
+    const two = (fn: F2): Node => { if (nargs !== 2) throw new Error(`${id}() takes two arguments`); return { k: 'f2', f: fn, a: args[0], b: args[1] }; };
     if (id === 'v') {
-      if (n === 1) return { k: 'v', a: Parser.index(a[0]), b: null };
-      if (n === 2) return { k: 'v', a: Parser.index(a[0]), b: Parser.index(a[1]) };
+      if (nargs === 1) return { k: 'v', a: Parser.index(args[0]), b: null };
+      if (nargs === 2) return { k: 'v', a: Parser.index(args[0]), b: Parser.index(args[1]) };
       throw new Error('v() takes one or two pins');
     }
-    if (id === 'i' && n === 1) return { k: 'i', s: Parser.index(a[0]) };
+    if (id === 'i' && nargs === 1) return { k: 'i', s: Parser.index(args[0]) };
     if (id in F1_NAMES) return one(F1_NAMES[id]);
     if (id === 'min') return two('min');
     if (id === 'max') return two('max');
     if (id === 'pow' || id === 'pwr') return two('^');
-    if (id === 'if' && n === 3) return { k: 'cond', c: a[0], a: a[1], b: a[2] };
-    if (id === 'limit' && n === 3) {
-      const [x, lo, hi] = a;
-      return { k: 'f2', f: 'min', a: { k: 'f2', f: 'max', a: x, b: { k: 'f2', f: 'min', a: lo, b: hi } }, b: { k: 'f2', f: 'max', a: lo, b: hi } };
+    if (id === 'if' && nargs === 3) return { k: 'cond', c: args[0], a: args[1], b: args[2] };
+    if (id === 'limit' && nargs === 3) {
+      const [arg, loBound, hiBound] = args;
+      return { k: 'f2', f: 'min', a: { k: 'f2', f: 'max', a: arg, b: { k: 'f2', f: 'min', a: loBound, b: hiBound } }, b: { k: 'f2', f: 'max', a: loBound, b: hiBound } };
     }
-    if (id === 'pwl' && n >= 3 && n % 2 === 1) {
+    if (id === 'pwl' && nargs >= 3 && nargs % 2 === 1) {
       const pts: [number, number][] = [];
-      for (let j = 1; j < n; j += 2) {
-        const px = numOf(a[j]), py = numOf(a[j + 1]);
+      for (let idx = 1; idx < nargs; idx += 2) {
+        const px = numOf(args[idx]), py = numOf(args[idx + 1]);
         if (px === null || py === null) throw new Error('pwl() takes number points');
         pts.push([px, py]);
       }
-      for (let j = 1; j < pts.length; j++) if (!(pts[j - 1][0] < pts[j][0])) throw new Error('the pwl() points must be in ascending x');
-      return { k: 'pwl', x: a[0], pts };
+      for (let idx = 1; idx < pts.length; idx++) if (!(pts[idx - 1][0] < pts[idx][0])) throw new Error('the pwl() points must be in ascending x');
+      return { k: 'pwl', x: args[0], pts };
     }
-    throw new Error(`the function \`${id}\` with ${n} argument${n === 1 ? '' : 's'}`);
+    throw new Error(`the function \`${id}\` with ${nargs} argument${nargs === 1 ? '' : 's'}`);
   }
 }
 
-function numOf(n: Node): number | null {
-  if (n.k === 'num') return n.v;
-  if (n.k === 'f1' && n.f === 'neg') { const x = numOf(n.a); return x === null ? null : -x; }
+function numOf(node: Node): number | null {
+  if (node.k === 'num') return node.v;
+  if (node.k === 'f1' && node.f === 'neg') { const neg = numOf(node.a); return neg === null ? null : -neg; }
   return null;
 }
 
 export function parseExpr(s: string): Node {
-  const t = lex(s);
-  if (!t.length) throw new Error('the expression is empty');
-  const p = new Parser(t);
-  const e = p.expr();
-  if (p.k !== t.length) throw new Error(`text after the end of the expression (\`${JSON.stringify(t[p.k])}\`)`);
-  return e;
+  const tokens = lex(s);
+  if (!tokens.length) throw new Error('the expression is empty');
+  const parser = new Parser(tokens);
+  const root = parser.expr();
+  if (parser.k !== tokens.length) throw new Error(`text after the end of the expression (\`${JSON.stringify(tokens[parser.k])}\`)`);
+  return root;
 }
 
 type Op = { o: 'num'; v: number } | { o: 'var'; k: number } | { o: 'time' } | { o: 'f1'; f: F1 } | { o: 'f2'; f: F2 } | { o: 'cond' } | { o: 'pwl'; pts: [number, number][] };
@@ -195,33 +195,33 @@ export interface Prog { pins: number[]; senses: number; ops: Op[]; usesTime: boo
 
 /** bsrc.rs Prog::compile */
 export function compileExpr(src: string, npins: number, ns: number): Prog {
-  const n = parseExpr(src);
+  const root = parseExpr(src);
   const pins: number[] = [], ops: Op[] = [], senses: number[] = [];
   let usesTime = false;
-  const varPin = (p: number) => { let k = pins.indexOf(p); if (k < 0) { pins.push(p); k = pins.length - 1; } return k; };
-  const emit = (e: Node): void => {
-    switch (e.k) {
-      case 'num': ops.push({ o: 'num', v: e.v }); break;
-      case 'v': ops.push({ o: 'var', k: varPin(e.a) }); if (e.b !== null) { ops.push({ o: 'var', k: varPin(e.b) }); ops.push({ o: 'f2', f: '-' }); } break;
-      case 'i': senses.push(e.s); ops.push({ o: 'var', k: -1 - e.s }); break;
+  const varPin = (pin: number) => { let slot = pins.indexOf(pin); if (slot < 0) { pins.push(pin); slot = pins.length - 1; } return slot; };
+  const emit = (node: Node): void => {
+    switch (node.k) {
+      case 'num': ops.push({ o: 'num', v: node.v }); break;
+      case 'v': ops.push({ o: 'var', k: varPin(node.a) }); if (node.b !== null) { ops.push({ o: 'var', k: varPin(node.b) }); ops.push({ o: 'f2', f: '-' }); } break;
+      case 'i': senses.push(node.s); ops.push({ o: 'var', k: -1 - node.s }); break;
       case 'time': usesTime = true; ops.push({ o: 'time' }); break;
-      case 'f1': emit(e.a); ops.push({ o: 'f1', f: e.f }); break;
-      case 'f2': emit(e.a); emit(e.b); ops.push({ o: 'f2', f: e.f }); break;
-      case 'cond': emit(e.c); emit(e.a); emit(e.b); ops.push({ o: 'cond' }); break;
-      case 'pwl': emit(e.x); ops.push({ o: 'pwl', pts: e.pts }); break;
+      case 'f1': emit(node.a); ops.push({ o: 'f1', f: node.f }); break;
+      case 'f2': emit(node.a); emit(node.b); ops.push({ o: 'f2', f: node.f }); break;
+      case 'cond': emit(node.c); emit(node.a); emit(node.b); ops.push({ o: 'cond' }); break;
+      case 'pwl': emit(node.x); ops.push({ o: 'pwl', pts: node.pts }); break;
     }
   };
-  emit(n);
+  emit(root);
   const ctlEnd = npins - 2 * ns;
   if (ctlEnd < 0) throw new Error('more sense branches than pins');
-  const over = pins.find(k => k >= ctlEnd);
-  if (over !== undefined) throw new Error(`v(${over}) refers past the control pins (the part has ${npins} pins, ${ns} sense branch${ns === 1 ? '' : 'es'})`);
-  const so = senses.find(s => s >= ns);
-  if (so !== undefined) throw new Error(`i(${so}) refers past the ${ns} sense branch${ns === 1 ? '' : 'es'}`);
-  const np = pins.length;
-  for (const op of ops) if (op.o === 'var' && op.k < 0) op.k = np + (-1 - op.k);
+  const overPin = pins.find(k => k >= ctlEnd);
+  if (overPin !== undefined) throw new Error(`v(${overPin}) refers past the control pins (the part has ${npins} pins, ${ns} sense branch${ns === 1 ? '' : 'es'})`);
+  const overSense = senses.find(s => s >= ns);
+  if (overSense !== undefined) throw new Error(`i(${overSense}) refers past the ${ns} sense branch${ns === 1 ? '' : 'es'}`);
+  const nPin = pins.length;
+  for (const op of ops) if (op.o === 'var' && op.k < 0) op.k = nPin + (-1 - op.k);
   if (ops.length > MAX_OPS) throw new Error(`${ops.length} operations (${MAX_OPS} are handled)`);
-  if (np + ns > MAX_VARS) throw new Error(`${np + ns} variables (${MAX_VARS} are handled)`);
+  if (nPin + ns > MAX_VARS) throw new Error(`${nPin + ns} variables (${MAX_VARS} are handled)`);
   return { pins, senses: ns, ops, usesTime };
 }
 
@@ -302,45 +302,45 @@ function f2(f: F2, a: number, b: number): [number, number, number] {
 }
 
 /** bsrc.rs eval: the value at the variables x and time t, the gradient into grad */
-export function evalProg(p: Prog, x: ArrayLike<number>, t: number, grad: number[]): number {
-  const nv = p.pins.length + p.senses;
-  const st: number[] = [];
-  const gs: number[] = [];
-  for (const op of p.ops) {
+export function evalProg(prog: Prog, vars: ArrayLike<number>, time: number, grad: number[]): number {
+  const nVars = prog.pins.length + prog.senses;
+  const stack: number[] = [];
+  const grads: number[] = [];
+  for (const op of prog.ops) {
     switch (op.o) {
-      case 'num': st.push(op.v); for (let j = 0; j < nv; j++) gs.push(0); break;
-      case 'var': { st.push(x[op.k]); const b = gs.length; for (let j = 0; j < nv; j++) gs.push(0); gs[b + op.k] = 1; break; }
-      case 'time': st.push(t); for (let j = 0; j < nv; j++) gs.push(0); break;
+      case 'num': stack.push(op.v); for (let j = 0; j < nVars; j++) grads.push(0); break;
+      case 'var': { stack.push(vars[op.k]); const base = grads.length; for (let j = 0; j < nVars; j++) grads.push(0); grads[base + op.k] = 1; break; }
+      case 'time': stack.push(time); for (let j = 0; j < nVars; j++) grads.push(0); break;
       case 'f1': {
-        const k = st.length - 1, [v, d] = f1(op.f, st[k]);
-        st[k] = v;
-        for (let j = k * nv; j < (k + 1) * nv; j++) gs[j] = fin(gs[j] * d);
+        const top = stack.length - 1, [value, deriv] = f1(op.f, stack[top]);
+        stack[top] = value;
+        for (let j = top * nVars; j < (top + 1) * nVars; j++) grads[j] = fin(grads[j] * deriv);
         break;
       }
       case 'f2': {
-        const k = st.length - 2, [v, da, db] = f2(op.f, st[k], st[k + 1]);
-        st[k] = v; st.pop();
-        for (let j = 0; j < nv; j++) gs[k * nv + j] = fin(da * gs[k * nv + j] + db * gs[(k + 1) * nv + j]);
-        gs.length = (k + 1) * nv;
+        const top = stack.length - 2, [value, derivA, derivB] = f2(op.f, stack[top], stack[top + 1]);
+        stack[top] = value; stack.pop();
+        for (let j = 0; j < nVars; j++) grads[top * nVars + j] = fin(derivA * grads[top * nVars + j] + derivB * grads[(top + 1) * nVars + j]);
+        grads.length = (top + 1) * nVars;
         break;
       }
       case 'cond': {
-        const k = st.length - 3, pick = st[k] !== 0 ? k + 1 : k + 2;
-        st[k] = st[pick]; st.length = k + 1;
-        for (let j = 0; j < nv; j++) gs[k * nv + j] = gs[pick * nv + j];
-        gs.length = (k + 1) * nv;
+        const top = stack.length - 3, pick = stack[top] !== 0 ? top + 1 : top + 2;
+        stack[top] = stack[pick]; stack.length = top + 1;
+        for (let j = 0; j < nVars; j++) grads[top * nVars + j] = grads[pick * nVars + j];
+        grads.length = (top + 1) * nVars;
         break;
       }
       case 'pwl': {
-        const k = st.length - 1, [v, d] = pwl(op.pts, st[k]);
-        st[k] = v;
-        for (let j = k * nv; j < (k + 1) * nv; j++) gs[j] = fin(gs[j] * d);
+        const top = stack.length - 1, [value, deriv] = pwl(op.pts, stack[top]);
+        stack[top] = value;
+        for (let j = top * nVars; j < (top + 1) * nVars; j++) grads[j] = fin(grads[j] * deriv);
         break;
       }
     }
   }
-  for (let j = 0; j < nv; j++) grad[j] = gs[j];
-  return fin(st[0]);
+  for (let j = 0; j < nVars; j++) grad[j] = grads[j];
+  return fin(stack[0]);
 }
 
 /** bsrc.rs BSrc */
@@ -351,64 +351,64 @@ class BSrc extends Dev {
   volt = false; ns = 0;
   xl: number[] = []; g: number[] = []; tl = 0;
   setup() {
-    const p = this.part.p ?? {};
-    const out = String(p.out ?? 'i').trim().toLowerCase();
-    this.ns = Math.min(64, Math.max(0, Math.round(Number(p.ns ?? 0)) || 0));
-    const bad = (m: string) => { this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (bsrc): ${m}.`, fix: 'Write expr in the grammar of DEVICES.md (bsrc), out = "v" or "i".', severity: 'error' }]; this.fatal = { code: 'E_PARAM', message: `${this.id} (bsrc): ${m}.`, fix: 'Write expr in the grammar of DEVICES.md (bsrc), out = "v" or "i".' }; };
-    if (out !== 'v' && out !== 'i') { bad('out must be "v" or "i"'); return; }
-    this.volt = out === 'v';
+    const params = this.part.p ?? {};
+    const outKind = String(params.out ?? 'i').trim().toLowerCase();
+    this.ns = Math.min(64, Math.max(0, Math.round(Number(params.ns ?? 0)) || 0));
+    const bad = (msg: string) => { this.loadDiags = [{ code: 'E_PARAM', message: `${this.id} (bsrc): ${msg}.`, fix: 'Write expr in the grammar of DEVICES.md (bsrc), out = "v" or "i".', severity: 'error' }]; this.fatal = { code: 'E_PARAM', message: `${this.id} (bsrc): ${msg}.`, fix: 'Write expr in the grammar of DEVICES.md (bsrc), out = "v" or "i".' }; };
+    if (outKind !== 'v' && outKind !== 'i') { bad('out must be "v" or "i"'); return; }
+    this.volt = outKind === 'v';
     if (this.n.length < 2 + 2 * this.ns) { bad(`${this.n.length} pins for the output and ${this.ns} sense branches`); return; }
-    if (typeof p.expr !== 'string') { bad('has no expr'); return; }
-    try { this.prog = compileExpr(p.expr, this.n.length, this.ns); } catch (e) { bad(`the expression does not read: ${(e as Error).message}`); return; }
-    const nvars = this.prog.pins.length + this.ns;
-    this.xl = new Array(nvars).fill(0);
-    this.g = new Array(nvars).fill(0);
+    if (typeof params.expr !== 'string') { bad('has no expr'); return; }
+    try { this.prog = compileExpr(params.expr, this.n.length, this.ns); } catch (err) { bad(`the expression does not read: ${(err as Error).message}`); return; }
+    const nVars = this.prog.pins.length + this.ns;
+    this.xl = new Array(nVars).fill(0);
+    this.g = new Array(nVars).fill(0);
     // the sense branches first, then the output branch (out = v)
     this.nBranch = this.ns + (this.volt ? 1 : 0);
   }
-  private vars(c: Ctx, out: number[]) {
-    const np = this.prog.pins.length;
-    for (let k = 0; k < np; k++) out[k] = nv(c, this.n[this.prog.pins[k]]);
-    for (let k = 0; k < this.ns; k++) out[np + k] = c.x[this.br + k];
+  private vars(c: Ctx, vals: number[]) {
+    const nPins = this.prog.pins.length;
+    for (let idx = 0; idx < nPins; idx++) vals[idx] = nv(c, this.n[this.prog.pins[idx]]);
+    for (let idx = 0; idx < this.ns; idx++) vals[nPins + idx] = c.x[this.br + idx];
   }
-  private senseRows(k: number): [number, number] { const b = this.n.length - 2 * this.ns; return [row(this.n[b + 2 * k]), row(this.n[b + 2 * k + 1])]; }
+  private senseRows(idx: number): [number, number] { const base = this.n.length - 2 * this.ns; return [row(this.n[base + 2 * idx]), row(this.n[base + 2 * idx + 1])]; }
   stampA(c: Ctx) {
-    const [p, m] = [row(this.n[0]), row(this.n[1])];
-    if (this.volt) { const ro = this.br + this.ns; at(c, p, ro, 1); at(c, m, ro, -1); at(c, ro, p, 1); at(c, ro, m, -1); }
-    for (let k = 0; k < this.ns; k++) { const [sp, sm] = this.senseRows(k), rs = this.br + k; at(c, sp, rs, 1); at(c, sm, rs, -1); at(c, rs, sp, 1); at(c, rs, sm, -1); }
+    const [nodeP, nodeM] = [row(this.n[0]), row(this.n[1])];
+    if (this.volt) { const vRow = this.br + this.ns; at(c, nodeP, vRow, 1); at(c, nodeM, vRow, -1); at(c, vRow, nodeP, 1); at(c, vRow, nodeM, -1); }
+    for (let idx = 0; idx < this.ns; idx++) { const [sp, sm] = this.senseRows(idx), iRow = this.br + idx; at(c, sp, iRow, 1); at(c, sm, iRow, -1); at(c, iRow, sp, 1); at(c, iRow, sm, -1); }
   }
   stampNL(c: Ctx) {
-    const f = evalProg(this.prog, this.xl, this.tl = c.t, this.g);
-    let c0 = f;
-    for (let k = 0; k < this.g.length; k++) c0 -= this.g[k] * this.xl[k];
-    const np = this.prog.pins.length;
-    const col = (k: number) => (k < np ? row(this.n[this.prog.pins[k]]) : this.br + (k - np));
+    const value = evalProg(this.prog, this.xl, this.tl = c.t, this.g);
+    let offset = value;
+    for (let idx = 0; idx < this.g.length; idx++) offset -= this.g[idx] * this.xl[idx];
+    const nPins = this.prog.pins.length;
+    const col = (idx: number) => (idx < nPins ? row(this.n[this.prog.pins[idx]]) : this.br + (idx - nPins));
     if (this.volt) {
-      const ro = this.br + this.ns;
-      c.z[ro] += c0;
-      for (let k = 0; k < this.g.length; k++) at(c, ro, col(k), -this.g[k]);
+      const vRow = this.br + this.ns;
+      c.z[vRow] += offset;
+      for (let idx = 0; idx < this.g.length; idx++) at(c, vRow, col(idx), -this.g[idx]);
     } else {
-      const [p, m] = [row(this.n[0]), row(this.n[1])];
-      stI(c, this.n[0], this.n[1], c0);
-      for (let k = 0; k < this.g.length; k++) { at(c, p, col(k), this.g[k]); at(c, m, col(k), -this.g[k]); }
+      const [nodeP, nodeM] = [row(this.n[0]), row(this.n[1])];
+      stI(c, this.n[0], this.n[1], offset);
+      for (let idx = 0; idx < this.g.length; idx++) { at(c, nodeP, col(idx), this.g[idx]); at(c, nodeM, col(idx), -this.g[idx]); }
     }
   }
   update(c: Ctx) {
-    const x = new Array(this.xl.length).fill(0);
-    this.vars(c, x);
-    let d = 0;
-    for (let k = 0; k < x.length; k++) { d = Math.max(d, Math.abs(x[k] - this.xl[k]) - 1e-9 - 1e-6 * Math.abs(x[k])); this.xl[k] = x[k]; }
-    return d > 0 ? d : 0;
+    const vals = new Array(this.xl.length).fill(0);
+    this.vars(c, vals);
+    let moved = 0;
+    for (let idx = 0; idx < vals.length; idx++) { moved = Math.max(moved, Math.abs(vals[idx] - this.xl[idx]) - 1e-9 - 1e-6 * Math.abs(vals[idx])); this.xl[idx] = vals[idx]; }
+    return moved > 0 ? moved : 0;
   }
   accept(c: Ctx) {
-    const x = new Array(this.xl.length).fill(0);
-    this.vars(c, x);
-    const g = new Array(this.xl.length).fill(0);
-    const i = this.volt ? c.x[this.br + this.ns] : evalProg(this.prog, x, c.t, g);
+    const vals = new Array(this.xl.length).fill(0);
+    this.vars(c, vals);
+    const grads = new Array(this.xl.length).fill(0);
+    const current = this.volt ? c.x[this.br + this.ns] : evalProg(this.prog, vals, c.t, grads);
     this.pinI = this.n.map(() => 0);
-    this.pinI[0] = i; this.pinI[1] = -i;
-    const b = this.n.length - 2 * this.ns;
-    for (let k = 0; k < this.ns; k++) { const s = c.x[this.br + k]; this.pinI[b + 2 * k] = s; this.pinI[b + 2 * k + 1] = -s; }
+    this.pinI[0] = current; this.pinI[1] = -current;
+    const base = this.n.length - 2 * this.ns;
+    for (let idx = 0; idx < this.ns; idx++) { const senseI = c.x[this.br + idx]; this.pinI[base + 2 * idx] = senseI; this.pinI[base + 2 * idx + 1] = -senseI; }
   }
 }
 
@@ -418,8 +418,8 @@ export const DISCRETE: string[] = [];
 export function dcGroups(part: BscPart): number[][] | null {
   if (part.type !== 'bsrc') return null;
   const n = part.pins.length, ns = Math.min(Math.max(0, Math.round(Number(part.p?.ns ?? 0)) || 0), Math.floor(Math.max(0, n - 2) / 2));
-  const g: number[][] = [];
-  if (String(part.p?.out ?? 'i').trim().toLowerCase() === 'v') g.push([0, 1]);
-  for (let k = 0; k < ns; k++) g.push([n - 2 * ns + 2 * k, n - 2 * ns + 2 * k + 1]);
-  return g;
+  const groups: number[][] = [];
+  if (String(part.p?.out ?? 'i').trim().toLowerCase() === 'v') groups.push([0, 1]);
+  for (let k = 0; k < ns; k++) groups.push([n - 2 * ns + 2 * k, n - 2 * ns + 2 * k + 1]);
+  return groups;
 }
