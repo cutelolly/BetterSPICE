@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
+  <a href="README.md" aria-label="English"><img src="docs/readme/brand/language-en.svg" alt="English" height="26"></a>
+  <a href="README.zh-CN.md" aria-label="Switch to Simplified Chinese"><img src="docs/readme/brand/language-zh-CN.svg" alt="简体中文" height="26"></a>
 </p>
 
 > **Modified fork, not the official release.** This copy is maintained at [cutelolly/BetterSPICE](https://github.com/cutelolly/BetterSPICE). The original author and licensor is **Arwid Vasilev** ([@arwidcool](https://github.com/arwidcool)) and the upstream project is [arwidcool/BetterSPICE](https://github.com/arwidcool/BetterSPICE). The changes made in this fork are listed under [Original author and this modified version](#original-author-and-this-modified-version). They are not part of the original upstream BetterSPICE releases and should not be read as an official upstream release or as endorsed by the original author.

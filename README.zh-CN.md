@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
+  <a href="README.md" aria-label="切换到英文"><img src="docs/readme/brand/language-en.svg" alt="English" height="26"></a>
+  <a href="README.zh-CN.md" aria-label="简体中文"><img src="docs/readme/brand/language-zh-CN.svg" alt="简体中文" height="26"></a>
 </p>
 
 > **修改版分支，非官方发布。** 本副本由 [cutelolly/BetterSPICE](https://github.com/cutelolly/BetterSPICE) 维护。原作者与许可方为 **Arwid Vasilev**（[@arwidcool](https://github.com/arwidcool)），上游项目为 [arwidcool/BetterSPICE](https://github.com/arwidcool/BetterSPICE)。本分支所做修改列于[原作者与本修改版](#原作者与本修改版)，不属于原版 BetterSPICE 1.0.0 发布内容，也不应被视为上游官方发布或已获原作者认可。
